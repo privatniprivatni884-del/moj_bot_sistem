@@ -1,0 +1,130 @@
+from datetime import date, datetime, time
+
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, Time
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from src.models.base import Base, IdentifiedMixin, TimestampMixin
+
+
+class ChildBotSchema:
+    def __init__(self, schema: str):
+        self.schema = schema
+
+    class Owner(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "owners"
+
+        telegram_id: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
+        name: Mapped[str] = mapped_column(String(255), nullable=False)
+        phone: Mapped[str] = mapped_column(String(50), default="")
+        email: Mapped[str] = mapped_column(String(255), default="")
+        business_name: Mapped[str] = mapped_column(String(255), default="")
+        timezone: Mapped[str] = mapped_column(String(50), default="Europe/Belgrade")
+        language: Mapped[str] = mapped_column(String(10), default="sr")
+        is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+        services = relationship("Service", back_populates="owner", cascade="all, delete-orphan")
+        employees = relationship("Employee", back_populates="owner", cascade="all, delete-orphan")
+
+    class Service(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "services"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        name: Mapped[str] = mapped_column(String(255), nullable=False)
+        description: Mapped[str] = mapped_column(Text, default="")
+        duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+        price: Mapped[float] = mapped_column(Float, default=0.0)
+        is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+        owner = relationship("Owner", back_populates="services")
+        appointments = relationship("Appointment", back_populates="service")
+
+    class Schedule(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "schedules"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
+        start_time: Mapped[time] = mapped_column(Time, nullable=False)
+        end_time: Mapped[time] = mapped_column(Time, nullable=False)
+        is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    class ScheduleOverride(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "schedule_overrides"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        override_date: Mapped[date] = mapped_column(Date, nullable=False)
+        is_closed: Mapped[bool] = mapped_column(Boolean, default=True)
+        start_time: Mapped[time] = mapped_column(Time, nullable=True)
+        end_time: Mapped[time] = mapped_column(Time, nullable=True)
+        reason: Mapped[str] = mapped_column(String(255), default="")
+
+    class Employee(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "employees"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        telegram_id: Mapped[int] = mapped_column(Integer, nullable=True)
+        name: Mapped[str] = mapped_column(String(255), nullable=False)
+        phone: Mapped[str] = mapped_column(String(50), default="")
+        is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+        owner = relationship("Owner", back_populates="employees")
+        appointments = relationship("Appointment", back_populates="employee")
+
+    class Appointment(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "appointments"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        service_id: Mapped[int] = mapped_column(Integer, ForeignKey("services.id"), nullable=False)
+        employee_id: Mapped[int] = mapped_column(Integer, ForeignKey("employees.id"), nullable=True)
+        client_telegram_id: Mapped[int] = mapped_column(Integer, nullable=True)
+        client_name: Mapped[str] = mapped_column(String(255), nullable=False)
+        client_phone: Mapped[str] = mapped_column(String(50), default="")
+        appointment_date: Mapped[date] = mapped_column(Date, nullable=False)
+        start_time: Mapped[time] = mapped_column(Time, nullable=False)
+        end_time: Mapped[time] = mapped_column(Time, nullable=False)
+        status: Mapped[str] = mapped_column(String(20), default="confirmed")
+        cancellation_code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+        notes: Mapped[str] = mapped_column(Text, default="")
+        reminder_sent_24h: Mapped[bool] = mapped_column(Boolean, default=False)
+        reminder_sent_2h: Mapped[bool] = mapped_column(Boolean, default=False)
+
+        service = relationship("Service", back_populates="appointments")
+        employee = relationship("Employee", back_populates="appointments")
+
+    class ClientHistory(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "client_history"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        client_telegram_id: Mapped[int] = mapped_column(Integer, nullable=True)
+        client_name: Mapped[str] = mapped_column(String(255), nullable=False)
+        client_phone: Mapped[str] = mapped_column(String(50), default="")
+        total_visits: Mapped[int] = mapped_column(Integer, default=0)
+        total_spent: Mapped[float] = mapped_column(Float, default=0.0)
+        last_visit: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+        first_visit: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+        notes: Mapped[str] = mapped_column(Text, default="")
+
+    class UnmetDemand(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "unmet_demands"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        client_telegram_id: Mapped[int] = mapped_column(Integer, nullable=True)
+        client_message: Mapped[str] = mapped_column(Text, nullable=False)
+        detected_service: Mapped[str] = mapped_column(String(255), default="")
+        is_notified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    class FeatureRequest(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "feature_requests"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        request_type: Mapped[str] = mapped_column(String(255), nullable=False)
+        description: Mapped[str] = mapped_column(Text, nullable=False)
+        is_sent_to_father: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    class Blacklist(Base, IdentifiedMixin, TimestampMixin):
+        __tablename__ = "blacklist"
+
+        owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("owners.id"), nullable=False)
+        client_telegram_id: Mapped[int] = mapped_column(Integer, nullable=True)
+        client_name: Mapped[str] = mapped_column(String(255), nullable=False)
+        reason: Mapped[str] = mapped_column(Text, default="")
+        is_active: Mapped[bool] = mapped_column(Boolean, default=True)

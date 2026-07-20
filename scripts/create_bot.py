@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+import toml
+
+from src.security import encrypt_token
+
+
+def generate_bot_id(template: str) -> str:
+    return f"{template}-{os.urandom(4).hex()}"
+
+
+def create_config(
+    bot_id: str,
+    token: str,
+    owner_id: int,
+    template: str,
+    config_dir: Path = Path("config"),
+) -> Path:
+    config_dir.mkdir(parents=True, exist_ok=True)
+
+    encrypted = encrypt_token(token)
+
+    cfg = {
+        "bot": {
+            "token": encrypted,
+            "owner_id": owner_id,
+            "template": template,
+            "timezone": "Europe/Belgrade",
+            "language": "sr",
+        },
+        "log_level": "INFO",
+    }
+
+    path = config_dir / f"{bot_id}.toml"
+    with open(path, "w") as f:
+        toml.dump(cfg, f)
+
+    return path
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Create a new Telegram bot")
+    parser.add_argument("--template", required=True, help="Business template (e.g. frizer)")
+    parser.add_argument("--owner-id", type=int, required=True, help="Your Telegram user ID")
+    parser.add_argument("--token", help="Bot token from @BotFather (or set BOT_TOKEN env)")
+    parser.add_argument("--bot-id", help="Custom bot ID (default: {template}-{random hex})")
+    parser.add_argument("--start", action="store_true", help="Start the bot after creation")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+
+    token = args.token or os.environ.get("BOT_TOKEN")
+    if not token:
+        print("ERROR: Bot token required. Use --token or set BOT_TOKEN env var.")
+        return 1
+
+    bot_id = args.bot_id or generate_bot_id(args.template)
+
+    try:
+        config_path = create_config(
+            bot_id=bot_id,
+            token=token,
+            owner_id=args.owner_id,
+            template=args.template,
+        )
+    except Exception as e:
+        print(f"ERROR: Failed to create config: {e}")
+        return 1
+
+    print("Bot created successfully!")
+    print(f"  ID:     {bot_id}")
+    print(f"  Config: {config_path}")
+    print()
+
+    if args.start:
+        from src.bot.child import main as bot_main
+
+        print(f"Starting bot {bot_id}...")
+        bot_main(bot_id)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

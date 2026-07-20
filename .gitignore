@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+config/*.toml
+!.env.example
+!config/config.toml.example
+*.db
+*.sqlite3
+logs/
+.venv/
+.pytest_cache/
+*.egg-info/

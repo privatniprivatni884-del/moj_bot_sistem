@@ -1,0 +1,39 @@
+[project]
+name = "moj_bot_sistem"
+version = "0.1.0"
+description = "Telegram bot ecosystem for small business scheduling"
+requires-python = ">=3.11"
+dependencies = [
+    "python-telegram-bot[job-queue]>=21.0",
+    "icalendar>=5.0",
+    "python-dotenv>=1.0",
+    "toml>=0.10",
+    "cryptography>=41.0",
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+child-bot = "src.bot.child:main"
+father-bot = "src.bot.father:main"
+godfather-bot = "src.bot.godfather:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
