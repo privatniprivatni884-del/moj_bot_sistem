@@ -418,7 +418,7 @@ async def _get_overrides(context: ContextTypes.DEFAULT_TYPE, day: date) -> list[
     ]
 
 
-async def _get_existing_slots(cfg, day: date, context: ContextTypes.DEFAULT_TYPE, employee_id: int | None = None) -> list[Slot]:
+async def _get_existing_slots(cfg, day: date, context: ContextTypes.DEFAULT_TYPE, employee_id: int | None = None, exclude_appointment_id: int | None = None) -> list[Slot]:
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         return []
@@ -430,6 +430,8 @@ async def _get_existing_slots(cfg, day: date, context: ContextTypes.DEFAULT_TYPE
         )
         if employee_id is not None:
             stmt = stmt.where(Appointment.employee_id == employee_id)
+        if exclude_appointment_id is not None:
+            stmt = stmt.where(Appointment.id != exclude_appointment_id)
         result = await session.execute(stmt)
         return [Slot(row.appointment_date, row.start_time, row.end_time) for row in result.all()]
 

@@ -16,6 +16,7 @@ from src.handlers.booking import (
     handle_booking_callback,
     show_services_for_booking,
 )
+from src.models.child import Appointment
 from src.services.scheduler import Slot
 
 
@@ -290,3 +291,52 @@ class TestConfirmKeyboard:
         assert len(buttons) == 2
         assert buttons[0][0].callback_data == "book_confirm"
         assert buttons[1][0].callback_data == "book_cancel"
+
+
+class TestGetExistingSlotsExclude:
+    @patch("src.handlers.booking.load_config")
+    async def test_excludes_specified_appointment(self, mock_load, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        other = MagicMock()
+        other.appointment_date = date(2026, 7, 25)
+        other.start_time = time(11, 0)
+        other.end_time = time(11, 30)
+        other.id = 100
+        result.all.return_value = [other]
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.booking import _get_existing_slots
+        slots = await _get_existing_slots(mock_cfg, date(2026, 7, 25), mock_context, exclude_appointment_id=99)
+        assert len(slots) == 1
+        assert slots[0].start == time(11, 0)
+
+    @patch("src.handlers.booking.load_config")
+    async def test_exclude_passed_to_query(self, mock_load, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.booking import _get_existing_slots
+        await _get_existing_slots(mock_cfg, date(2026, 7, 25), mock_context, exclude_appointment_id=99)
+        stmt = session.execute.call_args[0][0]
+        compiled = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        assert "appointments.id != 99" in compiled or '"appointments".id != 99' in compiled
+
+    @patch("src.handlers.booking.load_config")
+    async def test_returns_all_when_no_exclude(self, mock_load, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        cfg = mock_cfg
+        from src.handlers.booking import _get_existing_slots
+        slots = await _get_existing_slots(cfg, date(2026, 7, 25), mock_context)
+        assert slots == []
