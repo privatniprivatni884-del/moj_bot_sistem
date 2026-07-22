@@ -89,7 +89,7 @@ async def _show_what_menu(query, context, apt) -> None:
     lines = [
         "Izmena termina",
         "",
-        f"\u0160ta \u017eelite da izmenite?",
+        "\u0160ta \u017eelite da izmenite?",
         "",
         f"Trenutno: {apt.appointment_date.strftime('%d.%m.%Y')} {apt.start_time.strftime('%H:%M')}",
     ]
@@ -213,7 +213,7 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 if s.id == svc_id:
                     svc_duration = s.duration_minutes
                     break
-        from src.services.scheduler import ServiceConfig, WorkingHours, generate_slots
+        from src.services.scheduler import ServiceConfig, generate_slots
         wh = _get_working_hours(cfg)
         svc_cfg = ServiceConfig("", svc_duration, 0, 0)
         from src.handlers.booking import _get_overrides
@@ -420,14 +420,12 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             ns = proposal["new_start_time"] or apt.start_time
             ne = proposal["new_end_time"] or apt.end_time
             new_lines.append(f"   Vreme: {nd.strftime('%d.%m.%Y')} {ns.strftime('%H:%M')} - {ne.strftime('%H:%M')}")
-        new_svc_name = ""
         if proposal["changes"].get("service") and proposal["new_service_id"]:
             svc_result = await session.execute(
                 select(Service).where(Service.id == proposal["new_service_id"])
             )
             svc = svc_result.scalar_one_or_none()
             if svc:
-                new_svc_name = svc.name
                 new_lines.append(f"   Usluga: {svc.name}")
         if proposal["changes"].get("employee") and proposal["new_employee_id"]:
             emp_result = await session.execute(

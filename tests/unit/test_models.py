@@ -12,6 +12,7 @@ from src.models.child import (
     Employee,
     EmployeeService,
     FeatureRequest,
+    ImportLog,
     Owner,
     Schedule,
     ScheduleOverride,
@@ -24,7 +25,7 @@ def _child_tables():
     names = {
         "owners", "services", "schedules", "schedule_overrides",
         "employees", "employee_schedules", "employee_services", "appointments", "client_history",
-        "unmet_demands", "feature_requests", "blacklist", "locations",
+        "unmet_demands", "feature_requests", "blacklist", "locations", "import_logs",
     }
     return [t for n, t in Base.metadata.tables.items() if n in names]
 
@@ -199,6 +200,56 @@ class TestBlacklist:
         session.add(bl)
         session.commit()
         assert bl.is_active is True
+
+
+class TestImportLog:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        log = ImportLog(
+            owner_id=owner.id,
+            filename="employees.csv",
+            format="csv",
+            mode="merge",
+            strict_mode=True,
+            status="completed",
+            total_rows=5,
+            imported_employees=3,
+            imported_schedules=12,
+            imported_services=4,
+            imported_employee_ids="[1,2,3]",
+            imported_schedule_ids="[10,11,12]",
+            error_count=0,
+            errors_json="[]",
+        )
+        session.add(log)
+        session.commit()
+        assert log.id is not None
+        assert log.filename == "employees.csv"
+
+    def test_defaults(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        log = ImportLog(owner_id=owner.id, filename="test.csv")
+        session.add(log)
+        session.commit()
+        assert log.status == "pending"
+        assert log.mode == "merge"
+        assert log.strict_mode is True
+
+    def test_query_by_status(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        session.add(ImportLog(owner_id=owner.id, filename="a.csv", status="completed"))
+        session.add(ImportLog(owner_id=owner.id, filename="b.csv", status="failed"))
+        session.commit()
+        logs = session.execute(
+            select(ImportLog).where(ImportLog.status == "completed")
+        ).scalars().all()
+        assert len(logs) == 1
 
 
 class TestRelationships:

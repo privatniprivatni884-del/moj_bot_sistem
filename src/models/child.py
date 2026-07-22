@@ -17,6 +17,26 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from src.models.base import Base, IdentifiedMixin, TimestampMixin
 
 
+class ImportLog(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "import_logs"
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
+    filename: Mapped[str] = mapped_column(String(500), default="")
+    format: Mapped[str] = mapped_column(String(10), default="csv")
+    mode: Mapped[str] = mapped_column(String(20), default="merge")
+    strict_mode: Mapped[bool] = mapped_column(Boolean, default=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    total_rows: Mapped[int] = mapped_column(Integer, default=0)
+    imported_employees: Mapped[int] = mapped_column(Integer, default=0)
+    imported_schedules: Mapped[int] = mapped_column(Integer, default=0)
+    imported_services: Mapped[int] = mapped_column(Integer, default=0)
+    imported_employee_ids: Mapped[str] = mapped_column(Text, default="")
+    imported_schedule_ids: Mapped[str] = mapped_column(Text, default="")
+    error_count: Mapped[int] = mapped_column(Integer, default=0)
+    errors_json: Mapped[str] = mapped_column(Text, default="")
+    reverted_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
 class Owner(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "owners"
 

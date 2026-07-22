@@ -4,8 +4,7 @@ from datetime import date, time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram import InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler
+from telegram import Update
 
 from src.models.child import Appointment
 
