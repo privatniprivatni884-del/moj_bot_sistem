@@ -21,7 +21,7 @@ BOT_DATA_PROPOSALS_KEY = "_edit_proposals"
 
 def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    return cfg.owner_id
+    return cfg.bot.owner_id
 
 
 async def edit_select_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -390,6 +390,7 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         proposal = {
             "appointment_id": appt_id,
             "owner_id": apt.owner_id,
+            "owner_telegram_id": load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id,
             "client_telegram_id": apt.client_telegram_id,
             "changes": dict(context.user_data.get("edit_changes", {})),
             "new_date": context.user_data.get("edit_new_date"),
@@ -563,7 +564,7 @@ async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TY
         # Notify owner
         try:
             await context.bot.send_message(
-                chat_id=proposal["owner_id"],
+                chat_id=proposal["owner_telegram_id"],
                 text=f"✅ Klijent je prihvatio izmenu termina #{appt_id}.",
             )
         except Exception:
@@ -600,7 +601,7 @@ async def client_reject_handler(update: Update, context: ContextTypes.DEFAULT_TY
 
         try:
             await context.bot.send_message(
-                chat_id=proposal["owner_id"],
+                chat_id=proposal["owner_telegram_id"],
                 text=f"❌ Klijent je otkazao termin #{appt_id} nakon predloga izmene.",
             )
         except Exception:

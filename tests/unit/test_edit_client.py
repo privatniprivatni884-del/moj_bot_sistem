@@ -29,6 +29,7 @@ def mock_context() -> MagicMock:
             1: {
                 "appointment_id": 1,
                 "owner_id": 1,
+                "owner_telegram_id": 999,
                 "client_telegram_id": 456,
                 "changes": {"date": True, "employee": True},
                 "new_date": date(2026, 8, 5),

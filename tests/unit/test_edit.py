@@ -50,7 +50,7 @@ def mock_appointment() -> MagicMock:
 class TestEditSelect:
     @patch("src.handlers.edit.load_config")
     async def test_select_appointment_shows_what_menu(self, mock_load, mock_update_cb_owner, mock_context, mock_appointment):
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
         session = AsyncMock()
         session.__aenter__.return_value = session
         result = MagicMock()
@@ -69,7 +69,7 @@ class TestEditSelect:
 
     @patch("src.handlers.edit.load_config")
     async def test_select_cancelled_appointment_shows_error(self, mock_load, mock_update_cb_owner, mock_context, mock_appointment):
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
         mock_appointment.status = "cancelled"
         session = AsyncMock()
         session.__aenter__.return_value = session
@@ -90,7 +90,7 @@ class TestEditSelect:
 class TestEditWhatMenu:
     @patch("src.handlers.edit.load_config")
     async def test_what_menu_shows_buttons(self, mock_load, mock_update_cb_owner, mock_context, mock_appointment):
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
         mock_update_cb_owner.callback_query.data = "edit_what:1"
         mock_context.user_data["edit_appointment_id"] = 1
 
@@ -116,7 +116,7 @@ class TestEditWhatMenu:
 class TestEditChange:
     @patch("src.handlers.edit.load_config")
     async def test_change_service_shows_services(self, mock_load, mock_update_cb_owner, mock_context, mock_appointment):
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
         mock_update_cb_owner.callback_query.data = "edit_svc:1"
         mock_context.user_data["edit_appointment_id"] = 1
 
@@ -143,7 +143,7 @@ class TestEditChange:
         mock_update_cb_owner.callback_query.data = "edit_svc_pick:1:2"
         mock_context.user_data["edit_appointment_id"] = 1
         mock_context.user_data["edit_changes"] = {}
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
 
         session = AsyncMock()
         session.__aenter__.return_value = session
@@ -175,7 +175,7 @@ class TestEditChange:
         session.execute = AsyncMock(return_value=result)
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
 
         from src.handlers.edit import edit_change_handler
         await edit_change_handler(mock_update_cb_owner, mock_context)
@@ -208,7 +208,7 @@ class TestEditChange:
         session.execute = AsyncMock(return_value=result)
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
 
         from src.handlers.edit import edit_pick_handler
         await edit_pick_handler(mock_update_cb_owner, mock_context)
@@ -230,7 +230,7 @@ class TestEditChange:
         session.execute = AsyncMock(return_value=result)
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
         mock_load.return_value.bot.services = [
             MagicMock(name="Šišanje", duration_minutes=30, price=15.0, id=1),
         ]
@@ -255,7 +255,7 @@ class TestEditChange:
         session.execute = AsyncMock(side_effect=[emp_result, apt_result])
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
 
         from src.handlers.edit import edit_pick_handler
         await edit_pick_handler(mock_update_cb_owner, mock_context)
@@ -281,7 +281,7 @@ class TestEditChange:
         session.execute = AsyncMock(side_effect=[result, emp_result, emp_result])
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
 
         from src.handlers.edit import edit_change_handler
         await edit_change_handler(mock_update_cb_owner, mock_context)
@@ -346,7 +346,7 @@ class TestEditSubmit:
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.bot_data["_edit_proposals"] = {}
-        mock_load.return_value.owner_id = 999
+        mock_load.return_value.bot.owner_id = 999
 
         from src.handlers.edit import edit_submit_handler
         await edit_submit_handler(mock_update_cb_owner, mock_context)
