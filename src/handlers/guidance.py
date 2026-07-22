@@ -7,7 +7,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config
-from src.models.child import Employee, EmployeeSchedule, Owner, Service
+from src.models.child import Appointment, Employee, EmployeeSchedule, Owner, Service
 from src.services.guidance import is_guidance_active, resolve_role
 
 logger = logging.getLogger(__name__)
@@ -106,9 +106,42 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
         from src.handlers.employees import cmd_list_employees
         await cmd_list_employees(query.message, context)
     elif action == "appointments":
-        await query.edit_message_text("Funkcija u pripremi.")
+        from datetime import date
+        sm = context.bot_data.get("_sessionmaker")
+        if not sm:
+            await query.edit_message_text("Baza nije dostupna.")
+            return
+        owner_id = context.bot_data.get("_owner_db_id")
+        if not owner_id:
+            await query.edit_message_text("Niste prepoznati kao vlasnik.")
+            return
+        async with sm() as session:
+            result = await session.execute(
+                select(Appointment)
+                .where(Appointment.owner_id == owner_id)
+                .where(Appointment.appointment_date >= date.today())
+                .where(Appointment.status == "confirmed")
+                .order_by(Appointment.appointment_date, Appointment.start_time)
+            )
+            apts = result.scalars().all()
+        if not apts:
+            await query.edit_message_text("Nema predstojećih termina.")
+            return
+        lines = ["📋 Predstojeći termini:", ""]
+        for a in apts:
+            d = a.appointment_date.strftime("%d.%m.%Y")
+            t = a.start_time.strftime("%H:%M")
+            lines.append(f"• {d} {t} — {a.client_name}")
+        await query.edit_message_text("\n".join(lines))
     elif action == "settings":
-        await query.edit_message_text("Funkcija u pripremi.")
+        await query.edit_message_text(
+            "⚙️ Podešavanja:\n\n"
+            "/dodaj_zaposlenog — Dodaj zaposlenog\n"
+            "/blokiraj — Blokiraj klijenta\n"
+            "/neradni_dan — Postavi neradni dan\n"
+            "/backup — Backup baze\n"
+            "/promocija — Pošalji promociju"
+        )
 
 
 async def _handle_employee_help_action(query, context: ContextTypes.DEFAULT_TYPE, action: str) -> None:

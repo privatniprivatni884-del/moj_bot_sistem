@@ -40,6 +40,8 @@ logger = logging.getLogger(__name__)
 OWNER_KEYBOARD = ReplyKeyboardMarkup(
     [
         ["📅 Zakaži termin", "❌ Otkaži termin"],
+        ["📋 Termini", "🛠 Usluge"],
+        ["📊 Izveštaji", "⚙️ Podešavanja"],
     ],
     resize_keyboard=True,
 )
@@ -105,7 +107,87 @@ MENU_HANDLERS: dict[str, str | None] = {
     "📋 Usluge": "services",
     "📅 Zakaži termin": None,
     "❌ Otkaži termin": None,
+    "📋 Termini": None,
+    "🛠 Usluge": None,
+    "📊 Izveštaji": None,
+    "⚙️ Podešavanja": None,
 }
+
+
+async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from src.models.child import Appointment
+
+    user = update.effective_user
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    if not user or user.id != cfg.bot.owner_id:
+        return
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Greška: baza podataka nije dostupna.")
+        return
+    today = date.today()
+    async with sm() as session:
+        result = await session.execute(
+            select(Appointment)
+            .where(Appointment.owner_id == context.bot_data.get("_owner_db_id"))
+            .where(Appointment.appointment_date >= today)
+            .where(Appointment.status == "confirmed")
+            .order_by(Appointment.appointment_date, Appointment.start_time)
+        )
+        apts = result.scalars().all()
+    if not apts:
+        await update.message.reply_text("Nema predstojećih termina.")
+        return
+    lines = ["📋 Predstojeći termini:", ""]
+    for a in apts:
+        date_str = a.appointment_date.strftime("%d.%m.%Y")
+        time_str = a.start_time.strftime("%H:%M")
+        name = a.client_name or "nepoznato"
+        lines.append(f"• {date_str} {time_str} — {name}")
+    await update.message.reply_text("\n".join(lines))
+
+
+async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "🛠 Upravljanje uslugama:\n\n"
+        "/dodaj_usluga <naziv> <min> <cena> — Dodaj uslugu\n"
+        "/obrisi_usluga <id> — Obriši uslugu\n"
+        "/neostvareni_zahtevi — Pregled neostvarenih zahteva\n"
+        "/obavesti_klijente <usluga> — Obavesti klijente\n"
+        "/promocija <tekst> — Pošalji promociju"
+    )
+
+
+async def show_owner_reports(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "📊 Izveštaji:\n\n"
+        "/dnevni_izvestaj — Današnji izveštaj\n"
+        "/statistika — Statistika\n"
+        "/moji_klijenti — Lista klijenata\n"
+        "/backup — Backup baze"
+    )
+
+
+async def show_owner_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "⚙️ Podešavanja:\n\n"
+        "👤 Zaposleni:\n"
+        "  /dodaj_zaposlenog <ime> [@telegram]\n"
+        "  /ukloni_zaposlenog <id>\n"
+        "  /lista_zaposlenih\n"
+        "  /raspored_zaposlenog <id>\n\n"
+        "🚫 Blokade:\n"
+        "  /blokiraj <telegram_id> [razlog]\n"
+        "  /odblokiraj <telegram_id>\n"
+        "  /lista_blokiranih\n\n"
+        "📅 Izuzeci rasporeda:\n"
+        "  /neradni_dan <datum>\n"
+        "  /radni_dan <datum> <od> <do>"
+    )
 
 
 async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -116,6 +198,14 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await show_my_appointments(update, context)
     elif text == "📋 Usluge":
         await show_services(update, context)
+    elif text == "📋 Termini":
+        await show_owner_appointments(update, context)
+    elif text == "🛠 Usluge":
+        await show_owner_services_menu(update, context)
+    elif text == "📊 Izveštaji":
+        await show_owner_reports(update, context)
+    elif text == "⚙️ Podešavanja":
+        await show_owner_settings(update, context)
 
 
 _REMINDER_TASKS: list[asyncio.Task] = []

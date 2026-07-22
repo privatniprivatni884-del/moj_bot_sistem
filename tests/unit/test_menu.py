@@ -1,25 +1,38 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from telegram import ReplyKeyboardMarkup
 
-from src.bot.child import CLIENT_KEYBOARD, MENU_HANDLERS, OWNER_KEYBOARD, on_menu_text
+from src.bot.child import (
+    CLIENT_KEYBOARD,
+    MENU_HANDLERS,
+    OWNER_KEYBOARD,
+    on_menu_text,
+    show_owner_appointments,
+    show_owner_reports,
+    show_owner_services_menu,
+    show_owner_settings,
+)
 
 
 def _collect_keyboard_texts(kb: ReplyKeyboardMarkup) -> set[str]:
     return {btn.text for row in kb.keyboard for btn in row}
 
 
-class TestKeyboards:
-    def test_owner_keyboard_has_only_implemented_buttons(self):
-        texts = _collect_keyboard_texts(OWNER_KEYBOARD)
-        assert texts == {"📅 Zakaži termin", "❌ Otkaži termin"}
+OWNER_BUTTONS = {"📅 Zakaži termin", "❌ Otkaži termin", "📋 Termini", "🛠 Usluge", "📊 Izveštaji", "⚙️ Podešavanja"}
+CLIENT_BUTTONS = {"📋 Usluge", "📅 Zakaži termin", "❌ Otkaži termin"}
 
-    def test_client_keyboard_has_only_implemented_buttons(self):
+
+class TestKeyboards:
+    def test_owner_keyboard_has_expected_buttons(self):
+        texts = _collect_keyboard_texts(OWNER_KEYBOARD)
+        assert texts == OWNER_BUTTONS
+
+    def test_client_keyboard_has_expected_buttons(self):
         texts = _collect_keyboard_texts(CLIENT_KEYBOARD)
-        assert texts == {"📋 Usluge", "📅 Zakaži termin", "❌ Otkaži termin"}
+        assert texts == CLIENT_BUTTONS
 
     def test_all_keyboard_buttons_in_menu_handlers(self):
         owner = _collect_keyboard_texts(OWNER_KEYBOARD)
@@ -32,6 +45,11 @@ class TestKeyboards:
         all_texts = _collect_keyboard_texts(OWNER_KEYBOARD) | _collect_keyboard_texts(CLIENT_KEYBOARD)
         for t in MENU_HANDLERS:
             assert t in all_texts, f"{t} in MENU_HANDLERS but not in any keyboard"
+
+    def test_owner_has_more_buttons_than_client(self):
+        owner = _collect_keyboard_texts(OWNER_KEYBOARD)
+        client = _collect_keyboard_texts(CLIENT_KEYBOARD)
+        assert len(owner) > len(client)
 
     def test_no_placeholder_function(self):
         import src.bot.child as child_mod
@@ -66,3 +84,121 @@ class TestOnMenuText:
         with patch("src.bot.child.show_services") as mock:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_termini(self, update_context):
+        update, context = update_context
+        update.message.text = "📋 Termini"
+        with patch("src.bot.child.show_owner_appointments") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_usluge_menu(self, update_context):
+        update, context = update_context
+        update.message.text = "🛠 Usluge"
+        with patch("src.bot.child.show_owner_services_menu") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_izvestaji(self, update_context):
+        update, context = update_context
+        update.message.text = "📊 Izveštaji"
+        with patch("src.bot.child.show_owner_reports") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_podesavanja(self, update_context):
+        update, context = update_context
+        update.message.text = "⚙️ Podešavanja"
+        with patch("src.bot.child.show_owner_settings") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+
+class TestOwnerAppointments:
+    @pytest.fixture
+    def update_context(self):
+        update = MagicMock()
+        update.effective_user.id = 123
+        update.message.text = ""
+        update.message.reply_text = AsyncMock()
+        context = MagicMock()
+        context.bot_data = {"_bot_id": "config", "_owner_db_id": 1}
+        return update, context
+
+    async def test_owner_requires_auth(self, update_context):
+        update, context = update_context
+        update.effective_user.id = 999
+        with patch("src.bot.child.load_config") as mock_cfg:
+            mock_cfg.return_value.bot.owner_id = 123
+            await show_owner_appointments(update, context)
+        update.message.reply_text.assert_not_called()
+
+    async def test_owner_shows_no_appointments(self, update_context):
+        update, context = update_context
+        with patch("src.bot.child.load_config") as mock_cfg, \
+             patch("sqlalchemy.select"):
+            mock_cfg.return_value.bot.owner_id = 123
+            mock_result = MagicMock()
+            mock_result.scalars.return_value.all.return_value = []
+            mock_execute = AsyncMock(return_value=mock_result)
+            mock_session = MagicMock()
+            mock_session.execute = mock_execute
+            mock_sessionmaker = MagicMock()
+            mock_sessionmaker.return_value.__aenter__.return_value = mock_session
+            context.bot_data["_sessionmaker"] = mock_sessionmaker
+            await show_owner_appointments(update, context)
+        update.message.reply_text.assert_awaited_once_with("Nema predstojećih termina.")
+
+    async def test_owner_shows_appointments(self, update_context):
+        update, context = update_context
+        with patch("src.bot.child.load_config") as mock_cfg, \
+             patch("sqlalchemy.select"):
+            mock_cfg.return_value.bot.owner_id = 123
+            mock_apt = MagicMock()
+            mock_apt.appointment_date.strftime.return_value = "22.07.2026"
+            mock_apt.start_time.strftime.return_value = "10:00"
+            mock_apt.client_name = "Marko"
+            mock_result = MagicMock()
+            mock_result.scalars.return_value.all.return_value = [mock_apt]
+            mock_execute = AsyncMock(return_value=mock_result)
+            mock_session = MagicMock()
+            mock_session.execute = mock_execute
+            mock_sessionmaker = MagicMock()
+            mock_sessionmaker.return_value.__aenter__.return_value = mock_session
+            context.bot_data["_sessionmaker"] = mock_sessionmaker
+            await show_owner_appointments(update, context)
+        update.message.reply_text.assert_awaited_once()
+        text = update.message.reply_text.call_args[0][0]
+        assert "22.07.2026" in text
+        assert "Marko" in text
+
+
+class TestOwnerMenuTexts:
+    @pytest.fixture
+    def update_msg(self):
+        update = MagicMock()
+        update.message.text = ""
+        update.message.reply_text = AsyncMock()
+        return update
+
+    async def test_services_menu(self, update_msg):
+        context = MagicMock()
+        await show_owner_services_menu(update_msg, context)
+        text = update_msg.message.reply_text.call_args[0][0]
+        assert "/dodaj_usluga" in text
+        assert "/obrisi_usluga" in text
+
+    async def test_reports_menu(self, update_msg):
+        context = MagicMock()
+        await show_owner_reports(update_msg, context)
+        text = update_msg.message.reply_text.call_args[0][0]
+        assert "/dnevni_izvestaj" in text
+        assert "/backup" in text
+
+    async def test_settings_menu(self, update_msg):
+        context = MagicMock()
+        await show_owner_settings(update_msg, context)
+        text = update_msg.message.reply_text.call_args[0][0]
+        assert "/dodaj_zaposlenog" in text
+        assert "/blokiraj" in text
+        assert "/neradni_dan" in text
