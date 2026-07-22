@@ -73,13 +73,6 @@ class TestClientAccept:
         mock_update_cb_client.callback_query.data = "client_edit_accept:1"
         mock_load.return_value.entity_id = 1
 
-        async def mock_execute(stmt):
-            result = MagicMock()
-            if hasattr(stmt, 'where') and any('edit_proposals' in str(c) for c in stmt.whereclause.clauses):
-                pass
-            result.scalar_one_or_none.return_value = mock_appointment
-            return result
-
         session = AsyncMock()
         session.__aenter__.return_value = session
         session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment)))

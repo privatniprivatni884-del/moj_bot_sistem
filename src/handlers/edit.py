@@ -541,6 +541,7 @@ async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TY
                         "Nažalost, termin je već zauzet. "
                         "Molimo vas da kontaktirate salon za dogovor oko novog termina."
                     )
+                    proposals.pop(appt_id, None)
                     return
 
         # Apply changes
