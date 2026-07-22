@@ -12,6 +12,16 @@ from src.database import get_sessionmaker
 from src.handlers.backup_cmd import backup_handler
 from src.handlers.blacklist import block_handler, list_blocked_handler, unblock_handler
 from src.handlers.booking import booking_callback_handler, show_services_for_booking
+from src.handlers.bulk_import import (
+    export_handler,
+    import_callback_handler,
+    import_file_handler,
+    import_handler,
+    import_log_handler,
+    template_csv_handler,
+    template_json_handler,
+    undo_import_handler,
+)
 from src.handlers.cancel import cancel_callback_handler, cancel_handler, show_my_appointments
 from src.handlers.client_commands import (
     client_handler,
@@ -126,6 +136,7 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
     from datetime import date
 
     from sqlalchemy import select
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
     from src.models.child import Appointment
 
@@ -150,13 +161,15 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
     if not apts:
         await update.message.reply_text("Nema predstojećih termina.")
         return
-    lines = ["📋 Predstojeći termini:", ""]
     for a in apts:
         date_str = a.appointment_date.strftime("%d.%m.%Y")
         time_str = a.start_time.strftime("%H:%M")
         name = a.client_name or "nepoznato"
-        lines.append(f"• {date_str} {time_str} — {name}")
-    await update.message.reply_text("\n".join(lines))
+        text = f"📅 {date_str} {time_str}\n👤 {name}"
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("✏️ Izmeni", callback_data=f"edit_sel:{a.id}")],
+        ])
+        await update.message.reply_text(text, reply_markup=kb)
 
 
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -346,6 +359,37 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(modify_day_handler)
     app.add_handler(list_overrides_handler)
     app.add_handler(delete_override_handler)
+    app.add_handler(import_handler)
+    app.add_handler(import_callback_handler)
+    app.add_handler(import_file_handler)
+    app.add_handler(export_handler)
+    app.add_handler(template_csv_handler)
+    app.add_handler(template_json_handler)
+    app.add_handler(import_log_handler)
+    app.add_handler(undo_import_handler)
+    from src.handlers.edit import (
+        client_accept_callback,
+        client_reject_callback,
+        edit_cancel_callback,
+        edit_change_callback,
+        edit_done_callback,
+        edit_pick_callback,
+        edit_reason_text,
+        edit_select_callback,
+        edit_submit_callback,
+        edit_what_callback,
+    )
+
+    app.add_handler(edit_select_callback)
+    app.add_handler(edit_what_callback)
+    app.add_handler(edit_change_callback)
+    app.add_handler(edit_pick_callback)
+    app.add_handler(edit_done_callback)
+    app.add_handler(edit_submit_callback)
+    app.add_handler(edit_cancel_callback)
+    app.add_handler(edit_reason_text)
+    app.add_handler(client_accept_callback)
+    app.add_handler(client_reject_callback)
     return app
 
 
