@@ -299,7 +299,7 @@ Cilj: Python okruženje spremno, AES256 enkripcija radi, create_bot.sh kreira bo
 | 1-2 | Više lokacija | Ja (Dev) | Ja (test_locations.py) | Ti (PO) |
 | 2-3 | Booking horizon | Ja (Dev, + subagent za review) | Ja (test_scheduler.py) | Ti (PO) |
 | 3-4 | Onboarding flow | Ja (Dev, + subagent za security review) | Ja (test_onboarding.py) | Ti (PO) |
-| 4-5 | Online plaćanje (placeholder) | Ja (Dev) | — (placeholder) | Ti (PO) |
+| 4-5 | ~~Online plaćanje (placeholder)~~ | ~~Skipped~~ | ~~—~~ | ~~PO odobrio preskakanje~~ |
 | 5-6 | Izmena termina (opciono) | Ja (Dev, + subagent za review) | Ja (test_booking.py) | Ti (PO) |
 | 6-7 | Ručni test | Ti (QA) | — | Ti — potvrđuješ |
 
