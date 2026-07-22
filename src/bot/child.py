@@ -29,6 +29,14 @@ from src.handlers.guidance import guidance_text_handler, help_callback_handler, 
 from src.handlers.notify_clients import notify_clients_handler
 from src.handlers.promotion import promotion_callback_handler, promotion_handler
 from src.handlers.report import daily_report_handler
+from src.handlers.schedule_override import (
+    delete_override_handler,
+    list_overrides_handler,
+    modify_day_handler,
+    non_working_day_handler,
+    non_working_period_handler,
+    working_day_handler,
+)
 from src.handlers.services import add_service_handler, remove_service_handler
 from src.handlers.unmet_demand import unmet_demand_handler
 from src.services.auth import UserScope, resolve_scope
@@ -185,8 +193,12 @@ async def show_owner_settings(update: Update, context: ContextTypes.DEFAULT_TYPE
         "  /odblokiraj <telegram_id>\n"
         "  /lista_blokiranih\n\n"
         "📅 Izuzeci rasporeda:\n"
-        "  /neradni_dan <datum>\n"
-        "  /radni_dan <datum> <od> <do>"
+        "  /neradni_dan <datum> — neradni dan\n"
+        "  /neradni_period <od> <do> — period neradnih dana\n"
+        "  /radni_dan <datum> <od> <do> — vanredni radni dan\n"
+        "  /izmeni_dan <datum> <od> <do> — izmena radnog vremena\n"
+        "  /raspored_override — pregled izuzetaka\n"
+        "  /obrisi_izuzetak <datum> — briše izuzetak"
     )
 
 
@@ -328,6 +340,12 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(notify_clients_handler)
     app.add_handler(promotion_handler)
     app.add_handler(promotion_callback_handler)
+    app.add_handler(non_working_day_handler)
+    app.add_handler(non_working_period_handler)
+    app.add_handler(working_day_handler)
+    app.add_handler(modify_day_handler)
+    app.add_handler(list_overrides_handler)
+    app.add_handler(delete_override_handler)
     return app
 
 

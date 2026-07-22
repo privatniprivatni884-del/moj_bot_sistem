@@ -10,10 +10,18 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Upda
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from src.config import load_config
-from src.models.child import Appointment, Employee, EmployeeSchedule, Owner, Service
+from src.models.child import (
+    Appointment,
+    Employee,
+    EmployeeSchedule,
+    Owner,
+    ScheduleOverride,
+    Service,
+)
 from src.services.client_history import update_client_history
 from src.services.feature_request import log_feature_request
 from src.services.scheduler import (
+    DayOverride,
     ServiceConfig,
     Slot,
     WorkingHours,
@@ -380,14 +388,34 @@ async def _get_available_slots(cfg, day: date, context: ContextTypes.DEFAULT_TYP
     wh = [WorkingHours(sch.day_of_week, _parse_time(sch.start_time), _parse_time(sch.end_time)) for sch in cfg.bot.schedule]
     service = context.user_data["selected_service"]
     svc_cfg = ServiceConfig(service.name, service.duration_minutes, service.price, getattr(service, "buffer_minutes", 0))
+    overrides = await _get_overrides(context, day)
     emp_id = context.user_data.get("selected_employee_id")
     if emp_id and emp_id != "any":
         sm = context.bot_data.get("_sessionmaker")
         emp_hours = await _get_employee_hours(sm, emp_id) if sm else None
         existing = await _get_existing_slots(cfg, day, context, employee_id=emp_id)
-        return generate_slots(day, svc_cfg, wh, existing, employee_hours=emp_hours or None)
+        return generate_slots(day, svc_cfg, wh, existing, overrides=overrides, employee_hours=emp_hours or None)
     existing = await _get_existing_slots(cfg, day, context)
-    return generate_slots(day, svc_cfg, wh, existing)
+    return generate_slots(day, svc_cfg, wh, existing, overrides=overrides)
+
+
+async def _get_overrides(context: ContextTypes.DEFAULT_TYPE, day: date) -> list[DayOverride]:
+    sm = context.bot_data.get("_sessionmaker")
+    owner_id = context.bot_data.get("_owner_db_id")
+    if not sm or not owner_id:
+        return []
+    async with sm() as session:
+        result = await session.execute(
+            select(ScheduleOverride).where(
+                ScheduleOverride.owner_id == owner_id,
+                ScheduleOverride.override_date == day,
+            )
+        )
+        rows = result.scalars().all()
+    return [
+        DayOverride(date=ov.override_date, is_closed=ov.is_closed, start=ov.start_time, end=ov.end_time)
+        for ov in rows
+    ]
 
 
 async def _get_existing_slots(cfg, day: date, context: ContextTypes.DEFAULT_TYPE, employee_id: int | None = None) -> list[Slot]:
