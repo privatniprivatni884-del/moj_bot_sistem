@@ -27,7 +27,7 @@ def create_config(
 
     cfg = {
         "bot": {
-            "token": encrypted,
+            "token_encrypted": encrypted,
             "owner_id": owner_id,
             "template": template,
             "timezone": "Europe/Belgrade",

@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.config import Config
+from src.models.child import Owner, Schedule, Service
+
+logger = logging.getLogger(__name__)
+
+
+async def sync_config_to_db(cfg: Config, session: AsyncSession) -> Owner | None:
+    telegram_id = cfg.bot.owner_id
+    result = await session.execute(select(Owner).where(Owner.telegram_id == telegram_id))
+    owner = result.scalar_one_or_none()
+
+    if owner is None:
+        owner = Owner(
+            telegram_id=telegram_id,
+            name=f"Owner {telegram_id}",
+            timezone=cfg.bot.timezone,
+            language=cfg.bot.language,
+        )
+        session.add(owner)
+        await session.flush()
+
+    await _sync_services(cfg, session, owner)
+    await _sync_schedules(cfg, session, owner)
+
+    await session.commit()
+    await session.refresh(owner)
+    logger.info("Synced config to DB for owner %s", telegram_id)
+    return owner
+
+
+async def _sync_services(cfg: Config, session: AsyncSession, owner: Owner) -> None:
+    result = await session.execute(select(Service.name).where(Service.owner_id == owner.id))
+    existing = {row[0] for row in result.all()}
+
+    for svc in cfg.bot.services:
+        if svc.name not in existing:
+            service = Service(
+                owner_id=owner.id,
+                name=svc.name,
+                description=svc.description,
+                duration_minutes=svc.duration_minutes,
+                price=svc.price,
+            )
+            session.add(service)
+
+
+async def _sync_schedules(cfg: Config, session: AsyncSession, owner: Owner) -> None:
+    result = await session.execute(
+        select(Schedule.day_of_week, Schedule.start_time, Schedule.end_time)
+        .where(Schedule.owner_id == owner.id)
+    )
+    existing = {(row[0], row[1], row[2]) for row in result.all()}
+
+    for sch in cfg.bot.schedule:
+        from datetime import time
+
+        parts_start = sch.start_time.split(":")
+        parts_end = sch.end_time.split(":")
+        st = time(int(parts_start[0]), int(parts_start[1]))
+        et = time(int(parts_end[0]), int(parts_end[1]))
+        if (sch.day_of_week, st, et) not in existing:
+            schedule = Schedule(
+                owner_id=owner.id,
+                day_of_week=sch.day_of_week,
+                start_time=st,
+                end_time=et,
+            )
+            session.add(schedule)

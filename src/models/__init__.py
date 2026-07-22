@@ -1,7 +1,52 @@
-# ruff: noqa: F401
-# TODO: Expose all model classes when SQLAlchemy sprint starts
-
 from src.models.base import Base, TimestampMixin
-from src.models.child import ChildBotSchema
-from src.models.father import FatherBotSchema
-from src.models.godfather import GodfatherSchema
+from src.models.child import (
+    Appointment,
+    Blacklist,
+    ClientHistory,
+    Employee,
+    FeatureRequest,
+    Owner,
+    Schedule,
+    ScheduleOverride,
+    Service,
+    UnmetDemand,
+)
+from src.models.father import (
+    FATHER_SCHEMA,
+    AnalyticsAggregate,
+    BotDeployment,
+    BotRegistry,
+    DailyReport,
+    ExtensionLog,
+    MonthlyReport,
+)
+from src.models.godfather import (
+    GODFATHER_SCHEMA,
+    FeatureRequestLog,
+    SystemReport,
+)
+
+__all__ = [
+    "Base",
+    "TimestampMixin",
+    "Owner",
+    "Service",
+    "Schedule",
+    "ScheduleOverride",
+    "Employee",
+    "Appointment",
+    "ClientHistory",
+    "UnmetDemand",
+    "FeatureRequest",
+    "Blacklist",
+    "BotRegistry",
+    "DailyReport",
+    "AnalyticsAggregate",
+    "ExtensionLog",
+    "MonthlyReport",
+    "BotDeployment",
+    "FATHER_SCHEMA",
+    "SystemReport",
+    "FeatureRequestLog",
+    "GODFATHER_SCHEMA",
+]

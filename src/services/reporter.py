@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
+
+from sqlalchemy import func, select
+
+from src.models.child import Appointment, ClientHistory, FeatureRequest, UnmetDemand
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from telegram.ext import Application
+
+
+@dataclass
+class ReportData:
+    text: str
+    total_appointments: int = 0
+    cancellations: int = 0
+    completed: int = 0
+    no_shows: int = 0
+    new_clients: int = 0
+    revenue: float = 0.0
+
+logger = logging.getLogger(__name__)
+
+REPORT_HOUR = 22  # 22:00
+
+
+async def daily_report_loop(app: Application) -> None:
+    while True:
+        now = datetime.now()
+        target = now.replace(hour=REPORT_HOUR, minute=0, second=0, microsecond=0)
+        if now > target:
+            target += timedelta(days=1)
+        wait = (target - now).total_seconds()
+        logger.info("Next daily report at %s (in %d seconds)", target.isoformat(), wait)
+        await asyncio.sleep(wait)
+
+        try:
+            owner_id = app.bot_data.get("_owner_id")
+            if not owner_id:
+                logger.warning("No owner_id set, skipping daily report")
+                continue
+            result = await generate_daily_report(
+                app.bot_data["_sessionmaker"],
+                app.bot_data.get("_owner_db_id"),
+            )
+            if isinstance(result, str):
+                await app.bot.send_message(chat_id=owner_id, text=result)
+            else:
+                await app.bot.send_message(chat_id=owner_id, text=result.text)
+                from src.services.registry_client import send_report_to_father
+                await send_report_to_father(
+                    app.bot_data.get("_bot_id", "config"),
+                    result.total_appointments,
+                    result.new_clients,
+                    result.revenue,
+                    result.no_shows,
+                )
+        except Exception:
+            logger.exception("Daily report failed")
+
+
+async def generate_daily_report(
+    sm: async_sessionmaker[AsyncSession],
+    owner_id: int | None,
+) -> ReportData | str:
+    if not sm:
+        return "Dnevni izveštaj: baza nije dostupna."
+
+    today = date.today()
+
+    async with sm() as session:
+        new_bookings = await session.scalar(
+            select(func.count(Appointment.id)).where(
+                Appointment.owner_id == owner_id,
+                func.date(Appointment.created_at) == today,
+                Appointment.status == "confirmed",
+            )
+        ) or 0
+
+        cancellations = await session.scalar(
+            select(func.count(Appointment.id)).where(
+                Appointment.owner_id == owner_id,
+                func.date(Appointment.created_at) == today,
+                Appointment.status == "cancelled",
+            )
+        ) or 0
+
+        completed = await session.scalar(
+            select(func.count(Appointment.id)).where(
+                Appointment.owner_id == owner_id,
+                func.date(Appointment.appointment_date) == today,
+                Appointment.status == "completed",
+            )
+        ) or 0
+
+        no_shows = await session.scalar(
+            select(func.count(Appointment.id)).where(
+                Appointment.owner_id == owner_id,
+                func.date(Appointment.appointment_date) == today,
+                Appointment.status == "no_show",
+            )
+        ) or 0
+
+        total_spent = await session.scalar(
+            select(func.coalesce(func.sum(ClientHistory.total_spent), 0)).where(
+                ClientHistory.owner_id == owner_id,
+            )
+        ) or 0.0
+
+        new_clients_today = await session.scalar(
+            select(func.count(ClientHistory.id)).where(
+                ClientHistory.owner_id == owner_id,
+                func.date(ClientHistory.first_visit) == today,
+            )
+        ) or 0
+
+        clients = (
+            await session.execute(
+                select(ClientHistory)
+                .where(ClientHistory.owner_id == owner_id)
+                .order_by(ClientHistory.total_visits.desc())
+                .limit(10)
+            )
+        ).scalars().all()
+
+        unmet = await session.scalar(
+            select(func.count(UnmetDemand.id)).where(
+                UnmetDemand.owner_id == owner_id,
+                func.date(UnmetDemand.created_at) == today,
+            )
+        ) or 0
+
+        features = await session.scalar(
+            select(func.count(FeatureRequest.id)).where(
+                FeatureRequest.owner_id == owner_id,
+                func.date(FeatureRequest.created_at) == today,
+            )
+        ) or 0
+
+    lines = [
+        f"📊 Dnevni izveštaj — {today.strftime('%d.%m.%Y')}",
+        "",
+        "📋 Statistika:",
+        f"  • Novih termina: {new_bookings}",
+        f"  • Otkazanih: {cancellations}",
+        f"  • Dolazaka: {completed}",
+        f"  • Nedolazaka: {no_shows}",
+        f"  • Novih klijenata: {new_clients_today}",
+        f"  • Ukupna potrošnja: {total_spent:.2f}€",
+        "",
+        "👤 Klijenti (top 10):",
+    ]
+    for c in clients:
+        lines.append(f"  • {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f}€)")
+
+    if unmet > 0 or features > 0:
+        lines.extend([
+            "",
+            "⚠️  Nepročitano:",
+        ])
+        if unmet:
+            lines.append(f"  • {unmet} neprepoznatih poruka")
+        if features:
+            lines.append(f"  • {features} detektovanih ograničenja")
+
+    return ReportData(
+        text="\n".join(lines),
+        total_appointments=new_bookings,
+        cancellations=cancellations,
+        completed=completed,
+        no_shows=no_shows,
+        new_clients=new_clients_today,
+        revenue=total_spent,
+    )

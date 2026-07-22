@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+from datetime import time
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from src.config import Config
+from src.models.base import Base
+from src.models.child import Schedule, Service
+from src.services.onboarding import sync_config_to_db
+
+
+def _child_tables():
+    names = {
+        "owners", "services", "schedules", "schedule_overrides",
+        "employees", "appointments", "client_history",
+        "unmet_demands", "feature_requests", "blacklist",
+    }
+    return [t for n, t in Base.metadata.tables.items() if n in names]
+
+
+@pytest_asyncio.fixture
+async def session():
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    async with engine.begin() as conn:
+        for table in _child_tables():
+            await conn.run_sync(table.create)
+    async with AsyncSession(engine) as s:
+        yield s
+
+
+@pytest.fixture
+def sample_config():
+    return Config(
+        bot={
+            "token_encrypted": "tok",
+            "owner_id": 123,
+            "timezone": "Europe/Belgrade",
+            "language": "sr",
+            "services": [
+                {"name": "Šišanje", "duration_minutes": 30, "price": 15.0},
+                {"name": "Brada", "duration_minutes": 15, "price": 10.0},
+            ],
+            "schedule": [
+                {"day_of_week": 1, "start_time": "09:00", "end_time": "17:00"},
+            ],
+        },
+    )
+
+
+class TestSyncConfigToDb:
+    async def test_creates_owner(self, session, sample_config):
+        owner = await sync_config_to_db(sample_config, session)
+        assert owner is not None
+        assert owner.telegram_id == 123
+        assert owner.timezone == "Europe/Belgrade"
+
+    async def test_creates_services(self, session, sample_config):
+        owner = await sync_config_to_db(sample_config, session)
+        result = await session.execute(
+            select(Service).where(Service.owner_id == owner.id),
+        )
+        services = result.scalars().all()
+        assert len(services) == 2
+        names = {s.name for s in services}
+        assert names == {"Šišanje", "Brada"}
+
+    async def test_creates_schedule(self, session, sample_config):
+        owner = await sync_config_to_db(sample_config, session)
+        result = await session.execute(
+            select(Schedule).where(Schedule.owner_id == owner.id),
+        )
+        schedules = result.scalars().all()
+        assert len(schedules) == 1
+        assert schedules[0].day_of_week == 1
+        assert schedules[0].start_time == time(9, 0)
+        assert schedules[0].end_time == time(17, 0)
+
+    async def test_skips_if_owner_exists(self, session, sample_config):
+        owner1 = await sync_config_to_db(sample_config, session)
+        owner2 = await sync_config_to_db(sample_config, session)
+        assert owner1.id == owner2.id
+
+    async def test_services_empty_by_default(self, session):
+        cfg = Config(bot={"token_encrypted": "tok", "owner_id": 999})
+        owner = await sync_config_to_db(cfg, session)
+        result = await session.execute(
+            select(Service).where(Service.owner_id == owner.id),
+        )
+        assert result.scalars().all() == []

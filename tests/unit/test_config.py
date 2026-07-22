@@ -89,7 +89,7 @@ class TestLoadConfig:
         with open(cfg_path, "w") as f:
             toml.dump(cfg_data, f)
 
-        monkeypatch.setenv("BOT_TOKEN", "env_token")
+        monkeypatch.setenv("BOT_TOKEN_ENCRYPTED", "env_token")
         result = load_config("bot")
         assert result.bot.token_encrypted == "env_token"
 
@@ -117,3 +117,62 @@ class TestLoadConfig:
 
         with pytest.raises(FileNotFoundError, match="nonexistent"):
             load_config("nonexistent")
+
+    def test_loads_services_from_config(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        cfg_data = {
+            "bot": {
+                "token": "tok",
+                "owner_id": 1,
+                "services": [
+                    {"name": "Šišanje", "duration_minutes": 30, "price": 15.0},
+                    {"name": "Brada", "duration_minutes": 15, "price": 10.0},
+                ],
+            },
+        }
+        cfg_path = config_dir / "bot.toml"
+        with open(cfg_path, "w") as f:
+            toml.dump(cfg_data, f)
+
+        result = load_config("bot")
+        assert len(result.bot.services) == 2
+        assert result.bot.services[0].name == "Šišanje"
+        assert result.bot.services[0].duration_minutes == 30
+        assert result.bot.services[1].price == 10.0
+
+    def test_loads_schedule_from_config(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        cfg_data = {
+            "bot": {
+                "token": "tok",
+                "owner_id": 1,
+                "schedule": [
+                    {"day_of_week": 1, "start_time": "09:00", "end_time": "17:00"},
+                    {"day_of_week": 3, "start_time": "10:00", "end_time": "18:00"},
+                ],
+            },
+        }
+        cfg_path = config_dir / "bot.toml"
+        with open(cfg_path, "w") as f:
+            toml.dump(cfg_data, f)
+
+        result = load_config("bot")
+        assert len(result.bot.schedule) == 2
+        assert result.bot.schedule[0].day_of_week == 1
+        assert result.bot.schedule[0].start_time == "09:00"
+
+    def test_services_default_empty_list(self):
+        cfg = BotConfig(token_encrypted="tok", owner_id=1)
+        assert cfg.services == []
+        assert cfg.schedule == []
+
+    def test_schedule_item_time_strings(self):
+        from src.config import ScheduleItem
+
+        item = ScheduleItem(day_of_week=1, start_time="09:00", end_time="17:00")
+        assert item.start_time == "09:00"
+        assert item.end_time == "17:00"

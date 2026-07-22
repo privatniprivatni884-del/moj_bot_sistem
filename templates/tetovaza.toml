@@ -1,0 +1,61 @@
+[bot]
+template = "tetovaza"
+timezone = "Europe/Belgrade"
+language = "sr"
+cancel_deadline_minutes = 480
+booking_horizon_days = 90
+
+[[bot.services]]
+name = "Mala tetovaža (do 10cm)"
+duration_minutes = 60
+price = 80.0
+
+[[bot.services]]
+name = "Srednja tetovaža (10-20cm)"
+duration_minutes = 120
+price = 150.0
+
+[[bot.services]]
+name = "Velika tetovaža (20cm+)"
+duration_minutes = 240
+price = 300.0
+
+[[bot.services]]
+name = "Korekcija stare tetovaže"
+duration_minutes = 60
+price = 60.0
+
+[[bot.services]]
+name = "Konzultacije"
+duration_minutes = 30
+price = 0.0
+
+[[bot.schedule]]
+day_of_week = 1
+start_time = "12:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 2
+start_time = "12:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 3
+start_time = "12:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 4
+start_time = "12:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 5
+start_time = "12:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 6
+start_time = "12:00"
+end_time = "18:00"

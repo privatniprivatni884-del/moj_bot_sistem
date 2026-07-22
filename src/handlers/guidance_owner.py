@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import select
+from telegram import Update
+from telegram.ext import ContextTypes
+
+from src.config import load_config
+from src.models.child import Employee, Owner, Service
+from src.services.guidance import end_guidance, start_guidance
+
+logger = logging.getLogger(__name__)
+
+
+async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    start_guidance(context, "owner", "wizard", "welcome")
+    await update.message.reply_text(
+        "Dobrodošli! Prvo da dodamo usluge koje nudite.\n"
+        "Pošaljite uslugu u formatu: Ime Trajanje Cena\n"
+        "Primer: Šišanje 30 800\n"
+        "Kad završite, napišite *gotovo*."
+    )
+    context.user_data["guidance"].step = "add_service"
+    context.user_data["guidance"].data["services"] = []
+
+
+async def handle_wizard_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    session = context.user_data.get("guidance")
+    if not session or not session.active or session.flow != "wizard":
+        return False
+    text = update.message.text.strip().lower()
+
+    if text == "gotovo" or text == "/gotovo":
+        return await _wizard_next_step(update, context)
+
+    step = session.step
+    if step == "add_service":
+        return await _wizard_add_service(update, context)
+    elif step == "ask_employees":
+        return await _wizard_ask_employees(update, context)
+    elif step == "add_employee":
+        return await _wizard_add_employee(update, context)
+    elif step == "set_hours":
+        return await _wizard_set_hours(update, context)
+    elif step == "ask_locations":
+        return await _wizard_ask_locations(update, context)
+    elif step == "add_location":
+        return await _wizard_add_location(update, context)
+    return False
+
+
+async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    text = update.message.text.strip()
+    parts = text.rsplit(" ", 2)
+    if len(parts) != 3:
+        await update.message.reply_text(
+            "Neispravan format. Koristite: Ime Trajanje Cena\n"
+            "Primer: Šišanje 30 800"
+        )
+        return True
+    name, dur_str, price_str = parts
+    if not dur_str.isdigit() or not price_str.replace(".", "", 1).isdigit():
+        await update.message.reply_text("Trajanje mora biti broj (minuti), cena broj.")
+        return True
+    context.user_data["guidance"].data.setdefault("services", []).append({
+        "name": name,
+        "duration": int(dur_str),
+        "price": float(price_str),
+    })
+    await update.message.reply_text(
+        f"Dodato: {name} ({dur_str}min, {price_str}€)\n"
+        "Pošaljite sledeću uslugu ili *gotovo*."
+    )
+    return True
+
+
+async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    session = context.user_data["guidance"]
+    step = session.step
+    data = session.data
+    text = update.message.text.strip().lower()
+
+    if step == "add_service":
+        sm = context.bot_data.get("_sessionmaker")
+        if sm and data.get("services"):
+            cfg = load_config(context.bot_data.get("_bot_id", "config"))
+            async with sm() as db_session:
+                owner = await db_session.execute(
+                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+                )
+                owner_obj = owner.scalar_one_or_none()
+                if owner_obj:
+                    for svc in data["services"]:
+                        db_session.add(Service(
+                            owner_id=owner_obj.id,
+                            name=svc["name"],
+                            duration_min=svc["duration"],
+                            price=svc["price"],
+                        ))
+                    await db_session.commit()
+
+        session.step = "ask_employees"
+        await update.message.reply_text("Želite li da dodate zaposlene? (da/ne)")
+        return True
+
+    if step == "ask_employees":
+        if text == "da":
+            session.step = "add_employee"
+            session.data["employees"] = []
+            await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
+        else:
+            session.step = "set_hours"
+            await update.message.reply_text("Radno vreme (npr. pon-pet 09-17):")
+        return True
+
+    if step == "add_employee":
+        sm = context.bot_data.get("_sessionmaker")
+        if sm:
+            cfg = load_config(context.bot_data.get("_bot_id", "config"))
+            async with sm() as db_session:
+                owner = await db_session.execute(
+                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+                )
+                owner_obj = owner.scalar_one_or_none()
+                if owner_obj:
+                    db_session.add(Employee(
+                        owner_id=owner_obj.id,
+                        name=text.title(),
+                    ))
+                    await db_session.commit()
+        await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
+        return True
+
+    return False
+
+
+async def _wizard_ask_employees(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    session = context.user_data["guidance"]
+    text = update.message.text.strip().lower()
+    if text == "da":
+        session.step = "add_employee"
+        session.data["employees"] = []
+        await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
+    else:
+        session.step = "set_hours"
+        await update.message.reply_text("Radno vreme (npr. pon-pet 09-17):")
+    return True
+
+
+async def _wizard_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    text = update.message.text.strip()
+    sm = context.bot_data.get("_sessionmaker")
+    if sm:
+        cfg = load_config(context.bot_data.get("_bot_id", "config"))
+        async with sm() as db_session:
+            owner = await db_session.execute(
+                select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+            )
+            owner_obj = owner.scalar_one_or_none()
+            if owner_obj:
+                db_session.add(Employee(
+                    owner_id=owner_obj.id,
+                    name=text.title(),
+                ))
+                await db_session.commit()
+    await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
+    context.user_data["guidance"].data.setdefault("employees", []).append(text)
+    return True
+
+
+async def _wizard_set_hours(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    await update.message.reply_text(
+        "Funkcija u pripremi. Podesite radno vreme kroz config."
+    )
+    session = context.user_data["guidance"]
+    session.step = "ask_locations"
+    await update.message.reply_text("Imate li više lokacija? (da/ne)")
+    return True
+
+
+async def _wizard_ask_locations(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    session = context.user_data["guidance"]
+    text = update.message.text.strip().lower()
+    if text == "da":
+        session.step = "add_location"
+        await update.message.reply_text("Naziv lokacije (ili *gotovo*):")
+    else:
+        session.step = "done"
+        await _wizard_done(update, context)
+    return True
+
+
+async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    await update.message.reply_text("Lokacija dodata (funkcija u pripremi).")
+    context.user_data["guidance"].step = "ask_locations"
+    session = context.user_data["guidance"]
+    session.data.setdefault("locations", []).append(update.message.text.strip())
+    await update.message.reply_text("Naziv lokacije (ili *gotovo*):")
+    return True
+
+
+async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    end_guidance(context)
+    await update.message.reply_text("Sve je podešeno! 🎉")

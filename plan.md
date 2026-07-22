@@ -602,6 +602,15 @@ JA:
   → Ako bag: test → popravka → test prolazi → pitam da potvrdiš
 ```
 
+### Backlog (otkriveno tokom razvoja, van plana)
+
+| Stavka | Opis | Prioritet |
+|--------|------|-----------|
+| Vlasnički meni | Povezati postojeće komande na dugmiće u OWNER_KEYBOARD — nedostaju handleri za 📅 Termini, 🛠 Usluge, 📊 Izveštaji, ⚙️ Podešavanja | Srednji |
+| Upravljanje satnicama | Vlasnik dodaje radno vreme kroz meni (ne samo config fajl) | Srednji |
+| Zaposleni + satnice | Kreiranje naloga za zaposlene, podela satnica, prihvatanje | Srednji |
+| Prikaz termina za vlasnika | 📅 Termini dugme — lista svih termina | Nizak |
+
 ### Pravila
 
 1. **Pitanje nije smetnja.** Nisi siguran — pitaj. Ja nisam siguran — pitam te.

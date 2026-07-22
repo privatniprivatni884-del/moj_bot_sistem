@@ -1093,12 +1093,12 @@ ExtensionLog (istorija proširenja)           ← NOVO
 ## Plan razvoja (faze)
 
 ### Faza 1 — Child Bot Engine
-- [ ] Struktura projekta i fajlova
-- [ ] SQLite baza i modeli (child bot) — Owner, Service, Schedule, ScheduleOverride
-- [ ] Bot engine sa osnovnim komandama
-- [ ] Prepoznavanje vlasnika (po Telegram ID)
-- [ ] Definisanje usluga i rasporeda (unapred, ne kroz chat)
-- [ ] Blacklist model i provera pri zakazivanju
+- [x] Struktura projekta i fajlova
+- [x] SQLite baza i modeli (child bot) — Owner, Service, Schedule, ScheduleOverride
+- [x] Bot engine sa osnovnim komandama
+- [x] Prepoznavanje vlasnika (po Telegram ID)
+- [x] Definisanje usluga i rasporeda (unapred, ne kroz chat)
+- [x] Blacklist model i provera pri zakazivanju
 
 **Cross-platform .ics:** Android i iOS različito tretiraju .ics fajlove u Telegramu.
 - **Android** → Telegram nudi otvaranje u Google Calendar → radi glatko
@@ -1111,49 +1111,55 @@ ExtensionLog (istorija proširenja)           ← NOVO
 4. `VALARM` (podsetnik) radi na obe platforme
 5. Testirati na oba OS-a pre puštanja u produkciju
 
-- [ ] Prikaz usluga i slobodnih termina (sa uvažavanjem ScheduleOverride)
-- [ ] Biranje datuma i vremenskog slota
-- [ ] Potvrda termina
-- [ ] Generisanje jedinstvenog cancellation_code
-- [ ] Slanje potvrde sa kodom za otkazivanje
-- [ ] Generisanje .ics fajla
-- [ ] Slanje .ics i klijentu i vlasniku
-- [ ] Klijentsko otkazivanje (/otkazi — preko Telegram ID i koda)
-- [ ] Provera cancel_deadline_min pre otkazivanja
+- [x] Prikaz usluga i slobodnih termina (sa uvažavanjem ScheduleOverride)
+- [x] Biranje datuma i vremenskog slota
+- [x] Potvrda termina
+- [x] Generisanje jedinstvenog cancellation_code
+- [x] Slanje potvrde sa kodom za otkazivanje
+- [x] Generisanje .ics fajla
+- [x] Slanje .ics i klijentu i vlasniku
+- [x] Klijentsko otkazivanje (/otkazi — preko Telegram ID i koda)
+- [x] Provera cancel_deadline_min pre otkazivanja
 
 ### Faza 3 — Child Bot inteligencija
-- [ ] Logovanje korisničkih upita (UnmetDemand — šta traže van ponude)
-- [ ] Prepoznavanje usluge iz klijentovog slobodnog teksta (detected_service)
-- [ ] Odgovor klijentu: "ne nudimo, ali beležimo"
-- [ ] Komande za vlasnika: `/dodaj_usluga`, `/obrisi_usluga`, `/neostvareni_zahtevi`, `/obavesti_klijente`
+- [x] Logovanje korisničkih upita (UnmetDemand — šta traže van ponude)
+- [x] Prepoznavanje usluge iz klijentovog slobodnog teksta (detected_service)
+- [x] Odgovor klijentu: "ne nudimo, ali beležimo"
+- [x] Komande za vlasnika: `/dodaj_usluga`, `/obrisi_usluga`, `/neostvareni_zahtevi`
+- [ ] `/obavesti_klijente` — obaveštavanje klijenata kada se doda usluga
 - [ ] Automatsko obaveštavanje klijenata kada se doda usluga koju su tražili
 - [ ] FeatureRequest — samodetekcija ograničenja i slanje predloga Father Bot-u
-- [ ] Automatski podsetnici (reminders) — provera i slanje
-- [ ] Izračunavanje istorije klijenata (ClientHistory iz Appointment-a)
-- [ ] Komande: `/klijent`, `/klijent_pretraga`, `/moji_klijenti`, `/oznaci_dolazak`
-- [ ] Praćenje no-show i automatsko označavanje
-- [ ] Generisanje dnevnog izveštaja (statistika + uvidi + novousluge + unmet_demands + feature_requests + block_stats)
-- [ ] Backup baze (priprema za slanje ocu)
+- [x] Automatski podsetnici (reminders) — provera i slanje
+- [x] Izračunavanje istorije klijenata (ClientHistory iz Appointment-a)
+- [x] Komande: `/klijent`, `/moji_klijenti`, `/oznaci_dolazak`
+- [ ] `/klijent_pretraga` — pretraga klijenata po imenu
+- [x] Praćenje no-show i automatsko označavanje
+- [x] Generisanje dnevnog izveštaja (statistika + uvidi + novousluge + unmet_demands + block_stats)
+- [x] Backup baze (priprema za slanje ocu)
 
 ### Faza 4 — Father Bot
-- [ ] Father Bot engine (registar, analitika)
-- [ ] Prijem i analiza izveštaja od child botova
-- [ ] Dashboard/pregled svih botova
-- [ .] Backup sistem (čuvanje child baza)
-- [ ] Preuzimanje child bota (token takeover)
+- [x] Father Bot engine (registar, analitika)
+- [x] Prijem i analiza izveštaja od child botova
+- [x] Dashboard/pregled svih botova
+- [x] Backup sistem (čuvanje child baza)
+- [x] Preuzimanje child bota (token takeover)
+- [x] Automatsko slanje mesečnog izveštaja vlasnicima
 
 ### Faza 5 — Multi-user i template sistem
-- [ ] Template sistem — kreiranje template fajlova po delatnostima
-- [ ] Multi-user — Employee, EmployeeSchedule, EmployeeService modeli
-- [ ] Komande: `/dodaj_zaposlenog`, `/ukloni_zaposlenog`, `/raspored_zaposlenog`
-- [ ] Klijent bira zaposlenog pri zakazivanju
-- [ ] Više lokacija — klijent bira lokaciju
-- [ ] Booking horizon — vlasnik definiše koliko unapred
+- [x] Template sistem — kreiranje template fajlova po delatnostima
+- [x] Multi-user — Employee, EmployeeSchedule, EmployeeService modeli
+- [x] Komande: `/dodaj_zaposlenog`, `/ukloni_zaposlenog`, `/lista_zaposlenih`
+- [x] Komanda: `/raspored_zaposlenog`
+- [x] Klijent bira zaposlenog pri zakazivanju
+- [x] Više lokacija — klijent bira lokaciju
+- [x] Booking horizon — vlasnik definiše koliko unapred
+- [x] Smart guidance — bot vodi korisnika korak po korak za konfiguraciju i korišćenje
+- [ ] Bulk import — vlasnik uploaduje CSV/JSON fajl za masovno dodavanje zaposlenih i rasporeda
 - [ ] Recurring termini (opcioni, po template-u)
-- [ ] Online plaćanje — napomena/placeholder
+- [ ] Online plaćanje — placeholder
 - [ ] Izmena termina od strane klijenta (opciono)
-- [ ] Deployment skripta (create_bot.sh)
-- [ ] Onboarding proces
+- [x] Deployment skripta (create_bot.sh)
+- [x] Onboarding proces (delimično)
 - [ ] Admin panel (ti vidiš sve botove i analitiku)
 
 ### Faza 6 — Godfather Bot (skaliranje)
@@ -1162,7 +1168,7 @@ ExtensionLog (istorija proširenja)           ← NOVO
 - [ ] Feature propagation — Godfather → Father → Child
 - [ ] Cross-Father analitika i predlozi
 - [ ] Father Bot orkestracija (kreiranje, takeover)
-- [ ] PostgreSQL migracija (za Godfather i Father-e)
+- [x] PostgreSQL modeli (SystemReport, FeatureRequestLog)
 
 ## Arhitektura (predložena struktura)
 

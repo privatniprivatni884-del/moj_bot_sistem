@@ -49,7 +49,7 @@ class TestCreateConfig:
             config_dir=config_dir,
         )
         raw = toml.load(config_dir / "bot1.toml")
-        stored = raw["bot"]["token"]
+        stored = raw["bot"]["token_encrypted"]
         assert stored != "my_token_abc"
         assert decrypt_token(stored) == "my_token_abc"
 

@@ -1,0 +1,275 @@
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from src.models.base import Base
+from src.models.child import (
+    Appointment,
+    Blacklist,
+    ClientHistory,
+    Employee,
+    EmployeeService,
+    FeatureRequest,
+    Owner,
+    Schedule,
+    ScheduleOverride,
+    Service,
+    UnmetDemand,
+)
+
+
+def _child_tables():
+    names = {
+        "owners", "services", "schedules", "schedule_overrides",
+        "employees", "employee_schedules", "employee_services", "appointments", "client_history",
+        "unmet_demands", "feature_requests", "blacklist", "locations",
+    }
+    return [t for n, t in Base.metadata.tables.items() if n in names]
+
+
+@pytest.fixture
+def engine():
+    e = create_engine("sqlite://", echo=False)
+    for table in _child_tables():
+        table.create(e)
+    return e
+
+
+@pytest.fixture
+def session(engine):
+    with Session(engine) as s:
+        yield s
+
+
+class TestOwner:
+    def test_create(self, session):
+        owner = Owner(telegram_id=123, name="Test Vlasnik")
+        session.add(owner)
+        session.commit()
+        assert owner.id == 1
+        assert owner.business_name == ""
+        assert owner.timezone == "Europe/Belgrade"
+
+    def test_telegram_id_unique(self, session):
+        session.add(Owner(telegram_id=1, name="A"))
+        session.commit()
+        session.add(Owner(telegram_id=1, name="B"))
+        with pytest.raises(Exception):
+            session.commit()
+
+
+class TestService:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="Vlasnik")
+        session.add(owner)
+        session.flush()
+        service = Service(owner_id=owner.id, name="Šišanje", duration_minutes=30)
+        session.add(service)
+        session.commit()
+        assert service.price == 0.0
+
+
+class TestSchedule:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        from datetime import time
+
+        sched = Schedule(owner_id=owner.id, day_of_week=1, start_time=time(9), end_time=time(17))
+        session.add(sched)
+        session.commit()
+        assert sched.is_active is True
+
+
+class TestScheduleOverride:
+    def test_create(self, session):
+        from datetime import date
+
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        so = ScheduleOverride(owner_id=owner.id, override_date=date.today(), is_closed=True)
+        session.add(so)
+        session.commit()
+        assert so.reason == ""
+
+
+class TestEmployee:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        emp = Employee(owner_id=owner.id, name="Radnik")
+        session.add(emp)
+        session.commit()
+        assert emp.telegram_id is None
+
+
+class TestAppointment:
+    def test_full_flow(self, session):
+        from datetime import date, time
+
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        service = Service(owner_id=owner.id, name="Šišanje", duration_minutes=30)
+        session.add(service)
+        session.flush()
+        appt = Appointment(
+            owner_id=owner.id,
+            service_id=service.id,
+            client_name="Klijent",
+            appointment_date=date.today(),
+            start_time=time(10),
+            end_time=time(10, 30),
+            cancellation_code="abc123",
+        )
+        session.add(appt)
+        session.commit()
+        assert appt.status == "confirmed"
+        assert appt.cancellation_code == "abc123"
+
+    def test_unique_cancellation_code(self, session):
+        from datetime import date, time
+
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        service = Service(owner_id=owner.id, name="S", duration_minutes=30)
+        session.add(service)
+        session.flush()
+        appt1 = Appointment(
+            owner_id=owner.id, service_id=service.id, client_name="A",
+            appointment_date=date.today(), start_time=time(9), end_time=time(9, 30),
+            cancellation_code="same",
+        )
+        appt2 = Appointment(
+            owner_id=owner.id, service_id=service.id, client_name="B",
+            appointment_date=date.today(), start_time=time(10), end_time=time(10, 30),
+            cancellation_code="same",
+        )
+        session.add(appt1)
+        session.add(appt2)
+        with pytest.raises(Exception):
+            session.commit()
+
+
+class TestClientHistory:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        ch = ClientHistory(owner_id=owner.id, client_name="Marko", total_visits=5)
+        session.add(ch)
+        session.commit()
+        assert ch.total_spent == 0.0
+
+
+class TestUnmetDemand:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        ud = UnmetDemand(owner_id=owner.id, client_message="Trebam masažu")
+        session.add(ud)
+        session.commit()
+        assert ud.is_notified is False
+
+
+class TestFeatureRequest:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        fr = FeatureRequest(owner_id=owner.id, request_type="employee", description="Dodaj zaposlene")
+        session.add(fr)
+        session.commit()
+        assert fr.is_sent_to_father is False
+
+
+class TestBlacklist:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        bl = Blacklist(owner_id=owner.id, client_name="Nezeljeni")
+        session.add(bl)
+        session.commit()
+        assert bl.is_active is True
+
+
+class TestRelationships:
+    def test_owner_services(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        s1 = Service(owner_id=owner.id, name="S1", duration_minutes=30)
+        s2 = Service(owner_id=owner.id, name="S2", duration_minutes=45)
+        session.add_all([s1, s2])
+        session.commit()
+        session.refresh(owner)
+        assert len(owner.services) == 2
+
+    def test_service_appointments(self, session):
+        from datetime import date, time
+
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        service = Service(owner_id=owner.id, name="S", duration_minutes=30)
+        session.add(service)
+        session.flush()
+        a1 = Appointment(owner_id=owner.id, service_id=service.id, client_name="A",
+                         appointment_date=date.today(), start_time=time(9), end_time=time(9, 30),
+                         cancellation_code="c1")
+        a2 = Appointment(owner_id=owner.id, service_id=service.id, client_name="B",
+                         appointment_date=date.today(), start_time=time(10), end_time=time(10, 30),
+                         cancellation_code="c2")
+        session.add_all([a1, a2])
+        session.commit()
+        session.refresh(service)
+        assert len(service.appointments) == 2
+
+
+class TestEmployeeService:
+    def test_create(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        emp = Employee(owner_id=owner.id, name="Marko")
+        session.add(emp)
+        session.flush()
+        svc = Service(owner_id=owner.id, name="Šišanje", duration_minutes=30)
+        session.add(svc)
+        session.flush()
+        es = EmployeeService(employee_id=emp.id, service_id=svc.id)
+        session.add(es)
+        session.commit()
+        assert es.id is not None
+        assert es.employee_id == emp.id
+        assert es.service_id == svc.id
+
+    def test_relationship(self, session):
+        owner = Owner(telegram_id=1, name="V")
+        session.add(owner)
+        session.flush()
+        emp = Employee(owner_id=owner.id, name="Marko")
+        session.add(emp)
+        session.flush()
+        svc1 = Service(owner_id=owner.id, name="Šišanje", duration_minutes=30)
+        svc2 = Service(owner_id=owner.id, name="Farbanje", duration_minutes=60)
+        session.add_all([svc1, svc2])
+        session.flush()
+        session.add_all([
+            EmployeeService(employee_id=emp.id, service_id=svc1.id),
+            EmployeeService(employee_id=emp.id, service_id=svc2.id),
+        ])
+        session.commit()
+        session.refresh(emp)
+        emp_svcs = session.execute(
+            select(EmployeeService).where(EmployeeService.employee_id == emp.id)
+        ).scalars().all()
+        assert len(emp_svcs) == 2
