@@ -159,22 +159,6 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return True
 
     if step == "add_location":
-        sm = context.bot_data.get("_sessionmaker")
-        if sm and data.get("locations"):
-            cfg = load_config(context.bot_data.get("_bot_id", "config"))
-            async with sm() as db_session:
-                owner = await db_session.execute(
-                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-                )
-                owner_obj = owner.scalar_one_or_none()
-                if owner_obj:
-                    for loc in data["locations"]:
-                        db_session.add(Location(
-                            owner_id=owner_obj.id,
-                            name=loc,
-                            address=loc,
-                        ))
-                    await db_session.commit()
         session.step = "done"
         await _wizard_done(update, context)
         return True
