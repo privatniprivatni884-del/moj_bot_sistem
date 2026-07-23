@@ -164,5 +164,5 @@ class TestOwnerWizard:
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert "Knez Mihailova 5" in mock_context.user_data["guidance"].data["locations"]
-        args = mock_update.message.reply_text.call_args_list[0][0][0]
+        args = mock_update.message.reply_text.call_args[0][0]
         assert "dodata" in args.lower()

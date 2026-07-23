@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import logging
+from datetime import time
 
 from sqlalchemy import select
 from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.config import load_config
-from datetime import time
-
 from src.models.child import Employee, Location, Owner, Schedule, Service
 from src.services.guidance import end_guidance, start_guidance
 
@@ -97,7 +96,7 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                         db_session.add(Service(
                             owner_id=owner_obj.id,
                             name=svc["name"],
-                            duration_min=svc["duration"],
+                            duration_minutes=svc["duration"],
                             price=svc["price"],
                         ))
                     await db_session.commit()
@@ -117,21 +116,8 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return True
 
     if step == "add_employee":
-        sm = context.bot_data.get("_sessionmaker")
-        if sm:
-            cfg = load_config(context.bot_data.get("_bot_id", "config"))
-            async with sm() as db_session:
-                owner = await db_session.execute(
-                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-                )
-                owner_obj = owner.scalar_one_or_none()
-                if owner_obj:
-                    db_session.add(Employee(
-                        owner_id=owner_obj.id,
-                        name=text.title(),
-                    ))
-                    await db_session.commit()
-        await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
+        session.step = "set_hours"
+        await update.message.reply_text("Radno vreme (npr. pon 09:00 17:00):")
         return True
 
     if step == "set_hours":
@@ -262,9 +248,7 @@ async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYP
                     address=text,
                 ))
                 await db_session.commit()
-    await update.message.reply_text("✅ Lokacija dodata.")
-    context.user_data["guidance"].step = "ask_locations"
-    await update.message.reply_text("Naziv lokacije (ili *gotovo*):")
+    await update.message.reply_text("✅ Lokacija dodata.\nJoš jedan ili *gotovo*.")
     return True
 
 
