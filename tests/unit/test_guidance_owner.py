@@ -87,3 +87,82 @@ class TestOwnerWizard:
         from src.handlers.guidance_owner import handle_wizard_input
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is False
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_set_hours_valid(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "pon 09:00 17:00"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].data["hours"] == [("pon", "09:00", "17:00")]
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_set_hours_gotovo_advances(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "gotovo"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
+        mock_context.user_data["guidance"].data["hours"] = [("pon", "09:00", "17:00")]
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "ask_locations"
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_set_hours_invalid_format(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "losa komanda"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Neispravan format" in args
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_set_hours_invalid_day(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "xyz 09:00 17:00"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Nepoznat" in args
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_set_hours_invalid_time(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "pon 99:00 17:00"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Neispravno" in args
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_set_hours_start_after_end(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "pon 17:00 09:00"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "pre završnog" in args
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_add_location_saves(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "Knez Mihailova 5"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_location")
+        mock_context.user_data["guidance"].data["locations"] = []
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert "Knez Mihailova 5" in mock_context.user_data["guidance"].data["locations"]
+        args = mock_update.message.reply_text.call_args_list[0][0][0]
+        assert "dodata" in args.lower()

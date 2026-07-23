@@ -7,7 +7,9 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.config import load_config
-from src.models.child import Employee, Owner, Service
+from datetime import time
+
+from src.models.child import Employee, Location, Owner, Schedule, Service
 from src.services.guidance import end_guidance, start_guidance
 
 logger = logging.getLogger(__name__)
@@ -132,6 +134,51 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
         return True
 
+    if step == "set_hours":
+        sm = context.bot_data.get("_sessionmaker")
+        if sm and data.get("hours"):
+            cfg = load_config(context.bot_data.get("_bot_id", "config"))
+            async with sm() as db_session:
+                owner = await db_session.execute(
+                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+                )
+                owner_obj = owner.scalar_one_or_none()
+                if owner_obj:
+                    day_map = {"pon":0,"uto":1,"sre":2,"čet":3,"pet":4,"sub":5,"ned":6}
+                    for h in data["hours"]:
+                        day_name, start_str, end_str = h
+                        db_session.add(Schedule(
+                            owner_id=owner_obj.id,
+                            day_of_week=day_map[day_name],
+                            start_time=time.fromisoformat(start_str),
+                            end_time=time.fromisoformat(end_str),
+                        ))
+                    await db_session.commit()
+        session.step = "ask_locations"
+        await update.message.reply_text("Imate li više lokacija? (da/ne)")
+        return True
+
+    if step == "add_location":
+        sm = context.bot_data.get("_sessionmaker")
+        if sm and data.get("locations"):
+            cfg = load_config(context.bot_data.get("_bot_id", "config"))
+            async with sm() as db_session:
+                owner = await db_session.execute(
+                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+                )
+                owner_obj = owner.scalar_one_or_none()
+                if owner_obj:
+                    for loc in data["locations"]:
+                        db_session.add(Location(
+                            owner_id=owner_obj.id,
+                            name=loc,
+                            address=loc,
+                        ))
+                    await db_session.commit()
+        session.step = "done"
+        await _wizard_done(update, context)
+        return True
+
     return False
 
 
@@ -170,12 +217,34 @@ async def _wizard_add_employee(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def _wizard_set_hours(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    await update.message.reply_text(
-        "Funkcija u pripremi. Podesite radno vreme kroz config."
-    )
-    session = context.user_data["guidance"]
-    session.step = "ask_locations"
-    await update.message.reply_text("Imate li više lokacija? (da/ne)")
+    text = update.message.text.strip()
+    parts = text.split()
+    if len(parts) != 3:
+        await update.message.reply_text(
+            "Neispravan format. Koristite: dan HH:MM HH:MM\n"
+            "Primer: pon 09:00 17:00"
+        )
+        return True
+
+    day, start_str, end_str = parts
+    valid_days = {"pon", "uto", "sre", "čet", "pet", "sub", "ned"}
+    if day not in valid_days:
+        await update.message.reply_text(f"Nepoznat dan: {day}.")
+        return True
+
+    try:
+        start = time.fromisoformat(start_str)
+        end = time.fromisoformat(end_str)
+    except ValueError:
+        await update.message.reply_text("Neispravno vreme. Koristite HH:MM.")
+        return True
+
+    if start >= end:
+        await update.message.reply_text("Početno vreme mora biti pre završnog.")
+        return True
+
+    context.user_data["guidance"].data.setdefault("hours", []).append((day, start_str, end_str))
+    await update.message.reply_text(f"Dodato: {day} {start_str}-{end_str}\nJoš jedan ili *gotovo*.")
     return True
 
 
@@ -192,10 +261,25 @@ async def _wizard_ask_locations(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    await update.message.reply_text("Lokacija dodata (funkcija u pripremi).")
+    text = update.message.text.strip()
+    context.user_data["guidance"].data.setdefault("locations", []).append(text)
+    sm = context.bot_data.get("_sessionmaker")
+    if sm:
+        cfg = load_config(context.bot_data.get("_bot_id", "config"))
+        async with sm() as db_session:
+            owner = await db_session.execute(
+                select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+            )
+            owner_obj = owner.scalar_one_or_none()
+            if owner_obj:
+                db_session.add(Location(
+                    owner_id=owner_obj.id,
+                    name=text,
+                    address=text,
+                ))
+                await db_session.commit()
+    await update.message.reply_text("✅ Lokacija dodata.")
     context.user_data["guidance"].step = "ask_locations"
-    session = context.user_data["guidance"]
-    session.data.setdefault("locations", []).append(update.message.text.strip())
     await update.message.reply_text("Naziv lokacije (ili *gotovo*):")
     return True
 
