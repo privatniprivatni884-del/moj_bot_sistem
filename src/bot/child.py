@@ -86,6 +86,26 @@ def _store_scope(context: ContextTypes.DEFAULT_TYPE, scope: UserScope) -> None:
     context.user_data[SCOPE_KEY] = scope.value
 
 
+async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from sqlalchemy import select
+
+    from src.models.child import Service
+
+    sm = context.bot_data.get("_sessionmaker")
+    owner_id = context.bot_data.get("_owner_db_id")
+    if not sm or not owner_id:
+        return
+    async with sm() as session:
+        result = await session.execute(
+            select(Service).where(Service.owner_id == owner_id).limit(1)
+        )
+        if result.scalar_one_or_none() is not None:
+            return
+
+    from src.handlers.guidance_owner import start_owner_wizard
+    await start_owner_wizard(update, context)
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     scope = _get_scope(update, cfg.bot.owner_id)
@@ -104,6 +124,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "Dobrodošli! Izaberite opciju:",
             reply_markup=CLIENT_KEYBOARD,
         )
+
+    if scope == UserScope.OWNER:
+        await _maybe_start_onboarding(update, context)
 
 
 async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

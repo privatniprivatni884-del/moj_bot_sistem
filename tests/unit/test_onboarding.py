@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from datetime import time
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from telegram import Update
 
 from src.config import Config
 from src.models.base import Base
@@ -91,3 +93,70 @@ class TestSyncConfigToDb:
             select(Service).where(Service.owner_id == owner.id),
         )
         assert result.scalars().all() == []
+
+
+@pytest.fixture
+def mock_update() -> MagicMock:
+    update = MagicMock(spec=Update)
+    update.message = AsyncMock()
+    update.effective_user = MagicMock()
+    update.effective_user.id = 123
+    return update
+
+
+@pytest.fixture
+def mock_context() -> MagicMock:
+    ctx = MagicMock()
+    ctx.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None, "_owner_db_id": 1}
+    ctx.user_data = {}
+    return ctx
+
+
+class TestMaybeStartOnboarding:
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_starts_wizard_when_no_services(self, mock_wizard, mock_update, mock_context):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = None  # No services
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.bot.child import _maybe_start_onboarding
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_awaited_once_with(mock_update, mock_context)
+
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_skips_wizard_when_services_exist(self, mock_wizard, mock_update, mock_context):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = MagicMock()  # Has services
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.bot.child import _maybe_start_onboarding
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_not_awaited()
+
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_skips_when_no_sessionmaker(self, mock_wizard, mock_update, mock_context):
+        mock_context.bot_data["_sessionmaker"] = None
+
+        from src.bot.child import _maybe_start_onboarding
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_not_awaited()
+
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_skips_when_no_owner_db_id(self, mock_wizard, mock_update, mock_context):
+        mock_context.bot_data["_owner_db_id"] = None
+
+        from src.bot.child import _maybe_start_onboarding
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_not_awaited()
