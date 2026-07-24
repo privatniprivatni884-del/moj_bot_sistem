@@ -37,6 +37,22 @@ class ImportLog(Base, IdentifiedMixin, TimestampMixin):
     reverted_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
 
+class ImportAppointmentLog(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "import_appointment_logs"
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
+    filename: Mapped[str] = mapped_column(String(500), default="")
+    format: Mapped[str] = mapped_column(String(10), default="csv")
+    mode: Mapped[str] = mapped_column(String(20), default="merge")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    total_rows: Mapped[int] = mapped_column(Integer, default=0)
+    imported_appointments: Mapped[int] = mapped_column(Integer, default=0)
+    conflict_count: Mapped[int] = mapped_column(Integer, default=0)
+    imported_appointment_ids: Mapped[str] = mapped_column(Text, default="")
+    errors_json: Mapped[str] = mapped_column(Text, default="")
+    reverted_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
 class Owner(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "owners"
 

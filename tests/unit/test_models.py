@@ -12,6 +12,7 @@ from src.models.child import (
     Employee,
     EmployeeService,
     FeatureRequest,
+    ImportAppointmentLog,
     ImportLog,
     Owner,
     Schedule,
@@ -37,6 +38,7 @@ def _child_tables():
         "blacklist",
         "locations",
         "import_logs",
+        "import_appointment_logs",
     }
     return [t for n, t in Base.metadata.tables.items() if n in names]
 
@@ -273,6 +275,35 @@ class TestImportLog:
             .all()
         )
         assert len(logs) == 1
+
+
+class TestImportAppointmentLog:
+    def test_create(self, session):
+        log = ImportAppointmentLog(
+            owner_id=1,
+            filename="appointments.csv",
+            format="csv",
+            mode="merge",
+            status="completed",
+            total_rows=15,
+            imported_appointments=12,
+            conflict_count=0,
+            imported_appointment_ids="[1,2,3]",
+            errors_json="[]",
+        )
+        session.add(log)
+        session.commit()
+        assert log.id is not None
+        assert log.filename == "appointments.csv"
+        assert log.imported_appointments == 12
+
+    def test_defaults(self, session):
+        log = ImportAppointmentLog(owner_id=1)
+        session.add(log)
+        session.commit()
+        assert log.status == "pending"
+        assert log.mode == "merge"
+        assert log.total_rows == 0
 
 
 class TestRelationships:
