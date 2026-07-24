@@ -113,7 +113,9 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
 
     msg = "Izaberite termin za otkazivanje:"
     if update.callback_query:
-        await update.callback_query.edit_message_text(msg, reply_markup=InlineKeyboardMarkup(buttons))
+        await update.callback_query.edit_message_text(
+            msg, reply_markup=InlineKeyboardMarkup(buttons)
+        )
     else:
         await update.message.reply_text(msg, reply_markup=InlineKeyboardMarkup(buttons))
 
@@ -135,9 +137,7 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
             return
 
         async with sm() as session:
-            result = await session.execute(
-                select(Appointment).where(Appointment.id == apt_id)
-            )
+            result = await session.execute(select(Appointment).where(Appointment.id == apt_id))
             apt = result.scalar_one_or_none()
             if not apt or apt.status == "cancelled":
                 await query.edit_message_text("Termin nije pronađen ili je već otkazan.")
@@ -171,6 +171,4 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
 
 
 cancel_handler = CommandHandler("otkazi", cmd_cancel)
-cancel_callback_handler = CallbackQueryHandler(
-    handle_my_apt_callback, pattern=r"^myapt:"
-)
+cancel_callback_handler = CallbackQueryHandler(handle_my_apt_callback, pattern=r"^myapt:")

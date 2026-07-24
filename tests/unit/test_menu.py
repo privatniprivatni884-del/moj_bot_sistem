@@ -21,7 +21,14 @@ def _collect_keyboard_texts(kb: ReplyKeyboardMarkup) -> set[str]:
     return {btn.text for row in kb.keyboard for btn in row}
 
 
-OWNER_BUTTONS = {"📅 Zakaži termin", "❌ Otkaži termin", "📋 Termini", "🛠 Usluge", "📊 Izveštaji", "⚙️ Podešavanja"}
+OWNER_BUTTONS = {
+    "📅 Zakaži termin",
+    "❌ Otkaži termin",
+    "📋 Termini",
+    "🛠 Usluge",
+    "📊 Izveštaji",
+    "⚙️ Podešavanja",
+}
 CLIENT_BUTTONS = {"📋 Usluge", "📅 Zakaži termin", "❌ Otkaži termin"}
 
 
@@ -42,7 +49,9 @@ class TestKeyboards:
             assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
 
     def test_all_menu_handlers_have_corresponding_keyboard_button(self):
-        all_texts = _collect_keyboard_texts(OWNER_KEYBOARD) | _collect_keyboard_texts(CLIENT_KEYBOARD)
+        all_texts = _collect_keyboard_texts(OWNER_KEYBOARD) | _collect_keyboard_texts(
+            CLIENT_KEYBOARD
+        )
         for t in MENU_HANDLERS:
             assert t in all_texts, f"{t} in MENU_HANDLERS but not in any keyboard"
 
@@ -53,6 +62,7 @@ class TestKeyboards:
 
     def test_no_placeholder_function(self):
         import src.bot.child as child_mod
+
         assert not hasattr(child_mod, "placeholder")
 
 
@@ -135,8 +145,7 @@ class TestOwnerAppointments:
 
     async def test_owner_shows_no_appointments(self, update_context):
         update, context = update_context
-        with patch("src.bot.child.load_config") as mock_cfg, \
-             patch("sqlalchemy.select"):
+        with patch("src.bot.child.load_config") as mock_cfg, patch("sqlalchemy.select"):
             mock_cfg.return_value.bot.owner_id = 123
             mock_result = MagicMock()
             mock_result.scalars.return_value.all.return_value = []
@@ -151,8 +160,7 @@ class TestOwnerAppointments:
 
     async def test_owner_shows_appointments(self, update_context):
         update, context = update_context
-        with patch("src.bot.child.load_config") as mock_cfg, \
-             patch("sqlalchemy.select"):
+        with patch("src.bot.child.load_config") as mock_cfg, patch("sqlalchemy.select"):
             mock_cfg.return_value.bot.owner_id = 123
             mock_apt = MagicMock()
             mock_apt.appointment_date.strftime.return_value = "22.07.2026"

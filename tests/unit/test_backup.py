@@ -20,8 +20,11 @@ def test_ensure_backup_dir(tmp_path):
 
 def test_create_backup_creates_file(tmp_path):
     db = DatabaseConfig(
-        host="localhost", port=5432, user="bot",
-        password="test", database="test_db",
+        host="localhost",
+        port=5432,
+        user="bot",
+        password="test",
+        database="test_db",
     )
 
     backup_dir = tmp_path / "backups"
@@ -89,8 +92,11 @@ class TestCmdBackup:
 
 def test_create_backup_fails_gracefully(tmp_path):
     db = DatabaseConfig(
-        host="localhost", port=5432, user="bot",
-        password="test", database="test_db",
+        host="localhost",
+        port=5432,
+        user="bot",
+        password="test",
+        database="test_db",
     )
 
     backup_dir = tmp_path / "backups"
@@ -106,8 +112,11 @@ def test_create_backup_fails_gracefully(tmp_path):
 
 def test_backup_schema_creates_file(tmp_path):
     db = DatabaseConfig(
-        host="localhost", port=5432, user="bot",
-        password="test", database="test_db",
+        host="localhost",
+        port=5432,
+        user="bot",
+        password="test",
+        database="test_db",
     )
 
     backup_dir = tmp_path / "backups"

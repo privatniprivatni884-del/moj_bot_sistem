@@ -45,10 +45,7 @@ DAY_NAMES_REVERSE = {0: "pon", 1: "uto", 2: "sre", 3: "čet", 4: "pet", 5: "sub"
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     role = await resolve_role(update, context)
     menu = HELP_MENUS.get(role, HELP_MENUS["client"])
-    buttons = [
-        [InlineKeyboardButton(label, callback_data=cb)]
-        for label, cb in menu["options"]
-    ]
+    buttons = [[InlineKeyboardButton(label, callback_data=cb)] for label, cb in menu["options"]]
     buttons.append([InlineKeyboardButton("❌ Zatvori", callback_data="help_close")])
     await update.message.reply_text(
         menu["title"],
@@ -93,20 +90,23 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
             if not owner_obj:
                 await query.edit_message_text("Vlasnik nije pronađen.")
                 return
-            result = await session.execute(
-                select(Service).where(Service.owner_id == owner_obj.id)
-            )
+            result = await session.execute(select(Service).where(Service.owner_id == owner_obj.id))
             services = result.scalars().all()
         if not services:
             await query.edit_message_text("Nemate definisanih usluga.")
             return
-        lines = [f"{s.id}. {s.name} — {s.duration_min}min" + (f" ({s.price}€)" if s.price else "") for s in services]
+        lines = [
+            f"{s.id}. {s.name} — {s.duration_min}min" + (f" ({s.price}€)" if s.price else "")
+            for s in services
+        ]
         await query.edit_message_text("Vaše usluge:\n" + "\n".join(lines))
     elif action == "employees":
         from src.handlers.employees import cmd_list_employees
+
         await cmd_list_employees(query.message, context)
     elif action == "appointments":
         from datetime import date
+
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
             await query.edit_message_text("Baza nije dostupna.")
@@ -144,7 +144,9 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
         )
 
 
-async def _handle_employee_help_action(query, context: ContextTypes.DEFAULT_TYPE, action: str) -> None:
+async def _handle_employee_help_action(
+    query, context: ContextTypes.DEFAULT_TYPE, action: str
+) -> None:
     if action == "schedule":
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
@@ -152,7 +154,9 @@ async def _handle_employee_help_action(query, context: ContextTypes.DEFAULT_TYPE
             return
         async with sm() as session:
             emp = await session.execute(
-                select(Employee).where(Employee.telegram_id == query.from_user.id, Employee.is_active)
+                select(Employee).where(
+                    Employee.telegram_id == query.from_user.id, Employee.is_active
+                )
             )
             emp_obj = emp.scalars().first()
             if not emp_obj:
@@ -170,31 +174,38 @@ async def _handle_employee_help_action(query, context: ContextTypes.DEFAULT_TYPE
         lines = [f"Raspored za {emp_obj.name}:"]
         for e in entries:
             day_name = DAY_NAMES_REVERSE.get(e.day_of_week, str(e.day_of_week))
-            s = e.start_time.strftime("%H:%M") if hasattr(e.start_time, "strftime") else str(e.start_time)
-            es = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
+            s = (
+                e.start_time.strftime("%H:%M")
+                if hasattr(e.start_time, "strftime")
+                else str(e.start_time)
+            )
+            es = (
+                e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
+            )
             lines.append(f"  {day_name}: {s} — {es}")
         await query.edit_message_text("\n".join(lines))
     elif action == "appointments":
         from src.handlers.cancel import show_my_appointments
+
         await show_my_appointments(query.message, context)
 
 
-async def _handle_client_help_action(query, context: ContextTypes.DEFAULT_TYPE, action: str) -> None:
+async def _handle_client_help_action(
+    query, context: ContextTypes.DEFAULT_TYPE, action: str
+) -> None:
     if action == "book":
-        await query.edit_message_text(
-            "Pošaljite /start da započnete zakazivanje."
-        )
+        await query.edit_message_text("Pošaljite /start da započnete zakazivanje.")
     elif action == "cancel":
-        await query.edit_message_text(
-            "Pošaljite /otkazi da otkažete termin."
-        )
+        await query.edit_message_text("Pošaljite /otkazi da otkažete termin.")
     elif action == "my_appointments":
         from src.handlers.cancel import show_my_appointments
+
         await show_my_appointments(query.message, context)
 
 
 async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from src.handlers.guidance_owner import handle_wizard_input
+
     if await handle_wizard_input(update, context):
         return
     if not is_guidance_active(context):

@@ -23,13 +23,22 @@ HEADER_ALIASES = {
 }
 
 DAY_MAP = {
-    "ponedeljak": 0, "pon": 0,
-    "utorak": 1, "uto": 1,
-    "sreda": 2, "sre": 2,
-    "četvrtak": 3, "cetvrtak": 3, "čet": 3, "cet": 3,
-    "petak": 4, "pet": 4,
-    "subota": 5, "sub": 5,
-    "nedelja": 6, "ned": 6,
+    "ponedeljak": 0,
+    "pon": 0,
+    "utorak": 1,
+    "uto": 1,
+    "sreda": 2,
+    "sre": 2,
+    "četvrtak": 3,
+    "cetvrtak": 3,
+    "čet": 3,
+    "cet": 3,
+    "petak": 4,
+    "pet": 4,
+    "subota": 5,
+    "sub": 5,
+    "nedelja": 6,
+    "ned": 6,
 }
 
 RECORD_TYPES = {"usluga": "service", "radnik": "employee", "termin": "appointment"}

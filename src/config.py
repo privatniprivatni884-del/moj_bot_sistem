@@ -41,6 +41,7 @@ class BotConfig(BaseModel):
     @property
     def token(self) -> str:
         from src.security import decrypt_token
+
         return decrypt_token(self.token_encrypted)
 
 

@@ -56,22 +56,22 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
     parts = text.rsplit(" ", 2)
     if len(parts) != 3:
         await update.message.reply_text(
-            "Neispravan format. Koristite: Ime Trajanje Cena\n"
-            "Primer: Šišanje 30 800"
+            "Neispravan format. Koristite: Ime Trajanje Cena\nPrimer: Šišanje 30 800"
         )
         return True
     name, dur_str, price_str = parts
     if not dur_str.isdigit() or not price_str.replace(".", "", 1).isdigit():
         await update.message.reply_text("Trajanje mora biti broj (minuti), cena broj.")
         return True
-    context.user_data["guidance"].data.setdefault("services", []).append({
-        "name": name,
-        "duration": int(dur_str),
-        "price": float(price_str),
-    })
+    context.user_data["guidance"].data.setdefault("services", []).append(
+        {
+            "name": name,
+            "duration": int(dur_str),
+            "price": float(price_str),
+        }
+    )
     await update.message.reply_text(
-        f"Dodato: {name} ({dur_str}min, {price_str}€)\n"
-        "Pošaljite sledeću uslugu ili *gotovo*."
+        f"Dodato: {name} ({dur_str}min, {price_str}€)\nPošaljite sledeću uslugu ili *gotovo*."
     )
     return True
 
@@ -93,12 +93,14 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 owner_obj = owner.scalar_one_or_none()
                 if owner_obj:
                     for svc in data["services"]:
-                        db_session.add(Service(
-                            owner_id=owner_obj.id,
-                            name=svc["name"],
-                            duration_minutes=svc["duration"],
-                            price=svc["price"],
-                        ))
+                        db_session.add(
+                            Service(
+                                owner_id=owner_obj.id,
+                                name=svc["name"],
+                                duration_minutes=svc["duration"],
+                                price=svc["price"],
+                            )
+                        )
                     await db_session.commit()
 
         session.step = "ask_employees"
@@ -130,15 +132,17 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 )
                 owner_obj = owner.scalar_one_or_none()
                 if owner_obj:
-                    day_map = {"pon":0,"uto":1,"sre":2,"čet":3,"pet":4,"sub":5,"ned":6}
+                    day_map = {"pon": 0, "uto": 1, "sre": 2, "čet": 3, "pet": 4, "sub": 5, "ned": 6}
                     for h in data["hours"]:
                         day_name, start_str, end_str = h
-                        db_session.add(Schedule(
-                            owner_id=owner_obj.id,
-                            day_of_week=day_map[day_name],
-                            start_time=time.fromisoformat(start_str),
-                            end_time=time.fromisoformat(end_str),
-                        ))
+                        db_session.add(
+                            Schedule(
+                                owner_id=owner_obj.id,
+                                day_of_week=day_map[day_name],
+                                start_time=time.fromisoformat(start_str),
+                                end_time=time.fromisoformat(end_str),
+                            )
+                        )
                     await db_session.commit()
         session.step = "ask_locations"
         await update.message.reply_text("Imate li više lokacija? (da/ne)")
@@ -176,10 +180,12 @@ async def _wizard_add_employee(update: Update, context: ContextTypes.DEFAULT_TYP
             )
             owner_obj = owner.scalar_one_or_none()
             if owner_obj:
-                db_session.add(Employee(
-                    owner_id=owner_obj.id,
-                    name=text.title(),
-                ))
+                db_session.add(
+                    Employee(
+                        owner_id=owner_obj.id,
+                        name=text.title(),
+                    )
+                )
                 await db_session.commit()
     await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
     context.user_data["guidance"].data.setdefault("employees", []).append(text)
@@ -191,8 +197,7 @@ async def _wizard_set_hours(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     parts = text.split()
     if len(parts) != 3:
         await update.message.reply_text(
-            "Neispravan format. Koristite: dan HH:MM HH:MM\n"
-            "Primer: pon 09:00 17:00"
+            "Neispravan format. Koristite: dan HH:MM HH:MM\nPrimer: pon 09:00 17:00"
         )
         return True
 
@@ -242,11 +247,13 @@ async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYP
             )
             owner_obj = owner.scalar_one_or_none()
             if owner_obj:
-                db_session.add(Location(
-                    owner_id=owner_obj.id,
-                    name=text,
-                    address=text,
-                ))
+                db_session.add(
+                    Location(
+                        owner_id=owner_obj.id,
+                        name=text,
+                        address=text,
+                    )
+                )
                 await db_session.commit()
     await update.message.reply_text("✅ Lokacija dodata.\nJoš jedan ili *gotovo*.")
     return True

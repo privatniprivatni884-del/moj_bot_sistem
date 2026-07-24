@@ -49,8 +49,7 @@ async def _auto_notify_interested(
             try:
                 await context.bot.send_message(
                     chat_id=demand.client_telegram_id,
-                    text=f"Dobra vest! Salon sada nudi {service_name}.\n"
-                         f"Zakažite termin: /start",
+                    text=f"Dobra vest! Salon sada nudi {service_name}.\nZakažite termin: /start",
                 )
                 demand.is_notified = True
                 notified += 1
@@ -121,12 +120,7 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     notified = await _auto_notify_interested(sm, owner_id, name, context)
 
-    msg = (
-        f"Usluga dodata:\n"
-        f"📌 {name}\n"
-        f"⏱ {duration} min\n"
-        f"💰 {price:.2f}"
-    )
+    msg = f"Usluga dodata:\n📌 {name}\n⏱ {duration} min\n💰 {price:.2f}"
     if notified:
         msg += f"\n\nObavešteno {notified} klijenata koji su tražili ovu uslugu."
     await update.message.reply_text(msg)

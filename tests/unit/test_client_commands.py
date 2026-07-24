@@ -51,12 +51,41 @@ class TestCmdClient:
             "Samo vlasnik može da koristi ovu komandu."
         )
 
+    async def test_db_not_available(self):
+        update, context = _make_update(user_id=5718409587, args=["12345"])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_client(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
+
+    async def test_owner_not_found(self):
+        owner_r = MagicMock()
+        owner_r.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=owner_r)
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm]
+        update, context = _make_update(user_id=5718409587, args=["12345"])
+        context.bot_data["_sessionmaker"] = sm
+        await cmd_client(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    async def test_requires_id_arg(self):
+        update, context = _make_update(user_id=999, args=[])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_client(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
     async def test_requires_id_arg(self):
         update, context = _make_update(user_id=5718409587, args=[])
         await cmd_client(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Koristite: /klijent <telegram_id>"
-        )
+        update.message.reply_text.assert_awaited_once_with("Koristite: /klijent <telegram_id>")
 
     async def test_rejects_non_numeric(self):
         update, context = _make_update(user_id=5718409587, args=["abc"])
@@ -65,8 +94,11 @@ class TestCmdClient:
 
     async def test_shows_client_info(self):
         ch = ClientHistory(
-            owner_id=1, client_telegram_id=12345, client_name="Marko",
-            total_visits=5, total_spent=75.0,
+            owner_id=1,
+            client_telegram_id=12345,
+            client_name="Marko",
+            total_visits=5,
+            total_spent=75.0,
             first_visit=datetime(2026, 1, 15),
             last_visit=datetime(2026, 7, 20, 14, 30),
         )
@@ -106,12 +138,41 @@ class TestCmdClient:
         context.bot_data["_sessionmaker"] = sm
 
         await cmd_client(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Klijent nije pronađen."
-        )
+        update.message.reply_text.assert_awaited_once_with("Klijent nije pronađen.")
 
 
 class TestCmdMyClients:
+    async def test_rejects_non_owner(self):
+        update, context = _make_update(user_id=999, args=[])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_my_clients(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
+    async def test_db_not_available(self):
+        update, context = _make_update(user_id=5718409587, args=[])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_my_clients(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
+
+    async def test_owner_not_found(self):
+        owner_r = MagicMock()
+        owner_r.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=owner_r)
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm]
+        update, context = _make_update(user_id=5718409587, args=[])
+        context.bot_data["_sessionmaker"] = sm
+        await cmd_my_clients(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
     async def test_shows_client_list(self):
         clients = [
             ClientHistory(owner_id=1, client_name="Ana", total_visits=3, total_spent=45.0),
@@ -152,12 +213,67 @@ class TestCmdMyClients:
         context.bot_data["_sessionmaker"] = sm
 
         await cmd_my_clients(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Još uvek nema klijenata."
-        )
+        update.message.reply_text.assert_awaited_once_with("Još uvek nema klijenata.")
 
 
 class TestCmdMarkArrival:
+    async def test_rejects_non_owner(self):
+        update, context = _make_update(user_id=999, args=["42"])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_mark_arrival(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
+    async def test_requires_id_arg(self):
+        update, context = _make_update(user_id=5718409587, args=[])
+        await cmd_mark_arrival(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Koristite: /oznaci_dolazak <id_termina>"
+        )
+
+    async def test_rejects_non_numeric(self):
+        update, context = _make_update(user_id=5718409587, args=["abc"])
+        await cmd_mark_arrival(update, context)
+        update.message.reply_text.assert_awaited_once_with("ID mora biti broj.")
+
+    async def test_db_not_available(self):
+        update, context = _make_update(user_id=5718409587, args=["42"])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_mark_arrival(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
+
+    async def test_owner_not_found(self):
+        owner_r = MagicMock()
+        owner_r.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=owner_r)
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm]
+        update, context = _make_update(user_id=5718409587, args=["42"])
+        context.bot_data["_sessionmaker"] = sm
+        await cmd_mark_arrival(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    async def test_appointment_not_found(self):
+        owner_r = _make_owner_result(1)
+        apt_r = MagicMock()
+        apt_r.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[owner_r, apt_r])
+        session.__aenter__.return_value = session
+        sm = MagicMock()
+        sm.side_effect = [session, session]
+        update, context = _make_update(user_id=5718409587, args=["42"])
+        context.bot_data["_sessionmaker"] = sm
+        await cmd_mark_arrival(update, context)
+        update.message.reply_text.assert_awaited_once_with("Termin nije pronađen.")
+
     async def test_marks_arrival(self):
         apt = MagicMock(spec=Appointment)
         apt.status = "confirmed"
@@ -221,9 +337,7 @@ class TestCmdMarkArrival:
         context.bot_data["_sessionmaker"] = sm
 
         await cmd_mark_arrival(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Dolazak je već označen."
-        )
+        update.message.reply_text.assert_awaited_once_with("Dolazak je već označen.")
 
 
 class TestCmdClientSearch:
@@ -235,16 +349,51 @@ class TestCmdClientSearch:
             "Samo vlasnik može da koristi ovu komandu."
         )
 
+    async def test_db_not_available(self):
+        update, context = _make_update(user_id=5718409587, args=["Marko"])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_client_search(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
+
+    async def test_owner_not_found(self):
+        owner_r = MagicMock()
+        owner_r.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=owner_r)
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm]
+        update, context = _make_update(user_id=5718409587, args=["Marko"])
+        context.bot_data["_sessionmaker"] = sm
+        await cmd_client_search(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    async def test_requires_search_term(self):
+        update, context = _make_update(user_id=999, args=["Marko"])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_client_search(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
     async def test_requires_search_term(self):
         update, context = _make_update(user_id=5718409587, args=[])
         await cmd_client_search(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Koristite: /klijent_pretraga <ime>"
-        )
+        update.message.reply_text.assert_awaited_once_with("Koristite: /klijent_pretraga <ime>")
 
     async def test_shows_matching_clients(self):
         clients = [
-            ClientHistory(owner_id=1, client_name="Marko", total_visits=3, total_spent=45.0, client_telegram_id=123),
+            ClientHistory(
+                owner_id=1,
+                client_name="Marko",
+                total_visits=3,
+                total_spent=45.0,
+                client_telegram_id=123,
+            ),
             ClientHistory(owner_id=1, client_name="Marija", total_visits=5, total_spent=75.0),
         ]
         owner_r = _make_owner_result(1)

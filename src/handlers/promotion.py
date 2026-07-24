@@ -46,8 +46,7 @@ async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         [InlineKeyboardButton("❌ Ne, otkaži", callback_data="promo_cancel")],
     ]
     await update.message.reply_text(
-        f"Poslati promociju SVIM klijentima?\n\n"
-        f"Poruka: {promo_text}\n\n",
+        f"Poslati promociju SVIM klijentima?\n\nPoruka: {promo_text}\n\n",
         reply_markup=InlineKeyboardMarkup(buttons),
     )
 
@@ -81,9 +80,7 @@ async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
     async with sm() as session:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
-        owner = await session.execute(
-            select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-        )
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
             await query.edit_message_text("Greška: vlasnik nije pronađen.")

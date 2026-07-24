@@ -52,7 +52,9 @@ def merge_working_hours(hours: list[WorkingHours]) -> list[WorkingHours]:
         for h in sorted_h[1:]:
             if h.start <= merged[-1].end:
                 merged[-1] = WorkingHours(
-                    day, merged[-1].start, max(merged[-1].end, h.end),
+                    day,
+                    merged[-1].start,
+                    max(merged[-1].end, h.end),
                 )
             else:
                 merged.append(h)
@@ -95,10 +97,7 @@ def _check_slot(
     merged: list[WorkingHours],
 ) -> bool:
     slot_end = _add_time(start, duration_minutes)
-    in_hours = any(
-        h.start <= start and slot_end <= h.end
-        for h in merged
-    )
+    in_hours = any(h.start <= start and slot_end <= h.end for h in merged)
     if not in_hours:
         return False
     for ex in existing:

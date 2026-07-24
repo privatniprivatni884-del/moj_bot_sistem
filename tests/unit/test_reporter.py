@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock
+import asyncio
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from src.services.reporter import ReportData, generate_daily_report
 
@@ -59,3 +62,45 @@ async def test_reports_no_db():
     result = await generate_daily_report(None, owner_id=1)
     assert isinstance(result, str)
     assert "nije dostupna" in result
+
+
+async def test_daily_report_loop_sends_message():
+    report_data = ReportData(text="test report", total_appointments=5)
+    bot_mock = AsyncMock()
+    app_mock = MagicMock()
+    app_mock.bot = bot_mock
+    app_mock.bot_data = {
+        "_owner_id": 12345,
+        "_sessionmaker": MagicMock(),
+        "_owner_db_id": 1,
+        "_bot_id": "test-bot",
+    }
+
+    with (
+        patch("src.services.reporter.generate_daily_report", return_value=report_data),
+        patch("src.services.reporter.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
+        patch("src.services.registry_client.send_report_to_father", new_callable=AsyncMock),
+    ):
+        from src.services.reporter import daily_report_loop
+
+        with pytest.raises(asyncio.CancelledError):
+            await daily_report_loop(app_mock)
+
+    bot_mock.send_message.assert_awaited_once_with(chat_id=12345, text="test report")
+
+
+async def test_daily_report_loop_skips_without_owner_id():
+    app_mock = MagicMock()
+    app_mock.bot_data = {}
+
+    with (
+        patch("src.services.reporter.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
+        patch("src.services.reporter.logger") as log_mock,
+    ):
+        from src.services.reporter import daily_report_loop
+
+        with pytest.raises(asyncio.CancelledError):
+            await daily_report_loop(app_mock)
+
+    log_mock.warning.assert_called_once()
+    assert "owner_id" in log_mock.warning.call_args[0][0]

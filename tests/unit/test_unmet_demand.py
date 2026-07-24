@@ -78,7 +78,9 @@ class TestHandleUnmetDemand:
         mock_update.message.reply_text.assert_awaited_once()
 
     @patch("src.handlers.unmet_demand.load_config")
-    async def test_detects_group_booking_feature(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_detects_group_booking_feature(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_update.message.text = "Zelim da zakazem za troje ljudi"
         owner_mock = MagicMock()
         owner_mock.id = 1
@@ -111,7 +113,9 @@ class TestHandleUnmetDemand:
         mock_update.message.reply_text.assert_awaited_once()
 
     @patch("src.handlers.unmet_demand.load_config")
-    async def test_detects_online_payment_feature(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_detects_online_payment_feature(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_update.message.text = "Mogu li platiti karticom?"
         owner_mock = MagicMock()
         owner_mock.id = 1

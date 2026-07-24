@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from telegram import ReplyKeyboardMarkup, Update
+from telegram.ext import ContextTypes
+
+import src.bot.child as _child
+from src.services.auth import UserScope, resolve_scope
+
+OWNER_KEYBOARD = ReplyKeyboardMarkup(
+    [
+        ["📅 Zakaži termin", "❌ Otkaži termin"],
+        ["📋 Termini", "🛠 Usluge"],
+        ["📊 Izveštaji", "⚙️ Podešavanja"],
+    ],
+    resize_keyboard=True,
+)
+
+CLIENT_KEYBOARD = ReplyKeyboardMarkup(
+    [
+        ["📋 Usluge", "📅 Zakaži termin"],
+        ["❌ Otkaži termin"],
+    ],
+    resize_keyboard=True,
+)
+
+SCOPE_KEY: str = "user_scope"
+
+
+def _get_scope(update: Update, owner_id: int) -> UserScope:
+    user = update.effective_user
+    if user is None:
+        return UserScope.UNKNOWN
+    return resolve_scope(user.id, owner_id=owner_id)
+
+
+def _store_scope(context: ContextTypes.DEFAULT_TYPE, scope: UserScope) -> None:
+    context.user_data[SCOPE_KEY] = scope.value
+
+
+async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from sqlalchemy import select
+
+    from src.models.child import Service
+
+    sm = context.bot_data.get("_sessionmaker")
+    owner_id = context.bot_data.get("_owner_db_id")
+    if not sm or not owner_id:
+        return
+    async with sm() as session:
+        result = await session.execute(select(Service).where(Service.owner_id == owner_id).limit(1))
+        if result.scalar_one_or_none() is not None:
+            return
+
+    from src.handlers.guidance_owner import start_owner_wizard
+
+    await start_owner_wizard(update, context)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
+    scope = _get_scope(update, cfg.bot.owner_id)
+    _store_scope(context, scope)
+
+    user = update.effective_user
+    name = user.first_name if user else ""
+
+    if scope == UserScope.OWNER:
+        await update.message.reply_text(
+            f"Dobrodošli {name}! (vlasnik)",
+            reply_markup=OWNER_KEYBOARD,
+        )
+    else:
+        await update.message.reply_text(
+            "Dobrodošli! Izaberite opciju:",
+            reply_markup=CLIENT_KEYBOARD,
+        )
+
+    if scope == UserScope.OWNER:
+        await _maybe_start_onboarding(update, context)
+
+
+async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text("OK")
+
+
+async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
+    if not cfg.bot.services:
+        await update.message.reply_text("Trenutno nema dostupnih usluga.")
+        return
+    lines = ["Dostupne usluge:"]
+    for s in cfg.bot.services:
+        lines.append(
+            f"• {s.name} — {s.duration_minutes}min" + (f" ({s.price}€)" if s.price else "")
+        )
+    await update.message.reply_text("\n".join(lines))
+
+
+MENU_HANDLERS: dict[str, str | None] = {
+    "📋 Usluge": "services",
+    "📅 Zakaži termin": None,
+    "❌ Otkaži termin": None,
+    "📋 Termini": None,
+    "🛠 Usluge": None,
+    "📊 Izveštaji": None,
+    "⚙️ Podešavanja": None,
+}
+
+
+async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from datetime import date
+
+    from sqlalchemy import select
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+    from src.models.child import Appointment
+
+    user = update.effective_user
+    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
+    if not user or user.id != cfg.bot.owner_id:
+        return
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Greška: baza podataka nije dostupna.")
+        return
+    today = date.today()
+    async with sm() as session:
+        result = await session.execute(
+            select(Appointment)
+            .where(Appointment.owner_id == context.bot_data.get("_owner_db_id"))
+            .where(Appointment.appointment_date >= today)
+            .where(Appointment.status == "confirmed")
+            .order_by(Appointment.appointment_date, Appointment.start_time)
+        )
+        apts = result.scalars().all()
+    if not apts:
+        await update.message.reply_text("Nema predstojećih termina.")
+        return
+    for a in apts:
+        date_str = a.appointment_date.strftime("%d.%m.%Y")
+        time_str = a.start_time.strftime("%H:%M")
+        name = a.client_name or "nepoznato"
+        text = f"📅 {date_str} {time_str}\n👤 {name}"
+        kb = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton("✏️ Izmeni", callback_data=f"edit_sel:{a.id}")],
+            ]
+        )
+        await update.message.reply_text(text, reply_markup=kb)
+
+
+async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "🛠 Upravljanje uslugama:\n\n"
+        "/dodaj_usluga <naziv> <min> <cena> — Dodaj uslugu\n"
+        "/obrisi_usluga <id> — Obriši uslugu\n"
+        "/neostvareni_zahtevi — Pregled neostvarenih zahteva\n"
+        "/obavesti_klijente <usluga> — Obavesti klijente\n"
+        "/promocija <tekst> — Pošalji promociju"
+    )
+
+
+async def show_owner_reports(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "📊 Izveštaji:\n\n"
+        "/dnevni_izvestaj — Današnji izveštaj\n"
+        "/statistika — Statistika\n"
+        "/moji_klijenti — Lista klijenata\n"
+        "/backup — Backup baze"
+    )
+
+
+async def show_owner_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "⚙️ Podešavanja:\n\n"
+        "👤 Zaposleni:\n"
+        "  /dodaj_zaposlenog <ime> [@telegram]\n"
+        "  /ukloni_zaposlenog <id>\n"
+        "  /lista_zaposlenih\n"
+        "  /raspored_zaposlenog <id>\n\n"
+        "🚫 Blokade:\n"
+        "  /blokiraj <telegram_id> [razlog]\n"
+        "  /odblokiraj <telegram_id>\n"
+        "  /lista_blokiranih\n\n"
+        "📅 Izuzeci rasporeda:\n"
+        "  /neradni_dan <datum> — neradni dan\n"
+        "  /neradni_period <od> <do> — period neradnih dana\n"
+        "  /radni_dan <datum> <od> <do> — vanredni radni dan\n"
+        "  /izmeni_dan <datum> <od> <do> — izmena radnog vremena\n"
+        "  /raspored_override — pregled izuzetaka\n"
+        "  /obrisi_izuzetak <datum> — briše izuzetak"
+    )
+
+
+async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    text = update.message.text
+    if text == "📅 Zakaži termin":
+        await _child.show_services_for_booking(update, context)
+    elif text == "❌ Otkaži termin":
+        await _child.show_my_appointments(update, context)
+    elif text == "📋 Usluge":
+        await _child.show_services(update, context)
+    elif text == "📋 Termini":
+        await _child.show_owner_appointments(update, context)
+    elif text == "🛠 Usluge":
+        await _child.show_owner_services_menu(update, context)
+    elif text == "📊 Izveštaji":
+        await _child.show_owner_reports(update, context)
+    elif text == "⚙️ Podešavanja":
+        await _child.show_owner_settings(update, context)

@@ -37,7 +37,9 @@ def mock_cfg() -> MagicMock:
 
 class TestStartHandler:
     @patch("src.bot.child.load_config")
-    async def test_owner_sees_owner_menu(self, mock_load_config, mock_update, mock_context, mock_cfg):
+    async def test_owner_sees_owner_menu(
+        self, mock_load_config, mock_update, mock_context, mock_cfg
+    ):
         mock_load_config.return_value = mock_cfg
         await start(mock_update, mock_context)
         args, _ = mock_update.message.reply_text.call_args
@@ -45,7 +47,9 @@ class TestStartHandler:
         assert mock_update.message.reply_text.call_count == 1
 
     @patch("src.bot.child.load_config")
-    async def test_client_sees_client_menu(self, mock_load_config, mock_update, mock_context, mock_cfg):
+    async def test_client_sees_client_menu(
+        self, mock_load_config, mock_update, mock_context, mock_cfg
+    ):
         mock_cfg.bot.owner_id = 456
         mock_load_config.return_value = mock_cfg
         await start(mock_update, mock_context)
@@ -64,7 +68,9 @@ class TestBuildApp:
 
         app = build_app("test_bot")
         handlers = app.handlers.get(0, [])
-        handler_names = [cmd for h in handlers if isinstance(h, CommandHandler) for cmd in h.commands]
+        handler_names = [
+            cmd for h in handlers if isinstance(h, CommandHandler) for cmd in h.commands
+        ]
         assert "start" in handler_names
         assert "health" in handler_names
 

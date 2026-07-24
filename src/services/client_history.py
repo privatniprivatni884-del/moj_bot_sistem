@@ -51,9 +51,7 @@ async def check_no_shows(app: Application) -> None:
         logger.info("Marking appointment %s as no_show", apt.id)
         async with sm() as session:
             await _increment_no_show(session, apt.owner_id, apt.client_telegram_id, apt.client_name)
-            result = await session.execute(
-                select(Appointment).where(Appointment.id == apt.id)
-            )
+            result = await session.execute(select(Appointment).where(Appointment.id == apt.id))
             db_apt = result.scalar_one_or_none()
             if db_apt:
                 db_apt.status = "no_show"

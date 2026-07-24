@@ -35,7 +35,9 @@ async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     try:
         target_id = int(args[0])
     except ValueError:
-        await update.message.reply_text("Neispravan ID. Koristite: /blokiraj <telegram_id> [razlog]")
+        await update.message.reply_text(
+            "Neispravan ID. Koristite: /blokiraj <telegram_id> [razlog]"
+        )
         return
 
     reason = " ".join(args[1:]) if len(args) > 1 else ""
@@ -58,9 +60,8 @@ async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         from src.models.child import Owner
-        owner = await session.execute(
-            select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-        )
+
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
             await update.message.reply_text("Greška: vlasnik nije pronađen.")
@@ -135,9 +136,8 @@ async def cmd_list_blocked(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     async with sm() as session:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         from src.models.child import Owner
-        owner = await session.execute(
-            select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-        )
+
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
             await update.message.reply_text("Greška: vlasnik nije pronađen.")

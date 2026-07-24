@@ -65,7 +65,9 @@ class Service(Base, IdentifiedMixin, TimestampMixin):
 
     owner = relationship("Owner", back_populates="services")
     appointments = relationship("Appointment", back_populates="service")
-    employee_services = relationship("EmployeeService", back_populates="service", cascade="all, delete-orphan")
+    employee_services = relationship(
+        "EmployeeService", back_populates="service", cascade="all, delete-orphan"
+    )
 
 
 class Schedule(Base, IdentifiedMixin, TimestampMixin):
@@ -100,8 +102,12 @@ class Employee(Base, IdentifiedMixin, TimestampMixin):
 
     owner = relationship("Owner", back_populates="employees")
     appointments = relationship("Appointment", back_populates="employee")
-    schedule = relationship("EmployeeSchedule", back_populates="employee", cascade="all, delete-orphan")
-    services = relationship("EmployeeService", back_populates="employee", cascade="all, delete-orphan")
+    schedule = relationship(
+        "EmployeeSchedule", back_populates="employee", cascade="all, delete-orphan"
+    )
+    services = relationship(
+        "EmployeeService", back_populates="employee", cascade="all, delete-orphan"
+    )
 
 
 class EmployeeSchedule(Base, IdentifiedMixin, TimestampMixin):

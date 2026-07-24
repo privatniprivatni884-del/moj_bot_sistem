@@ -23,9 +23,20 @@ from src.models.child import (
 
 def _child_tables():
     names = {
-        "owners", "services", "schedules", "schedule_overrides",
-        "employees", "employee_schedules", "employee_services", "appointments", "client_history",
-        "unmet_demands", "feature_requests", "blacklist", "locations", "import_logs",
+        "owners",
+        "services",
+        "schedules",
+        "schedule_overrides",
+        "employees",
+        "employee_schedules",
+        "employee_services",
+        "appointments",
+        "client_history",
+        "unmet_demands",
+        "feature_requests",
+        "blacklist",
+        "locations",
+        "import_logs",
     }
     return [t for n, t in Base.metadata.tables.items() if n in names]
 
@@ -143,13 +154,21 @@ class TestAppointment:
         session.add(service)
         session.flush()
         appt1 = Appointment(
-            owner_id=owner.id, service_id=service.id, client_name="A",
-            appointment_date=date.today(), start_time=time(9), end_time=time(9, 30),
+            owner_id=owner.id,
+            service_id=service.id,
+            client_name="A",
+            appointment_date=date.today(),
+            start_time=time(9),
+            end_time=time(9, 30),
             cancellation_code="same",
         )
         appt2 = Appointment(
-            owner_id=owner.id, service_id=service.id, client_name="B",
-            appointment_date=date.today(), start_time=time(10), end_time=time(10, 30),
+            owner_id=owner.id,
+            service_id=service.id,
+            client_name="B",
+            appointment_date=date.today(),
+            start_time=time(10),
+            end_time=time(10, 30),
             cancellation_code="same",
         )
         session.add(appt1)
@@ -185,7 +204,9 @@ class TestFeatureRequest:
         owner = Owner(telegram_id=1, name="V")
         session.add(owner)
         session.flush()
-        fr = FeatureRequest(owner_id=owner.id, request_type="employee", description="Dodaj zaposlene")
+        fr = FeatureRequest(
+            owner_id=owner.id, request_type="employee", description="Dodaj zaposlene"
+        )
         session.add(fr)
         session.commit()
         assert fr.is_sent_to_father is False
@@ -246,9 +267,11 @@ class TestImportLog:
         session.add(ImportLog(owner_id=owner.id, filename="a.csv", status="completed"))
         session.add(ImportLog(owner_id=owner.id, filename="b.csv", status="failed"))
         session.commit()
-        logs = session.execute(
-            select(ImportLog).where(ImportLog.status == "completed")
-        ).scalars().all()
+        logs = (
+            session.execute(select(ImportLog).where(ImportLog.status == "completed"))
+            .scalars()
+            .all()
+        )
         assert len(logs) == 1
 
 
@@ -273,12 +296,24 @@ class TestRelationships:
         service = Service(owner_id=owner.id, name="S", duration_minutes=30)
         session.add(service)
         session.flush()
-        a1 = Appointment(owner_id=owner.id, service_id=service.id, client_name="A",
-                         appointment_date=date.today(), start_time=time(9), end_time=time(9, 30),
-                         cancellation_code="c1")
-        a2 = Appointment(owner_id=owner.id, service_id=service.id, client_name="B",
-                         appointment_date=date.today(), start_time=time(10), end_time=time(10, 30),
-                         cancellation_code="c2")
+        a1 = Appointment(
+            owner_id=owner.id,
+            service_id=service.id,
+            client_name="A",
+            appointment_date=date.today(),
+            start_time=time(9),
+            end_time=time(9, 30),
+            cancellation_code="c1",
+        )
+        a2 = Appointment(
+            owner_id=owner.id,
+            service_id=service.id,
+            client_name="B",
+            appointment_date=date.today(),
+            start_time=time(10),
+            end_time=time(10, 30),
+            cancellation_code="c2",
+        )
         session.add_all([a1, a2])
         session.commit()
         session.refresh(service)
@@ -314,13 +349,17 @@ class TestEmployeeService:
         svc2 = Service(owner_id=owner.id, name="Farbanje", duration_minutes=60)
         session.add_all([svc1, svc2])
         session.flush()
-        session.add_all([
-            EmployeeService(employee_id=emp.id, service_id=svc1.id),
-            EmployeeService(employee_id=emp.id, service_id=svc2.id),
-        ])
+        session.add_all(
+            [
+                EmployeeService(employee_id=emp.id, service_id=svc1.id),
+                EmployeeService(employee_id=emp.id, service_id=svc2.id),
+            ]
+        )
         session.commit()
         session.refresh(emp)
-        emp_svcs = session.execute(
-            select(EmployeeService).where(EmployeeService.employee_id == emp.id)
-        ).scalars().all()
+        emp_svcs = (
+            session.execute(select(EmployeeService).where(EmployeeService.employee_id == emp.id))
+            .scalars()
+            .all()
+        )
         assert len(emp_svcs) == 2

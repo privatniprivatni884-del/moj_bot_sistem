@@ -53,8 +53,9 @@ async def _sync_services(cfg: Config, session: AsyncSession, owner: Owner) -> No
 
 async def _sync_schedules(cfg: Config, session: AsyncSession, owner: Owner) -> None:
     result = await session.execute(
-        select(Schedule.day_of_week, Schedule.start_time, Schedule.end_time)
-        .where(Schedule.owner_id == owner.id)
+        select(Schedule.day_of_week, Schedule.start_time, Schedule.end_time).where(
+            Schedule.owner_id == owner.id
+        )
     )
     existing = {(row[0], row[1], row[2]) for row in result.all()}
 

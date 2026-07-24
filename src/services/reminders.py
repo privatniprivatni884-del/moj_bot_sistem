@@ -68,11 +68,10 @@ async def check_and_send_reminders(app: Application) -> None:
                 await _mark_reminder_sent(session, apt.id, "24h")
 
         # 2h reminder
-        if not apt.reminder_sent_2h and timedelta(hours=1.5) <= apt_dt - now <= timedelta(hours=2.5):
-            text = (
-                f"🔔 Podsetnik: danas u {apt.start_time.strftime('%H:%M')} "
-                f"— {service_name}."
-            )
+        if not apt.reminder_sent_2h and timedelta(hours=1.5) <= apt_dt - now <= timedelta(
+            hours=2.5
+        ):
+            text = f"🔔 Podsetnik: danas u {apt.start_time.strftime('%H:%M')} — {service_name}."
             try:
                 await bot.send_message(chat_id=apt.client_telegram_id, text=text)
             except Exception:
@@ -83,9 +82,7 @@ async def check_and_send_reminders(app: Application) -> None:
 
 
 async def _mark_reminder_sent(session: AsyncSession, apt_id: int, which: str) -> None:
-    result = await session.execute(
-        select(Appointment).where(Appointment.id == apt_id)
-    )
+    result = await session.execute(select(Appointment).where(Appointment.id == apt_id))
     apt = result.scalar_one_or_none()
     if not apt:
         return

@@ -15,6 +15,8 @@ from src.services.guidance import (
     GuidanceSession,
     end_guidance,
     is_guidance_active,
+    process_guidance_input,
+    resolve_role,
     start_guidance,
 )
 
@@ -117,6 +119,7 @@ class TestHelpHandler:
         mock_update.callback_query.from_user = MagicMock()
         mock_update.callback_query.from_user.id = 8855637769
         from src.handlers.guidance import handle_help_callback
+
         await handle_help_callback(mock_update, mock_context)
         mock_update.callback_query.answer.assert_awaited_once()
 
@@ -126,6 +129,7 @@ class TestHelpHandler:
         mock_update.callback_query = AsyncMock()
         mock_update.callback_query.data = "help_close"
         from src.handlers.guidance import handle_help_callback
+
         await handle_help_callback(mock_update, mock_context)
         mock_update.callback_query.edit_message_text.assert_awaited_once_with("Pomoć zatvorena.")
 
@@ -135,5 +139,461 @@ class TestGuidanceTextHandler:
     async def test_skips_when_inactive(self, mock_active, mock_update, mock_context):
         mock_active.return_value = False
         from src.handlers.guidance import handle_guidance_text
+
         await handle_guidance_text(mock_update, mock_context)
         mock_update.message.reply_text.assert_not_called()
+
+
+class TestProcessGuidanceInput:
+    async def test_returns_true_when_active(self):
+        ctx = MagicMock()
+        ctx.user_data = {"guidance": GuidanceSession("owner", "wizard", step="welcome")}
+        result = await process_guidance_input(MagicMock(), ctx)
+        assert result is True
+
+    async def test_returns_false_without_session(self):
+        ctx = MagicMock()
+        ctx.user_data = {}
+        result = await process_guidance_input(MagicMock(), ctx)
+        assert result is False
+
+    async def test_returns_false_when_inactive(self):
+        ctx = MagicMock()
+        s = GuidanceSession("owner", "wizard", step="done")
+        s.active = False
+        ctx.user_data = {"guidance": s}
+        result = await process_guidance_input(MagicMock(), ctx)
+        assert result is False
+
+
+class TestResolveRole:
+    async def test_returns_client_when_no_user(self):
+        update = MagicMock()
+        update.effective_user = None
+        role = await resolve_role(update, MagicMock())
+        assert role == "client"
+
+    @patch("src.services.guidance.load_config")
+    async def test_returns_owner_when_matches(self, mock_load):
+        cfg = MagicMock()
+        cfg.bot.owner_id = 123
+        mock_load.return_value = cfg
+        update = MagicMock()
+        update.effective_user.id = 123
+        role = await resolve_role(update, MagicMock())
+        assert role == "owner"
+
+    @patch("src.services.guidance.load_config")
+    async def test_returns_employee_when_found(self, mock_load):
+        cfg = MagicMock()
+        cfg.bot.owner_id = 999
+        mock_load.return_value = cfg
+
+        session_mock = AsyncMock()
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.first.return_value = MagicMock()
+        session_mock.execute.return_value = result_mock
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+
+        context = MagicMock()
+        context.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+
+        update = MagicMock()
+        update.effective_user.id = 456
+
+        role = await resolve_role(update, context)
+        assert role == "employee"
+
+    @patch("src.services.guidance.load_config")
+    async def test_returns_client_by_default(self, mock_load):
+        cfg = MagicMock()
+        cfg.bot.owner_id = 999
+        mock_load.return_value = cfg
+
+        session_mock = AsyncMock()
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.first.return_value = None
+        session_mock.execute.return_value = result_mock
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+
+        context = MagicMock()
+        context.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+
+        update = MagicMock()
+        update.effective_user.id = 456
+
+        role = await resolve_role(update, context)
+        assert role == "client"
+
+
+class TestHandleHelpCallbackFormat:
+    """Cover line 67 — data.split returns != 3 parts."""
+
+    async def test_invalid_data_format(self, mock_update, mock_context):
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "help:owner"
+        from src.handlers.guidance import handle_help_callback
+
+        await handle_help_callback(mock_update, mock_context)
+        mock_update.callback_query.answer.assert_awaited_once()
+        mock_update.callback_query.edit_message_text.assert_not_called()
+
+
+class TestHandleHelpCallbackRoles:
+    """Cover lines 72-75 — employee / client dispatch."""
+
+    async def test_employee_role_dispatches(self, mock_update, mock_context):
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "help:employee:schedule"
+        mock_update.callback_query.from_user = MagicMock()
+        mock_update.callback_query.from_user.id = 1
+        from src.handlers.guidance import handle_help_callback
+
+        await handle_help_callback(mock_update, mock_context)
+        mock_update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Baza nije dostupna."
+        )
+
+    async def test_client_role_dispatches(self, mock_update, mock_context):
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "help:client:book"
+        mock_update.callback_query.from_user = MagicMock()
+        from src.handlers.guidance import handle_help_callback
+
+        await handle_help_callback(mock_update, mock_context)
+        mock_update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Pošaljite /start da započnete zakazivanje."
+        )
+
+
+class TestOwnerHelpActionServices:
+    """Cover lines 80-102 — _handle_owner_help_action / services."""
+
+    async def test_services_no_sessionmaker(self, mock_context):
+        query = AsyncMock()
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, mock_context, "services")
+        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.")
+
+    @patch("src.handlers.guidance.load_config")
+    async def test_services_owner_not_found(self, mock_load, mock_cfg):
+        mock_load.return_value = mock_cfg
+        query = AsyncMock()
+        session_mock = AsyncMock()
+        result_mock = MagicMock()
+        result_mock.scalar_one_or_none.return_value = None
+        session_mock.execute.return_value = result_mock
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, ctx, "services")
+        query.edit_message_text.assert_awaited_once_with("Vlasnik nije pronađen.")
+
+    @patch("src.handlers.guidance.load_config")
+    async def test_services_no_services(self, mock_load, mock_cfg):
+        mock_load.return_value = mock_cfg
+        query = AsyncMock()
+        session_mock = AsyncMock()
+
+        owner_result = MagicMock()
+        owner_obj = MagicMock()
+        owner_obj.id = 1
+        owner_result.scalar_one_or_none.return_value = owner_obj
+
+        svc_result = MagicMock()
+        svc_result.scalars.return_value.all.return_value = []
+
+        session_mock.execute.side_effect = [owner_result, svc_result]
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, ctx, "services")
+        query.edit_message_text.assert_awaited_once_with("Nemate definisanih usluga.")
+
+    @patch("src.handlers.guidance.load_config")
+    async def test_services_list(self, mock_load, mock_cfg):
+        mock_load.return_value = mock_cfg
+        query = AsyncMock()
+        session_mock = AsyncMock()
+
+        owner_result = MagicMock()
+        owner_obj = MagicMock()
+        owner_obj.id = 1
+        owner_result.scalar_one_or_none.return_value = owner_obj
+
+        s1 = MagicMock()
+        s1.id = 1
+        s1.name = "Šišanje"
+        s1.duration_min = 30
+        s1.price = 15
+        s2 = MagicMock()
+        s2.id = 2
+        s2.name = "Brijanje"
+        s2.duration_min = 15
+        s2.price = None
+        svc_result = MagicMock()
+        svc_result.scalars.return_value.all.return_value = [s1, s2]
+
+        session_mock.execute.side_effect = [owner_result, svc_result]
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, ctx, "services")
+        expected = "Vaše usluge:\n1. Šišanje — 30min (15€)\n2. Brijanje — 15min"
+        query.edit_message_text.assert_awaited_once_with(expected)
+
+
+class TestOwnerHelpActionEmployees:
+    """Cover lines 103-106 — _handle_owner_help_action / employees."""
+
+    @patch("src.handlers.employees.cmd_list_employees")
+    async def test_employees_delegates(self, mock_cmd, mock_context):
+        query = AsyncMock()
+        query.message = MagicMock()
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, mock_context, "employees")
+        mock_cmd.assert_awaited_once_with(query.message, mock_context)
+
+
+class TestOwnerHelpActionAppointments:
+    """Cover lines 107-135 — _handle_owner_help_action / appointments."""
+
+    async def test_appointments_no_sessionmaker(self, mock_context):
+        query = AsyncMock()
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, mock_context, "appointments")
+        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.")
+
+    async def test_appointments_no_owner_id(self, mock_context):
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        mock_context.bot_data["_owner_db_id"] = None
+        query = AsyncMock()
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, mock_context, "appointments")
+        query.edit_message_text.assert_awaited_once_with("Niste prepoznati kao vlasnik.")
+
+    async def test_appointments_no_appointments(self):
+        query = AsyncMock()
+        session_mock = AsyncMock()
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.all.return_value = []
+        session_mock.execute.return_value = result_mock
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_sessionmaker": sm, "_owner_db_id": 1}
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, ctx, "appointments")
+        query.edit_message_text.assert_awaited_once_with("Nema predstojećih termina.")
+
+    async def test_appointments_list(self):
+        query = AsyncMock()
+        session_mock = AsyncMock()
+
+        apt = MagicMock()
+        d = MagicMock()
+        d.strftime.return_value = "15.07.2026"
+        apt.appointment_date = d
+        t = MagicMock()
+        t.strftime.return_value = "10:30"
+        apt.start_time = t
+        apt.client_name = "Petar Petrović"
+
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.all.return_value = [apt]
+        session_mock.execute.return_value = result_mock
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_sessionmaker": sm, "_owner_db_id": 1}
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, ctx, "appointments")
+        expected = "📋 Predstojeći termini:\n\n• 15.07.2026 10:30 — Petar Petrović"
+        query.edit_message_text.assert_awaited_once_with(expected)
+
+
+class TestOwnerHelpActionSettings:
+    """Cover lines 136-144 — _handle_owner_help_action / settings."""
+
+    async def test_settings(self):
+        query = AsyncMock()
+        from src.handlers.guidance import _handle_owner_help_action
+
+        await _handle_owner_help_action(query, MagicMock(), "settings")
+        expected = (
+            "⚙️ Podešavanja:\n\n"
+            "/dodaj_zaposlenog — Dodaj zaposlenog\n"
+            "/blokiraj — Blokiraj klijenta\n"
+            "/neradni_dan — Postavi neradni dan\n"
+            "/backup — Backup baze\n"
+            "/promocija — Pošalji promociju"
+        )
+        query.edit_message_text.assert_awaited_once_with(expected)
+
+
+class TestEmployeeHelpActionSchedule:
+    """Cover lines 150-186 — _handle_employee_help_action / schedule."""
+
+    async def test_schedule_no_sessionmaker(self, mock_context):
+        query = AsyncMock()
+        query.from_user = MagicMock()
+        query.from_user.id = 1
+        from src.handlers.guidance import _handle_employee_help_action
+
+        await _handle_employee_help_action(query, mock_context, "schedule")
+        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.")
+
+    async def test_schedule_employee_not_found(self):
+        query = AsyncMock()
+        query.from_user = MagicMock()
+        query.from_user.id = 1
+
+        session_mock = AsyncMock()
+        result_mock = MagicMock()
+        result_mock.scalars.return_value.first.return_value = None
+        session_mock.execute.return_value = result_mock
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_sessionmaker": sm}
+        from src.handlers.guidance import _handle_employee_help_action
+
+        await _handle_employee_help_action(query, ctx, "schedule")
+        query.edit_message_text.assert_awaited_once_with("Niste prepoznati kao zaposleni.")
+
+    async def test_schedule_no_entries(self):
+        query = AsyncMock()
+        query.from_user = MagicMock()
+        query.from_user.id = 1
+
+        session_mock = AsyncMock()
+        emp_obj = MagicMock()
+        emp_obj.name = "Marko"
+        emp_result = MagicMock()
+        emp_result.scalars.return_value.first.return_value = emp_obj
+        sched_result = MagicMock()
+        sched_result.scalars.return_value.all.return_value = []
+        session_mock.execute.side_effect = [emp_result, sched_result]
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_sessionmaker": sm}
+        from src.handlers.guidance import _handle_employee_help_action
+
+        await _handle_employee_help_action(query, ctx, "schedule")
+        expected = "Raspored za Marko:\nNema definisanog rasporeda — koristi se globalni."
+        query.edit_message_text.assert_awaited_once_with(expected)
+
+    async def test_schedule_with_entries(self):
+        query = AsyncMock()
+        query.from_user = MagicMock()
+        query.from_user.id = 1
+
+        session_mock = AsyncMock()
+        emp_obj = MagicMock()
+        emp_obj.name = "Marko"
+        emp_result = MagicMock()
+        emp_result.scalars.return_value.first.return_value = emp_obj
+
+        entry = MagicMock()
+        entry.day_of_week = 0
+        entry.start_time.strftime.return_value = "09:00"
+        entry.end_time.strftime.return_value = "17:00"
+
+        sched_result = MagicMock()
+        sched_result.scalars.return_value.all.return_value = [entry]
+        session_mock.execute.side_effect = [emp_result, sched_result]
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session_mock
+        ctx = MagicMock()
+        ctx.bot_data = {"_sessionmaker": sm}
+        from src.handlers.guidance import _handle_employee_help_action
+
+        await _handle_employee_help_action(query, ctx, "schedule")
+        expected = "Raspored za Marko:\n  pon: 09:00 — 17:00"
+        query.edit_message_text.assert_awaited_once_with(expected)
+
+
+class TestEmployeeHelpActionAppointments:
+    """Cover lines 187-190 — _handle_employee_help_action / appointments."""
+
+    @patch("src.handlers.cancel.show_my_appointments")
+    async def test_appointments_delegates(self, mock_show, mock_context):
+        query = AsyncMock()
+        query.message = MagicMock()
+        from src.handlers.guidance import _handle_employee_help_action
+
+        await _handle_employee_help_action(query, mock_context, "appointments")
+        mock_show.assert_awaited_once_with(query.message, mock_context)
+
+
+class TestClientHelpAction:
+    """Cover lines 196-203 — _handle_client_help_action."""
+
+    async def test_book(self):
+        query = AsyncMock()
+        from src.handlers.guidance import _handle_client_help_action
+
+        await _handle_client_help_action(query, MagicMock(), "book")
+        query.edit_message_text.assert_awaited_once_with(
+            "Pošaljite /start da započnete zakazivanje."
+        )
+
+    async def test_cancel(self):
+        query = AsyncMock()
+        from src.handlers.guidance import _handle_client_help_action
+
+        await _handle_client_help_action(query, MagicMock(), "cancel")
+        query.edit_message_text.assert_awaited_once_with(
+            "Pošaljite /otkazi da otkažete termin."
+        )
+
+    @patch("src.handlers.cancel.show_my_appointments")
+    async def test_my_appointments(self, mock_show, mock_context):
+        query = AsyncMock()
+        query.message = MagicMock()
+        from src.handlers.guidance import _handle_client_help_action
+
+        await _handle_client_help_action(query, mock_context, "my_appointments")
+        mock_show.assert_awaited_once_with(query.message, mock_context)
+
+
+class TestGuidanceTextHandlerFullCoverage:
+    """Cover lines 210, 213 — handle_guidance_text."""
+
+    @patch("src.handlers.guidance_owner.handle_wizard_input")
+    async def test_wizard_input_returns_true(self, mock_wizard, mock_update, mock_context):
+        mock_wizard.return_value = True
+        from src.handlers.guidance import handle_guidance_text
+
+        await handle_guidance_text(mock_update, mock_context)
+        mock_update.message.reply_text.assert_not_called()
+
+    @patch("src.handlers.guidance.is_guidance_active")
+    @patch("src.handlers.guidance_owner.handle_wizard_input")
+    async def test_reply_when_active_and_wizard_false(
+        self, mock_wizard, mock_active, mock_update, mock_context
+    ):
+        mock_wizard.return_value = False
+        mock_active.return_value = True
+        from src.handlers.guidance import handle_guidance_text
+
+        await handle_guidance_text(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Funkcija u pripremi.")

@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import select
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import ContextTypes
+
+from src.models.child import Appointment, Employee, Service
+
+from .select import BOT_DATA_PROPOSALS_KEY
+
+logger = logging.getLogger(__name__)
+
+
+def _clear_edit_state(user_data: dict) -> None:
+    for key in list(user_data):
+        if key.startswith("edit_"):
+            del user_data[key]
+
+
+async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    appt_id = int(query.data.split(":")[1])
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await query.edit_message_text("Gre\u0161ka: baza podataka nije dostupna.")
+        return
+
+    async with sm() as session:
+        result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
+        apt = result.scalar_one_or_none()
+        if not apt:
+            await query.edit_message_text("Termin nije prona\u0111en.")
+            return
+
+        from src.handlers.edit import load_config
+
+        proposal = {
+            "appointment_id": appt_id,
+            "owner_id": apt.owner_id,
+            "owner_telegram_id": load_config(
+                context.bot_data.get("_bot_id", "config")
+            ).bot.owner_id,
+            "client_telegram_id": apt.client_telegram_id,
+            "changes": dict(context.user_data.get("edit_changes", {})),
+            "new_date": context.user_data.get("edit_new_date"),
+            "new_start_time": context.user_data.get("edit_new_start_time"),
+            "new_end_time": context.user_data.get("edit_new_end_time"),
+            "new_service_id": context.user_data.get("edit_new_service_id"),
+            "new_employee_id": context.user_data.get("edit_new_employee_id"),
+            "reason": context.user_data.get("edit_reason", ""),
+            "old_service_id": apt.service_id,
+            "old_employee_id": apt.employee_id,
+            "old_date": apt.appointment_date,
+            "old_start_time": apt.start_time,
+            "old_end_time": apt.end_time,
+        }
+
+        proposals = context.bot_data.setdefault(BOT_DATA_PROPOSALS_KEY, {})
+        proposals[appt_id] = proposal
+
+        old_lines = [
+            "\U0001f4dd Predlog izmene termina",
+            "Salon predla\u017ee promenu va\u0161eg termina:",
+            "",
+            f"\U0001f7e2 Staro: {apt.appointment_date.strftime('%d.%m.%Y')} {apt.start_time.strftime('%H:%M')}",
+        ]
+        new_lines = []
+        if proposal["changes"].get("date"):
+            nd = proposal["new_date"] or apt.appointment_date
+            ns = proposal["new_start_time"] or apt.start_time
+            ne = proposal["new_end_time"] or apt.end_time
+            new_lines.append(
+                f"   Vreme: {nd.strftime('%d.%m.%Y')} {ns.strftime('%H:%M')} - {ne.strftime('%H:%M')}"
+            )
+        if proposal["changes"].get("service") and proposal["new_service_id"]:
+            svc_result = await session.execute(
+                select(Service).where(Service.id == proposal["new_service_id"])
+            )
+            svc = svc_result.scalar_one_or_none()
+            if svc:
+                new_lines.append(f"   Usluga: {svc.name}")
+        if proposal["changes"].get("employee") and proposal["new_employee_id"]:
+            emp_result = await session.execute(
+                select(Employee).where(Employee.id == proposal["new_employee_id"])
+            )
+            emp = emp_result.scalar_one_or_none()
+            if emp:
+                new_lines.append(f"   Zaposleni: {emp.name}")
+        new_lines.append(f"\nRazlog: {proposal['reason']}")
+        client_text = "\n".join(
+            old_lines
+            + ["\U0001f195 Novo:"]
+            + new_lines
+            + ["", "[\u2705 Prihvati] ili [\u274c Otka\u017ei termin]"]
+        )
+
+        kb = [
+            [
+                InlineKeyboardButton(
+                    "\u2705 Prihvati", callback_data=f"client_edit_accept:{appt_id}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "\u274c Otka\u017ei termin", callback_data=f"client_edit_reject:{appt_id}"
+                )
+            ],
+        ]
+
+        try:
+            await context.bot.send_message(
+                chat_id=apt.client_telegram_id,
+                text=client_text,
+                reply_markup=InlineKeyboardMarkup(kb),
+            )
+            await query.edit_message_text("\u2705 Predlog izmene poslat klijentu.")
+            _clear_edit_state(context.user_data)
+        except Exception:
+            logger.exception("Failed to send edit notification to client")
+            proposals.pop(appt_id, None)
+            await query.edit_message_text(
+                "Gre\u0161ka: nije mogu\u0107e poslati obave\u0161tenje klijentu. Izmena poni\u0161tena."
+            )
+
+
+async def edit_cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    _clear_edit_state(context.user_data)
+    await query.edit_message_text("Izmena termina otkazana.")

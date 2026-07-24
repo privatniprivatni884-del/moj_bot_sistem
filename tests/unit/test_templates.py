@@ -27,11 +27,20 @@ def test_list_templates_returns_all_nine():
     assert len(names) == 9
 
 
-@pytest.mark.parametrize("name", [
-    "frizer", "kozmeticki_salon", "masaza", "manikir_pedikir",
-    "depilacija", "sminka", "tetovaza", "piercing",
-    "fitness_trener",
-])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "frizer",
+        "kozmeticki_salon",
+        "masaza",
+        "manikir_pedikir",
+        "depilacija",
+        "sminka",
+        "tetovaza",
+        "piercing",
+        "fitness_trener",
+    ],
+)
 def test_load_template_returns_valid_toml(name):
     data = load_template(name)
     assert "bot" in data

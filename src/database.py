@@ -37,8 +37,9 @@ async def init_schema(engine: AsyncEngine, schema: str) -> None:
     from sqlalchemy import text
 
     async with engine.begin() as conn:
-        await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
-        await conn.execute(text(f"SET search_path TO {schema}"))
+        quoted = conn.dialect.identifier_preparer.quote_schema(schema)
+        await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {quoted}"))
+        await conn.execute(text(f"SET search_path TO {quoted}"))
 
 
 async def close_all() -> None:

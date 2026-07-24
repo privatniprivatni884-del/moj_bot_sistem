@@ -61,11 +61,15 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
         return
     if not context.args:
-        await update.message.reply_text("Koristite: /neradni_dan <datum> (npr. 2026-08-15 ili 15.08.2026)")
+        await update.message.reply_text(
+            "Koristite: /neradni_dan <datum> (npr. 2026-08-15 ili 15.08.2026)"
+        )
         return
     d = _parse_date(context.args[0])
     if not d:
-        await update.message.reply_text("Neispravan format datuma. Koristite YYYY-MM-DD ili DD.MM.YYYY.")
+        await update.message.reply_text(
+            "Neispravan format datuma. Koristite YYYY-MM-DD ili DD.MM.YYYY."
+        )
         return
     if d < date.today():
         await update.message.reply_text("Ne možete dodati izuzetak u prošlost.")
@@ -96,12 +100,14 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
             existing_ov.end_time = None
             existing_ov.reason = reason
         else:
-            session.add(ScheduleOverride(
-                owner_id=owner_id,
-                override_date=d,
-                is_closed=True,
-                reason=reason,
-            ))
+            session.add(
+                ScheduleOverride(
+                    owner_id=owner_id,
+                    override_date=d,
+                    is_closed=True,
+                    reason=reason,
+                )
+            )
         await session.commit()
     reason_text = f" ({reason})" if reason else ""
     await update.message.reply_text(
@@ -114,7 +120,9 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
         await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
         return
     if len(context.args) < 2:
-        await update.message.reply_text("Koristite: /neradni_period <od> <do> (npr. 2026-08-15 2026-08-20)")
+        await update.message.reply_text(
+            "Koristite: /neradni_period <od> <do> (npr. 2026-08-15 2026-08-20)"
+        )
         return
     start_date = _parse_date(context.args[0])
     end_date = _parse_date(context.args[1])
@@ -156,12 +164,14 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
                 existing_ov.end_time = None
                 existing_ov.reason = reason
             else:
-                session.add(ScheduleOverride(
-                    owner_id=owner_id,
-                    override_date=current,
-                    is_closed=True,
-                    reason=reason,
-                ))
+                session.add(
+                    ScheduleOverride(
+                        owner_id=owner_id,
+                        override_date=current,
+                        is_closed=True,
+                        reason=reason,
+                    )
+                )
             count += 1
             current += timedelta(days=1)
         await session.commit()
@@ -175,13 +185,17 @@ async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
         return
     if len(context.args) < 3:
-        await update.message.reply_text("Koristite: /radni_dan <datum> <od> <do> (npr. 2026-08-15 10:00 15:00)")
+        await update.message.reply_text(
+            "Koristite: /radni_dan <datum> <od> <do> (npr. 2026-08-15 10:00 15:00)"
+        )
         return
     d = _parse_date(context.args[0])
     start_t = _parse_time(context.args[1])
     end_t = _parse_time(context.args[2])
     if not d or not start_t or not end_t:
-        await update.message.reply_text("Neispravan format. Koristite: /radni_dan YYYY-MM-DD HH:MM HH:MM")
+        await update.message.reply_text(
+            "Neispravan format. Koristite: /radni_dan YYYY-MM-DD HH:MM HH:MM"
+        )
         return
     if d < date.today():
         await update.message.reply_text("Ne možete dodati izuzetak u prošlost.")
@@ -213,13 +227,15 @@ async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             existing_ov.start_time = start_t
             existing_ov.end_time = end_t
         else:
-            session.add(ScheduleOverride(
-                owner_id=owner_id,
-                override_date=d,
-                is_closed=False,
-                start_time=start_t,
-                end_time=end_t,
-            ))
+            session.add(
+                ScheduleOverride(
+                    owner_id=owner_id,
+                    override_date=d,
+                    is_closed=False,
+                    start_time=start_t,
+                    end_time=end_t,
+                )
+            )
         await session.commit()
     await update.message.reply_text(
         f"📅 {d.strftime('%d.%m.%Y')} označen kao radni dan ({start_t.strftime('%H:%M')} — {end_t.strftime('%H:%M')})."
@@ -231,13 +247,17 @@ async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
         return
     if len(context.args) < 3:
-        await update.message.reply_text("Koristite: /izmeni_dan <datum> <od> <do> (npr. 2026-08-15 08:00 13:00)")
+        await update.message.reply_text(
+            "Koristite: /izmeni_dan <datum> <od> <do> (npr. 2026-08-15 08:00 13:00)"
+        )
         return
     d = _parse_date(context.args[0])
     start_t = _parse_time(context.args[1])
     end_t = _parse_time(context.args[2])
     if not d or not start_t or not end_t:
-        await update.message.reply_text("Neispravan format. Koristite: /izmeni_dan YYYY-MM-DD HH:MM HH:MM")
+        await update.message.reply_text(
+            "Neispravan format. Koristite: /izmeni_dan YYYY-MM-DD HH:MM HH:MM"
+        )
         return
     if d < date.today():
         await update.message.reply_text("Ne možete dodati izuzetak u prošlost.")
@@ -269,13 +289,15 @@ async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             existing_ov.start_time = start_t
             existing_ov.end_time = end_t
         else:
-            session.add(ScheduleOverride(
-                owner_id=owner_id,
-                override_date=d,
-                is_closed=False,
-                start_time=start_t,
-                end_time=end_t,
-            ))
+            session.add(
+                ScheduleOverride(
+                    owner_id=owner_id,
+                    override_date=d,
+                    is_closed=False,
+                    start_time=start_t,
+                    end_time=end_t,
+                )
+            )
         await session.commit()
     await update.message.reply_text(
         f"📅 Radno vreme za {d.strftime('%d.%m.%Y')} izmenjeno na {start_t.strftime('%H:%M')} — {end_t.strftime('%H:%M')}."

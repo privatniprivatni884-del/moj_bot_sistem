@@ -34,7 +34,9 @@ def mock_cfg():
     return cfg
 
 
-def _make_demand(did: int = 1, tg_id: int = 12345, service: str = "masaža", notified: bool = False) -> MagicMock:
+def _make_demand(
+    did: int = 1, tg_id: int = 12345, service: str = "masaža", notified: bool = False
+) -> MagicMock:
     d = MagicMock(spec=UnmetDemand)
     d.id = did
     d.client_telegram_id = tg_id

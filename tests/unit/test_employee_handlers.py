@@ -56,9 +56,7 @@ def _mock_session_with_owner(owner_result=True, first_result=None, scalar_result
     session.__aenter__.return_value = session
 
     owner_mock = MagicMock()
-    owner_mock.scalar_one_or_none.return_value = (
-        MagicMock() if owner_result else None
-    )
+    owner_mock.scalar_one_or_none.return_value = MagicMock() if owner_result else None
 
     results = [owner_mock]
     if first_result is not None:
@@ -92,7 +90,9 @@ class TestCmdAddEmployee:
         )
 
     @patch("src.handlers.employees.load_config")
-    async def test_adds_employee_without_telegram(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_adds_employee_without_telegram(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_context.args = ["Milena"]
         mock_load.return_value = mock_cfg
         session = _mock_session_with_owner(owner_result=True)
@@ -101,16 +101,16 @@ class TestCmdAddEmployee:
 
         await cmd_add_employee(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_with(
-            "Zaposleni Milena je dodat."
-        )
+        mock_update.message.reply_text.assert_awaited_with("Zaposleni Milena je dodat.")
         session.add.assert_called_once()
         added = session.add.call_args[0][0]
         assert added.name == "Milena"
         assert added.telegram_id is None
 
     @patch("src.handlers.employees.load_config")
-    async def test_adds_employee_with_telegram(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_adds_employee_with_telegram(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_context.args = ["Petar", "98765"]
         mock_load.return_value = mock_cfg
         session = _mock_session_with_owner(owner_result=True)
@@ -119,12 +119,28 @@ class TestCmdAddEmployee:
 
         await cmd_add_employee(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_with(
-            "Zaposleni Petar je dodat."
-        )
+        mock_update.message.reply_text.assert_awaited_with("Zaposleni Petar je dodat.")
         added = session.add.call_args[0][0]
         assert added.name == "Petar"
         assert added.telegram_id == 98765
+
+    @patch("src.handlers.employees.load_config")
+    async def test_add_employee_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["Milena"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_add_employee(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+
+    @patch("src.handlers.employees.load_config")
+    async def test_add_employee_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["Milena"]
+        mock_load.return_value = mock_cfg
+        session = _mock_session_with_owner(owner_result=False)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_add_employee(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
 
 class TestCmdRemoveEmployee:
@@ -159,9 +175,7 @@ class TestCmdRemoveEmployee:
 
         await cmd_remove_employee(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_with(
-            "Zaposleni Marko je uklonjen."
-        )
+        mock_update.message.reply_text.assert_awaited_with("Zaposleni Marko je uklonjen.")
         assert emp.is_active is False
 
     @patch("src.handlers.employees.load_config")
@@ -178,9 +192,22 @@ class TestCmdRemoveEmployee:
 
         await cmd_remove_employee(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_with(
-            "Zaposleni sa ID 99 nije pronađen."
-        )
+        mock_update.message.reply_text.assert_awaited_with("Zaposleni sa ID 99 nije pronađen.")
+
+    @patch("src.handlers.employees.load_config")
+    async def test_remove_invalid_id(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["abc"]
+        mock_load.return_value = mock_cfg
+        await cmd_remove_employee(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Neispravan ID.")
+
+    @patch("src.handlers.employees.load_config")
+    async def test_remove_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["1"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_remove_employee(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
 
 
 class TestCmdListEmployees:
@@ -200,9 +227,7 @@ class TestCmdListEmployees:
 
         await cmd_list_employees(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_with(
-            "Nemate registrovanih zaposlenih."
-        )
+        mock_update.message.reply_text.assert_awaited_with("Nemate registrovanih zaposlenih.")
 
     @patch("src.handlers.employees.load_config")
     async def test_shows_employee_list(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -219,6 +244,22 @@ class TestCmdListEmployees:
         assert "Marko" in text
         assert "Jelena" in text
         assert "12345" in text
+
+    @patch("src.handlers.employees.load_config")
+    async def test_list_employees_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_list_employees(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+
+    @patch("src.handlers.employees.load_config")
+    async def test_list_employees_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        session = _mock_session_with_owner(owner_result=False)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_list_employees(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
 
 class TestHandlerDefinitions:

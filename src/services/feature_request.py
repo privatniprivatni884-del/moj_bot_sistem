@@ -20,9 +20,7 @@ async def log_feature_request(
     description: str,
 ) -> None:
     async with sm() as session:
-        result = await session.execute(
-            select(Owner).where(Owner.telegram_id == owner_telegram_id)
-        )
+        result = await session.execute(select(Owner).where(Owner.telegram_id == owner_telegram_id))
         owner = result.scalar_one_or_none()
         if not owner:
             logger.warning("Owner %s not found for FeatureRequest", owner_telegram_id)

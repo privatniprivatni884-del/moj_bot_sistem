@@ -76,7 +76,9 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
 
     employee_id_str = args[0]
     if not employee_id_str.isdigit():
-        await update.message.reply_text("Koristi: /raspored_zaposlenog <id> [add <dan> HH:MM HH:MM | remove <entry_id>]")
+        await update.message.reply_text(
+            "Koristi: /raspored_zaposlenog <id> [add <dan> HH:MM HH:MM | remove <entry_id>]"
+        )
         return
     employee_id = int(employee_id_str)
 
@@ -91,7 +93,11 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
                 await update.message.reply_text("Greška: vlasnik nije pronađen.")
                 return
             emp_result = await session.execute(
-                select(Employee).where(Employee.id == employee_id, Employee.owner_id == owner_obj.id, Employee.is_active)
+                select(Employee).where(
+                    Employee.id == employee_id,
+                    Employee.owner_id == owner_obj.id,
+                    Employee.is_active,
+                )
             )
             emp = emp_result.scalars().first()
             if not emp:
@@ -109,8 +115,14 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
         lines = [f"Raspored za {emp.name}:"]
         for e in entries:
             day_name = DAY_NAMES_REVERSE.get(e.day_of_week, str(e.day_of_week))
-            start_s = e.start_time.strftime("%H:%M") if hasattr(e.start_time, "strftime") else str(e.start_time)
-            end_s = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
+            start_s = (
+                e.start_time.strftime("%H:%M")
+                if hasattr(e.start_time, "strftime")
+                else str(e.start_time)
+            )
+            end_s = (
+                e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
+            )
             lines.append(f"  {day_name}: {start_s} — {end_s}")
         await update.message.reply_text("\n".join(lines))
         return
@@ -122,7 +134,9 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
 
         day_num = DAY_NAMES.get(day_str.lower())
         if day_num is None:
-            await update.message.reply_text("Nepoznat dan. Dozvoljeni: pon, uto, sre, čet, pet, sub, ned")
+            await update.message.reply_text(
+                "Nepoznat dan. Dozvoljeni: pon, uto, sre, čet, pet, sub, ned"
+            )
             return
 
         start = _parse_time(start_str)
@@ -145,7 +159,11 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
                 await update.message.reply_text("Greška: vlasnik nije pronađen.")
                 return
             emp_result = await session.execute(
-                select(Employee).where(Employee.id == employee_id, Employee.owner_id == owner_obj.id, Employee.is_active)
+                select(Employee).where(
+                    Employee.id == employee_id,
+                    Employee.owner_id == owner_obj.id,
+                    Employee.is_active,
+                )
             )
             emp = emp_result.scalars().first()
             if not emp:
@@ -183,7 +201,11 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
                 await update.message.reply_text("Greška: vlasnik nije pronađen.")
                 return
             emp_result = await session.execute(
-                select(Employee).where(Employee.id == employee_id, Employee.owner_id == owner_obj.id, Employee.is_active)
+                select(Employee).where(
+                    Employee.id == employee_id,
+                    Employee.owner_id == owner_obj.id,
+                    Employee.is_active,
+                )
             )
             emp = emp_result.scalars().first()
             if not emp:
@@ -197,11 +219,21 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
                 await update.message.reply_text(f"Unos sa ID {entry_id} ne postoji.")
                 return
             if entry.employee_id != employee_id:
-                await update.message.reply_text(f"Unos sa ID {entry_id} ne pripada ovom zaposlenom.")
+                await update.message.reply_text(
+                    f"Unos sa ID {entry_id} ne pripada ovom zaposlenom."
+                )
                 return
             day_name = DAY_NAMES_REVERSE.get(entry.day_of_week, str(entry.day_of_week))
-            start_s = entry.start_time.strftime("%H:%M") if hasattr(entry.start_time, "strftime") else str(entry.start_time)
-            end_s = entry.end_time.strftime("%H:%M") if hasattr(entry.end_time, "strftime") else str(entry.end_time)
+            start_s = (
+                entry.start_time.strftime("%H:%M")
+                if hasattr(entry.start_time, "strftime")
+                else str(entry.start_time)
+            )
+            end_s = (
+                entry.end_time.strftime("%H:%M")
+                if hasattr(entry.end_time, "strftime")
+                else str(entry.end_time)
+            )
             session.delete(entry)
             await session.commit()
 
@@ -210,7 +242,11 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
         )
         return
 
-    await update.message.reply_text("Koristi: /raspored_zaposlenog <id> [add <dan> HH:MM HH:MM | remove <entry_id>]")
+    await update.message.reply_text(
+        "Koristi: /raspored_zaposlenog <id> [add <dan> HH:MM HH:MM | remove <entry_id>]"
+    )
 
 
-schedule_handler = MessageHandler(filters.COMMAND & filters.Regex(r"^/raspored_zaposlenog"), cmd_employee_schedule)
+schedule_handler = MessageHandler(
+    filters.COMMAND & filters.Regex(r"^/raspored_zaposlenog"), cmd_employee_schedule
+)

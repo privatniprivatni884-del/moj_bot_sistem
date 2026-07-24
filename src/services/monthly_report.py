@@ -29,7 +29,9 @@ def _format_report(report: MonthlyReport, business_name: str) -> str:
     )
 
 
-async def _aggregate_and_save(db_cfg: DatabaseConfig, bot: BotRegistry, year: int, month: int) -> MonthlyReport | None:
+async def _aggregate_and_save(
+    db_cfg: DatabaseConfig, bot: BotRegistry, year: int, month: int
+) -> MonthlyReport | None:
     month_str = f"{year}-{month:02d}"
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -48,8 +50,7 @@ async def _aggregate_and_save(db_cfg: DatabaseConfig, bot: BotRegistry, year: in
                 func.sum(DailyReport.total_appointments),
                 func.sum(DailyReport.revenue),
                 func.sum(DailyReport.new_clients),
-            )
-            .where(
+            ).where(
                 DailyReport.bot_id == bot.bot_id,
                 func.extract("year", DailyReport.created_at) == year,
                 func.extract("month", DailyReport.created_at) == month,

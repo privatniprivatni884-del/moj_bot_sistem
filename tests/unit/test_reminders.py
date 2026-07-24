@@ -24,6 +24,7 @@ def make_apt():
         service.name = kw.get("service_name", "Šišanje")
         apt.service = service
         return apt
+
     return _make
 
 
@@ -53,7 +54,9 @@ class TestCheckAndSendReminders:
         sm = MagicMock(return_value=session)
 
         with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(future, time(10, 0)) - timedelta(hours=23, minutes=55)
+            mock_dt.now.return_value = datetime.combine(future, time(10, 0)) - timedelta(
+                hours=23, minutes=55
+            )
             mock_dt.combine.side_effect = datetime.combine
             await check_and_send_reminders(_make_app(bot, sm))
 
@@ -76,7 +79,9 @@ class TestCheckAndSendReminders:
         sm = MagicMock(return_value=session)
 
         with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(hours=1, minutes=55)
+            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
+                hours=1, minutes=55
+            )
             mock_dt.combine.side_effect = datetime.combine
             await check_and_send_reminders(_make_app(bot, sm))
 
@@ -103,7 +108,9 @@ class TestCheckAndSendReminders:
         sm = MagicMock(return_value=session)
 
         with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(hours=1, minutes=55)
+            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
+                hours=1, minutes=55
+            )
             mock_dt.combine.side_effect = datetime.combine
             await check_and_send_reminders(_make_app(bot, sm))
 
@@ -122,7 +129,9 @@ class TestCheckAndSendReminders:
         sm = MagicMock(return_value=session)
 
         with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(hours=1, minutes=55)
+            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
+                hours=1, minutes=55
+            )
             mock_dt.combine.side_effect = datetime.combine
             await check_and_send_reminders(_make_app(bot, sm))
 
@@ -143,7 +152,9 @@ class TestCheckAndSendReminders:
         sm = MagicMock(return_value=session)
 
         with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(hours=1, minutes=55)
+            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
+                hours=1, minutes=55
+            )
             mock_dt.combine.side_effect = datetime.combine
             await check_and_send_reminders(_make_app(bot, sm))
 
@@ -154,7 +165,9 @@ class TestCheckAndSendReminders:
         app.bot_data = {}
 
         with (
-            patch("src.services.reminders.check_and_send_reminders", return_value=None) as mock_check,
+            patch(
+                "src.services.reminders.check_and_send_reminders", return_value=None
+            ) as mock_check,
             patch("src.services.reminders.asyncio.sleep", side_effect=[None, KeyboardInterrupt]),
         ):
             with pytest.raises(KeyboardInterrupt):

@@ -21,13 +21,9 @@ def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int:
     return load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id
 
 
-async def _get_owner_db_id(
-    sm: async_sessionmaker[AsyncSession], owner_tg_id: int
-) -> int | None:
+async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:
     async with sm() as session:
-        result = await session.execute(
-            select(Owner).where(Owner.telegram_id == owner_tg_id)
-        )
+        result = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
         owner = result.scalar_one_or_none()
         return owner.id if owner else None
 
@@ -115,11 +111,7 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     lines = ["📋 Moji klijenti:", ""]
     for c in clients:
-        line = (
-            f"• {c.client_name}"
-            f" — {c.total_visits} poseta"
-            f" ({c.total_spent:.2f}€)"
-        )
+        line = f"• {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f}€)"
         lines.append(line)
 
     await update.message.reply_text("\n".join(lines))
@@ -203,10 +195,12 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     async with sm() as session:
         result = await session.execute(
-            select(ClientHistory).where(
+            select(ClientHistory)
+            .where(
                 ClientHistory.owner_id == owner_id,
                 ClientHistory.client_name.ilike(f"%{search_term}%"),
-            ).order_by(ClientHistory.last_visit.desc().nullslast())
+            )
+            .order_by(ClientHistory.last_visit.desc().nullslast())
         )
         clients = list(result.scalars().all())
 
@@ -217,9 +211,7 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     lines = [f"📋 Rezultati pretrage za '{search_term}':", ""]
     for c in clients:
         tg = f" (@{c.client_telegram_id})" if c.client_telegram_id else ""
-        lines.append(
-            f"• {c.client_name}{tg} — {c.total_visits} poseta ({c.total_spent:.2f}€)"
-        )
+        lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({c.total_spent:.2f}€)")
     await update.message.reply_text("\n".join(lines))
 
 

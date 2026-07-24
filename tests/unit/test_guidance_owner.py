@@ -49,6 +49,7 @@ class TestOwnerWizard:
         mock_update.message.text = "Šišanje 30 800"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert len(mock_context.user_data["guidance"].data["services"]) == 1
@@ -60,31 +61,39 @@ class TestOwnerWizard:
         mock_update.message.text = "losa komanda"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Neispravan format" in args
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_gotovo_advances_to_employees(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_gotovo_advances_to_employees(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
         mock_context.user_data["guidance"].data["services"] = []
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "ask_employees"
 
     async def test_wizard_ignored_when_inactive(self, mock_update, mock_context):
-        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", active=False, step="add_service")
+        mock_context.user_data["guidance"] = GuidanceSession(
+            "owner", "wizard", active=False, step="add_service"
+        )
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is False
 
     async def test_wizard_ignored_no_session(self, mock_update, mock_context):
         mock_context.user_data = {}
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is False
 
@@ -95,6 +104,7 @@ class TestOwnerWizard:
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         mock_context.bot_data["_sessionmaker"] = MagicMock()
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].data["hours"] == [("pon", "09:00", "17:00")]
@@ -106,6 +116,7 @@ class TestOwnerWizard:
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         mock_context.user_data["guidance"].data["hours"] = [("pon", "09:00", "17:00")]
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "ask_locations"
@@ -116,6 +127,7 @@ class TestOwnerWizard:
         mock_update.message.text = "losa komanda"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         args = mock_update.message.reply_text.call_args[0][0]
@@ -127,6 +139,7 @@ class TestOwnerWizard:
         mock_update.message.text = "xyz 09:00 17:00"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         args = mock_update.message.reply_text.call_args[0][0]
@@ -138,6 +151,7 @@ class TestOwnerWizard:
         mock_update.message.text = "pon 99:00 17:00"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         args = mock_update.message.reply_text.call_args[0][0]
@@ -149,6 +163,7 @@ class TestOwnerWizard:
         mock_update.message.text = "pon 17:00 09:00"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         args = mock_update.message.reply_text.call_args[0][0]
@@ -161,8 +176,251 @@ class TestOwnerWizard:
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_location")
         mock_context.user_data["guidance"].data["locations"] = []
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert "Knez Mihailova 5" in mock_context.user_data["guidance"].data["locations"]
         args = mock_update.message.reply_text.call_args[0][0]
         assert "dodata" in args.lower()
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_add_service_invalid_price(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "Šišanje 30 abc"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Trajanje" in args
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_step_ask_employees_yes(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "da"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "add_employee"
+        assert mock_context.user_data["guidance"].data["employees"] == []
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_step_ask_employees_no(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "ne"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "set_hours"
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_step_add_employee(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "Marko"
+        mock_context.bot_data["_sessionmaker"] = None
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_employee")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert "Marko" in mock_context.user_data["guidance"].data["employees"]
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_step_add_employee_with_sm(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "Jovana"
+        mock_session = AsyncMock()
+        mock_session.__aenter__.return_value = mock_session
+        mock_session.__aexit__.return_value = None
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=mock_session)
+        mock_owner = MagicMock(id=1)
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_owner
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_employee")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        mock_session.add.assert_called_once()
+        mock_session.commit.assert_awaited_once()
+        assert "Jovana" in mock_context.user_data["guidance"].data["employees"]
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_step_ask_locations_yes(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "da"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_locations")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "add_location"
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_step_ask_locations_no(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "ne"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_locations")
+        with patch("src.handlers.guidance_owner.end_guidance") as mock_end:
+            from src.handlers.guidance_owner import handle_wizard_input
+            result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "done"
+
+    async def test_wizard_unknown_step(
+        self, mock_update, mock_context
+    ):
+        mock_update.message.text = "unknown"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="nonexistent")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is False
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_next_step_ask_employees_no(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "gotovo"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "set_hours"
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_next_step_ask_employees_yes_direct(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "da"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        from src.handlers.guidance_owner import _wizard_next_step
+        result = await _wizard_next_step(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "add_employee"
+        assert mock_context.user_data["guidance"].data["employees"] == []
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_next_step_add_employee(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "gotovo"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_employee")
+        mock_context.user_data["guidance"].data["employees"] = ["Marko"]
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "set_hours"
+        mock_update.message.reply_text.assert_awaited_once()
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_next_step_save_services(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "gotovo"
+        mock_session = AsyncMock()
+        mock_session.__aenter__.return_value = mock_session
+        mock_session.__aexit__.return_value = None
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=mock_session)
+        mock_owner = MagicMock(id=1)
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_owner
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
+        mock_context.user_data["guidance"].data["services"] = [
+            {"name": "Šišanje", "duration": 30, "price": 800.0},
+        ]
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        mock_session.add.assert_called_once()
+        mock_session.commit.assert_awaited_once()
+        assert mock_context.user_data["guidance"].step == "ask_employees"
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_next_step_save_hours(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "gotovo"
+        mock_session = AsyncMock()
+        mock_session.__aenter__.return_value = mock_session
+        mock_session.__aexit__.return_value = None
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=mock_session)
+        mock_owner = MagicMock(id=1)
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_owner
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
+        mock_context.user_data["guidance"].data["hours"] = [("pon", "09:00", "17:00")]
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        mock_session.add.assert_called_once()
+        mock_session.commit.assert_awaited_once()
+        assert mock_context.user_data["guidance"].step == "ask_locations"
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_next_step_add_location(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "gotovo"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_location")
+        with patch("src.handlers.guidance_owner.end_guidance") as mock_end:
+            from src.handlers.guidance_owner import handle_wizard_input
+            result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert mock_context.user_data["guidance"].step == "done"
+        mock_end.assert_called_once_with(mock_context)
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_next_step_unmatched(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "gotovo"
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="nonexistent")
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is False
+
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_add_location_with_sm(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.message.text = "Novi Sad"
+        mock_session = AsyncMock()
+        mock_session.__aenter__.return_value = mock_session
+        mock_session.__aexit__.return_value = None
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=mock_session)
+        mock_owner = MagicMock(id=1)
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_owner
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_location")
+        mock_context.user_data["guidance"].data["locations"] = []
+        from src.handlers.guidance_owner import handle_wizard_input
+        result = await handle_wizard_input(mock_update, mock_context)
+        assert result is True
+        assert "Novi Sad" in mock_context.user_data["guidance"].data["locations"]
+        mock_session.add.assert_called_once()
+        mock_session.commit.assert_awaited_once()

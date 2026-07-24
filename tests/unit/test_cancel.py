@@ -59,7 +59,9 @@ def mock_cfg():
     return cfg
 
 
-def _make_apt(status: str = "confirmed", days_ahead: int = 2, hour: int = 10, apt_id: int = 1) -> MagicMock:
+def _make_apt(
+    status: str = "confirmed", days_ahead: int = 2, hour: int = 10, apt_id: int = 1
+) -> MagicMock:
     apt = MagicMock(spec=Appointment)
     apt.id = apt_id
     apt.status = status
@@ -180,9 +182,7 @@ class TestShowMyAppointments:
         mock_context.bot_data["_sessionmaker"] = sm
         mock_load.return_value = mock_cfg
         await show_my_appointments(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Nemate zakazanih termina."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Nemate zakazanih termina.")
 
     @patch("src.handlers.cancel.load_config")
     async def test_shows_appointments(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -207,7 +207,9 @@ class TestHandleMyAptCallback:
         )
 
     @patch("src.handlers.cancel.load_config")
-    async def test_confirm_cancels_appointment(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_confirm_cancels_appointment(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         apt = _make_apt()
         sm, session = _mock_sm(apt)
         mock_update_cb.callback_query.data = "myapt:confirm:1"

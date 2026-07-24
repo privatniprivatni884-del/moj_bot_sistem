@@ -16,7 +16,6 @@ from src.handlers.booking import (
     handle_booking_callback,
     show_services_for_booking,
 )
-from src.models.child import Appointment
 from src.services.scheduler import Slot
 
 
@@ -76,7 +75,9 @@ class TestShowServices:
         mock_cfg.bot.services = []
         mock_load.return_value = mock_cfg
         await show_services_for_booking(mock_update_msg, mock_context)
-        mock_update_msg.message.reply_text.assert_awaited_once_with("Trenutno nema dostupnih usluga.")
+        mock_update_msg.message.reply_text.assert_awaited_once_with(
+            "Trenutno nema dostupnih usluga."
+        )
 
 
 class TestHandleBookingCallback:
@@ -85,7 +86,9 @@ class TestHandleBookingCallback:
         mock_update_cb.callback_query.data = "book_cancel"
         mock_load.return_value = mock_cfg
         await handle_booking_callback(mock_update_cb, mock_context)
-        mock_update_cb.callback_query.edit_message_text.assert_awaited_once_with("Zakazivanje otkazano.")
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once_with(
+            "Zakazivanje otkazano."
+        )
 
     @patch("src.handlers.booking.load_config")
     async def test_back_to_services(self, mock_load, mock_update_cb, mock_context, mock_cfg):
@@ -95,7 +98,9 @@ class TestHandleBookingCallback:
         mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
 
     @patch("src.handlers.booking.load_config")
-    async def test_select_service_shows_dates(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_select_service_shows_dates(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "svc:0"
         mock_load.return_value = mock_cfg
         await handle_booking_callback(mock_update_cb, mock_context)
@@ -105,7 +110,9 @@ class TestHandleBookingCallback:
 
     @patch("src.handlers.booking.load_config")
     @patch("src.handlers.booking._get_available_slots")
-    async def test_select_date_shows_slots(self, mock_get_slots, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_select_date_shows_slots(
+        self, mock_get_slots, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = f"date:{date.today().isoformat()}"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_get_slots.return_value = [Slot(date.today(), time(10, 0), time(10, 30))]
@@ -116,7 +123,9 @@ class TestHandleBookingCallback:
 
     @patch("src.handlers.booking.load_config")
     @patch("src.handlers.booking._get_available_slots")
-    async def test_select_date_no_slots(self, mock_get_slots, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_select_date_no_slots(
+        self, mock_get_slots, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = f"date:{date.today().isoformat()}"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_get_slots.return_value = []
@@ -126,7 +135,9 @@ class TestHandleBookingCallback:
         assert "Nema slobodnih termina" in args
 
     @patch("src.handlers.booking.load_config")
-    async def test_select_slot_shows_confirmation(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_select_slot_shows_confirmation(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "slot:10:00:00"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_context.user_data["selected_date"] = date.today()
@@ -143,7 +154,9 @@ class TestHandleBookingCallback:
         mock_confirm.assert_awaited_once()
 
     @patch("src.handlers.booking.load_config")
-    async def test_service_selection_shows_employee_picker(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_service_selection_shows_employee_picker(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "svc:0"
         mock_load.return_value = mock_cfg
         emp1 = MagicMock()
@@ -169,7 +182,9 @@ class TestHandleBookingCallback:
         assert "Milena" in texts
 
     @patch("src.handlers.booking.load_config")
-    async def test_service_selection_skipped_when_no_employees(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_service_selection_skipped_when_no_employees(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "svc:0"
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
@@ -178,7 +193,9 @@ class TestHandleBookingCallback:
         assert "Izabrali ste:" in args
 
     @patch("src.handlers.booking.load_config")
-    async def test_service_selection_skipped_when_one_employee(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_service_selection_skipped_when_one_employee(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "svc:0"
         mock_load.return_value = mock_cfg
         emp = MagicMock()
@@ -197,7 +214,9 @@ class TestHandleBookingCallback:
         assert mock_context.user_data["selected_employee_id"] == 1
 
     @patch("src.handlers.booking.load_config")
-    async def test_employee_selection_goes_to_dates(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_employee_selection_goes_to_dates(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "emp:1"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_load.return_value = mock_cfg
@@ -207,7 +226,9 @@ class TestHandleBookingCallback:
         assert "Izaberite datum" in args
 
     @patch("src.handlers.booking.load_config")
-    async def test_bilo_ko_selection_goes_to_dates(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_bilo_ko_selection_goes_to_dates(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "emp:any"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_load.return_value = mock_cfg
@@ -218,7 +239,9 @@ class TestHandleBookingCallback:
 
     @patch("src.handlers.booking._build_date_keyboard")
     @patch("src.handlers.booking.load_config")
-    async def test_service_selection_uses_config_horizon(self, mock_load, mock_date_kb, mock_update_cb, mock_context, mock_cfg):
+    async def test_service_selection_uses_config_horizon(
+        self, mock_load, mock_date_kb, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_cfg.bot.booking_horizon_days = 7
         mock_update_cb.callback_query.data = "svc:0"
         mock_load.return_value = mock_cfg
@@ -227,7 +250,9 @@ class TestHandleBookingCallback:
         mock_date_kb.assert_called_once_with(days_ahead=7, has_employee=False)
 
     @patch("src.handlers.booking.load_config")
-    async def test_book_back_employees_from_date(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_book_back_employees_from_date(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "book_back_employees"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_context.user_data["selected_employee_id"] = 1
@@ -311,7 +336,10 @@ class TestGetExistingSlotsExclude:
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.handlers.booking import _get_existing_slots
-        slots = await _get_existing_slots(mock_cfg, date(2026, 7, 25), mock_context, exclude_appointment_id=99)
+
+        slots = await _get_existing_slots(
+            mock_cfg, date(2026, 7, 25), mock_context, exclude_appointment_id=99
+        )
         assert len(slots) == 1
         assert slots[0].start == time(11, 0)
 
@@ -327,7 +355,10 @@ class TestGetExistingSlotsExclude:
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.handlers.booking import _get_existing_slots
-        await _get_existing_slots(mock_cfg, date(2026, 7, 25), mock_context, exclude_appointment_id=99)
+
+        await _get_existing_slots(
+            mock_cfg, date(2026, 7, 25), mock_context, exclude_appointment_id=99
+        )
         stmt = session.execute.call_args[0][0]
         compiled = str(stmt.compile(compile_kwargs={"literal_binds": True}))
         assert "appointments.id != 99" in compiled or '"appointments".id != 99' in compiled
@@ -338,5 +369,503 @@ class TestGetExistingSlotsExclude:
         mock_context.bot_data["_sessionmaker"] = None
         cfg = mock_cfg
         from src.handlers.booking import _get_existing_slots
+
         slots = await _get_existing_slots(cfg, date(2026, 7, 25), mock_context)
         assert slots == []
+
+    @patch("src.handlers.booking.load_config")
+    async def test_filters_by_employee(self, mock_load, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        from src.handlers.booking import _get_existing_slots
+
+        slots = await _get_existing_slots(mock_cfg, date(2026, 7, 25), mock_context, employee_id=5)
+        assert slots == []
+        stmt = session.execute.call_args[0][0]
+        compiled = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        assert "employee_id" in compiled
+
+
+class TestGetAvailableSlots:
+    @patch("src.handlers.booking.queries.generate_slots")
+    @patch("src.handlers.booking.queries._get_existing_slots")
+    @patch("src.handlers.booking.queries._get_employee_hours")
+    @patch("src.handlers.booking.queries._get_overrides")
+    @patch("src.handlers.booking.load_config")
+    async def test_uses_employee_hours_when_employee_selected(
+        self, mock_load, mock_ov, mock_emp_hrs, mock_exist, mock_gen, mock_context, mock_cfg
+    ):
+        svc = MagicMock()
+        svc.name = "Sisanje"
+        svc.duration_minutes = 30
+        svc.price = 15.0
+        svc.buffer_minutes = 0
+        mock_context.user_data["selected_service"] = svc
+        mock_context.user_data["selected_employee_id"] = 5
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        mock_ov.return_value = []
+        mock_emp_hrs.return_value = []
+        mock_exist.return_value = []
+        mock_load.return_value = mock_cfg
+        from src.handlers.booking import _get_available_slots
+
+        await _get_available_slots(mock_cfg, date.today(), mock_context)
+        mock_emp_hrs.assert_awaited_once()
+        mock_exist.assert_awaited_once_with(mock_cfg, date.today(), mock_context, employee_id=5)
+
+    @patch("src.handlers.booking.queries.generate_slots")
+    @patch("src.handlers.booking.queries._get_existing_slots")
+    @patch("src.handlers.booking.queries._get_employee_hours")
+    @patch("src.handlers.booking.queries._get_overrides")
+    @patch("src.handlers.booking.load_config")
+    async def test_skips_employee_hours_when_no_employee(
+        self, mock_load, mock_ov, mock_emp_hrs, mock_exist, mock_gen, mock_context, mock_cfg
+    ):
+        svc = MagicMock()
+        svc.name = "Sisanje"
+        svc.duration_minutes = 30
+        svc.price = 15.0
+        svc.buffer_minutes = 0
+        mock_context.user_data["selected_service"] = svc
+        mock_context.user_data.pop("selected_employee_id", None)
+        mock_ov.return_value = []
+        mock_exist.return_value = []
+        mock_load.return_value = mock_cfg
+        from src.handlers.booking import _get_available_slots
+
+        await _get_available_slots(mock_cfg, date.today(), mock_context)
+        mock_emp_hrs.assert_not_awaited()
+        mock_exist.assert_awaited_once_with(mock_cfg, date.today(), mock_context)
+
+
+class TestGetOverrides:
+    @patch("src.handlers.booking.load_config")
+    async def test_returns_empty_without_sm(self, mock_load, mock_context):
+        mock_context.bot_data["_sessionmaker"] = None
+        mock_context.bot_data["_owner_db_id"] = None
+        from src.handlers.booking import _get_overrides
+
+        result = await _get_overrides(mock_context, date.today())
+        assert result == []
+
+    @patch("src.handlers.booking.load_config")
+    async def test_queries_and_converts_overrides(self, mock_load, mock_context):
+        ov = MagicMock()
+        ov.override_date = date.today()
+        ov.is_closed = True
+        ov.start_time = None
+        ov.end_time = None
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [ov]
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.bot_data["_owner_db_id"] = 1
+        from src.handlers.booking import _get_overrides
+
+        overrides = await _get_overrides(mock_context, date.today())
+        assert len(overrides) == 1
+        assert overrides[0].is_closed is True
+        assert overrides[0].date == date.today()
+
+
+class TestGetEmployeeHours:
+    async def test_returns_empty_without_sm(self, mock_context):
+        from src.handlers.booking import _get_employee_hours
+
+        result = await _get_employee_hours(None, 1)
+        assert result == []
+
+    async def test_returns_empty_when_no_rows(self, mock_context):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        from src.handlers.booking import _get_employee_hours
+
+        hours = await _get_employee_hours(sm, 1)
+        assert hours == []
+
+    async def test_converts_rows_to_working_hours(self, mock_context):
+        row = MagicMock()
+        row.day_of_week = 1
+        row.start_time = "09:00"
+        row.end_time = "17:00"
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [row]
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        from src.handlers.booking import _get_employee_hours
+        from src.services.scheduler import WorkingHours
+
+        hours = await _get_employee_hours(sm, 1)
+        assert len(hours) == 1
+        assert isinstance(hours[0], WorkingHours)
+        assert hours[0].day_of_week == 1
+
+
+class TestGetEmployeesForService:
+    @patch("src.handlers.booking.load_config")
+    async def test_returns_empty_without_sm(self, mock_load, mock_context):
+        from src.handlers.booking import _get_employees_for_service
+
+        result = await _get_employees_for_service(None, MagicMock(), MagicMock(name="svc"))
+        assert result == []
+
+    @patch("src.handlers.booking.load_config")
+    async def test_returns_empty_when_owner_not_found(self, mock_load, mock_context):
+        from src.handlers.booking import _get_employees_for_service
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_result = MagicMock()
+        owner_result.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(return_value=owner_result)
+        sm = MagicMock(return_value=session)
+        result = await _get_employees_for_service(sm, MagicMock(), MagicMock(name="svc"))
+        assert result == []
+
+    @patch("src.handlers.booking.load_config")
+    async def test_returns_empty_when_service_not_found(self, mock_load, mock_context):
+        from src.handlers.booking import _get_employees_for_service
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_result = MagicMock()
+        owner = MagicMock()
+        owner.id = 1
+        owner_result.scalar_one_or_none.return_value = owner
+        emp_result = MagicMock()
+        emp_result.scalars.return_value.all.return_value = []
+        svc_result = MagicMock()
+        svc_result.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(side_effect=[owner_result, emp_result, svc_result])
+        sm = MagicMock(return_value=session)
+        result = await _get_employees_for_service(sm, MagicMock(), MagicMock(name="svc"))
+        assert result == []
+
+    @patch("src.handlers.booking.load_config")
+    async def test_returns_restricted_employees(self, mock_load, mock_context):
+        from src.handlers.booking import _get_employees_for_service
+
+        emp1 = MagicMock()
+        emp1.id = 1
+        emp1.name = "Marko"
+        emp2 = MagicMock()
+        emp2.id = 2
+        emp2.name = "Milena"
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_result = MagicMock()
+        owner = MagicMock()
+        owner.id = 1
+        owner_result.scalar_one_or_none.return_value = owner
+        emp_result = MagicMock()
+        emp_result.scalars.return_value.all.return_value = [emp1, emp2]
+        svc_result = MagicMock()
+        svc_result.scalar_one_or_none.return_value = MagicMock()
+        es_result = MagicMock()
+        es_result.all.return_value = [(1,)]
+        session.execute = AsyncMock(side_effect=[owner_result, emp_result, svc_result, es_result])
+        sm = MagicMock(return_value=session)
+        result = await _get_employees_for_service(sm, MagicMock(), MagicMock(name="svc"))
+        assert len(result) == 1
+        assert result[0].id == 1
+
+
+class TestAssignAnyEmployee:
+    async def test_returns_none_when_no_free_employee(self):
+        from src.handlers.booking import _assign_any_employee
+        from src.services.scheduler import Slot as S
+        slot = S(date.today(), time(10, 0), time(10, 30))
+        emp = MagicMock()
+        emp.id = 1
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [emp]
+        cnt_result = MagicMock()
+        cnt_result.first.return_value = MagicMock()  # all busy
+        session.execute = AsyncMock(side_effect=[result, cnt_result])
+        sm = MagicMock(return_value=session)
+
+        eid = await _assign_any_employee(sm(), slot, 1, 1)
+        assert eid is None
+
+    async def test_returns_first_free_employee(self):
+        from src.handlers.booking import _assign_any_employee
+        from src.services.scheduler import Slot as S
+        slot = S(date.today(), time(10, 0), time(10, 30))
+        emp1 = MagicMock()
+        emp1.id = 1
+        emp2 = MagicMock()
+        emp2.id = 2
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [emp1, emp2]
+        cnt_free = MagicMock()
+        cnt_free.first.return_value = None
+        cnt_busy = MagicMock()
+        cnt_busy.first.return_value = MagicMock()
+        session.execute = AsyncMock(side_effect=[result, cnt_free, cnt_busy])
+        sm = MagicMock(return_value=session)
+
+        eid = await _assign_any_employee(sm(), slot, 1, 1)
+        assert eid == 1
+
+
+class TestConfirmBookingErrorPaths:
+    @patch("src.handlers.booking.load_config")
+    async def test_no_sessionmaker_shows_error(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+        mock_update_cb.callback_query.data = "book_confirm"
+        mock_context.bot_data["_sessionmaker"] = None
+        from src.handlers.booking import _confirm_booking
+
+        await _confirm_booking(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
+
+    @patch("src.handlers.booking._get_owner")
+    @patch("src.handlers.booking.load_config")
+    async def test_no_owner_shows_error(self, mock_load, mock_get_owner, mock_update_cb, mock_context, mock_cfg):
+        mock_update_cb.callback_query.data = "book_confirm"
+        mock_context.user_data["selected_slot"] = Slot(date.today(), time(10, 0), time(10, 30))
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_get_owner.return_value = None
+        from src.handlers.booking import _confirm_booking
+
+        await _confirm_booking(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    @patch("src.handlers.booking._get_owner")
+    @patch("src.handlers.booking._get_service")
+    @patch("src.handlers.booking.load_config")
+    async def test_no_service_shows_error(self, mock_load, mock_get_svc, mock_get_owner, mock_update_cb, mock_context, mock_cfg):
+        mock_update_cb.callback_query.data = "book_confirm"
+        mock_context.user_data["selected_slot"] = Slot(date.today(), time(10, 0), time(10, 30))
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_get_owner.return_value = MagicMock()
+        mock_get_svc.return_value = None
+        from src.handlers.booking import _confirm_booking
+
+        await _confirm_booking(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once_with(
+            "Greška: usluga nije pronađena."
+        )
+
+
+class TestHandleBookingCallbackBranching:
+    @patch("src.handlers.booking.load_config")
+    async def test_empty_services_with_callback(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+        mock_cfg.bot.services = []
+        mock_update_cb.callback_query.data = "show_services"
+        mock_load.return_value = mock_cfg
+        from src.handlers.booking import show_services_for_booking
+
+        await show_services_for_booking(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once_with(
+            "Trenutno nema dostupnih usluga."
+        )
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_employees_for_service")
+    async def test_book_back_employees_no_service_falls_back(
+        self, mock_get_emps, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "book_back_employees"
+        mock_context.user_data.pop("selected_service", None)
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_employees_for_service")
+    async def test_book_back_employees_less_than_two(
+        self, mock_get_emps, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "book_back_employees"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_get_emps.return_value = [MagicMock()]
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_locations_for_owner")
+    async def test_book_back_locations_with_multi(
+        self, mock_get_locs, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "book_back_locations"
+        loc1, loc2 = MagicMock(), MagicMock()
+        loc1.name = "Lok1"
+        loc2.name = "Lok2"
+        mock_get_locs.return_value = [loc1, loc2]
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_locations_for_owner")
+    async def test_book_back_locations_single_falls_back(
+        self, mock_get_locs, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "book_back_locations"
+        mock_get_locs.return_value = [MagicMock()]
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_locations_for_owner")
+    @patch("src.handlers.booking._get_employees_for_service")
+    async def test_service_selection_with_multi_location(
+        self, mock_get_emps, mock_get_locs, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "svc:0"
+        loc1, loc2 = MagicMock(), MagicMock()
+        loc1.name = "Lok1"
+        loc2.name = "Lok2"
+        mock_get_locs.return_value = [loc1, loc2]
+        mock_get_emps.return_value = []
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_locations_for_owner")
+    async def test_emp_selection_with_multi_location(
+        self, mock_get_locs, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "emp:1"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        loc1, loc2 = MagicMock(), MagicMock()
+        loc1.name = "Lok1"
+        loc2.name = "Lok2"
+        mock_get_locs.return_value = [loc1, loc2]
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.log_feature_request")
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_available_slots")
+    async def test_no_slots_logs_feature_request(
+        self, mock_get_slots, mock_load, mock_log, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = f"date:{date.today().isoformat()}"
+        svc = MagicMock()
+        svc.name = "Sisanje"
+        svc.duration_minutes = 30
+        svc.price = 15.0
+        svc.buffer_minutes = 0
+        mock_context.user_data["selected_service"] = svc
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        mock_get_slots.return_value = []
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_log.assert_awaited_once()
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    async def test_confirm_with_location(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "slot:10:00:00"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_context.user_data["selected_date"] = date.today()
+        mock_context.user_data["selected_location"] = "Lok1"
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
+        assert "Lokacija: Lok1" in args
+
+    @patch("src.handlers.booking.load_config")
+    async def test_bilo_ko_with_location_picker(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "emp:any"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        loc1, loc2 = MagicMock(), MagicMock()
+        loc1.name = "Lok1"
+        loc2.name = "Lok2"
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = MagicMock()
+        loc_result = MagicMock()
+        loc_result.scalars.return_value.all.return_value = [loc1, loc2]
+        session.execute = AsyncMock(side_effect=[result, loc_result])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_locations_for_owner")
+    async def test_emp_selection_with_single_location_skips_picker(
+        self, mock_get_locs, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "emp:2"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_get_locs.return_value = [MagicMock()]
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+    @patch("src.handlers.booking.load_config")
+    async def test_bilo_ko_with_single_location_goes_to_dates(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "emp:any"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        loc = MagicMock()
+        loc.name = "Lok1"
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = MagicMock()
+        loc_result = MagicMock()
+        loc_result.scalars.return_value.all.return_value = [loc]
+        session.execute = AsyncMock(side_effect=[result, loc_result])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
+
+
+class TestBuildSlotKeyboard:
+    def test_odd_number_of_slots_produces_last_row(self):
+        from src.handlers.booking import _build_slot_keyboard
+        from src.services.scheduler import Slot as S
+        slots = [S(date.today(), time(10, 0), time(10, 30)) for _ in range(5)]
+        kb = _build_slot_keyboard(slots)
+        # 5 slots in groups of 4 = 2 slot rows + back + cancel = 4 rows
+        assert len(kb.inline_keyboard) == 4
+        assert len(kb.inline_keyboard[0]) == 4
+        assert len(kb.inline_keyboard[1]) == 1

@@ -92,7 +92,9 @@ class TestCmdBlock:
     async def test_already_blocked(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_context.args = ["456"]
         mock_load.return_value = mock_cfg
-        sm, _ = _mock_sm_with_owner(first_result=_make_blacklist_entry(456), owner_result=_make_blacklist_entry())
+        sm, _ = _mock_sm_with_owner(
+            first_result=_make_blacklist_entry(456), owner_result=_make_blacklist_entry()
+        )
         mock_context.bot_data["_sessionmaker"] = sm
         await cmd_block(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Korisnik je već blokiran.")
@@ -106,6 +108,37 @@ class TestCmdBlock:
         await cmd_block(mock_update, mock_context)
         session.add.assert_called_once()
         session.commit.assert_awaited_once()
+
+    @patch("src.handlers.blacklist.load_config")
+    async def test_block_invalid_id(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["not_a_number"]
+        mock_load.return_value = mock_cfg
+        await cmd_block(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Neispravan ID. Koristite: /blokiraj <telegram_id> [razlog]"
+        )
+
+    @patch("src.handlers.blacklist.load_config")
+    async def test_block_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["456"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_block(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+
+    @patch("src.handlers.blacklist.load_config")
+    async def test_block_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["456"]
+        mock_load.return_value = mock_cfg
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result_mock = MagicMock()
+        result_mock.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(return_value=result_mock)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_block(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     def test_handler_type(self):
         assert isinstance(block_handler, CommandHandler)
@@ -142,6 +175,27 @@ class TestCmdUnblock:
         assert entry.is_active is False
         session.commit.assert_awaited_once()
 
+    @patch("src.handlers.blacklist.load_config")
+    async def test_unblock_no_args(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        await cmd_unblock(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Koristite: /odblokiraj <telegram_id>")
+
+    @patch("src.handlers.blacklist.load_config")
+    async def test_unblock_invalid_id(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["abc"]
+        mock_load.return_value = mock_cfg
+        await cmd_unblock(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Neispravan ID.")
+
+    @patch("src.handlers.blacklist.load_config")
+    async def test_unblock_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["456"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_unblock(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+
     def test_handler_type(self):
         assert isinstance(unblock_handler, CommandHandler)
         assert unblock_handler.commands == {"odblokiraj"}
@@ -160,22 +214,41 @@ class TestCmdListBlocked:
     @patch("src.handlers.blacklist.load_config")
     async def test_empty_list(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
-        sm, _ = _mock_sm_with_owner(first_result=None, owner_result=_make_blacklist_entry(), entries=[])
+        sm, _ = _mock_sm_with_owner(
+            first_result=None, owner_result=_make_blacklist_entry(), entries=[]
+        )
         mock_context.bot_data["_sessionmaker"] = sm
         await cmd_list_blocked(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Nema blokiranih korisnika."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Nema blokiranih korisnika.")
 
     @patch("src.handlers.blacklist.load_config")
     async def test_shows_list(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
-        sm, _ = _mock_sm_with_owner(first_result=None, owner_result=_make_blacklist_entry(), entries=[_make_blacklist_entry(456, "spam")])
+        sm, _ = _mock_sm_with_owner(
+            first_result=None,
+            owner_result=_make_blacklist_entry(),
+            entries=[_make_blacklist_entry(456, "spam")],
+        )
         mock_context.bot_data["_sessionmaker"] = sm
         await cmd_list_blocked(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Blokirani" in args
+
+    @patch("src.handlers.blacklist.load_config")
+    async def test_list_blocked_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_list_blocked(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+
+    @patch("src.handlers.blacklist.load_config")
+    async def test_list_blocked_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        sm, _ = _mock_sm_with_owner(first_result=None, owner_result=None)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_list_blocked(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     def test_handler_type(self):
         assert isinstance(list_blocked_handler, CommandHandler)

@@ -89,13 +89,19 @@ class TestParseArgs:
             parse_args(["--template", "frizer"])
 
     def test_parses_all_args(self):
-        args = parse_args([
-            "--template", "frizer",
-            "--owner-id", "42",
-            "--token", "abc:def",
-            "--bot-id", "my-bot",
-            "--start",
-        ])
+        args = parse_args(
+            [
+                "--template",
+                "frizer",
+                "--owner-id",
+                "42",
+                "--token",
+                "abc:def",
+                "--bot-id",
+                "my-bot",
+                "--start",
+            ]
+        )
         assert args.template == "frizer"
         assert args.owner_id == 42
         assert args.token == "abc:def"

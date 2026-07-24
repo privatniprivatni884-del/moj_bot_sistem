@@ -42,10 +42,9 @@ async def cmd_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     from src.models.child import Owner
+
     async with sm() as session:
-        owner = await session.execute(
-            select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-        )
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
             await update.message.reply_text("Greška: vlasnik nije pronađen.")
@@ -85,9 +84,7 @@ async def cmd_remove_employee(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     async with sm() as session:
-        result = await session.execute(
-            select(Employee).where(Employee.id == emp_id)
-        )
+        result = await session.execute(select(Employee).where(Employee.id == emp_id))
         emp = result.scalar_one_or_none()
         if not emp:
             await update.message.reply_text(f"Zaposleni sa ID {emp_id} nije pronađen.")
@@ -112,10 +109,9 @@ async def cmd_list_employees(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     from src.models.child import Owner
+
     async with sm() as session:
-        owner = await session.execute(
-            select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-        )
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
             await update.message.reply_text("Greška: vlasnik nije pronađen.")

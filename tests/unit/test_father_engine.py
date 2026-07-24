@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -65,6 +66,88 @@ class TestFatherAppFactory:
             await app.cleanup()
             engine_mock.dispose.assert_awaited_once()
 
+    async def test_create_app_registers_all_hooks(self):
+        with (
+            patch("src.bot.father.get_engine"),
+            patch("src.bot.father._load_db_config"),
+        ):
+            from src.bot.father import create_app
+
+            app = create_app()
+            on_startup_names = {h.__name__ for h in app.on_startup if hasattr(h, "__name__")}
+            on_cleanup_names = {h.__name__ for h in app.on_cleanup if hasattr(h, "__name__")}
+
+            assert "_init_db" in on_startup_names
+            assert "_start_background_tasks" in on_startup_names
+            assert "_close_db" in on_cleanup_names
+            assert "_stop_background_tasks" in on_cleanup_names
+
+    async def test_background_tasks_start_and_stop(self):
+        with (
+            patch("src.bot.father.get_engine"),
+            patch("src.bot.father._load_db_config"),
+        ):
+            from src.bot.father import create_app
+
+            app = create_app()
+
+            for handler in app.on_startup:
+                if handler.__name__ == "_start_background_tasks":
+                    await handler(app)
+
+            bg_tasks = app.get("_bg_tasks", [])
+            assert len(bg_tasks) == 4
+            assert all(isinstance(t, asyncio.Task) for t in bg_tasks)
+            assert not any(t.done() for t in bg_tasks)
+
+            for handler in app.on_cleanup:
+                if handler.__name__ == "_stop_background_tasks":
+                    await handler(app)
+
+            assert all(t.done() for t in bg_tasks)
+
+    async def test_silent_bot_check_runs_one_iteration(self):
+        scalars_result = MagicMock()
+        scalars_result.all.return_value = []
+
+        execute_result = MagicMock()
+        execute_result.scalars.return_value = scalars_result
+
+        session_mock = AsyncMock()
+        session_mock.execute.return_value = execute_result
+
+        sm_cm = AsyncMock()
+        sm_cm.__aenter__.return_value = session_mock
+
+        sm_mock = MagicMock()
+        sm_mock.return_value = sm_cm
+
+        app_mock = {"db_cfg": MagicMock()}
+
+        from src.bot.father import _check_silent_bots
+
+        with (
+            patch("src.bot.father.get_sessionmaker", return_value=sm_mock),
+            patch("src.bot.father.SILENT_CHECK_INTERVAL", 0.01),
+        ):
+            task = asyncio.create_task(_check_silent_bots(app_mock))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            await task
+
+            session_mock.execute.assert_called()
+
+    async def test_silent_bot_check_skips_without_db(self):
+        app_mock: dict = {}
+
+        from src.bot.father import _check_silent_bots
+
+        with patch("src.bot.father.SILENT_CHECK_INTERVAL", 0.01):
+            task = asyncio.create_task(_check_silent_bots(app_mock))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            await task
+
 
 class TestBotRegistry:
     @pytest.fixture
@@ -102,7 +185,7 @@ class TestBotRegistry:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(reg_app)
@@ -134,7 +217,7 @@ class TestBotRegistry:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(reg_app)
@@ -191,7 +274,7 @@ class TestDailyReportEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(report_app)
@@ -217,7 +300,7 @@ class TestDailyReportEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(report_app)
@@ -292,7 +375,7 @@ class TestAnalyticsAggregateEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.analytics.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(agg_app)
@@ -314,16 +397,18 @@ class TestAnalyticsAggregateEndpoint:
 
         session = AsyncMock()
         # first query (bot check) → returns bot, second query (existing agg) → None
-        session.execute = AsyncMock(side_effect=[
-            MagicMock(scalar_one_or_none=MagicMock(return_value=existing_bot)),
-            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
-        ])
+        session.execute = AsyncMock(
+            side_effect=[
+                MagicMock(scalar_one_or_none=MagicMock(return_value=existing_bot)),
+                MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
+            ]
+        )
         session.__aenter__.return_value = session
 
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.analytics.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(agg_app)
@@ -361,16 +446,18 @@ class TestAnalyticsAggregateEndpoint:
         existing_agg.unique_clients = 3
 
         session = AsyncMock()
-        session.execute = AsyncMock(side_effect=[
-            MagicMock(scalar_one_or_none=MagicMock(return_value=existing_bot)),
-            MagicMock(scalar_one_or_none=MagicMock(return_value=existing_agg)),
-        ])
+        session.execute = AsyncMock(
+            side_effect=[
+                MagicMock(scalar_one_or_none=MagicMock(return_value=existing_bot)),
+                MagicMock(scalar_one_or_none=MagicMock(return_value=existing_agg)),
+            ]
+        )
         session.__aenter__.return_value = session
 
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.analytics.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(agg_app)
@@ -396,6 +483,54 @@ class TestAnalyticsAggregateEndpoint:
         assert existing_agg.total_revenue == 400.0
         assert existing_agg.unique_clients == 7
         session.commit.assert_awaited_once()
+
+    async def test_aggregate_invalid_json(self, aiohttp_client, agg_app):
+        client = await aiohttp_client(agg_app)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
+            resp = await client.post(
+                "/api/aggregate",
+                data=b"not json",
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 400
+        data = await resp.json()
+        assert "invalid json" in data.get("error", "")
+
+    async def test_aggregate_no_db(self, aiohttp_client):
+        app = web.Application()
+        app.add_routes(routes)
+        client = await aiohttp_client(app)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
+            resp = await client.post(
+                "/api/aggregate",
+                json={
+                    "bot_id": "test-bot",
+                    "period": "daily",
+                    "period_start": "2026-07-21T00:00:00+00:00",
+                    "period_end": "2026-07-21T23:59:59+00:00",
+                },
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 500
+        data = await resp.json()
+        assert "database not configured" in data.get("error", "")
+
+    async def test_aggregate_invalid_dates(self, aiohttp_client, agg_app):
+        client = await aiohttp_client(agg_app)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
+            resp = await client.post(
+                "/api/aggregate",
+                json={
+                    "bot_id": "test-bot",
+                    "period": "daily",
+                    "period_start": "not-a-date",
+                    "period_end": "also-not-a-date",
+                },
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 400
+        data = await resp.json()
+        assert "invalid period_start/period_end" in data.get("error", "")
 
 
 class TestSilentBotsEndpoint:
@@ -434,7 +569,7 @@ class TestSilentBotsEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(silent_app)
@@ -457,7 +592,7 @@ class TestSilentBotsEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(silent_app)
@@ -505,7 +640,7 @@ class TestDashboardEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(dash_app)
@@ -561,8 +696,8 @@ class TestBackupEndpoint:
         dummy.write_text("-- mock")
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
-            patch("src.father.routes.backup_schema", return_value=dummy) as mock_bk,
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.backup_schema", return_value=dummy) as mock_bk,
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(backup_app)
@@ -611,7 +746,7 @@ class TestMonthlyReportEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(monthly_app)
@@ -653,7 +788,7 @@ class TestTakeoverEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(takeover_app)
@@ -675,7 +810,7 @@ class TestTakeoverEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(takeover_app)
@@ -700,7 +835,7 @@ class TestTakeoverEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
-            patch("src.father.routes.get_sessionmaker", return_value=sm),
+            patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
             client = await aiohttp_client(takeover_app)

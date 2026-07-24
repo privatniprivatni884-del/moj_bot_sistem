@@ -313,6 +313,8 @@ Cilj: Python okruženje spremno, AES256 enkripcija radi, create_bot.sh kreira bo
 | 5-6 | Cross-Father analitika | Ja (Dev, + subagent za review) | Ja (test_analytics.py) | Ti (PO) |
 | 6-7 | Ručni test | Ti (QA) | — | Ti — potvrđuješ |
 
+> **Deployment backlog:** Godfather i child bot rade lokalno kao procesi (`python src/bot/godfather.py`). Kasnije opcija: oba bota + baza u jedan docker-compose, ili systemd servisi za produkciju.
+
 ### Sprint 5.2 — Feature propagation + System reports
 | Dan | Aktivnost | Radi | Testove piše | Odobrava |
 |-----|-----------|------|-------------|----------|

@@ -36,12 +36,16 @@ FEATURE_PATTERNS: list[tuple[str, str, re.Pattern[str]]] = [
     (
         "reschedule",
         "Klijent želi da promeni ili izmeni termin",
-        re.compile(r"(?:promen[ii]|izmen[ii]|pomer[ii]|drug[ii].*termin|premest[ii])", re.IGNORECASE),
+        re.compile(
+            r"(?:promen[ii]|izmen[ii]|pomer[ii]|drug[ii].*termin|premest[ii])", re.IGNORECASE
+        ),
     ),
     (
         "schedule_change",
         "Klijent pita za radno vreme ili vanredne dane",
-        re.compile(r"(?:radite.*(?:subot|nedelj|vikend)|otvor|radno.*vreme|kad.*radite)", re.IGNORECASE),
+        re.compile(
+            r"(?:radite.*(?:subot|nedelj|vikend)|otvor|radno.*vreme|kad.*radite)", re.IGNORECASE
+        ),
     ),
 ]
 
@@ -71,9 +75,7 @@ async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     async with sm() as session:
-        result = await session.execute(
-            select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-        )
+        result = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner = result.scalar_one_or_none()
         if not owner:
             return
@@ -91,7 +93,9 @@ async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE
     if detected:
         feature_key, description = detected
         await log_feature_request(
-            sm, cfg.bot.owner_id, feature_key,
+            sm,
+            cfg.bot.owner_id,
+            feature_key,
             f"{description} — poruka: {text[:100]}",
         )
 

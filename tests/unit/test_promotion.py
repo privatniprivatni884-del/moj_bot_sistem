@@ -40,7 +40,9 @@ def mock_cfg():
     return cfg
 
 
-def _make_client(cid: int = 1, tg_id: int = 12345, last_notified: datetime | None = None) -> MagicMock:
+def _make_client(
+    cid: int = 1, tg_id: int = 12345, last_notified: datetime | None = None
+) -> MagicMock:
     c = MagicMock(spec=ClientHistory)
     c.id = cid
     c.client_telegram_id = tg_id
@@ -97,6 +99,14 @@ class TestCmdPromotion:
         assert "Poslati promociju" in args
         assert "Akcija! -20%" in args
 
+    @patch("src.handlers.promotion.load_config")
+    async def test_promotion_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_context.args = ["promo"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_promotion(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
+
 
 class TestPromoCallback:
     @patch("src.handlers.promotion.load_config")
@@ -128,7 +138,9 @@ class TestPromoCallback:
         assert "poslata 2" in args
 
     @patch("src.handlers.promotion.load_config")
-    async def test_anti_spam_skips_recently_notified(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_anti_spam_skips_recently_notified(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_update.callback_query = AsyncMock()
         mock_update.callback_query.data = "promo_confirm"
@@ -144,6 +156,71 @@ class TestPromoCallback:
         assert mock_context.bot.send_message.call_count == 1
         args = mock_update.callback_query.edit_message_text.call_args[0][0]
         assert "Preskočeno 1" in args
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_unknown_callback(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "unknown_data"
+        await handle_promo_callback(mock_update, mock_context)
+        mock_update.callback_query.answer.assert_awaited_once()
+        mock_update.callback_query.edit_message_text.assert_not_called()
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_no_pending_text(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "promo_confirm"
+        await handle_promo_callback(mock_update, mock_context)
+        mock_update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Nema pending promocije."
+        )
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_confirm_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "promo_confirm"
+        mock_context.user_data["pending_promo_text"] = "Akcija!"
+        mock_context.bot_data["_sessionmaker"] = None
+        await handle_promo_callback(mock_update, mock_context)
+        mock_update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Greška: baza nije dostupna."
+        )
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_confirm_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "promo_confirm"
+        mock_context.user_data["pending_promo_text"] = "Akcija!"
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(return_value=owner_mock)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await handle_promo_callback(mock_update, mock_context)
+        mock_update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_send_exception(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "promo_confirm"
+        mock_context.user_data["pending_promo_text"] = "Akcija!"
+        client1 = _make_client(1, 111)
+        session = _mock_session_with_owner(scalar_result=[client1])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.bot.send_message = AsyncMock(side_effect=Exception("API error"))
+        await handle_promo_callback(mock_update, mock_context)
+        mock_context.bot.send_message.assert_awaited_once()
+        args = mock_update.callback_query.edit_message_text.call_args[0][0]
+        assert "poslata 0" in args
 
     def test_handler_types(self):
         assert isinstance(promotion_handler, CommandHandler)

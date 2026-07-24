@@ -5,7 +5,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import MessageHandler
 
-from src.handlers.employee_schedule import cmd_employee_schedule, schedule_handler
+from src.handlers.employee_schedule import (
+    _parse_time,
+    cmd_employee_schedule,
+    schedule_handler,
+)
 
 
 @pytest.fixture
@@ -41,7 +45,9 @@ def _make_employee(eid: int = 1, name: str = "Marko") -> MagicMock:
     return e
 
 
-def _make_schedule_entry(eid: int = 1, sid: int = 1, day: int = 0, start: str = "09:00", end: str = "17:00") -> MagicMock:
+def _make_schedule_entry(
+    eid: int = 1, sid: int = 1, day: int = 0, start: str = "09:00", end: str = "17:00"
+) -> MagicMock:
     e = MagicMock()
     e.id = sid
     e.employee_id = eid
@@ -56,17 +62,13 @@ def _mock_session_with_owner(owner_result=True, scalar_result=None, first_result
     session.__aenter__.return_value = session
 
     owner_mock = MagicMock()
-    owner_mock.scalar_one_or_none.return_value = (
-        MagicMock() if owner_result else None
-    )
+    owner_mock.scalar_one_or_none.return_value = MagicMock() if owner_result else None
 
     results = [owner_mock]
     if scalar_result is not None:
         m = MagicMock()
         m.scalars.return_value.all.return_value = scalar_result
-        m.scalars.return_value.first.return_value = (
-            scalar_result[0] if scalar_result else None
-        )
+        m.scalars.return_value.first.return_value = scalar_result[0] if scalar_result else None
         results.append(m)
     if first_result is not None:
         m = MagicMock()
@@ -77,8 +79,22 @@ def _mock_session_with_owner(owner_result=True, scalar_result=None, first_result
     return session
 
 
-class TestCmdEmployeeSchedule:
+class TestParseTime:
+    def test_returns_none_when_no_colon(self):
+        assert _parse_time("abc") is None
+        assert _parse_time("") is None
 
+    def test_returns_none_when_multiple_colons(self):
+        assert _parse_time("09:00:00") is None
+
+    def test_returns_time_when_valid(self):
+        from datetime import time
+        assert _parse_time("09:00") == time(9, 0)
+        assert _parse_time("00:00") == time(0, 0)
+        assert _parse_time("23:59") == time(23, 59)
+
+
+class TestCmdEmployeeSchedule:
     # --- list (no args) ---
 
     @patch("src.handlers.employee_schedule.load_config")
@@ -140,7 +156,9 @@ class TestCmdEmployeeSchedule:
         assert "Nema definisanog rasporeda" in args
 
     @patch("src.handlers.employee_schedule.load_config")
-    async def test_show_schedule_unknown_employee(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_show_schedule_unknown_employee(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_context.args = ["999"]
         session = AsyncMock()
@@ -231,7 +249,9 @@ class TestCmdEmployeeSchedule:
         assert "Obrisan" in args
 
     @patch("src.handlers.employee_schedule.load_config")
-    async def test_remove_entry_wrong_employee(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_remove_entry_wrong_employee(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_context.args = ["1", "remove", "3"]
         emp = _make_employee(1, "Marko")
@@ -261,6 +281,161 @@ class TestCmdEmployeeSchedule:
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Samo vlasnik" in args
+
+    # --- db not available ---
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_db_not_available(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        await cmd_employee_schedule(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
+
+    # --- list edge cases ---
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_list_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        session = _mock_session_with_owner(owner_result=False)
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_list_no_employees(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        session = _mock_session_with_owner(scalar_result=[])
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Nema zaposlenih" in args
+
+    # --- show schedule edge cases ---
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_invalid_employee_id(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["abc"]
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        await cmd_employee_schedule(mock_update, mock_context)
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Koristi" in args
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_show_schedule_owner_not_found(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["1"]
+        session = _mock_session_with_owner(owner_result=False)
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    # --- fallback ---
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_unknown_subcommand(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["1", "unknown"]
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        await cmd_employee_schedule(mock_update, mock_context)
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Koristi" in args
+
+    # --- add edge cases ---
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_add_entry_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["1", "add", "pon", "09:00", "17:00"]
+        session = _mock_session_with_owner(owner_result=False)
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_add_entry_employee_not_found(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["999", "add", "pon", "09:00", "17:00"]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock()
+        emp_mock = MagicMock()
+        emp_mock.scalars.return_value.first.return_value = None
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock])
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "ne postoji" in args
+
+    # --- remove edge cases ---
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_remove_entry_invalid_id(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["1", "remove", "abc"]
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        await cmd_employee_schedule(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("ID unosa mora biti broj.")
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_remove_entry_owner_not_found(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["1", "remove", "3"]
+        session = _mock_session_with_owner(owner_result=False)
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen."
+        )
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_remove_entry_employee_not_found(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["999", "remove", "3"]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock()
+        emp_mock = MagicMock()
+        emp_mock.scalars.return_value.first.return_value = None
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock])
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "ne postoji" in args
+
+    @patch("src.handlers.employee_schedule.load_config")
+    async def test_remove_entry_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.args = ["1", "remove", "999"]
+        emp = _make_employee(1, "Marko")
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock()
+        emp_mock = MagicMock()
+        emp_mock.scalars.return_value.first.return_value = emp
+        entry_mock = MagicMock()
+        entry_mock.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock, entry_mock])
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await cmd_employee_schedule(mock_update, mock_context)
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "ne postoji" in args
 
 
 class TestHandlerDefinition:

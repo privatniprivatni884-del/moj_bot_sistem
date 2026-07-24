@@ -3,17 +3,23 @@ from __future__ import annotations
 import csv
 import io
 import json
-import logging
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
-from src.config import load_config
-from src.models.child import Employee, EmployeeSchedule, EmployeeService, ImportLog, Owner, Service
+from src.config import load_config  # noqa: F401
+from src.handlers.bulk_import.core import (
+    _do_import,
+    _format_errors,
+    _get_owner_db_id,
+    _get_owner_id,
+)
+from src.handlers.bulk_import.templates import _send_template_csv, _send_template_json
+from src.models.child import Employee, EmployeeSchedule, EmployeeService, ImportLog, Service
 from src.services.importer import (
-    import_rows_async,
+    import_rows_async,  # noqa: F401
     parse_csv,
     parse_json,
     undo_import_async,
@@ -21,30 +27,9 @@ from src.services.importer import (
 )
 
 if TYPE_CHECKING:
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker  # noqa: F401
 
-logger = logging.getLogger(__name__)
-
-
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int:
-    return load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id
-
-
-async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:
-    async with sm() as session:
-        result = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
-        owner = result.scalar_one_or_none()
-        return owner.id if owner else None
-
-
-def _format_errors(errors: list[dict]) -> str:
-    if not errors:
-        return ""
-    lines = ["Pronadene greske:", ""]
-    for e in errors:
-        hint = f"\n   {e['hint']}" if e.get("hint") else ""
-        lines.append(f"Red {e['row']}: \"{e['field']}\" = \"{e['value']}\" — {e['message']}{hint}")
-    return "\n".join(lines)
+logger = __import__("logging").getLogger(__name__)
 
 
 async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -92,83 +77,6 @@ async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_T
     elif query.data == "import_cancel":
         context.user_data.pop("import_data", None)
         await query.edit_message_text("Import otkazan.")
-
-
-async def _send_template_csv(message, context) -> None:
-    csv_content = io.StringIO()
-    writer = csv.writer(csv_content)
-    writer.writerow(["name", "telegram_id", "phone", "day", "start_time", "end_time", "services"])
-    writer.writerow(["Marko", "", "", "0", "09:00", "17:00", "sisanje"])
-    writer.writerow(["Marko", "", "", "1", "09:00", "17:00", "sisanje,farbanje"])
-    writer.writerow(["Jelena", "123456789", "", "2", "10:00", "18:00", "sisanje"])
-    await message.reply_document(
-        document=io.BytesIO(csv_content.getvalue().encode("utf-8")),
-        filename="template_import.csv",
-        caption="Popunite ovaj template i posaljite nazad.",
-    )
-
-
-async def _send_template_json(message, context) -> None:
-    template = [
-        {
-            "name": "Marko",
-            "telegram_id": None,
-            "phone": "",
-            "services": ["sisanje", "farbanje"],
-            "schedule": [
-                {"day": 0, "start_time": "09:00", "end_time": "17:00"},
-                {"day": 1, "start_time": "09:00", "end_time": "17:00"},
-            ],
-        },
-        {
-            "name": "Jelena",
-            "telegram_id": 123456789,
-            "phone": "",
-            "services": ["sisanje"],
-            "schedule": [
-                {"day": 2, "start_time": "10:00", "end_time": "18:00"},
-            ],
-        },
-    ]
-    await message.reply_document(
-        document=io.BytesIO(json.dumps(template, indent=2, ensure_ascii=False).encode("utf-8")),
-        filename="template_import.json",
-        caption="Popunite ovaj template i posaljite nazad.",
-    )
-
-
-async def _do_import(query, context, mode: str, strict: bool) -> None:
-    sm = context.bot_data.get("_sessionmaker")
-    if not sm:
-        await query.edit_message_text("Greska: baza nije dostupna.")
-        return
-
-    data = context.user_data.get("import_data")
-    if not data:
-        await query.edit_message_text("Nema podataka za import.")
-        return
-
-    rows = data["rows"]
-    owner_id = data["owner_id"]
-    filename = data["filename"]
-
-    log = await import_rows_async(rows, owner_id, sm, mode=mode, strict=strict, filename=filename)
-
-    if log.status == "failed":
-        err_text = _format_errors(json.loads(log.errors_json)) if log.errors_json else ""
-        await query.edit_message_text(
-            f"Import nije uspeo.\n\n{err_text}" if err_text else "Import nije uspeo."
-        )
-    else:
-        msg = (
-            f"Import uspesan!\n\n"
-            f"Zaposlenih dodato: {log.imported_employees}\n"
-            f"Radnih dana: {log.imported_schedules}\n"
-            f"Nacin: {'Merge' if mode == 'merge' else 'Replace'}\n"
-        )
-        await query.edit_message_text(msg)
-
-    context.user_data.pop("import_data", None)
 
 
 async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -315,42 +223,50 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             schedules = sched.scalars().all()
 
             svc_result = await session.execute(
-                select(Service.name).join(EmployeeService).where(
-                    EmployeeService.employee_id == emp.id
-                )
+                select(Service.name)
+                .join(EmployeeService)
+                .where(EmployeeService.employee_id == emp.id)
             )
             svc_names = [row[0] for row in svc_result.all()]
 
             if not schedules:
-                all_rows.append({
-                    "name": emp.name,
-                    "telegram_id": emp.telegram_id,
-                    "phone": emp.phone,
-                    "day": "",
-                    "start_time": "",
-                    "end_time": "",
-                    "services": svc_names,
-                })
-            else:
-                for s in schedules:
-                    all_rows.append({
+                all_rows.append(
+                    {
                         "name": emp.name,
                         "telegram_id": emp.telegram_id,
                         "phone": emp.phone,
-                        "day": s.day_of_week,
-                        "start_time": s.start_time.strftime("%H:%M"),
-                        "end_time": s.end_time.strftime("%H:%M"),
+                        "day": "",
+                        "start_time": "",
+                        "end_time": "",
                         "services": svc_names,
-                    })
+                    }
+                )
+            else:
+                for s in schedules:
+                    all_rows.append(
+                        {
+                            "name": emp.name,
+                            "telegram_id": emp.telegram_id,
+                            "phone": emp.phone,
+                            "day": s.day_of_week,
+                            "start_time": s.start_time.strftime("%H:%M"),
+                            "end_time": s.end_time.strftime("%H:%M"),
+                            "services": svc_names,
+                        }
+                    )
 
     if fmt == "csv":
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow(["name", "telegram_id", "phone", "day", "start_time", "end_time", "services"])
+        writer.writerow(
+            ["name", "telegram_id", "phone", "day", "start_time", "end_time", "services"]
+        )
         for r in all_rows:
             tg = str(r["telegram_id"]) if r["telegram_id"] else ""
             svc = ",".join(r["services"])
-            writer.writerow([r["name"], tg, r["phone"], r["day"], r["start_time"], r["end_time"], svc])
+            writer.writerow(
+                [r["name"], tg, r["phone"], r["day"], r["start_time"], r["end_time"], svc]
+            )
         content = output.getvalue().encode("utf-8")
         fname = "export_employees.csv"
     else:
@@ -366,11 +282,13 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                     "schedule": [],
                 }
             if r["day"] != "":
-                grouped[name]["schedule"].append({
-                    "day": r["day"],
-                    "start_time": r["start_time"],
-                    "end_time": r["end_time"],
-                })
+                grouped[name]["schedule"].append(
+                    {
+                        "day": r["day"],
+                        "start_time": r["start_time"],
+                        "end_time": r["end_time"],
+                    }
+                )
         content = json.dumps(list(grouped.values()), indent=2, ensure_ascii=False).encode("utf-8")
         fname = "export_employees.json"
 
@@ -412,7 +330,15 @@ async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     lines = ["Istorija importa:", ""]
     for log in logs:
-        status_icon = "✅" if log.status == "completed" else "❌" if log.status == "failed" else "↩️" if log.status == "rolled_back" else "⏳"
+        status_icon = (
+            "✅"
+            if log.status == "completed"
+            else "❌"
+            if log.status == "failed"
+            else "↩️"
+            if log.status == "rolled_back"
+            else "⏳"
+        )
         lines.append(
             f"{status_icon} #{log.id} — {log.filename} ({log.format.upper()})\n"
             f"   {log.imported_employees} zaposlenih, {log.imported_schedules} radnih dana\n"
@@ -466,10 +392,7 @@ async def cmd_undo_import(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
     count = await undo_import_async(log, sm)
-    await update.message.reply_text(
-        f"Import #{log_id} ponisten.\n"
-        f"Vraceno {count} zaposlenih."
-    )
+    await update.message.reply_text(f"Import #{log_id} ponisten.\nVraceno {count} zaposlenih.")
 
 
 import_handler = CommandHandler("import", cmd_import)

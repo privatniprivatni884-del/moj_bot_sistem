@@ -36,6 +36,7 @@ async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     await update.message.reply_text(result.text)
     from src.services.registry_client import send_report_to_father
+
     await send_report_to_father(
         bot_id,
         result.total_appointments,

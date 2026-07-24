@@ -30,10 +30,10 @@ class GuidanceSession:
     data: dict[str, Any] = field(default_factory=dict)
 
 
-def start_guidance(context: ContextTypes.DEFAULT_TYPE, role: str, flow: str, initial_step: str) -> None:
-    context.user_data["guidance"] = GuidanceSession(
-        role=role, flow=flow, step=initial_step
-    )
+def start_guidance(
+    context: ContextTypes.DEFAULT_TYPE, role: str, flow: str, initial_step: str
+) -> None:
+    context.user_data["guidance"] = GuidanceSession(role=role, flow=flow, step=initial_step)
 
 
 def end_guidance(context: ContextTypes.DEFAULT_TYPE) -> None:

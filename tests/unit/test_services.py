@@ -67,9 +67,7 @@ class TestCmdAddService:
             user_id=5718409587, text="/dodaj_usluga", args=["Test", "abc", "10"]
         )
         await cmd_add_service(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Trajanje mora biti broj (u minutima)."
-        )
+        update.message.reply_text.assert_awaited_once_with("Trajanje mora biti broj (u minutima).")
 
     async def test_rejects_invalid_price(self):
         update, context = _make_update(
@@ -95,9 +93,7 @@ class TestCmdAddService:
         context.bot_data["_sessionmaker"] = sm
 
         await cmd_add_service(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Usluga 'Šišanje' već postoji."
-        )
+        update.message.reply_text.assert_awaited_once_with("Usluga 'Šišanje' već postoji.")
 
     async def test_adds_service_successfully(self):
         owner_r = _make_owner_result(1)
@@ -113,7 +109,9 @@ class TestCmdAddService:
         sm.side_effect = [cm1, cm2, cm3]
 
         update, context = _make_update(
-            user_id=5718409587, text="/dodaj_usluga", args=["Farbanje", "60", "35", "Složeno farbanje"]
+            user_id=5718409587,
+            text="/dodaj_usluga",
+            args=["Farbanje", "60", "35", "Složeno farbanje"],
         )
         context.bot_data["_sessionmaker"] = sm
 
@@ -175,18 +173,12 @@ class TestCmdRemoveService:
         )
 
     async def test_requires_id_arg(self):
-        update, context = _make_update(
-            user_id=5718409587, text="/obrisi_usluga", args=[]
-        )
+        update, context = _make_update(user_id=5718409587, text="/obrisi_usluga", args=[])
         await cmd_remove_service(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Koristite: /obrisi_usluga <id_usluge>"
-        )
+        update.message.reply_text.assert_awaited_once_with("Koristite: /obrisi_usluga <id_usluge>")
 
     async def test_rejects_non_numeric_id(self):
-        update, context = _make_update(
-            user_id=5718409587, text="/obrisi_usluga", args=["abc"]
-        )
+        update, context = _make_update(user_id=5718409587, text="/obrisi_usluga", args=["abc"])
         await cmd_remove_service(update, context)
         update.message.reply_text.assert_awaited_once_with("ID mora biti broj.")
 
@@ -204,17 +196,13 @@ class TestCmdRemoveService:
         sm = MagicMock()
         sm.side_effect = [cm1, cm2]
 
-        update, context = _make_update(
-            user_id=5718409587, text="/obrisi_usluga", args=["42"]
-        )
+        update, context = _make_update(user_id=5718409587, text="/obrisi_usluga", args=["42"])
         context.bot_data["_sessionmaker"] = sm
 
         await cmd_remove_service(update, context)
         assert service.is_active is False
         s2.commit.assert_awaited_once()
-        update.message.reply_text.assert_awaited_once_with(
-            "Usluga 'Test usluga' je obrisana."
-        )
+        update.message.reply_text.assert_awaited_once_with("Usluga 'Test usluga' je obrisana.")
 
     async def test_not_found(self):
         owner_r = _make_owner_result(1)
@@ -227,12 +215,8 @@ class TestCmdRemoveService:
         sm = MagicMock()
         sm.side_effect = [cm1, cm2]
 
-        update, context = _make_update(
-            user_id=5718409587, text="/obrisi_usluga", args=["99"]
-        )
+        update, context = _make_update(user_id=5718409587, text="/obrisi_usluga", args=["99"])
         context.bot_data["_sessionmaker"] = sm
 
         await cmd_remove_service(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Usluga nije pronađena."
-        )
+        update.message.reply_text.assert_awaited_once_with("Usluga nije pronađena.")

@@ -37,9 +37,7 @@ async def cmd_notify_clients(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     async with sm() as session:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
-        owner = await session.execute(
-            select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-        )
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
             await update.message.reply_text("Greška: vlasnik nije pronađen.")
@@ -60,7 +58,7 @@ async def cmd_notify_clients(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 await context.bot.send_message(
                     chat_id=demand.client_telegram_id,
                     text=f"Dobra vest! Salon sada nudi {service_name.title()}.\n"
-                         f"Zakažite termin: /start",
+                    f"Zakažite termin: /start",
                 )
                 demand.is_notified = True
                 notified += 1
@@ -72,7 +70,9 @@ async def cmd_notify_clients(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if notified == 0:
         await update.message.reply_text("Nema klijenata za obaveštavanje.")
     else:
-        await update.message.reply_text(f"Obavešteno {notified} klijenata o usluzi: {service_name}.")
+        await update.message.reply_text(
+            f"Obavešteno {notified} klijenata o usluzi: {service_name}."
+        )
 
 
 notify_clients_handler = CommandHandler("obavesti_klijente", cmd_notify_clients)

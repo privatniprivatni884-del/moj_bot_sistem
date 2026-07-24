@@ -17,9 +17,16 @@ from src.services.onboarding import sync_config_to_db
 
 def _child_tables():
     names = {
-        "owners", "services", "schedules", "schedule_overrides",
-        "employees", "appointments", "client_history",
-        "unmet_demands", "feature_requests", "blacklist",
+        "owners",
+        "services",
+        "schedules",
+        "schedule_overrides",
+        "employees",
+        "appointments",
+        "client_history",
+        "unmet_demands",
+        "feature_requests",
+        "blacklist",
     }
     return [t for n, t in Base.metadata.tables.items() if n in names]
 
@@ -124,6 +131,7 @@ class TestMaybeStartOnboarding:
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.bot.child import _maybe_start_onboarding
+
         await _maybe_start_onboarding(mock_update, mock_context)
 
         mock_wizard.assert_awaited_once_with(mock_update, mock_context)
@@ -139,6 +147,7 @@ class TestMaybeStartOnboarding:
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.bot.child import _maybe_start_onboarding
+
         await _maybe_start_onboarding(mock_update, mock_context)
 
         mock_wizard.assert_not_awaited()
@@ -148,6 +157,7 @@ class TestMaybeStartOnboarding:
         mock_context.bot_data["_sessionmaker"] = None
 
         from src.bot.child import _maybe_start_onboarding
+
         await _maybe_start_onboarding(mock_update, mock_context)
 
         mock_wizard.assert_not_awaited()
@@ -157,6 +167,7 @@ class TestMaybeStartOnboarding:
         mock_context.bot_data["_owner_db_id"] = None
 
         from src.bot.child import _maybe_start_onboarding
+
         await _maybe_start_onboarding(mock_update, mock_context)
 
         mock_wizard.assert_not_awaited()

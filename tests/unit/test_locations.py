@@ -52,6 +52,7 @@ def mock_context() -> MagicMock:
 def mock_cfg():
     cfg = MagicMock()
     from types import SimpleNamespace
+
     svc = SimpleNamespace(name="Šišanje", duration_minutes=30, price=15.0, buffer_minutes=0)
     cfg.bot.services = [svc]
     cfg.bot.schedule = []
@@ -63,6 +64,7 @@ def mock_cfg():
 class TestLocationModel:
     def test_create(self, db_session):
         from src.models.child import Owner
+
         owner = Owner(telegram_id=1, name="V")
         db_session.add(owner)
         db_session.flush()
@@ -74,6 +76,7 @@ class TestLocationModel:
 
     def test_relationship(self, db_session):
         from src.models.child import Owner
+
         owner = Owner(telegram_id=1, name="V")
         db_session.add(owner)
         db_session.flush()
@@ -82,16 +85,17 @@ class TestLocationModel:
         db_session.add_all([loc1, loc2])
         db_session.commit()
         from sqlalchemy import select
-        result = db_session.execute(
-            select(Location).where(Location.owner_id == owner.id)
-        )
+
+        result = db_session.execute(select(Location).where(Location.owner_id == owner.id))
         assert len(result.scalars().all()) == 2
 
 
 @pytest.mark.usefixtures("mock_cfg")
 class TestLocationPicker:
     @patch("src.handlers.booking.load_config")
-    async def test_picker_shown_when_multiple(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_picker_shown_when_multiple(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "svc:0"
         mock_load.return_value = mock_cfg
         loc1 = MagicMock(spec=Location)
@@ -134,7 +138,9 @@ class TestLocationPicker:
         assert "Izabrali ste:" in args
 
     @patch("src.handlers.booking.load_config")
-    async def test_picker_skipped_when_zero(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_picker_skipped_when_zero(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "svc:0"
         mock_load.return_value = mock_cfg
         session = AsyncMock()
@@ -159,13 +165,16 @@ class TestLocationPicker:
         assert "Izaberite datum" in args
 
     @patch("src.handlers.booking.load_config")
-    async def test_location_stored_on_confirm(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_location_stored_on_confirm(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "book_confirm"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_context.user_data["selected_location"] = "Centar"
         from datetime import date, time
 
         from src.services.scheduler import Slot
+
         mock_context.user_data["selected_slot"] = Slot(date.today(), time(10), time(10, 30))
         mock_context.user_data["selected_employee_id"] = 1
         mock_load.return_value = mock_cfg

@@ -69,17 +69,22 @@ def mock_appointment() -> MagicMock:
 
 class TestClientAccept:
     @patch("src.handlers.edit.load_config")
-    async def test_accept_updates_appointment(self, mock_load, mock_update_cb_client, mock_context, mock_appointment):
+    async def test_accept_updates_appointment(
+        self, mock_load, mock_update_cb_client, mock_context, mock_appointment
+    ):
         mock_update_cb_client.callback_query.data = "client_edit_accept:1"
         mock_load.return_value.entity_id = 1
 
         session = AsyncMock()
         session.__aenter__.return_value = session
-        session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment)))
+        session.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment))
+        )
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.handlers.edit import client_accept_handler
+
         await client_accept_handler(mock_update_cb_client, mock_context)
 
         assert mock_appointment.appointment_date == date(2026, 8, 5)
@@ -90,44 +95,57 @@ class TestClientAccept:
         assert mock_appointment.reminder_sent_2h is False
 
     @patch("src.handlers.edit.load_config")
-    async def test_accept_notifies_owner(self, mock_load, mock_update_cb_client, mock_context, mock_appointment):
+    async def test_accept_notifies_owner(
+        self, mock_load, mock_update_cb_client, mock_context, mock_appointment
+    ):
         mock_update_cb_client.callback_query.data = "client_edit_accept:1"
         mock_load.return_value.entity_id = 1
 
         session = AsyncMock()
         session.__aenter__.return_value = session
-        session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment)))
+        session.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment))
+        )
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.handlers.edit import client_accept_handler
+
         await client_accept_handler(mock_update_cb_client, mock_context)
 
         assert mock_context.bot.send_message.called
 
     @patch("src.handlers.edit.load_config")
-    async def test_accept_slot_taken_shows_error(self, mock_load, mock_update_cb_client, mock_context, mock_appointment):
+    async def test_accept_slot_taken_shows_error(
+        self, mock_load, mock_update_cb_client, mock_context, mock_appointment
+    ):
         mock_update_cb_client.callback_query.data = "client_edit_accept:1"
         mock_load.return_value.entity_id = 1
 
         session = AsyncMock()
         session.__aenter__.return_value = session
-        session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment)))
+        session.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment))
+        )
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.bot_data["_edit_proposals"][1]["slot_taken"] = True
 
         from src.handlers.edit import client_accept_handler
+
         await client_accept_handler(mock_update_cb_client, mock_context)
 
         # Slot taken check fails -> notify user
 
     @patch("src.handlers.edit.load_config")
-    async def test_accept_no_proposal_shows_error(self, mock_load, mock_update_cb_client, mock_context):
+    async def test_accept_no_proposal_shows_error(
+        self, mock_load, mock_update_cb_client, mock_context
+    ):
         mock_update_cb_client.callback_query.data = "client_edit_accept:99"
         mock_context.bot_data["_edit_proposals"] = {}
 
         from src.handlers.edit import client_accept_handler
+
         await client_accept_handler(mock_update_cb_client, mock_context)
 
         mock_update_cb_client.callback_query.edit_message_text.assert_called_once_with(
@@ -137,43 +155,56 @@ class TestClientAccept:
 
 class TestClientReject:
     @patch("src.handlers.edit.load_config")
-    async def test_reject_cancels_appointment(self, mock_load, mock_update_cb_client, mock_context, mock_appointment):
+    async def test_reject_cancels_appointment(
+        self, mock_load, mock_update_cb_client, mock_context, mock_appointment
+    ):
         mock_update_cb_client.callback_query.data = "client_edit_reject:1"
         mock_load.return_value.entity_id = 1
 
         session = AsyncMock()
         session.__aenter__.return_value = session
-        session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment)))
+        session.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment))
+        )
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.handlers.edit import client_reject_handler
+
         await client_reject_handler(mock_update_cb_client, mock_context)
 
         assert mock_appointment.status == "cancelled"
 
     @patch("src.handlers.edit.load_config")
-    async def test_reject_notifies_owner(self, mock_load, mock_update_cb_client, mock_context, mock_appointment):
+    async def test_reject_notifies_owner(
+        self, mock_load, mock_update_cb_client, mock_context, mock_appointment
+    ):
         mock_update_cb_client.callback_query.data = "client_edit_reject:1"
         mock_load.return_value.entity_id = 1
 
         session = AsyncMock()
         session.__aenter__.return_value = session
-        session.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment)))
+        session.execute = AsyncMock(
+            return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=mock_appointment))
+        )
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
         from src.handlers.edit import client_reject_handler
+
         await client_reject_handler(mock_update_cb_client, mock_context)
 
         assert mock_context.bot.send_message.called
 
     @patch("src.handlers.edit.load_config")
-    async def test_reject_no_proposal_shows_error(self, mock_load, mock_update_cb_client, mock_context):
+    async def test_reject_no_proposal_shows_error(
+        self, mock_load, mock_update_cb_client, mock_context
+    ):
         mock_update_cb_client.callback_query.data = "client_edit_reject:99"
         mock_context.bot_data["_edit_proposals"] = {}
 
         from src.handlers.edit import client_reject_handler
+
         await client_reject_handler(mock_update_cb_client, mock_context)
 
         mock_update_cb_client.callback_query.edit_message_text.assert_called_once_with(

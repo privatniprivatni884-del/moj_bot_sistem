@@ -16,7 +16,11 @@ def list_templates() -> list[str]:
 
 
 def load_template(name: str) -> dict:
-    path = TEMPLATES_DIR / f"{name}.toml"
+    base = TEMPLATES_DIR.resolve()
+    path = (base / f"{name}.toml").resolve()
+    if not str(path).startswith(str(base)):
+        msg = f"Invalid template name: {name}"
+        raise FileNotFoundError(msg)
     if not path.exists():
         msg = f"Template '{name}' not found"
         raise FileNotFoundError(msg)
