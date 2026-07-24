@@ -44,6 +44,7 @@ from src.handlers.employees import (
     remove_employee_handler,
 )
 from src.handlers.guidance import guidance_text_handler, help_callback_handler, help_handler
+from src.handlers.guidance_owner import setup_handler
 from src.handlers.import_appointments import (
     cmd_appointment_import_log_handler,
     cmd_import_appointments_handler,
@@ -101,6 +102,7 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(schedule_handler)
     app.add_handler(help_handler)
     app.add_handler(help_callback_handler)
+    app.add_handler(setup_handler)
     app.add_handler(notify_clients_handler)
     app.add_handler(promotion_handler)
     app.add_handler(promotion_callback_handler)

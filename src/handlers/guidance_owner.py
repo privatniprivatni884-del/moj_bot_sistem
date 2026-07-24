@@ -5,7 +5,7 @@ from datetime import time
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import ContextTypes
+from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
 from src.models.child import Employee, Location, Owner, Schedule, Service
@@ -262,3 +262,20 @@ async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYP
 async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     end_guidance(context)
     await update.message.reply_text("Sve je podešeno! 🎉")
+
+
+async def cmd_setup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    if not user or user.id != cfg.bot.owner_id:
+        await update.message.reply_text("Samo vlasnik moze da koristi ovu komandu.")
+        return
+
+    session = context.user_data.get("guidance")
+    if session and session.active:
+        end_guidance(context)
+
+    await start_owner_wizard(update, context)
+
+
+setup_handler = CommandHandler("setup", cmd_setup)
