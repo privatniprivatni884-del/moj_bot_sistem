@@ -439,9 +439,11 @@ class TestOwnerHelpActionSettings:
         await _handle_owner_help_action(query, MagicMock(), "settings")
         expected = (
             "⚙️ Podešavanja:\n\n"
+            "/setup — Vodič za podešavanje\n"
             "/dodaj_zaposlenog — Dodaj zaposlenog\n"
             "/blokiraj — Blokiraj klijenta\n"
             "/neradni_dan — Postavi neradni dan\n"
+            "/import_termini — Import termina\n"
             "/backup — Backup baze\n"
             "/promocija — Pošalji promociju"
         )

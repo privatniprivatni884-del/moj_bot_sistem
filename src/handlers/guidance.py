@@ -137,9 +137,11 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
     elif action == "settings":
         await query.edit_message_text(
             "⚙️ Podešavanja:\n\n"
+            "/setup — Vodič za podešavanje\n"
             "/dodaj_zaposlenog — Dodaj zaposlenog\n"
             "/blokiraj — Blokiraj klijenta\n"
             "/neradni_dan — Postavi neradni dan\n"
+            "/import_termini — Import termina\n"
             "/backup — Backup baze\n"
             "/promocija — Pošalji promociju"
         )
