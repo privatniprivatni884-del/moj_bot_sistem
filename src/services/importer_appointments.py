@@ -3,13 +3,14 @@ from __future__ import annotations
 import csv
 import json
 import re
-from datetime import datetime
+import secrets
+from datetime import UTC, date, datetime, time
 from io import StringIO
 from typing import TYPE_CHECKING, Any, TypedDict
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
-from src.models.child import Appointment, Employee, Service
+from src.models.child import Appointment, Employee, ImportAppointmentLog, Service
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -206,3 +207,99 @@ async def validate_appointment_rows(
         )]
 
     return valid_rows, all_errors, all_conflicts
+
+
+async def import_appointments(
+    valid_rows: list[dict[str, Any]],
+    owner_id: int,
+    sm: async_sessionmaker,
+    log_id: int | None = None,
+) -> tuple[list[int], list[dict]]:
+    async with sm() as session:
+        svc_result = await session.execute(select(Service).where(Service.owner_id == owner_id))
+        services = {r.name.lower(): r for r in svc_result.scalars().all()}
+        emp_result = await session.execute(select(Employee).where(Employee.owner_id == owner_id))
+        employees = {r.name.lower(): r for r in emp_result.scalars().all()}
+
+        created_ids: list[int] = []
+        errors: list[dict] = []
+
+        for row in valid_rows:
+            svc = services.get(row["service_name"].lower())
+            if svc is None:
+                errors.append({
+                    "row": 0,
+                    "field": "service_name",
+                    "value": row.get("service_name", ""),
+                    "message": f"Usluga '{row.get('service_name', '')}' ne postoji.",
+                })
+                continue
+
+            emp = None
+            emp_name = row.get("employee_name")
+            if emp_name:
+                emp = employees.get(emp_name.lower())
+
+            appointment = Appointment(
+                owner_id=owner_id,
+                service_id=svc.id,
+                employee_id=emp.id if emp else None,
+                client_telegram_id=row.get("client_telegram_id"),
+                client_name=row["client_name"],
+                client_phone=row.get("client_phone", ""),
+                appointment_date=date.fromisoformat(row["date"]),
+                start_time=time.fromisoformat(row["start_time"]),
+                end_time=time.fromisoformat(row["end_time"]),
+                status=row.get("status", "confirmed"),
+                cancellation_code=secrets.token_hex(32),
+                location=row.get("location", ""),
+                notes=json.dumps(row.get("extra_data", {}), ensure_ascii=False),
+            )
+            session.add(appointment)
+            await session.flush()
+            created_ids.append(appointment.id)
+
+        if log_id is not None:
+            log_result = await session.execute(
+                select(ImportAppointmentLog).where(ImportAppointmentLog.id == log_id)
+            )
+            log_entry = log_result.scalar_one_or_none()
+            if log_entry:
+                log_entry.imported_appointment_ids = ",".join(str(i) for i in created_ids)
+                log_entry.imported_appointments = len(created_ids)
+                log_entry.status = "completed"
+
+        await session.commit()
+        return created_ids, errors
+
+
+async def undo_import(
+    log_id: int,
+    sm: async_sessionmaker,
+) -> int:
+    async with sm() as session:
+        log_result = await session.execute(
+            select(ImportAppointmentLog).where(ImportAppointmentLog.id == log_id)
+        )
+        log_entry = log_result.scalar_one_or_none()
+        if log_entry is None or log_entry.reverted_at is not None:
+            return 0
+
+        ids_str = log_entry.imported_appointment_ids
+        if not ids_str:
+            return 0
+
+        ids = [int(x.strip()) for x in ids_str.split(",") if x.strip()]
+        if not ids:
+            return 0
+
+        result = await session.execute(
+            delete(Appointment).where(Appointment.id.in_(ids))
+        )
+        count = result.rowcount
+
+        log_entry.reverted_at = datetime.now(UTC).replace(tzinfo=None)
+        log_entry.status = "reverted"
+
+        await session.commit()
+        return count
