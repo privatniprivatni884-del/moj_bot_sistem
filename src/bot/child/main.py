@@ -44,6 +44,13 @@ from src.handlers.employees import (
     remove_employee_handler,
 )
 from src.handlers.guidance import guidance_text_handler, help_callback_handler, help_handler
+from src.handlers.import_appointments import (
+    cmd_appointment_import_log_handler,
+    cmd_import_appointments_handler,
+    cmd_undo_appointment_import_handler,
+    handle_import_appointment_callback_handler,
+    import_appointment_file_handler,
+)
 from src.handlers.notify_clients import notify_clients_handler
 from src.handlers.promotion import promotion_callback_handler, promotion_handler
 from src.handlers.report import daily_report_handler
@@ -111,6 +118,11 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(template_json_handler)
     app.add_handler(import_log_handler)
     app.add_handler(undo_import_handler)
+    app.add_handler(cmd_import_appointments_handler)
+    app.add_handler(handle_import_appointment_callback_handler)
+    app.add_handler(import_appointment_file_handler)
+    app.add_handler(cmd_appointment_import_log_handler)
+    app.add_handler(cmd_undo_appointment_import_handler)
     app.add_handler(edit_select_callback)
     app.add_handler(edit_what_callback)
     app.add_handler(edit_change_callback)
