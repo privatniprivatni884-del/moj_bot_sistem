@@ -14,8 +14,12 @@ from src.models.child import (
 )
 from src.models.father import (
     FATHER_SCHEMA,
+    AIDecision,
+    AIInsight,
     AnalyticsAggregate,
+    BotAnswer,
     BotDeployment,
+    BotQuestion,
     BotRegistry,
     DailyReport,
     ExtensionLog,
@@ -23,6 +27,7 @@ from src.models.father import (
 )
 from src.models.godfather import (
     GODFATHER_SCHEMA,
+    FatherRegistry,
     FeatureRequestLog,
     SystemReport,
 )
@@ -41,13 +46,18 @@ __all__ = [
     "ImportLog",
     "FeatureRequest",
     "Blacklist",
+    "AIInsight",
+    "AIDecision",
+    "AnalyticsAggregate",
+    "BotAnswer",
+    "BotDeployment",
+    "BotQuestion",
     "BotRegistry",
     "DailyReport",
-    "AnalyticsAggregate",
     "ExtensionLog",
     "MonthlyReport",
-    "BotDeployment",
     "FATHER_SCHEMA",
+    "FatherRegistry",
     "SystemReport",
     "FeatureRequestLog",
     "GODFATHER_SCHEMA",
