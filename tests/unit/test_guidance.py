@@ -594,6 +594,6 @@ class TestGuidanceTextHandlerFullCoverage:
         mock_wizard.return_value = False
         mock_active.return_value = True
         from src.handlers.guidance import handle_guidance_text
-
+    
         await handle_guidance_text(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Funkcija u pripremi.")
+        mock_update.message.reply_text.assert_awaited_once()

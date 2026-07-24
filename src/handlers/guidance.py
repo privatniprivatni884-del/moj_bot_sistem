@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -203,6 +204,50 @@ async def _handle_client_help_action(
         await show_my_appointments(query.message, context)
 
 
+HELP_RATE_LIMIT = 5
+
+
+async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    used = context.user_data.get("_ai_help_count", 0)
+    if used >= HELP_RATE_LIMIT:
+        return False
+
+    api_key = os.environ.get("GROQ_API_KEY")
+    if not api_key:
+        return False
+
+    try:
+        from groq import AsyncGroq
+
+        text = update.message.text.strip()
+        client = AsyncGroq(api_key=api_key)
+        response = await client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Ti si asistent za vlasnike malih biznisa koji koriste Telegram "
+                        "bot za upravljanje terminima. Odgovori kratko i konkretno na "
+                        "srpskom. Ako ne razumeš pitanje, ponudi da pokreneš /setup "
+                        "ili /help. Maksimalno 3 rečenice."
+                    ),
+                },
+                {"role": "user", "content": text},
+            ],
+            temperature=0.3,
+            max_tokens=200,
+        )
+        reply = response.choices[0].message.content or ""
+        if reply:
+            context.user_data["_ai_help_count"] = used + 1
+            await update.message.reply_text(reply)
+            return True
+    except Exception:
+        logger.warning("AI guidance failed, using fallback", exc_info=True)
+    return False
+
+
 async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from src.handlers.guidance_owner import handle_wizard_input
 
@@ -210,7 +255,13 @@ async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     if not is_guidance_active(context):
         return
-    await update.message.reply_text("Funkcija u pripremi.")
+
+    if await _ai_guidance(update, context):
+        return
+
+    await update.message.reply_text(
+        "Nisam razumeo. Koristi /help za listu komandi ili /setup za podešavanje."
+    )
 
 
 help_handler = CommandHandler("help", cmd_help)
