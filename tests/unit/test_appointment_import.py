@@ -40,7 +40,7 @@ JSON_VALID = json.dumps([
 
 
 class TestParseAppointmentCSV:
-    async def test_parse_valid_csv(self):
+    def test_parse_valid_csv(self):  # noqa: PLR6301
         rows = parse_appointment_csv(CSV_VALID)
         assert len(rows) == 2
         assert rows[0]["client_name"] == "Marko Markovic"
@@ -49,23 +49,23 @@ class TestParseAppointmentCSV:
         assert rows[0]["start_time"] == "10:00"
         assert rows[1]["extra_data"] == {"boja": "plava"}
 
-    async def test_empty_csv(self):
+    def test_empty_csv(self):  # noqa: PLR6301
         rows = parse_appointment_csv("client_name,client_phone,client_telegram_id,service_name,employee_name,date,start_time,end_time,location,extra_data,status")
         assert rows == []
 
 
 class TestParseAppointmentJSON:
-    async def test_parse_valid_json(self):
+    def test_parse_valid_json(self):  # noqa: PLR6301
         rows = parse_appointment_json(JSON_VALID)
         assert len(rows) == 1
         assert rows[0]["client_name"] == "Marko Markovic"
         assert rows[0]["status"] == "confirmed"
 
-    async def test_json_empty(self):
+    def test_json_empty(self):  # noqa: PLR6301
         rows = parse_appointment_json("[]")
         assert rows == []
 
-    async def test_json_invalid(self):
+    def test_json_invalid(self):  # noqa: PLR6301
         with pytest.raises(ValueError, match="Nevalidan JSON"):
             parse_appointment_json("not json")
 
@@ -132,3 +132,27 @@ class TestValidateAppointmentRows:
         valid, errors, conflicts = await validate_appointment_rows(rows, owner_id=1, sm=mock_sm)
         assert len(errors) >= 1
         assert any("Ime klijenta" in e["message"] for e in errors)
+
+    async def test_invalid_service_name(self, mock_sm):
+        rows = parse_appointment_csv(CSV_INVALID_SERVICE)
+        async def mock_execute(query):
+            result = MagicMock()
+            scalars_result = MagicMock()
+            qs = str(query)
+            if "service" in qs.lower() or "Service" in qs:
+                scalars_result.all.return_value = []
+                result.scalars.return_value = scalars_result
+            elif "employee" in qs.lower() or "Employee" in qs:
+                scalars_result.all.return_value = []
+                result.scalars.return_value = scalars_result
+            elif "appointment" in qs.lower() or "Appointment" in qs:
+                result.scalar_one_or_none.return_value = None
+            return result
+
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=mock_execute)
+        mock_sm.return_value.__aenter__.return_value = session
+
+        valid, errors, conflicts = await validate_appointment_rows(rows, owner_id=1, sm=mock_sm)
+        assert len(errors) >= 1
+        assert any("ne postoji" in e["message"] for e in errors)

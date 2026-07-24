@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import csv
 import json
-import logging
 import re
 from datetime import datetime
 from io import StringIO
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from sqlalchemy import select
 
@@ -15,11 +14,23 @@ from src.models.child import Appointment, Employee, Service
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-logger = logging.getLogger(__name__)
-
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 VALID_STATUSES = {"confirmed", "cancelled"}
+
+
+class ImportAppointmentRow(TypedDict, total=False):
+    client_name: str
+    client_phone: str | None
+    client_telegram_id: int | None
+    service_name: str
+    employee_name: str | None
+    date: str
+    start_time: str
+    end_time: str
+    location: str | None
+    extra_data: dict
+    status: str
 
 
 def parse_appointment_csv(content: str) -> list[dict[str, Any]]:
