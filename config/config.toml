@@ -1,0 +1,12 @@
+log_level = "INFO"
+
+[bot]
+token_encrypted = ""
+owner_id = 5718409587
+timezone = "Europe/Belgrade"
+language = "sr"
+location = "Beograd"
+
+[godfather]
+token_encrypted = ""
+owner_telegram_id = 5718409587
