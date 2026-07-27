@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+from sqlalchemy import select
+from telegram import Update
+from telegram.ext import ContextTypes
+
+from src.database import get_sessionmaker
+from src.godfather.services import (
+    get_pending_feature_requests,
+    get_system_report_summary,
+    get_template_detail,
+    get_template_list,
+)
+from src.godfather.telegram.auth import require_owner
+from src.godfather.telegram.formatters import (
+    format_analytics,
+    format_dashboard,
+    format_father_detail,
+    format_reports,
+    format_template_detail,
+    format_templates,
+)
+from src.models.godfather import FatherRegistry, SystemReport
+
+
+async def cmd_start(update, context):
+    await update.message.reply_text(
+        "\U0001f916 *GODFATHER BOT*\n\n"
+        "Dostupne komande:\n"
+        "/dashboard \u2014 globalna statistika\n"
+        "/fathers \u2014 spisak father-ova\n"
+        "/father <id> \u2014 detalji father-a\n"
+        "/reports [dana] \u2014 poslednji report-ovi\n"
+        "/analytics [dana] \u2014 analitika\n"
+        "/features \u2014 feature request-ovi\n"
+        "/templates \u2014 spisak template-ova\n"
+        "/template <ime> \u2014 detalji template-a\n"
+        "/toggle_father <id> \u2014 menja status\n"
+        "/propagiraj <template> \u2014 propagira template\n"
+        "/alert \u2014 silent father-ovi",
+        parse_mode="Markdown",
+    )
+
+
+async def cmd_dashboard(update, context):
+    require_owner(update, context)
+    db_cfg = context.application.bot_data["db_cfg"]
+    summary = await get_system_report_summary(db_cfg, days=30)
+    features = await get_pending_feature_requests(db_cfg, implemented=False)
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        total_bots = await session.scalar(
+            select(FatherRegistry).where(FatherRegistry.is_active.is_(True))
+        )
+    data = {
+        "total_fathers": summary["total_fathers"],
+        "active_fathers": summary["active_fathers"],
+        "silent_fathers": summary["total_fathers"] - summary["active_fathers"],
+        "total_child_bots": total_bots or 0,
+        "total_appointments": summary["total_appointments"],
+        "total_revenue": summary["total_revenue"],
+        "pending_features": len(features),
+        "last_report_time": "N/A",
+        "last_report_father": "N/A",
+    }
+    await update.message.reply_text(format_dashboard(data), parse_mode="Markdown")
+
+
+async def cmd_father(update, context):
+    require_owner(update, context)
+    if not context.args:
+        await update.message.reply_text("Koristi: /father <id>")
+        return
+    db_cfg = context.application.bot_data["db_cfg"]
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(FatherRegistry).where(FatherRegistry.father_id == context.args[0])
+        )
+        father = result.scalar_one_or_none()
+        if not father:
+            await update.message.reply_text(
+                f"Father '{context.args[0]}' nije pronadjen."
+            )
+            return
+        rpt = await session.execute(
+            select(SystemReport).where(SystemReport.father_id == context.args[0])
+            .order_by(SystemReport.report_date.desc()).limit(1)
+        )
+        report = rpt.scalar_one_or_none()
+    f = dict(father_id=father.father_id, status=father.status,
+             is_active=father.is_active,
+             registered_at=str(father.registered_at or "N/A"))
+    r = None
+    if report:
+        r = dict(report_date=str(report.report_date or ""),
+                 child_bot_count=report.child_bot_count,
+                 total_appointments=report.total_appointments,
+                 total_revenue=report.total_revenue,
+                 total_clients=report.total_clients)
+    await update.message.reply_text(format_father_detail(f, r), parse_mode="Markdown")
+
+
+async def cmd_reports(update, context):
+    require_owner(update, context)
+    db_cfg = context.application.bot_data["db_cfg"]
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(SystemReport).order_by(SystemReport.report_date.desc()).limit(10)
+        )
+        reports = result.scalars().all()
+    items = [dict(report_date=str(r.report_date or "N/A"),
+                  father_id=r.father_id, child_bot_count=r.child_bot_count,
+                  total_revenue=r.total_revenue) for r in reports]
+    await update.message.reply_text(format_reports(items), parse_mode="Markdown")
+
+
+async def cmd_analytics(update, context):
+    require_owner(update, context)
+    db_cfg = context.application.bot_data["db_cfg"]
+    days = int(context.args[0]) if context.args else 30
+    data = await get_system_report_summary(db_cfg, days=days)
+    await update.message.reply_text(format_analytics(data), parse_mode="Markdown")
+
+
+async def cmd_templates(update, context):
+    require_owner(update, context)
+    templates = await get_template_list()
+    await update.message.reply_text(format_templates(templates), parse_mode="Markdown")
+
+
+async def cmd_template(update, context):
+    require_owner(update, context)
+    if not context.args:
+        await update.message.reply_text("Koristi: /template <ime>")
+        return
+    data = await get_template_detail(context.args[0])
+    if not data:
+        await update.message.reply_text(
+            f"Template '{context.args[0]}' nije pronadjen."
+        )
+        return
+    await update.message.reply_text(format_template_detail(data), parse_mode="Markdown")
+
+
+async def cmd_alert(update, context):
+    require_owner(update, context)
+    db_cfg = context.application.bot_data["db_cfg"]
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(FatherRegistry).where(
+                FatherRegistry.is_active.is_(True),
+                FatherRegistry.status == "silent",
+            )
+        )
+        silent = result.scalars().all()
+    if not silent:
+        await update.message.reply_text("\u2705 Nema silent father-ova.")
+        return
+    from src.godfather.telegram.formatters import format_silent_alert
+    await update.message.reply_text(
+        format_silent_alert([{"father_id": f.father_id,
+                              "last_report_at": str(f.last_report_at or "-")}
+                             for f in silent]),
+        parse_mode="Markdown",
+    )
