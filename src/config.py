@@ -34,6 +34,7 @@ class BotConfig(BaseModel):
     reminder_before_2_hours: int = 2
     cancel_deadline_min: int = 120
     booking_horizon_days: int = 90
+    recurring_enabled: bool = False
     services: list[ServiceItem] = []
     schedule: list[ScheduleItem] = []
     locations: dict[str, dict] = {}
@@ -58,10 +59,16 @@ class DatabaseConfig(BaseModel):
         return f"postgresql+asyncpg://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
 
 
+class GodfatherConfig(BaseModel):
+    token_encrypted: str = ""
+    owner_telegram_id: int = 0
+
+
 class Config(BaseModel):
     bot: BotConfig
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     log_level: str = "INFO"
+    godfather: GodfatherConfig = Field(default_factory=GodfatherConfig)
 
 
 def load_config(bot_id: str) -> Config:
@@ -87,4 +94,5 @@ def load_config(bot_id: str) -> Config:
         bot=BotConfig(**bot_data),
         database=DatabaseConfig(**db_raw),
         log_level=raw.get("log_level", "INFO"),
+        godfather=GodfatherConfig(**raw.get("godfather", {})),
     )

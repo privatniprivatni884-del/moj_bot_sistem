@@ -7,9 +7,10 @@ from datetime import datetime, timedelta, timezone
 from aiohttp import web
 from sqlalchemy import select
 
-from src.config import DatabaseConfig
+from src.config import DatabaseConfig, load_config
 from src.database import get_engine, get_sessionmaker, init_schema
 from src.godfather.routes import routes
+from src.godfather.telegram.alerts import check_silent_fathers as alerts_check_silent_fathers
 from src.models.godfather import GODFATHER_SCHEMA, Base, FatherRegistry
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,13 @@ def _init_db_sync(app: web.Application) -> None:
     app["db_cfg"] = db_cfg
     app["db_engine"] = engine
 
+    cfg = load_config("config")
+    token = cfg.godfather.token_encrypted
+    owner_id = cfg.godfather.owner_telegram_id
+    app["_telegram_token"] = token if token else None
+    app["_owner_id"] = owner_id
+    app["_telegram_bot"] = None
+
 
 async def _init_db(app: web.Application) -> None:
     engine = app["db_engine"]
@@ -51,26 +59,7 @@ async def _check_silent_fathers(app: web.Application) -> None:
     while True:
         try:
             await asyncio.sleep(SILENT_CHECK_INTERVAL)
-            db_cfg = app.get("db_cfg")
-            if not db_cfg:
-                continue
-            cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
-            sm = get_sessionmaker(db_cfg)
-            async with sm() as session:
-                result = await session.execute(
-                    select(FatherRegistry).where(
-                        FatherRegistry.status == "active",
-                        FatherRegistry.is_active.is_(True),
-                        FatherRegistry.last_report_at < cutoff,
-                    )
-                )
-                silent = result.scalars().all()
-            for father in silent:
-                logger.warning(
-                    "Silent father detected: %s (last report: %s)",
-                    father.father_id,
-                    father.last_report_at.isoformat() if father.last_report_at else "never",
-                )
+            await alerts_check_silent_fathers(app)
         except asyncio.CancelledError:
             break
         except Exception:
@@ -86,6 +75,8 @@ async def _close_db(app: web.Application) -> None:
 async def _start_background_tasks(app: web.Application) -> None:
     tasks = app.get("_bg_tasks", [])
     tasks.append(asyncio.create_task(_check_silent_fathers(app)))
+    if app.get("_telegram_token"):
+        tasks.append(asyncio.create_task(_telegram_bot_task(app)))
 
 
 async def _stop_background_tasks(app: web.Application) -> None:
@@ -97,6 +88,42 @@ async def _stop_background_tasks(app: web.Application) -> None:
                 await t
             except asyncio.CancelledError:
                 pass
+
+
+async def _telegram_bot_task(app: web.Application) -> None:
+    from telegram.error import InvalidToken
+    from telegram.ext import Application as TGApplication
+    from src.godfather.telegram import register_handlers
+
+    token = app["_telegram_token"]
+    try:
+        application = TGApplication.builder().token(token).build()
+    except InvalidToken:
+        logger.error("Invalid Telegram token — bot not started")
+        app["_telegram_token"] = None
+        return
+
+    application.bot_data["db_cfg"] = app["db_cfg"]
+    application.bot_data["owner_id"] = app["_owner_id"]
+    register_handlers(application)
+    app["_telegram_bot"] = application.bot
+
+    try:
+        await application.initialize()
+        await application.start()
+        await application.updater.start_polling()
+    except Exception:
+        logger.exception("Failed to start Telegram bot")
+        app["_telegram_token"] = None
+        return
+
+    try:
+        while True:
+            await asyncio.sleep(3600)
+    except asyncio.CancelledError:
+        await application.updater.stop()
+        await application.stop()
+        await application.shutdown()
 
 
 def create_app() -> web.Application:

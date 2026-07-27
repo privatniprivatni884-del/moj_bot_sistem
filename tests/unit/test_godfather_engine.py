@@ -79,6 +79,7 @@ class TestGodfatherAppFactory:
             patch("src.bot.godfather.get_engine"),
             patch("src.bot.godfather._load_db_config"),
             patch("src.bot.godfather.init_schema"),
+            patch("src.bot.godfather.alerts_check_silent_fathers"),
         ):
             from src.bot.godfather import create_app
 
@@ -89,7 +90,7 @@ class TestGodfatherAppFactory:
                     await handler(app)
 
             bg_tasks = app.get("_bg_tasks", [])
-            assert len(bg_tasks) == 1
+            assert len(bg_tasks) == 1  # _check_silent_fathers only (no token)
             assert isinstance(bg_tasks[0], asyncio.Task)
             assert not bg_tasks[0].done()
 
@@ -98,6 +99,19 @@ class TestGodfatherAppFactory:
                     await handler(app)
 
             assert bg_tasks[0].done()
+
+    async def test_telegram_bot_not_started_without_token(self):
+        with (
+            patch("src.bot.godfather.get_engine"),
+            patch("src.bot.godfather._load_db_config"),
+            patch("src.bot.godfather.init_schema"),
+            patch("src.bot.godfather.alerts_check_silent_fathers"),
+        ):
+            from src.bot.godfather import create_app
+
+            app = create_app()
+            assert app.get("_telegram_token") is None
+            assert app.get("_telegram_bot") is None
 
     async def test_create_app_registers_all_hooks(self):
         with (
@@ -117,27 +131,12 @@ class TestGodfatherAppFactory:
             assert "_stop_background_tasks" in on_cleanup_names
 
     async def test_silent_father_check_runs_one_iteration(self):
-        scalars_result = MagicMock()
-        scalars_result.all.return_value = []
-
-        execute_result = MagicMock()
-        execute_result.scalars.return_value = scalars_result
-
-        session_mock = AsyncMock()
-        session_mock.execute.return_value = execute_result
-
-        sm_cm = AsyncMock()
-        sm_cm.__aenter__.return_value = session_mock
-
-        sm_mock = MagicMock()
-        sm_mock.return_value = sm_cm
-
         app_mock = {"db_cfg": MagicMock()}
 
         from src.bot.godfather import _check_silent_fathers
 
         with (
-            patch("src.bot.godfather.get_sessionmaker", return_value=sm_mock),
+            patch("src.bot.godfather.alerts_check_silent_fathers", new_callable=AsyncMock) as mock_check,
             patch("src.bot.godfather.SILENT_CHECK_INTERVAL", 0.01),
         ):
             task = asyncio.create_task(_check_silent_fathers(app_mock))
@@ -145,18 +144,25 @@ class TestGodfatherAppFactory:
             task.cancel()
             await task
 
-            session_mock.execute.assert_called()
+            mock_check.assert_awaited_with(app_mock)
+            assert mock_check.await_count >= 1
 
     async def test_silent_father_check_skips_when_no_db(self):
         app_mock: dict = {}
 
         from src.bot.godfather import _check_silent_fathers
 
-        with patch("src.bot.godfather.SILENT_CHECK_INTERVAL", 0.01):
+        with (
+            patch("src.bot.godfather.alerts_check_silent_fathers", new_callable=AsyncMock) as mock_check,
+            patch("src.bot.godfather.SILENT_CHECK_INTERVAL", 0.01),
+        ):
             task = asyncio.create_task(_check_silent_fathers(app_mock))
             await asyncio.sleep(0.05)
             task.cancel()
             await task
+
+            mock_check.assert_awaited_with(app_mock)
+            assert mock_check.await_count >= 1
 
 
 class TestRegisterFatherEndpoint:
