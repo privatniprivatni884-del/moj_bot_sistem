@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from telegram import Update
 from telegram.ext import ContextTypes
 
@@ -50,7 +50,7 @@ async def cmd_dashboard(update, context):
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         total_bots = await session.scalar(
-            select(FatherRegistry).where(FatherRegistry.is_active.is_(True))
+            select(func.count(FatherRegistry.id)).where(FatherRegistry.is_active.is_(True))
         )
     data = {
         "total_fathers": summary["total_fathers"],

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
@@ -34,7 +34,7 @@ async def cmd_fathers(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     per_page = 10
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
-        total = await session.scalar(select(FatherRegistry))
+        total = await session.scalar(select(func.count(FatherRegistry.id)))
         result = await session.execute(
             select(FatherRegistry).order_by(FatherRegistry.father_id)
             .offset((page - 1) * per_page).limit(per_page)
@@ -86,7 +86,7 @@ async def pagination_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         per_page = 10
         sm = get_sessionmaker(db_cfg)
         async with sm() as session:
-            total = await session.scalar(select(FatherRegistry))
+            total = await session.scalar(select(func.count(FatherRegistry.id)))
             result = await session.execute(
                 select(FatherRegistry).order_by(FatherRegistry.father_id)
                 .offset((page - 1) * per_page).limit(per_page)
