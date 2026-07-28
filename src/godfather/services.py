@@ -318,9 +318,9 @@ async def get_dashboard_data(
 
 async def get_all_features(
     db_cfg: DatabaseConfig,
-    implemented: bool | None = None,
+    implemented_filter: bool | None = None,
 ) -> list[dict]:
-    return await get_pending_feature_requests(db_cfg, implemented=implemented)
+    return await get_pending_feature_requests(db_cfg, implemented=implemented_filter)
 
 
 async def toggle_father_status(
