@@ -4,8 +4,8 @@ import os
 
 
 GROQ_MODEL_PRICING: dict[str, tuple[float, float]] = {
-    "llama3-70b-8192": (0.59, 0.79),
     "llama-3.3-70b-versatile": (0.59, 0.79),
+    "llama-3.1-8b-instant": (0.05, 0.08),
 }
 
 
@@ -36,5 +36,5 @@ class FakeLLM:
 
 
 def father_get_llm() -> FakeLLM:
-    model = os.environ.get("FATHER_AI_MODEL", "llama3-70b-8192")
+    model = os.environ.get("FATHER_AI_MODEL", "llama-3.3-70b-versatile")
     return FakeLLM(model=model)

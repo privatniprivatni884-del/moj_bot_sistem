@@ -17,12 +17,15 @@ from src.crews.godfather.strategist_crew import analyze_escalation
 
 def _check_groq_reachable() -> bool:
     """Return True if Groq API is reachable from this environment."""
+    from dotenv import load_dotenv
+
+    load_dotenv()
     from groq import Groq
     import os
     try:
         client = Groq(api_key=os.environ.get("GROQ_API_KEY", ""))
         client.chat.completions.create(
-            model="llama3-70b-8192",
+            model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": "Say OK"}],
             max_tokens=5,
         )

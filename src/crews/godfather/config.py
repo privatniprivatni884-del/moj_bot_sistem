@@ -6,5 +6,5 @@ from src.crews.father.config import FakeLLM
 
 
 def godfather_get_llm() -> FakeLLM:
-    model = os.environ.get("GODFATHER_AI_MODEL", "llama3-70b-8192")
+    model = os.environ.get("GODFATHER_AI_MODEL", "llama-3.3-70b-versatile")
     return FakeLLM(model=model)
