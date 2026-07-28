@@ -4,6 +4,8 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+import os
+
 import aiohttp_jinja2
 import jinja2
 from aiohttp import web
@@ -132,9 +134,10 @@ def create_app() -> web.Application:
     app = web.Application()
     _init_db_sync(app)
     app["_bg_tasks"] = []
+    templates_dir = os.path.join(os.path.dirname(__file__), "..", "godfather", "templates")
     aiohttp_jinja2.setup(
         app,
-        loader=jinja2.FileSystemLoader("src/godfather/templates"),
+        loader=jinja2.FileSystemLoader(templates_dir),
     )
     app.add_routes(routes)
     app.on_startup.append(_init_db)

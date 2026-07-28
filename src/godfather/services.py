@@ -244,7 +244,7 @@ async def get_father_with_report(
     if report:
         r = {
             "report_date": report.report_date.isoformat() if report.report_date else None,
-            "total_bots": report.total_bots,
+            "child_bot_count": report.total_bots,
             "total_appointments": report.total_appointments,
             "total_revenue": report.total_revenue,
             "total_clients": report.total_clients,
@@ -267,7 +267,7 @@ async def get_recent_reports(
             "id": r.id,
             "father_id": r.father_id,
             "report_date": r.report_date.isoformat() if r.report_date else None,
-            "total_bots": r.total_bots,
+            "child_bot_count": r.total_bots,
             "total_appointments": r.total_appointments,
             "total_revenue": r.total_revenue,
             "total_clients": r.total_clients,
@@ -296,7 +296,8 @@ async def get_dashboard_data(
         silent = len(result.scalars().all())
 
     summary = await get_system_report_summary(db_cfg, days=30)
-    features = await get_pending_feature_requests(db_cfg, implemented=False)
+    features_pending = await get_pending_feature_requests(db_cfg, implemented=False)
+    features_implemented = await get_pending_feature_requests(db_cfg, implemented=True)
     recent = await get_recent_reports(db_cfg, limit=10)
     return {
         "total_fathers": total,
@@ -306,13 +307,13 @@ async def get_dashboard_data(
         "total_appointments": summary["total_appointments"],
         "total_revenue": summary["total_revenue"],
         "total_clients": summary["total_clients"],
-        "pending_features": len(features),
+        "pending_features": len(features_pending),
+        "implemented_features": len(features_implemented),
         "recent_reports": recent,
         "reports_by_date": [r for r in recent if r.get("report_date")],
         "revenue_by_father": [
             {"father_id": f["father_id"], "revenue": 0} for f in fathers
         ],
-        "features_pending": len(features),
     }
 
 

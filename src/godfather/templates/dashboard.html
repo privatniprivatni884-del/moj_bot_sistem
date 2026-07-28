@@ -17,7 +17,7 @@
 
 <div class="charts">
     <div class="chart-box"><h3>Termini po danima</h3><canvas id="chartReports"></canvas></div>
-    <div class="chart-box"><h3>Prihod po Father-u</h3><canvas id="chartRevenue"></canvas></div>
+    <div class="chart-box"><h3>Ukupan Prihod</h3><canvas id="chartRevenue"></canvas></div>
     <div class="chart-box"><h3>Feature Request Status</h3><canvas id="chartFeatures"></canvas></div>
     <div class="chart-box"><h3>Silent vs Aktivni</h3><canvas id="chartSilent"></canvas></div>
 </div>
@@ -58,7 +58,7 @@ if (document.getElementById('chartRevenue')) {
 }
 if (document.getElementById('chartFeatures')) {
     new Chart(document.getElementById('chartFeatures'), {
-        type: 'doughnut', data: { labels: ['Pending', 'Implementirano'], datasets: [{ data: [{{ data.pending_features }}, 0], backgroundColor: ['#ed8936', '#48bb78'] }] },
+        type: 'doughnut', data: { labels: ['Pending', 'Implementirano'], datasets: [{ data: [{{ data.pending_features }}, {{ data.implemented_features }}], backgroundColor: ['#ed8936', '#48bb78'] }] },
         options: { responsive: true }
     });
 }
