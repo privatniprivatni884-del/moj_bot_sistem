@@ -2,20 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
-
 import os
 
 import aiohttp_jinja2
 import jinja2
 from aiohttp import web
-from sqlalchemy import select
 
 from src.config import DatabaseConfig, load_config
-from src.database import get_engine, get_sessionmaker, init_schema
+from src.database import get_engine, init_schema
 from src.godfather.routes import routes
 from src.godfather.telegram.alerts import check_silent_fathers as alerts_check_silent_fathers
-from src.models.godfather import GODFATHER_SCHEMA, Base, FatherRegistry
+from src.models.godfather import GODFATHER_SCHEMA, Base
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +78,9 @@ async def _start_background_tasks(app: web.Application) -> None:
     tasks.append(asyncio.create_task(_check_silent_fathers(app)))
     if app.get("_telegram_token"):
         tasks.append(asyncio.create_task(_telegram_bot_task(app)))
+    from src.crews.godfather.weekly_review import godfather_ai_loop
+
+    tasks.append(asyncio.create_task(godfather_ai_loop(app)))
 
 
 async def _stop_background_tasks(app: web.Application) -> None:
@@ -97,6 +97,7 @@ async def _stop_background_tasks(app: web.Application) -> None:
 async def _telegram_bot_task(app: web.Application) -> None:
     from telegram.error import InvalidToken
     from telegram.ext import Application as TGApplication
+
     from src.godfather.telegram import register_handlers
 
     token = app["_telegram_token"]

@@ -7,7 +7,7 @@ from src.crews.godfather.cost_tracker import CostTracker
 from src.crews.godfather.db import get_pending_escalations, update_decision_status
 from src.database import get_sessionmaker
 from src.godfather.auth import require_auth
-from src.models.father import AiCostLog, AiDecisionLog
+from src.models.father import AiDecisionLog
 
 routes = web.RouteTableDef()
 
@@ -53,7 +53,7 @@ async def ai_cost(request: web.Request) -> web.Response:
 @routes.get("/api/ai/circuit-breaker")
 @require_auth
 async def circuit_breaker_status(request: web.Request) -> web.Response:
-    cb = CircuitBreaker(CircuitBreakerConfig())
+    cb = request.app.get("_circuit_breaker") or CircuitBreaker(CircuitBreakerConfig())
     return web.json_response(cb.status())
 
 

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import json
 
-from sqlalchemy import func, select, text as sa_text, update
+from sqlalchemy import select
+from sqlalchemy import text as sa_text
 
 from src.config import DatabaseConfig
 from src.crews.models import ClientInsight, EscalationRequest, MentorInsight
@@ -36,8 +37,8 @@ async def save_decision(db_cfg: DatabaseConfig, decision: dict) -> int:
             decision_type=decision.get("decision_type", "unknown"),
             status=decision.get("status", "pending"),
             summary=decision.get("summary", ""),
-            details=str(decision.get("details", {})),
-            solution=str(decision.get("solution", {})),
+            details=json.dumps(decision.get("details", {})),
+            solution=json.dumps(decision.get("solution", {})),
             reviewed_by=decision.get("reviewed_by", "father"),
             escalated_to=decision.get("escalated_to"),
             risk_level=decision.get("risk_level", "info"),
@@ -153,9 +154,16 @@ async def get_pending_decisions(db_cfg: DatabaseConfig) -> list[dict]:
             "id": d.id,
             "decision_type": d.decision_type,
             "summary": d.summary,
-            "details": d.details,
+            "details": _safe_json(d.details),
             "risk_level": d.risk_level,
             "created_at": d.created_at.isoformat() if d.created_at else None,
         }
         for d in items
     ]
+
+
+def _safe_json(val: str) -> dict:
+    try:
+        return json.loads(val) if isinstance(val, str) else (val or {})
+    except (json.JSONDecodeError, TypeError):
+        return {}

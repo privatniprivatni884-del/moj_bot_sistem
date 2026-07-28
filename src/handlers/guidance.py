@@ -261,7 +261,13 @@ async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     if not is_guidance_active(context):
         return
-    await update.message.reply_text("Funkcija u pripremi.")
+
+    if await _ai_guidance(update, context):
+        return
+
+    await update.message.reply_text(
+        "Nisam razumeo. Koristi /help za listu komandi ili /setup za podešavanje."
+    )
 
 
 help_handler = CommandHandler("help", cmd_help)
