@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from src.config import DatabaseConfig
+from src.crews.godfather.cost_tracker import CostTracker
+
+
+@pytest.mark.asyncio
+async def test_log_call():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    tracker = CostTracker(db_cfg)
+
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.godfather.cost_tracker.get_sessionmaker", return_value=sm):
+        await tracker.log_call("Strateg", "llama3-70b", 100, 50, 0.0001, 200, True)
+
+    session.add.assert_called_once()
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_daily_total():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    tracker = CostTracker(db_cfg)
+
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    session.scalar.return_value = 0.05
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.godfather.cost_tracker.get_sessionmaker", return_value=sm):
+        total = await tracker.daily_total()
+
+    assert total == 0.05
