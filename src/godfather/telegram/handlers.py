@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import func, select
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -50,7 +52,9 @@ async def cmd_dashboard(update, context):
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         total_bots = await session.scalar(
-            select(func.count(FatherRegistry.id)).where(FatherRegistry.is_active.is_(True))
+            select(func.coalesce(func.sum(FatherRegistry.child_bot_count), 0)).where(
+                FatherRegistry.is_active.is_(True)
+            )
         )
     data = {
         "total_fathers": summary["total_fathers"],
@@ -104,10 +108,17 @@ async def cmd_father(update, context):
 async def cmd_reports(update, context):
     require_owner(update, context)
     db_cfg = context.application.bot_data["db_cfg"]
+    try:
+        days = int(context.args[0]) if context.args else 30
+    except (ValueError, IndexError):
+        await update.message.reply_text("Neispravan broj dana. Koristi: /reports <broj>")
+        return
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
-            select(SystemReport).order_by(SystemReport.report_date.desc()).limit(10)
+            select(SystemReport).where(SystemReport.report_date >= cutoff)
+            .order_by(SystemReport.report_date.desc()).limit(100)
         )
         reports = result.scalars().all()
     items = [dict(report_date=str(r.report_date or "N/A"),
@@ -119,7 +130,11 @@ async def cmd_reports(update, context):
 async def cmd_analytics(update, context):
     require_owner(update, context)
     db_cfg = context.application.bot_data["db_cfg"]
-    days = int(context.args[0]) if context.args else 30
+    try:
+        days = int(context.args[0]) if context.args else 30
+    except (ValueError, IndexError):
+        await update.message.reply_text("Neispravan broj dana. Koristi: /analytics <broj>")
+        return
     data = await get_system_report_summary(db_cfg, days=days)
     await update.message.reply_text(format_analytics(data), parse_mode="Markdown")
 
@@ -147,12 +162,14 @@ async def cmd_template(update, context):
 async def cmd_alert(update, context):
     require_owner(update, context)
     db_cfg = context.application.bot_data["db_cfg"]
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
             select(FatherRegistry).where(
                 FatherRegistry.is_active.is_(True),
-                FatherRegistry.status == "silent",
+                FatherRegistry.last_report_at.isnot(None),
+                FatherRegistry.last_report_at < cutoff,
             )
         )
         silent = result.scalars().all()

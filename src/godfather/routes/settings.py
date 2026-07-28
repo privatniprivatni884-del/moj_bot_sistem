@@ -54,15 +54,19 @@ async def receive_feature_request(request: web.Request) -> web.Response:
         )
         session.add(feature)
         await session.commit()
+        feature_id = feature.id
+        father_id_val = feature.father_bot_id
+        req_type = feature.request_type
+        desc = feature.description
 
     try:
         await notify_feature_request(
             request.app,
             {
-                "id": feature.id,
-                "father_id": feature.father_bot_id,
-                "request_type": feature.request_type,
-                "description": feature.description,
+                "id": feature_id,
+                "father_id": father_id_val,
+                "request_type": req_type,
+                "description": desc,
             },
         )
     except Exception:

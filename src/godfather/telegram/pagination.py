@@ -30,7 +30,11 @@ async def _build_pagination_keyboard(
 async def cmd_fathers(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     require_owner(update, context)
     db_cfg = context.application.bot_data["db_cfg"]
-    page = int(context.args[0]) if context.args else 1
+    try:
+        page = int(context.args[0]) if context.args else 1
+    except (ValueError, IndexError):
+        await update.message.reply_text("Neispravan broj stranice.")
+        return
     per_page = 10
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -56,7 +60,11 @@ async def cmd_fathers(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 async def cmd_features(update, context):
     require_owner(update, context)
     db_cfg = context.application.bot_data["db_cfg"]
-    page = int(context.args[0]) if context.args else 1
+    try:
+        page = int(context.args[0]) if context.args else 1
+    except (ValueError, IndexError):
+        await update.message.reply_text("Neispravan broj stranice.")
+        return
     per_page = 5
     features = await get_pending_feature_requests(db_cfg, implemented=False)
     total_pages = max(1, (len(features) + per_page - 1) // per_page)
@@ -70,6 +78,7 @@ async def cmd_features(update, context):
 
 
 async def pagination_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    require_owner(update, context)
     query = update.callback_query
     await query.answer()
     data = query.data

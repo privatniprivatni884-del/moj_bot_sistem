@@ -102,7 +102,7 @@ class TestCmdFather:
 
 
 class TestCmdReports:
-    async def test_sends_reports(self, mock_update, mock_context):
+    async def test_sends_reports_with_default_days(self, mock_update, mock_context):
         from src.godfather.telegram.handlers import cmd_reports
 
         result = MagicMock()
@@ -114,6 +114,16 @@ class TestCmdReports:
             await cmd_reports(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()
+
+    async def test_shows_error_on_invalid_days(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cmd_reports
+
+        mock_context.args = ["abc"]
+        await cmd_reports(mock_update, mock_context)
+
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Neispravan broj dana. Koristi: /reports <broj>"
+        )
 
 
 class TestCmdAnalytics:
@@ -128,6 +138,16 @@ class TestCmdAnalytics:
             await cmd_analytics(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()
+
+    async def test_shows_error_on_invalid_days(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cmd_analytics
+
+        mock_context.args = ["abc"]
+        await cmd_analytics(mock_update, mock_context)
+
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Neispravan broj dana. Koristi: /analytics <broj>"
+        )
 
 
 class TestCmdTemplates:
