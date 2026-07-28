@@ -33,3 +33,10 @@ async def test_escalation_pushes_to_db():
             result = await manager.push(db_cfg, req)
 
     assert result == 1
+
+
+@pytest.mark.asyncio
+async def test_should_escalate_critical_severity():
+    manager = EscalationManager()
+    insight = MentorInsight(action="nothing", message="Sve kritično", severity="critical")
+    assert manager.should_escalate(insight, {}) is True
