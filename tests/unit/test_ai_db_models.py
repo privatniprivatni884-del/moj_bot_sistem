@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import inspect
+
+from src.models.child import BotAnswer, BotQuestion
+from src.models.father import AiCostLog, AiDecision, AiDecisionLog, AiInsight
+
+
+@pytest.mark.parametrize("model", [AiInsight, AiDecision, AiCostLog, AiDecisionLog])
+def test_father_models_have_tablename(model):
+    assert hasattr(model, "__tablename__")
+
+
+def test_ai_insight_columns():
+    cols = {c.name for c in inspect(AiInsight).columns}
+    assert "bot_id" in cols
+    assert "insight_type" in cols
+    assert "severity" in cols
+
+
+def test_ai_decision_columns():
+    cols = {c.name for c in inspect(AiDecision).columns}
+    assert "decision_type" in cols
+    assert "status" in cols
+    assert "risk_level" in cols
+    assert "escalated_to" in cols
+
+
+def test_ai_cost_log_columns():
+    cols = {c.name for c in inspect(AiCostLog).columns}
+    assert "input_tokens" in cols
+    assert "output_tokens" in cols
+    assert "cost" in cols
+
+
+def test_ai_decision_log_columns():
+    cols = {c.name for c in inspect(AiDecisionLog).columns}
+    assert "decision_id" in cols
+    assert "event_type" in cols
+    assert "actor" in cols
+
+
+@pytest.mark.parametrize("model", [BotQuestion, BotAnswer])
+def test_child_models_have_tablename(model):
+    assert hasattr(model, "__tablename__")
+
+
+def test_bot_question_columns():
+    cols = {c.name for c in inspect(BotQuestion).columns}
+    assert "question" in cols
+    assert "status" in cols
+    assert "owner_id" in cols

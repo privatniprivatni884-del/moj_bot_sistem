@@ -64,6 +64,7 @@ class Owner(Base, IdentifiedMixin, TimestampMixin):
     timezone: Mapped[str] = mapped_column(String(50), default="Europe/Belgrade")
     language: Mapped[str] = mapped_column(String(10), default="sr")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    accepts_online_payment: Mapped[bool] = mapped_column(Boolean, default=False)
 
     services = relationship("Service", back_populates="owner", cascade="all, delete-orphan")
     employees = relationship("Employee", back_populates="owner", cascade="all, delete-orphan")
@@ -77,6 +78,7 @@ class Service(Base, IdentifiedMixin, TimestampMixin):
     description: Mapped[str] = mapped_column(Text, default="")
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     price: Mapped[float] = mapped_column(Float, default=0.0)
+    currency: Mapped[str] = mapped_column(String(10), default="EUR")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     owner = relationship("Owner", back_populates="services")
@@ -165,9 +167,25 @@ class Appointment(Base, IdentifiedMixin, TimestampMixin):
     notes: Mapped[str] = mapped_column(Text, default="")
     reminder_sent_24h: Mapped[bool] = mapped_column(Boolean, default=False)
     reminder_sent_2h: Mapped[bool] = mapped_column(Boolean, default=False)
+    recurring_rule_id: Mapped[int] = mapped_column(
+        ForeignKey("recurring_rules.id"), nullable=True
+    )
+    payment_status: Mapped[str | None] = mapped_column(String(20), nullable=True, default=None)
 
     service = relationship("Service", back_populates="appointments")
     employee = relationship("Employee", back_populates="appointments")
+
+
+class RecurringRule(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "recurring_rules"
+
+    appointment_id: Mapped[int] = mapped_column(
+        ForeignKey("appointments.id"), nullable=False
+    )
+    frequency: Mapped[str] = mapped_column(String(20), nullable=False)
+    day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class ClientHistory(Base, IdentifiedMixin, TimestampMixin):
@@ -222,3 +240,23 @@ class Blacklist(Base, IdentifiedMixin, TimestampMixin):
     client_name: Mapped[str] = mapped_column(String(255), nullable=False)
     reason: Mapped[str] = mapped_column(Text, default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "child_bot_questions"
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    source: Mapped[str] = mapped_column(String(50), default="father")
+    asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BotAnswer(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "child_bot_answers"
+
+    question_id: Mapped[int] = mapped_column(ForeignKey("child_bot_questions.id"), nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    action_taken: Mapped[str] = mapped_column(String(255), default="")
+    was_helpful: Mapped[bool | None] = mapped_column(Boolean, nullable=True)

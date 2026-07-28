@@ -121,3 +121,75 @@ class BotDeployment(Base, IdentifiedMixin, TimestampMixin):
     version: Mapped[str] = mapped_column(String(20), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="deployed")
     log: Mapped[str] = mapped_column(Text, default="")
+
+
+class FeatureRequest(Base, IdentifiedMixin):
+    __tablename__ = "feature_requests_father"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    child_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    request_type: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    times_requested: Mapped[int] = mapped_column(Integer, default=1)
+    first_requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    is_sent_to_godfather: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AiInsight(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "f_ai_insights"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    insight_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), default="info")
+    title: Mapped[str] = mapped_column(String(255), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    action_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AiDecision(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "f_ai_decisions"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    decision_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    details: Mapped[str] = mapped_column(Text, default="{}")
+    solution: Mapped[str] = mapped_column(Text, default="{}")
+    reviewed_by: Mapped[str] = mapped_column(String(50), default="father")
+    escalated_to: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    human_override: Mapped[bool] = mapped_column(Boolean, default=False)
+    risk_level: Mapped[str] = mapped_column(String(20), default="info")
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AiCostLog(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "ai_cost_log"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    agent_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    success: Mapped[bool] = mapped_column(Boolean, default=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class AiDecisionLog(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "ai_decision_log"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    decision_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    previous_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    new_status: Mapped[str] = mapped_column(String(20))
+    actor: Mapped[str] = mapped_column(String(50), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
