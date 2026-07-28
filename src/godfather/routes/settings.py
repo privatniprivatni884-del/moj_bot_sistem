@@ -2,8 +2,13 @@ from __future__ import annotations
 
 from aiohttp import web
 
+import logging
+
 from src.database import get_sessionmaker
 from src.godfather.auth import require_auth
+from src.godfather.telegram.alerts import notify_feature_request
+
+logger = logging.getLogger(__name__)
 from src.godfather.services import (
     get_pending_feature_requests,
     get_template_detail,
@@ -49,6 +54,19 @@ async def receive_feature_request(request: web.Request) -> web.Response:
         )
         session.add(feature)
         await session.commit()
+
+    try:
+        await notify_feature_request(
+            request.app,
+            {
+                "id": feature.id,
+                "father_id": feature.father_bot_id,
+                "request_type": feature.request_type,
+                "description": feature.description,
+            },
+        )
+    except Exception:
+        logger.exception("Failed to send feature request alert")
 
     return web.json_response({"status": "logged", "father_id": father_bot_id})
 
