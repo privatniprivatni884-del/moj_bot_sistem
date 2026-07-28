@@ -251,19 +251,17 @@ async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bo
 
 
 async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from src.bot.child.startup import handle_bot_answer
+
+    if await handle_bot_answer(update, context):
+        return
     from src.handlers.guidance_owner import handle_wizard_input
 
     if await handle_wizard_input(update, context):
         return
     if not is_guidance_active(context):
         return
-
-    if await _ai_guidance(update, context):
-        return
-
-    await update.message.reply_text(
-        "Nisam razumeo. Koristi /help za listu komandi ili /setup za podešavanje."
-    )
+    await update.message.reply_text("Funkcija u pripremi.")
 
 
 help_handler = CommandHandler("help", cmd_help)

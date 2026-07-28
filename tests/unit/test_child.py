@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -452,6 +453,79 @@ class TestBuildApp:
 
         assert app.bot_data["_bot_id"] == "config"
 
+    def test_guidance_handler_after_menu_handler(self):
+        mock_cfg = MagicMock()
+        mock_cfg.bot.token = "fake:token"
+        mock_cfg.bot.owner_id = 123
+        mock_cfg.bot.services = []
+        mock_cfg.bot.schedule = []
+        mock_cfg.bot.locations = {}
+        mock_cfg.database = MagicMock()
+
+        from telegram.ext import MessageHandler
+
+        with patch("src.bot.child.load_config", return_value=mock_cfg):
+            app = build_app("test_bot")
+
+        handlers = app.handlers.get(0, [])
+        menu_idx = -1
+        guidance_idx = -1
+        for i, h in enumerate(handlers):
+            if isinstance(h, MessageHandler):
+                filts = str(h.filters)
+                if "📋 Usluge" in filts or "📅 Zakaži termin" in filts:
+                    menu_idx = i
+                if "guidance" in str(h.callback) or "handle_guidance_text" in str(h.callback):
+                    guidance_idx = i
+        assert menu_idx >= 0, "Menu handler not found"
+        assert guidance_idx >= 0, "Guidance handler not found"
+        assert guidance_idx > menu_idx, (
+            f"Guidance handler at {guidance_idx} should be after menu handler at {menu_idx}"
+        )
+
+    def test_document_dispatcher_registered(self):
+        mock_cfg = MagicMock()
+        mock_cfg.bot.token = "fake:token"
+        mock_cfg.bot.owner_id = 123
+        mock_cfg.bot.services = []
+        mock_cfg.bot.schedule = []
+        mock_cfg.bot.locations = {}
+        mock_cfg.database = MagicMock()
+
+        from telegram.ext import MessageHandler
+        from src.bot.child.main import _dispatch_document
+
+        with patch("src.bot.child.load_config", return_value=mock_cfg):
+            app = build_app("test_bot")
+
+        handlers = app.handlers.get(0, [])
+        found = False
+        for h in handlers:
+            if isinstance(h, MessageHandler) and h.callback is _dispatch_document:
+                found = True
+                break
+        assert found, "_dispatch_document handler not registered"
+
+    def test_no_duplicate_document_handlers(self):
+        mock_cfg = MagicMock()
+        mock_cfg.bot.token = "fake:token"
+        mock_cfg.bot.owner_id = 123
+        mock_cfg.bot.services = []
+        mock_cfg.bot.schedule = []
+        mock_cfg.bot.locations = {}
+        mock_cfg.database = MagicMock()
+
+        from telegram.ext import MessageHandler
+
+        with patch("src.bot.child.load_config", return_value=mock_cfg):
+            app = build_app("test_bot")
+
+        handlers = app.handlers.get(0, [])
+        doc_count = sum(
+            1 for h in handlers if isinstance(h, MessageHandler) and hasattr(h.filters, "ALL") and "Document" in str(h.filters)
+        )
+        assert doc_count <= 1, f"Expected at most 1 document handler, found {doc_count}"
+
 
 class TestMain:
     def test_with_explicit_bot_id(self):
@@ -560,3 +634,155 @@ class TestKeyboardConsistency:
         texts = _collect_keyboard_texts(CLIENT_KEYBOARD)
         for t in texts:
             assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
+
+
+class TestDispatchDocument:
+    @pytest.fixture
+    def update_context(self):
+        update = MagicMock()
+        update.effective_user.id = 123
+        update.message.document.file_name = "test.csv"
+        context = MagicMock()
+        context.user_data = {}
+        return update, context
+
+    async def test_routes_to_appointments(self, update_context):
+        from src.bot.child.main import _dispatch_document
+
+        update, context = update_context
+        context.user_data["_import_type"] = "appointments"
+        with patch("src.handlers.import_appointments.handle_import_appointment_file") as mock:
+            await _dispatch_document(update, context)
+        mock.assert_awaited_once()
+
+    async def test_routes_to_employees_by_default(self, update_context):
+        from src.bot.child.main import _dispatch_document
+
+        update, context = update_context
+        context.user_data["_import_type"] = "employees"
+        with patch("src.handlers.bulk_import.handle_import_file") as mock:
+            await _dispatch_document(update, context)
+        mock.assert_awaited_once()
+
+    async def test_defaults_to_employees(self, update_context):
+        from src.bot.child.main import _dispatch_document
+
+        update, context = update_context
+        context.user_data.pop("_import_type", None)
+        with patch("src.handlers.bulk_import.handle_import_file") as mock:
+            await _dispatch_document(update, context)
+        mock.assert_awaited_once()
+
+
+class TestOwnerAppointmentsBackButton:
+    @pytest.fixture
+    def update_context(self):
+        update = MagicMock()
+        update.effective_user.id = 123
+        update.message.text = ""
+        update.message.reply_text = AsyncMock()
+        context = MagicMock()
+        context.bot_data = {"_bot_id": "config", "_owner_db_id": 1}
+        return update, context
+
+    async def test_shows_back_instruction_after_appointments(self, update_context):
+        from src.bot.child import OWNER_KEYBOARD, show_owner_appointments
+
+        update, context = update_context
+        with (
+            patch("src.bot.child.load_config") as mock_cfg,
+            patch("sqlalchemy.select"),
+        ):
+            mock_cfg.return_value.bot.owner_id = 123
+            mock_apt = MagicMock()
+            mock_apt.appointment_date.strftime.return_value = "22.07.2026"
+            mock_apt.start_time.strftime.return_value = "10:00"
+            mock_apt.client_name = "Marko"
+            mock_result = MagicMock()
+            mock_result.scalars.return_value.all.return_value = [mock_apt]
+            mock_execute = AsyncMock(return_value=mock_result)
+            mock_session = MagicMock()
+            mock_session.execute = mock_execute
+            mock_sessionmaker = MagicMock()
+            mock_sessionmaker.return_value.__aenter__.return_value = mock_session
+            context.bot_data["_sessionmaker"] = mock_sessionmaker
+            await show_owner_appointments(update, context)
+
+        back_calls = [
+            c for c in update.message.reply_text.call_args_list
+            if "povratak" in c[0][0] or "nazad" in c[0][0] or "glavni meni" in c[0][0]
+        ]
+        assert len(back_calls) == 1
+        assert back_calls[0][1].get("reply_markup") is OWNER_KEYBOARD
+
+
+@pytest.mark.asyncio
+async def test_questions_loop_sends_pending():
+    from src.bot.child.startup import questions_loop
+
+    question = MagicMock()
+    question.id = 1
+    question.question = "Da li zelite dodati zaposlene?"
+    question.status = "pending"
+
+    mock_session = MagicMock()
+    mock_session.__aenter__.return_value = mock_session
+    mock_session.__aexit__ = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.all.return_value = [question]
+    mock_session.execute = AsyncMock(return_value=mock_result)
+    mock_session.commit = AsyncMock()
+    sm = MagicMock(return_value=mock_session)
+
+    app = MagicMock()
+    app.bot_data = {"_sessionmaker": sm, "_owner_id": 12345}
+    app.bot = MagicMock()
+    app.bot.send_message = AsyncMock()
+
+    orig_sleep = asyncio.sleep
+    sleep_called = False
+
+    async def controlled_sleep(delay):
+        nonlocal sleep_called
+        if not sleep_called:
+            sleep_called = True
+            await orig_sleep(0)
+        else:
+            raise asyncio.CancelledError()
+
+    with patch("src.bot.child.startup.asyncio.sleep", controlled_sleep):
+        task = asyncio.create_task(questions_loop(app))
+        await asyncio.wait([task])
+
+    app.bot.send_message.assert_awaited_once()
+    assert question.status == "asked"
+
+
+@pytest.mark.asyncio
+async def test_handle_bot_answer():
+    from src.bot.child.startup import handle_bot_answer
+
+    update = MagicMock()
+    update.message.text = "Da, dodaj"
+    update.message.reply_text = AsyncMock()
+    update.effective_user.id = 12345
+
+    mock_q = MagicMock()
+    mock_q.id = 1
+
+    session = MagicMock()
+    session.__aenter__.return_value = session
+    session.__aexit__ = AsyncMock()
+    session.commit = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalar_one_or_none.return_value = mock_q
+    session.execute = AsyncMock(return_value=mock_result)
+    sm = MagicMock(return_value=session)
+
+    context = MagicMock()
+    context.bot_data = {"_sessionmaker": sm, "_owner_id": 12345}
+
+    result = await handle_bot_answer(update, context)
+
+    assert result is True
+    session.commit.assert_awaited_once()
