@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Godfather{% endblock %}
+{% block content %}
+<div class="stats">
+    <div class="stat-box"><div class="value">{{ data.total_fathers }}</div><div class="label">Ukupno Father-a</div></div>
+    <div class="stat-box"><div class="value">{{ data.active_fathers }}</div><div class="label">Aktivni</div></div>
+    <div class="stat-box {% if data.silent_fathers > 0 %}warning{% endif %}"><div class="value">{{ data.silent_fathers }}</div><div class="label">Silent</div></div>
+    <div class="stat-box"><div class="value">{{ data.total_child_bots }}</div><div class="label">Child Botova</div></div>
+    <div class="stat-box"><div class="value">{{ "{:,.0f}".format(data.total_appointments).replace(",", ".") }}</div><div class="label">Termina (30d)</div></div>
+    <div class="stat-box"><div class="value">{{ "{:,.0f}".format(data.total_revenue).replace(",", ".") }}</div><div class="label">Prihod RSD (30d)</div></div>
+    <div class="stat-box"><div class="value">{{ data.pending_features }}</div><div class="label">Feature Request-a</div></div>
+</div>
+
+{% if data.silent_fathers > 0 %}
+<div class="alert-card"><h3>&#x26a0;&#xfe0f; {{ data.silent_fathers }} father-a je silent (bez report-a >24h)</h3></div>
+{% endif %}
+
+<div class="charts">
+    <div class="chart-box"><h3>Termini po danima</h3><canvas id="chartReports"></canvas></div>
+    <div class="chart-box"><h3>Prihod po Father-u</h3><canvas id="chartRevenue"></canvas></div>
+    <div class="chart-box"><h3>Feature Request Status</h3><canvas id="chartFeatures"></canvas></div>
+    <div class="chart-box"><h3>Silent vs Aktivni</h3><canvas id="chartSilent"></canvas></div>
+</div>
+
+<div class="card" style="margin-top:1.5rem;">
+    <h2>Poslednjih 10 report-ova</h2>
+    <table>
+        <tr><th>Datum</th><th>Father</th><th>Botova</th><th>Termina</th><th>Prihod</th><th>Klijenata</th></tr>
+        {% for r in data.recent_reports %}
+        <tr>
+            <td>{{ r.report_date[:10] if r.report_date else "-" }}</td>
+            <td>{{ r.father_id }}</td>
+            <td>{{ r.child_bot_count }}</td>
+            <td>{{ r.total_appointments }}</td>
+            <td>{{ "{:,.0f}".format(r.total_revenue).replace(",", ".") }}</td>
+            <td>{{ r.total_clients }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+
+<script>
+const colors = ['#4299e1','#48bb78','#ed8936','#9f7aea','#f56565','#38b2ac','#ecc94b'];
+const byDate = {{ data.reports_by_date | tojson | safe }};
+if (document.getElementById('chartReports')) {
+    const dates = byDate.map(r => (r.report_date || '').slice(0,10)).filter(Boolean);
+    const apps = byDate.map(r => r.total_appointments || 0);
+    new Chart(document.getElementById('chartReports'), {
+        type: 'line', data: { labels: dates, datasets: [{ label: 'Termini', data: apps, borderColor: '#4299e1', tension: 0.3 }] },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+    });
+}
+if (document.getElementById('chartRevenue')) {
+    new Chart(document.getElementById('chartRevenue'), {
+        type: 'bar', data: { labels: ['Prihod'], datasets: [{ label: 'RSD', data: [{{ data.total_revenue }}], backgroundColor: '#48bb78' }] },
+        options: { responsive: true }
+    });
+}
+if (document.getElementById('chartFeatures')) {
+    new Chart(document.getElementById('chartFeatures'), {
+        type: 'doughnut', data: { labels: ['Pending', 'Implementirano'], datasets: [{ data: [{{ data.pending_features }}, 0], backgroundColor: ['#ed8936', '#48bb78'] }] },
+        options: { responsive: true }
+    });
+}
+if (document.getElementById('chartSilent')) {
+    new Chart(document.getElementById('chartSilent'), {
+        type: 'bar', data: { labels: ['Father-ovi'], datasets: [
+            { label: 'Aktivni', data: [{{ data.active_fathers }}], backgroundColor: '#48bb78' },
+            { label: 'Silent', data: [{{ data.silent_fathers }}], backgroundColor: '#f56565' }
+        ] },
+        options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
+    });
+}
+</script>
+{% endblock %}

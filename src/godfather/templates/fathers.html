@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Father-ovi - Godfather{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1.5rem;">&#x1f474;&#x200d;&#x1f3c2;&#x200d; Father-ovi</h1>
+<div class="card">
+    <table>
+        <tr><th>ID</th><th>Ime</th><th>Status</th><th>Aktivan</th><th>Child Botova</th><th>Poslednji report</th><th>Akcija</th></tr>
+        {% for f in fathers %}
+        <tr>
+            <td><a href="/father/{{ f.father_id }}">{{ f.father_id }}</a></td>
+            <td>{{ f.name }}</td>
+            <td><span class="badge {{ f.status }}">{{ f.status }}</span></td>
+            <td>{{ "Da" if f.is_active else "Ne" }}</td>
+            <td>{{ f.child_bot_count }}</td>
+            <td>{{ f.last_report_at[:10] if f.last_report_at else "-" }}</td>
+            <td>
+                <form method="post" action="/father/{{ f.father_id }}/toggle" style="display:inline;">
+                    <button type="submit" class="btn btn-{{ 'danger' if f.is_active else 'success' }}"
+                            onclick="return confirm('Zelis da promenis status {{ f.father_id }}?');">
+                        {{ "Deaktiviraj" if f.is_active else "Aktiviraj" }}
+                    </button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endblock %}

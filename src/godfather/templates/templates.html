@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Template-i - Godfather{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1.5rem;">&#x1f4e6; Template-i</h1>
+<div class="stats">
+{% for t in templates %}
+    <div class="card" style="cursor:pointer;">
+        <h2>{{ t.name }}</h2>
+        <p style="color:#718096;font-size:0.85rem;margin-bottom:0.75rem;">
+            {{ t.services_count }} servisa | {{ t.schedule_days }} dana rasporeda
+        </p>
+        <div style="font-size:0.8rem;color:#4a5568;margin-bottom:0.75rem;">
+            {{ t.timezone }} | {{ t.language }} | Booking: {{ t.booking_horizon_days }}d
+        </div>
+        <form method="post" action="/templates/{{ t.name }}/propagate" style="display:inline;">
+            <button type="submit" class="btn btn-primary"
+                    onclick="return confirm('Propagiras template \'{{ t.name }}\' na sve active father-e?');">
+                Propagiraj
+            </button>
+        </form>
+    </div>
+{% else %}
+    <p style="color:#718096;">Nema template-ova.</p>
+{% endfor %}
+</div>
+{% endblock %}

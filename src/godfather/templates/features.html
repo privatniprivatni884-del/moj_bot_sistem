@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Feature Requests - Godfather{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1.5rem;">&#x1f195; Feature Requests</h1>
+<div style="margin-bottom:1rem;">
+    <a href="/features" class="btn btn-primary">Svi</a>
+    <a href="/features?status=pending" class="btn btn-primary">Pending</a>
+    <a href="/features?status=implemented" class="btn btn-primary">Implementirani</a>
+    <form method="post" action="/features/mark-all" style="display:inline;">
+        <button type="submit" class="btn btn-danger"
+                onclick="return confirm('Oznaci SVE feature request-e kao implementirane?');">
+            Oznaci sve kao implementirano
+        </button>
+    </form>
+</div>
+<div class="card">
+    <table>
+        <tr><th>ID</th><th>Father</th><th>Child</th><th>Tip</th><th>Opis</th><th>Datum</th><th>Status</th><th>Akcija</th></tr>
+        {% for f in features %}
+        <tr>
+            <td>{{ f.id }}</td>
+            <td>{{ f.father_id }}</td>
+            <td>{{ f.child_id or "-" }}</td>
+            <td>{{ f.request_type }}</td>
+            <td>{{ f.description[:60] }}{% if f.description|length > 60 %}...{% endif %}</td>
+            <td>{{ f.created_at[:10] if f.created_at else "-" }}</td>
+            <td><span class="badge {{ 'active' if f.is_implemented else 'silent' }}">{{ "Implementirano" if f.is_implemented else "Pending" }}</span></td>
+            <td>
+                {% if not f.is_implemented %}
+                <button class="btn btn-success implement-btn" data-id="{{ f.id }}">Oznaci implementirano</button>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+<script>
+document.querySelectorAll('.implement-btn').forEach(btn => {
+    btn.addEventListener('click', async function() {
+        const id = this.dataset.id;
+        if (!confirm('Oznaci feature request #' + id + ' kao implementiran?')) return;
+        try {
+            const resp = await fetch('/features/' + id + '/implement', { method: 'POST' });
+            const data = await resp.json();
+            if (data.success) location.reload();
+            else alert('Greska: ' + (data.error || 'nepoznata'));
+        } catch(e) { alert('Greska: ' + e.message); }
+    });
+});
+</script>
+{% endblock %}
