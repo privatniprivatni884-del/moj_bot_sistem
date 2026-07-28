@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
@@ -15,7 +15,13 @@ from src.father.owner_crew import OwnerCrew
 from src.father.client_crew import ClientCrew
 from src.father.routes import routes
 from src.father.supervisor_crew import SupervisorCrew
-from src.models.father import FATHER_SCHEMA, Base, BotRegistry
+from src.models.father import FATHER_SCHEMA, Base, BotRegistry, FeatureRequest
+from src.services.father_feature_requests import upsert_feature_request
+from src.services.godfather_forwarder import (
+    forward_pending_feature_requests,
+    forward_system_report,
+)
+from src.crews.father.monitor import ai_monitor_loop
 from src.services.monthly_report import monthly_report_loop
 
 logger = logging.getLogger(__name__)
@@ -146,6 +152,106 @@ async def _supervisor_loop(app: web.Application) -> None:
             logger.exception("Supervisor loop failed")
 
 
+FEATURE_REQUEST_PULL_INTERVAL = 3600
+
+
+async def _collect_feature_requests(
+    bot_registrations: list,
+    sm: async_sessionmaker[AsyncSession],
+) -> list[dict]:
+    collected = []
+    for bot in bot_registrations:
+        if not bot.is_active:
+            continue
+        try:
+            schema = bot.bot_id.replace("-", "_")
+            async with sm() as session:
+                await session.execute(text(f"SET search_path TO {schema}"))
+                result = await session.execute(
+                    text(
+                        "SELECT * FROM feature_requests WHERE is_sent_to_father = FALSE"
+                    )
+                )
+                rows = result.mappings().all()
+                for row in rows:
+                    collected.append({
+                        "child_bot_id": bot.bot_id,
+                        "request_type": row["request_type"],
+                        "description": row["description"],
+                        "created_at": row.get("created_at"),
+                    })
+                    await session.execute(
+                        text(
+                            "UPDATE feature_requests SET is_sent_to_father = TRUE "
+                            "WHERE id = :id"
+                        ),
+                        {"id": row["id"]},
+                    )
+                await session.commit()
+        except Exception:
+            logger.exception("Failed to collect feature requests from %s", bot.bot_id)
+    return collected
+
+
+async def _feature_request_pull_loop(app: web.Application) -> None:
+    while True:
+        try:
+            await asyncio.sleep(FEATURE_REQUEST_PULL_INTERVAL)
+            db_cfg = app.get("db_cfg")
+            if not db_cfg:
+                continue
+            sm = get_sessionmaker(db_cfg)
+
+            async with sm() as session:
+                result = await session.execute(
+                    select(BotRegistry).where(BotRegistry.is_active.is_(True))
+                )
+                bots = result.scalars().all()
+
+            requests = await _collect_feature_requests(bots, sm)
+            async with sm() as session:
+                for req in requests:
+                    await upsert_feature_request(
+                        session=session,
+                        child_bot_id=req["child_bot_id"],
+                        request_type=req["request_type"],
+                        description=req["description"],
+                        created_at=req.get("created_at"),
+                    )
+                await session.commit()
+            if requests:
+                logger.info(
+                    "Feature request pull: %d requests from %d bots",
+                    len(requests),
+                    len(bots),
+                )
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Feature request pull loop failed")
+
+
+GODFATHER_FORWARD_INTERVAL = 3600
+
+
+async def _godfather_forward_loop(app: web.Application) -> None:
+    while True:
+        try:
+            await asyncio.sleep(GODFATHER_FORWARD_INTERVAL)
+            result = await forward_system_report(app)
+            logger.info("Godfather forward (system report): %s", result)
+            fr_results = await forward_pending_feature_requests(app)
+            if fr_results:
+                logger.info(
+                    "Godfather forward (feature requests): %d forwarded",
+                    len(fr_results),
+                )
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Godfather forward loop failed")
+
+
 async def _close_db(app: web.Application) -> None:
     engine = app.get("db_engine")
     if engine:
@@ -158,6 +264,9 @@ async def _start_background_tasks(app: web.Application) -> None:
     tasks.append(asyncio.create_task(_crew_loop(app)))
     tasks.append(asyncio.create_task(_supervisor_loop(app)))
     tasks.append(asyncio.create_task(monthly_report_loop(app)))
+    tasks.append(asyncio.create_task(_feature_request_pull_loop(app)))
+    tasks.append(asyncio.create_task(_godfather_forward_loop(app)))
+    tasks.append(asyncio.create_task(ai_monitor_loop(app)))
 
 
 async def _stop_background_tasks(app: web.Application) -> None:

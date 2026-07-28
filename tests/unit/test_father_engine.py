@@ -96,7 +96,7 @@ class TestFatherAppFactory:
                     await handler(app)
 
             bg_tasks = app.get("_bg_tasks", [])
-            assert len(bg_tasks) == 4
+            assert len(bg_tasks) == 7
             assert all(isinstance(t, asyncio.Task) for t in bg_tasks)
             assert not any(t.done() for t in bg_tasks)
 
@@ -852,3 +852,19 @@ class TestTakeoverEndpoint:
         assert data["template"] == "frizer"
         assert bot.status == "taken_over"
         session.commit.assert_awaited_once()
+
+
+class TestFatherForwarderRoutes:
+    async def test_forward_system_report_endpoint_requires_auth(
+        self, aiohttp_client, father_app
+    ):
+        client = await aiohttp_client(father_app)
+        resp = await client.post("/api/forward/system-report")
+        assert resp.status == 401
+
+    async def test_forward_feature_requests_endpoint_requires_auth(
+        self, aiohttp_client, father_app
+    ):
+        client = await aiohttp_client(father_app)
+        resp = await client.post("/api/forward/feature-requests")
+        assert resp.status == 401
