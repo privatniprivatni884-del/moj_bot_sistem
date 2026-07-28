@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from sqlalchemy import func, select, text as sa_text, update
+
+from src.config import DatabaseConfig
+from src.crews.models import ClientInsight, EscalationRequest, MentorInsight
+from src.database import get_sessionmaker
+from src.models.father import AiDecision, AiDecisionLog, AiInsight
+
+
+async def save_insight(
+    db_cfg: DatabaseConfig,
+    bot_id: str,
+    insight: MentorInsight | ClientInsight,
+) -> None:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        record = AiInsight(
+            bot_id=bot_id,
+            insight_type=insight.action,
+            severity=insight.severity,
+            title=insight.action,
+            message=insight.message,
+            action_required=insight.action not in ("nothing",),
+        )
+        session.add(record)
+        await session.commit()
+
+
+async def save_decision(db_cfg: DatabaseConfig, decision: dict) -> int:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        record = AiDecision(
+            decision_type=decision.get("decision_type", "unknown"),
+            status=decision.get("status", "pending"),
+            summary=decision.get("summary", ""),
+            details=str(decision.get("details", {})),
+            solution=str(decision.get("solution", {})),
+            reviewed_by=decision.get("reviewed_by", "father"),
+            escalated_to=decision.get("escalated_to"),
+            risk_level=decision.get("risk_level", "info"),
+        )
+        session.add(record)
+        await session.commit()
+        return record.id
+
+
+async def save_escalation(db_cfg: DatabaseConfig, req: EscalationRequest) -> int:
+    return await save_decision(db_cfg, {
+        "decision_type": "escalation",
+        "status": "pending",
+        "summary": req.reason,
+        "escalated_to": "godfather",
+        "risk_level": req.severity,
+        "details": {"source_bot_id": req.source_bot_id, **req.details},
+    })
+
+
+async def log_decision_event(
+    db_cfg: DatabaseConfig,
+    decision_id: int,
+    event_type: str,
+    actor: str,
+    prev_status: str | None = None,
+    new_status: str = "",
+    notes: str | None = None,
+) -> None:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        record = AiDecisionLog(
+            decision_id=decision_id,
+            event_type=event_type,
+            previous_status=prev_status,
+            new_status=new_status,
+            actor=actor,
+            notes=notes,
+        )
+        session.add(record)
+        await session.commit()
+
+
+async def get_owners_with_changes(db_cfg: DatabaseConfig) -> list[dict]:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            sa_text("""
+                SELECT o.id, o.telegram_id, o.business_name, o.timezone,
+                       COUNT(s.id) as service_count,
+                       COUNT(e.id) as employee_count
+                FROM owners o
+                LEFT JOIN services s ON s.owner_id = o.id
+                LEFT JOIN employees e ON e.owner_id = o.id
+                WHERE o.is_active = TRUE
+                GROUP BY o.id
+                ORDER BY o.id
+            """)
+        )
+        rows = result.all()
+    return [
+        {
+            "id": r[0],
+            "telegram_id": r[1],
+            "business_name": r[2],
+            "timezone": r[3],
+            "service_count": r[4],
+            "employee_count": r[5],
+        }
+        for r in rows
+    ]
+
+
+async def get_clients_with_changes(db_cfg: DatabaseConfig) -> list[dict]:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            sa_text("""
+                SELECT
+                    a.client_name,
+                    COUNT(*) FILTER (WHERE a.status = 'cancelled') as cancellations,
+                    COUNT(*) FILTER (WHERE a.status = 'no_show') as no_shows
+                FROM appointments a
+                WHERE a.created_at > NOW() - INTERVAL '7 days'
+                GROUP BY a.client_name
+                ORDER BY cancellations DESC
+                LIMIT 20
+            """)
+        )
+        rows = result.all()
+    return [
+        {
+            "client_name": r[0],
+            "cancellations": r[1],
+            "no_shows": r[2],
+        }
+        for r in rows
+    ]
+
+
+async def get_pending_decisions(db_cfg: DatabaseConfig) -> list[dict]:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(AiDecision)
+            .where(AiDecision.status == "pending")
+            .order_by(AiDecision.created_at.asc())
+            .limit(50)
+        )
+        items = result.scalars().all()
+    return [
+        {
+            "id": d.id,
+            "decision_type": d.decision_type,
+            "summary": d.summary,
+            "details": d.details,
+            "risk_level": d.risk_level,
+            "created_at": d.created_at.isoformat() if d.created_at else None,
+        }
+        for d in items
+    ]
