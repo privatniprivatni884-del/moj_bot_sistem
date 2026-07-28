@@ -3,12 +3,24 @@ from __future__ import annotations
 import os
 
 
+GROQ_MODEL_PRICING: dict[str, tuple[float, float]] = {
+    "llama3-70b-8192": (0.59, 0.79),
+    "llama-3.3-70b-versatile": (0.59, 0.79),
+}
+
+
+def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
+    prices = GROQ_MODEL_PRICING.get(model, (0.59, 0.79))
+    return (input_tokens * prices[0] + output_tokens * prices[1]) / 1_000_000
+
+
 class FakeLLM:
     """Lightweight LLM wrapper (no crewai package due to Python 3.14)."""
 
     def __init__(self, model: str, api_key: str | None = None):
         self.model = model
         self.api_key = api_key or ""
+        self.last_usage = None
 
     def generate(self, prompt: str) -> str:
         from groq import Groq
@@ -19,6 +31,7 @@ class FakeLLM:
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
         )
+        self.last_usage = completion.usage
         return completion.choices[0].message.content or ""
 
 

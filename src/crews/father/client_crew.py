@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 
-from src.crews.father.config import father_get_llm
+from src.crews.father.config import estimate_cost, father_get_llm
 from src.crews.models import ClientInsight
 
 logger = logging.getLogger(__name__)
@@ -22,14 +22,28 @@ Odgovori JSON:
 """
 
 
-async def analyze_clients(client_data: dict) -> ClientInsight:
+async def analyze_clients(client_data: dict, cost_tracker=None) -> ClientInsight:
+    _llm = father_get_llm()
     prompt = CLIENT_PROMPT_TEMPLATE.format(
         client_name=client_data.get("client_name", "Nepoznat"),
         cancellations=client_data.get("cancellations", 0),
         no_shows=client_data.get("no_shows", 0),
     )
     try:
-        raw = father_get_llm().generate(prompt)
+        raw = _llm.generate(prompt)
+        if cost_tracker and _llm.last_usage:
+            await cost_tracker.log_call(
+                agent_role="client_crew",
+                model=_llm.model,
+                input_tokens=_llm.last_usage.prompt_tokens or 0,
+                output_tokens=_llm.last_usage.completion_tokens or 0,
+                cost=estimate_cost(
+                    _llm.model,
+                    _llm.last_usage.prompt_tokens or 0,
+                    _llm.last_usage.completion_tokens or 0,
+                ),
+                duration_ms=0,
+            )
         data = json.loads(raw)
         return ClientInsight(**data)
     except Exception:

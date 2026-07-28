@@ -8,6 +8,7 @@ from src.config import DatabaseConfig
 from src.crews.godfather.db import (
     get_decisions_for_weekly_review,
     get_pending_escalations,
+    has_weekly_review_run_this_week,
     save_cost_log,
     update_decision_status,
 )
@@ -77,3 +78,36 @@ async def test_save_cost_log():
 
     session.add.assert_called_once()
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_has_weekly_review_run_this_week_returns_true_when_found():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    mock_log = MagicMock()
+    result_mock = MagicMock()
+    result_mock.scalar_one_or_none.return_value = mock_log
+    session.execute.return_value = result_mock
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.godfather.db.get_sessionmaker", return_value=sm):
+        result = await has_weekly_review_run_this_week(db_cfg)
+
+    assert result is True
+
+
+@pytest.mark.asyncio
+async def test_has_weekly_review_run_this_week_returns_false_when_missing():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result_mock = MagicMock()
+    result_mock.scalar_one_or_none.return_value = None
+    session.execute.return_value = result_mock
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.godfather.db.get_sessionmaker", return_value=sm):
+        result = await has_weekly_review_run_this_week(db_cfg)
+
+    assert result is False

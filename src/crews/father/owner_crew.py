@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 
-from src.crews.father.config import father_get_llm
+from src.crews.father.config import estimate_cost, father_get_llm
 from src.crews.models import MentorInsight
 
 logger = logging.getLogger(__name__)
@@ -22,14 +22,28 @@ Odgovori JSON:
 """
 
 
-async def analyze_owner(owner_data: dict) -> MentorInsight:
+async def analyze_owner(owner_data: dict, cost_tracker=None) -> MentorInsight:
+    _llm = father_get_llm()
     prompt = OWNER_PROMPT_TEMPLATE.format(
         business_name=owner_data.get("business_name", "Nepoznat"),
         service_count=owner_data.get("service_count", 0),
         employee_count=owner_data.get("employee_count", 0),
     )
     try:
-        raw = father_get_llm().generate(prompt)
+        raw = _llm.generate(prompt)
+        if cost_tracker and _llm.last_usage:
+            await cost_tracker.log_call(
+                agent_role="owner_crew",
+                model=_llm.model,
+                input_tokens=_llm.last_usage.prompt_tokens or 0,
+                output_tokens=_llm.last_usage.completion_tokens or 0,
+                cost=estimate_cost(
+                    _llm.model,
+                    _llm.last_usage.prompt_tokens or 0,
+                    _llm.last_usage.completion_tokens or 0,
+                ),
+                duration_ms=0,
+            )
         data = json.loads(raw)
         return MentorInsight(**data)
     except Exception:

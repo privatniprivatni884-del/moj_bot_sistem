@@ -65,6 +65,23 @@ async def update_decision_status(
     )
 
 
+async def has_weekly_review_run_this_week(db_cfg: DatabaseConfig) -> bool:
+    from src.models.father import AiDecisionLog
+
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(AiDecisionLog)
+            .where(
+                AiDecisionLog.event_type == "weekly_review",
+                AiDecisionLog.created_at
+                >= datetime.now(timezone.utc).strftime("%Y-%m-%d 00:00:00+00"),
+            )
+            .limit(1)
+        )
+        return result.scalar_one_or_none() is not None
+
+
 async def get_decisions_for_weekly_review(db_cfg: DatabaseConfig) -> list[dict]:
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:

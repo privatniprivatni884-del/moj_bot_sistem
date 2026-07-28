@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 
+from src.crews.father.config import estimate_cost
 from src.crews.godfather.config import godfather_get_llm
 from src.crews.models import StrategistDecision
 
@@ -26,7 +27,7 @@ Detaljno analiziraj i ponudi resenje. Odgovori JSON:
 """
 
 
-async def analyze_escalation(escalation: dict) -> StrategistDecision:
+async def analyze_escalation(escalation: dict, cost_tracker=None) -> StrategistDecision:
     _llm = godfather_get_llm()
     prompt = STRATEGIST_PROMPT.format(
         decision_type=escalation.get("decision_type", "unknown"),
@@ -35,6 +36,19 @@ async def analyze_escalation(escalation: dict) -> StrategistDecision:
     )
     try:
         raw = _llm.generate(prompt)
+        if cost_tracker and _llm.last_usage:
+            await cost_tracker.log_call(
+                agent_role="strategist",
+                model=_llm.model,
+                input_tokens=_llm.last_usage.prompt_tokens or 0,
+                output_tokens=_llm.last_usage.completion_tokens or 0,
+                cost=estimate_cost(
+                    _llm.model,
+                    _llm.last_usage.prompt_tokens or 0,
+                    _llm.last_usage.completion_tokens or 0,
+                ),
+                duration_ms=0,
+            )
         data = json.loads(raw)
         return StrategistDecision(**data)
     except Exception:

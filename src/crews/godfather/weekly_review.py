@@ -6,12 +6,14 @@ import logging
 from src.crews.godfather.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from src.crews.godfather.cost_tracker import CostTracker
 from src.crews.godfather.db import get_pending_escalations
+from src.crews.godfather.grand_grandfather import run_weekly_review_if_due
 from src.crews.godfather.orchestrator import Orchestrator
 from src.crews.godfather.strategist_crew import analyze_escalation
 
 logger = logging.getLogger(__name__)
 
 PENDING_CHECK_INTERVAL = 60
+WEEKLY_REVIEW_CHECK_INTERVAL = 3600  # once per hour check if weekly review due
 
 
 async def godfather_ai_loop(app) -> None:
@@ -25,6 +27,7 @@ async def godfather_ai_loop(app) -> None:
     circuit_breaker = CircuitBreaker(CircuitBreakerConfig())
     app["_circuit_breaker"] = circuit_breaker
 
+    cycle_count = 0
     while True:
         try:
             await asyncio.sleep(PENDING_CHECK_INTERVAL)
@@ -37,7 +40,7 @@ async def godfather_ai_loop(app) -> None:
             for escalation in pending:
                 if circuit_breaker.status()["state"] == "open":
                     break
-                decision = await analyze_escalation(escalation)
+                decision = await analyze_escalation(escalation, cost_tracker=cost_tracker)
                 circuit_breaker.record_decision(decision.decision)
 
                 if decision.decision == "approved":
@@ -57,6 +60,13 @@ async def godfather_ai_loop(app) -> None:
 
                 daily = await cost_tracker.daily_total()
                 circuit_breaker.record_cost(daily)
+
+            cycle_count += 1
+            if cycle_count * PENDING_CHECK_INTERVAL >= WEEKLY_REVIEW_CHECK_INTERVAL:
+                cycle_count = 0
+                review = await run_weekly_review_if_due(db_cfg, cost_tracker=cost_tracker)
+                if review:
+                    logger.info("Grand-Grandfather review: %s", review.summary)
 
         except asyncio.CancelledError:
             break

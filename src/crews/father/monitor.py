@@ -20,6 +20,9 @@ MAX_PER_CYCLE = 10
 
 async def ai_monitor_loop(app) -> None:
     manager = EscalationManager()
+    from src.crews.godfather.cost_tracker import CostTracker
+
+    cost_tracker = CostTracker(app["db_cfg"])
     while True:
         try:
             await asyncio.sleep(CHECK_INTERVAL)
@@ -29,7 +32,7 @@ async def ai_monitor_loop(app) -> None:
 
             owners = await get_owners_with_changes(db_cfg)
             for owner in owners[:MAX_PER_CYCLE]:
-                insight = await analyze_owner(owner)
+                insight = await analyze_owner(owner, cost_tracker=cost_tracker)
                 if manager.should_escalate(insight, owner):
                     from src.crews.models import EscalationRequest
 
@@ -46,7 +49,7 @@ async def ai_monitor_loop(app) -> None:
 
             clients = await get_clients_with_changes(db_cfg)
             for client in clients[:MAX_PER_CYCLE]:
-                insight = await analyze_clients(client)
+                insight = await analyze_clients(client, cost_tracker=cost_tracker)
                 if insight.action != "nothing":
                     await save_insight(
                         db_cfg, client.get("client_name", "unknown"), insight
