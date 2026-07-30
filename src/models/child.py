@@ -260,3 +260,14 @@ class BotAnswer(Base, IdentifiedMixin, TimestampMixin):
     answer: Mapped[str] = mapped_column(Text, nullable=False)
     action_taken: Mapped[str] = mapped_column(String(255), default="")
     was_helpful: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+
+class KnowledgeBase(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "knowledge_base"
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    keywords: Mapped[str] = mapped_column(Text, default="")
+    usage_count: Mapped[int] = mapped_column(Integer, default=0)
+    answered: Mapped[bool] = mapped_column(Boolean, default=False)
