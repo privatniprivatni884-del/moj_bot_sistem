@@ -8,6 +8,7 @@ from src.father.auth import require_auth
 from src.services.registry_client import (
     register_with_father,
     send_analytics_to_father,
+    send_event_to_father,
     send_report_to_father,
 )
 
@@ -168,6 +169,65 @@ class TestSendReportToFather:
         ):
             result = await send_report_to_father("test-bot", 0, 0, 0.0, 0)
 
+        assert result is False
+
+
+class TestSendEventToFather:
+    async def test_skips_if_no_master_key(self):
+        with patch.dict("os.environ", clear=True):
+            result = await send_event_to_father("test-bot", "appointment_booked", {"a": 1})
+        assert result is False
+
+    async def test_sends_event_successfully(self):
+        resp_cm = AsyncMock()
+        resp_cm.__aenter__.return_value = resp_cm
+        resp_cm.status = 200
+        session = MagicMock()
+        session.post.return_value = resp_cm
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch("src.services.registry_client.aiohttp.ClientSession") as mock_cls,
+        ):
+            mock_cls.return_value.__aenter__.return_value = session
+            result = await send_event_to_father(
+                "test-bot", "appointment_booked", {"service": "Sisanje"}
+            )
+
+        assert result is True
+        session.post.assert_called_once()
+        kwargs = session.post.call_args
+        assert kwargs[0][0].endswith("/api/event")
+        payload = kwargs[1]["json"]
+        assert payload["bot_id"] == "test-bot"
+        assert payload["event_type"] == "appointment_booked"
+        assert payload["payload"]["service"] == "Sisanje"
+
+    async def test_handles_failure_gracefully(self):
+        resp_cm = AsyncMock()
+        resp_cm.__aenter__.return_value = resp_cm
+        resp_cm.status = 500
+        session = AsyncMock()
+        session.post.return_value = resp_cm
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch("src.services.registry_client.aiohttp.ClientSession") as mock_cls,
+        ):
+            mock_cls.return_value.__aenter__.return_value = session
+            result = await send_event_to_father("test-bot", "x", {})
+        assert result is False
+
+    async def test_handles_connection_error(self):
+        session = AsyncMock()
+        session.post.side_effect = Exception("connection refused")
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch("src.services.registry_client.aiohttp.ClientSession") as mock_cls,
+        ):
+            mock_cls.return_value.__aenter__.return_value = session
+            result = await send_event_to_father("test-bot", "x", {})
         assert result is False
 
 

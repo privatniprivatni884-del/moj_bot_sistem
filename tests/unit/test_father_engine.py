@@ -533,6 +533,82 @@ class TestAnalyticsAggregateEndpoint:
         assert "invalid period_start/period_end" in data.get("error", "")
 
 
+class TestEventEndpoint:
+    @pytest.fixture
+    def event_app(self):
+        app = web.Application()
+        app.add_routes(routes)
+        app["db_cfg"] = MagicMock()
+        return app
+
+    async def test_event_requires_auth(self, aiohttp_client, event_app):
+        client = await aiohttp_client(event_app)
+        resp = await client.post("/api/event", json={"bot_id": "test"})
+        assert resp.status == 401
+
+    async def test_event_missing_fields(self, aiohttp_client, event_app):
+        client = await aiohttp_client(event_app)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
+            resp = await client.post(
+                "/api/event",
+                json={"bot_id": "test"},
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 400
+
+    async def test_event_invalid_json(self, aiohttp_client, event_app):
+        client = await aiohttp_client(event_app)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
+            resp = await client.post(
+                "/api/event",
+                data=b"not json",
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 400
+
+    async def test_event_no_db(self, aiohttp_client):
+        app = web.Application()
+        app.add_routes(routes)
+        client = await aiohttp_client(app)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
+            resp = await client.post(
+                "/api/event",
+                json={"bot_id": "test", "event_type": "x"},
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 503
+
+    async def test_event_success(self, aiohttp_client, event_app):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        sm = MagicMock(return_value=session)
+
+        with (
+            patch("src.father.routes.events.get_sessionmaker", return_value=sm),
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+        ):
+            client = await aiohttp_client(event_app)
+            resp = await client.post(
+                "/api/event",
+                json={
+                    "bot_id": "test-bot",
+                    "event_type": "appointment_booked",
+                    "payload": {"service": "Sisanje", "date": "2026-08-01"},
+                },
+                headers={"X-API-Key": "test-key"},
+            )
+
+        assert resp.status == 200
+        data = await resp.json()
+        assert data["status"] == "ok"
+        session.add.assert_called_once()
+        added = session.add.call_args[0][0]
+        assert added.bot_id == "test-bot"
+        assert added.event_type == "appointment_booked"
+        assert '"service"' in added.payload_json
+        session.commit.assert_awaited_once()
+
+
 class TestSilentBotsEndpoint:
     @pytest.fixture
     def silent_app(self):

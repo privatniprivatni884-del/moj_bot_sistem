@@ -133,3 +133,30 @@ async def send_analytics_to_father(
     except Exception:
         logger.warning("Father not available, skipping analytics")
         return False
+
+
+async def send_event_to_father(
+    bot_id: str,
+    event_type: str,
+    payload: dict | None = None,
+) -> bool:
+    master_key = os.environ.get("BOT_MASTER_KEY", "")
+    if not master_key:
+        return False
+
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                f"{FATHER_API_URL}/api/event",
+                json={
+                    "bot_id": bot_id,
+                    "event_type": event_type,
+                    "payload": payload or {},
+                },
+                headers=await _father_headers(),
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                return resp.status == 200
+    except Exception:
+        logger.warning("Father not available, skipping event push")
+        return False
