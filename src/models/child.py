@@ -117,6 +117,7 @@ class Employee(Base, IdentifiedMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str] = mapped_column(String(50), default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    invite_code: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
 
     owner = relationship("Owner", back_populates="employees")
     appointments = relationship("Appointment", back_populates="employee")

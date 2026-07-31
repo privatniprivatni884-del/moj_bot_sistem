@@ -20,6 +20,7 @@ from src.models.child import (
     Service,
     UnmetDemand,
 )
+from src.models.father import BotEvent
 
 
 def _child_tables():
@@ -394,3 +395,21 @@ class TestEmployeeService:
             .all()
         )
         assert len(emp_svcs) == 2
+
+
+class TestEmployeeInviteCode:
+    def test_has_invite_code_column(self):
+        cols = {c.name for c in Employee.__table__.columns}
+        assert "invite_code" in cols
+
+    def test_invite_code_unique_and_nullable(self):
+        col = Employee.__table__.columns["invite_code"]
+        assert col.unique is True
+        assert col.nullable is True
+
+
+class TestBotEvent:
+    def test_table_and_columns(self):
+        assert BotEvent.__tablename__ == "bot_events"
+        cols = {c.name for c in BotEvent.__table__.columns}
+        assert {"bot_id", "event_type", "payload_json", "id"} <= cols

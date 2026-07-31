@@ -193,3 +193,12 @@ class AiDecisionLog(Base, IdentifiedMixin, TimestampMixin):
     new_status: Mapped[str] = mapped_column(String(20))
     actor: Mapped[str] = mapped_column(String(50), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BotEvent(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "bot_events"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")

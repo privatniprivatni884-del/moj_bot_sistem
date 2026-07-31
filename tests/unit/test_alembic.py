@@ -8,6 +8,70 @@ from alembic.command import downgrade, upgrade
 from alembic.config import Config
 
 
+def _create_child_tables(db_path):
+    import sqlite3
+
+    conn = sqlite3.connect(db_path)
+    conn.executescript("""
+        CREATE TABLE owners (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            telegram_id BIGINT UNIQUE NOT NULL,
+            name VARCHAR(255) NOT NULL,
+            phone VARCHAR(50) NOT NULL DEFAULT '',
+            email VARCHAR(255) NOT NULL DEFAULT '',
+            business_name VARCHAR(255) NOT NULL DEFAULT '',
+            timezone VARCHAR(50) NOT NULL DEFAULT 'Europe/Belgrade',
+            language VARCHAR(10) NOT NULL DEFAULT 'sr',
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
+        CREATE TABLE services (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            name VARCHAR(255) NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            duration_minutes INTEGER NOT NULL,
+            price FLOAT NOT NULL,
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
+        CREATE TABLE employees (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            telegram_id BIGINT,
+            name VARCHAR(255) NOT NULL,
+            phone VARCHAR(50) NOT NULL DEFAULT '',
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
+        CREATE TABLE appointments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            service_id INTEGER NOT NULL REFERENCES services(id),
+            employee_id INTEGER REFERENCES employees(id),
+            client_telegram_id BIGINT,
+            client_name VARCHAR(255) NOT NULL,
+            client_phone VARCHAR(50) NOT NULL DEFAULT '',
+            appointment_date DATE NOT NULL,
+            start_time TIME NOT NULL,
+            end_time TIME NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+            cancellation_code VARCHAR(64) UNIQUE NOT NULL,
+            location VARCHAR(500) NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            reminder_sent_24h BOOLEAN NOT NULL DEFAULT 0,
+            reminder_sent_2h BOOLEAN NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
+    """)
+    conn.commit()
+    conn.close()
+
+
 def _alembic_cfg(db_path: str) -> Config:
     cfg = Config(os.path.join(os.path.dirname(__file__), "..", "..", "alembic.ini"))
     cfg.set_main_option("sqlalchemy.url", f"sqlite+aiosqlite:///{db_path}")
@@ -108,3 +172,21 @@ class TestAlembicMigration:
             "updated_at",
         }
         assert expected.issubset(cols), f"Missing columns: {expected - cols}"
+
+    def test_invite_code_and_bot_events_after_upgrade(self, tmp_db):
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "56d4ebcf69af")
+        _create_child_tables(tmp_db)
+        upgrade(cfg, "b2c3d4e5f6a7")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+        emp_cols = {row[1] for row in conn.execute("PRAGMA table_info(employees)")}
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+        conn.close()
+
+        assert "invite_code" in emp_cols
+        assert "bot_events" in tables
