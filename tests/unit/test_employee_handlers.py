@@ -406,3 +406,171 @@ class TestHandlerDefinitions:
     def test_list_employees_handler(self):
         assert isinstance(list_employees_handler, CommandHandler)
         assert list_employees_handler.commands == frozenset({"lista_zaposlenih"})
+
+
+class TestLinkEmployeeServices:
+    @pytest.fixture
+    def mock_update(self) -> MagicMock:
+        update = MagicMock()
+        update.message = AsyncMock()
+        update.effective_user = MagicMock()
+        update.effective_user.id = 8855637769
+        update.callback_query = AsyncMock()
+        update.callback_query.from_user = MagicMock()
+        update.callback_query.from_user.id = 8855637769
+        return update
+
+    @pytest.fixture
+    def mock_context(self) -> MagicMock:
+        ctx = MagicMock()
+        ctx.args = []
+        ctx.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None}
+        ctx.user_data = {}
+        return ctx
+
+    @patch("src.handlers.employee_services.load_config")
+    async def test_rejects_non_owner(self, mock_load, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_link_services
+
+        mock_update.effective_user.id = 999
+        await cmd_link_services(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
+    @patch("src.handlers.employee_services.load_config")
+    async def test_callback_rejects_non_owner(self, mock_load, mock_update, mock_context):
+        from src.handlers.employee_services import handle_employee_service_callback
+
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query.data = "esvc:emp:1"
+        mock_update.callback_query.from_user.id = 999
+
+        await handle_employee_service_callback(mock_update, mock_context)
+        mock_update.callback_query.answer.assert_awaited_with(
+            "Samo vlasnik može da koristi ovaj meni.", show_alert=True
+        )
+        mock_update.callback_query.edit_message_text.assert_not_awaited()
+
+    @patch("src.handlers.employee_services.load_config")
+    async def test_shows_employee_picker(self, mock_load, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_link_services
+
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_result = MagicMock()
+        emp_result.scalars.return_value.all.return_value = [
+            _make_employee(eid=1, name="Milena"),
+            _make_employee(eid=2, name="Marko"),
+        ]
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_result])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        await cmd_link_services(mock_update, mock_context)
+        _, kwargs = mock_update.message.reply_text.call_args
+        kb = kwargs["reply_markup"]
+        labels = [btn.text for row in kb.inline_keyboard for btn in row]
+        assert "Milena" in labels
+        assert "Marko" in labels
+
+    @patch("src.handlers.employee_services.load_config")
+    async def test_no_employees(self, mock_load, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_link_services
+
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_result = MagicMock()
+        emp_result.scalars.return_value.all.return_value = []
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_result])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        await cmd_link_services(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Nemate registrovanih zaposlenih."
+        )
+
+    @patch("src.handlers.employee_services.load_config")
+    async def test_pick_employee_shows_services(self, mock_load, mock_update, mock_context):
+        from src.handlers.employee_services import handle_employee_service_callback
+
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query.data = "esvc:emp:1"
+
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_mock = MagicMock()
+        emp_mock.scalar_one_or_none.return_value = _make_employee(eid=1, name="Milena")
+        svc1 = MagicMock(id=10, name="Sisanje")
+        svc2 = MagicMock(id=11, name="Brijanje")
+        svc_result = MagicMock()
+        svc_result.scalars.return_value.all.return_value = [svc1, svc2]
+        linked_result = MagicMock()
+        linked_result.scalars.return_value.all.return_value = [MagicMock(service_id=10)]
+        session = AsyncMock()
+        session.execute = AsyncMock(
+            side_effect=[owner_mock, emp_mock, svc_result, linked_result]
+        )
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        await handle_employee_service_callback(mock_update, mock_context)
+        mock_update.callback_query.answer.assert_awaited_once()
+        _, kwargs = mock_update.callback_query.edit_message_text.call_args
+        labels = [btn.text for row in kwargs["reply_markup"].inline_keyboard for btn in row]
+        assert any("Sisanje" in t for t in labels)
+        assert any("Brijanje" in t for t in labels)
+
+    @patch("src.handlers.employee_services.load_config")
+    async def test_toggle_links_service(self, mock_load, mock_update, mock_context):
+        from src.handlers.employee_services import handle_employee_service_callback
+
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query.data = "esvc:toggle:1:10"
+
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_mock = MagicMock()
+        emp_mock.scalar_one_or_none.return_value = _make_employee(eid=1, name="Milena")
+        svc_mock = MagicMock()
+        svc_mock.scalar_one_or_none.return_value = MagicMock(id=10, name="Sisanje")
+        existing_mock = MagicMock()
+        existing_mock.scalar_one_or_none.return_value = None
+        svc_result = MagicMock()
+        svc_result.scalars.return_value.all.return_value = [MagicMock(id=10, name="Sisanje")]
+        linked_result = MagicMock()
+        linked_result.scalars.return_value.all.return_value = []
+        session = AsyncMock()
+        session.execute = AsyncMock(
+            side_effect=[owner_mock, emp_mock, svc_mock, existing_mock, svc_result, linked_result]
+        )
+        session.add = MagicMock()
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        await handle_employee_service_callback(mock_update, mock_context)
+
+        session.add.assert_called_once()
+        added = session.add.call_args[0][0]
+        assert added.employee_id == 1
+        assert added.service_id == 10
+        session.commit.assert_awaited_once()
+        mock_update.callback_query.edit_message_text.assert_awaited()

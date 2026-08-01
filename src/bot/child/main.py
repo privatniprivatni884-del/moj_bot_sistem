@@ -45,6 +45,11 @@ from src.handlers.edit import (
     edit_what_callback,
 )
 from src.handlers.employee_schedule import schedule_handler
+from src.handlers.employee_services import (
+    cmd_add_employee_service_handler,
+    cmd_link_services_handler,
+    employee_service_callback_handler,
+)
 from src.handlers.employees import (
     add_employee_handler,
     list_employees_handler,
@@ -128,6 +133,9 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(add_employee_handler)
     app.add_handler(remove_employee_handler)
     app.add_handler(list_employees_handler)
+    app.add_handler(cmd_add_employee_service_handler)
+    app.add_handler(cmd_link_services_handler)
+    app.add_handler(employee_service_callback_handler)
     app.add_handler(schedule_handler)
     app.add_handler(help_handler)
     app.add_handler(CommandHandler("pomoc", cmd_help))
