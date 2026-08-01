@@ -36,6 +36,7 @@ def mock_cfg() -> MagicMock:
 
 
 class TestStartHandler:
+    @patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner"))
     @patch("src.bot.child.load_config")
     async def test_owner_sees_owner_menu(
         self, mock_load_config, mock_update, mock_context, mock_cfg
