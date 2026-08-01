@@ -8,8 +8,11 @@ from typing import TYPE_CHECKING
 from telegram import InputFile, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
+from sqlalchemy import select
+
 import src.handlers.booking as _booking
-from src.models.child import Appointment
+from src.models.child import Appointment, Employee
+from src.services.registry_client import send_event_to_father
 from src.services.scheduler import Slot
 
 if TYPE_CHECKING:
@@ -275,6 +278,9 @@ async def _confirm_booking(
     service_item = context.user_data["selected_service"]
     user = update.effective_user
 
+    emp_telegram_id = None
+    emp_obj = None
+
     async with sm() as session:
         owner = await _booking._get_owner(session, cfg.bot.owner_id)
         if not owner:
@@ -315,6 +321,14 @@ async def _confirm_booking(
         session.add(appointment)
         await session.commit()
 
+        if isinstance(emp_id, int):
+            emp_result = await session.execute(
+                select(Employee).where(Employee.id == emp_id)
+            )
+            emp_obj = emp_result.scalar_one_or_none()
+            if emp_obj:
+                emp_telegram_id = emp_obj.telegram_id
+
         await _booking.update_client_history(
             session,
             owner.id,
@@ -344,6 +358,41 @@ async def _confirm_booking(
         chat_id=update.effective_chat.id,
         document=InputFile(ics_content.encode("utf-8"), filename="termin.ics"),
         caption="Dodajte termin u svoj kalendar.",
+    )
+
+    client_name = user.full_name if user else ""
+    notif = (
+        f"📅 Novi termin:\n"
+        f"{service_item.name} — {slot.day.strftime('%d.%m.%Y')} "
+        f"{slot.start.strftime('%H:%M')}\n"
+        f"Klijent: {client_name}"
+    )
+    recipients = set()
+    if emp_telegram_id:
+        recipients.add(emp_telegram_id)
+    recipients.add(cfg.bot.owner_id)
+    if isinstance(emp_id, int) and not emp_telegram_id:
+        logger.warning(
+            "Appointment %s: assigned employee %s has no telegram_id; owner still notified",
+            appointment.id,
+            emp_id,
+        )
+    for tg in recipients:
+        try:
+            await context.bot.send_message(chat_id=tg, text=notif)
+        except Exception as exc:
+            logger.warning("Failed to notify %s: %s", tg, exc)
+
+    await send_event_to_father(
+        context.bot_data.get("_bot_id", "config"),
+        "appointment_booked",
+        {
+            "service": service_item.name,
+            "date": slot.day.isoformat(),
+            "time": slot.start.strftime("%H:%M"),
+            "employee_name": emp_obj.name if isinstance(emp_id, int) and emp_obj else None,
+            "client_name": client_name,
+        },
     )
 
     context.user_data.clear()
