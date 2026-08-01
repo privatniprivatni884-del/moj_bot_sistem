@@ -60,13 +60,15 @@ def mock_cfg():
 
 
 def _make_apt(
-    status: str = "confirmed", days_ahead: int = 2, hour: int = 10, apt_id: int = 1
+    status: str = "confirmed", days_ahead: int = 2, hour: int = 10, apt_id: int = 1,
+    recurring_rule_id: int | None = None,
 ) -> MagicMock:
     apt = MagicMock(spec=Appointment)
     apt.id = apt_id
     apt.status = status
     apt.appointment_date = date.today() + timedelta(days=days_ahead)
     apt.start_time = time(hour, 0)
+    apt.recurring_rule_id = recurring_rule_id
     return apt
 
 
@@ -195,6 +197,17 @@ class TestShowMyAppointments:
         _, kwargs = mock_update.message.reply_text.call_args
         assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
 
+    @patch("src.handlers.cancel.load_config")
+    async def test_shows_recurring_indicator(self, mock_load, mock_update, mock_context, mock_cfg):
+        apt = _make_apt(recurring_rule_id=5)
+        sm, _ = _mock_sm_with_apts(apt)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await show_my_appointments(mock_update, mock_context)
+        _, kwargs = mock_update.message.reply_text.call_args
+        buttons = kwargs["reply_markup"].inline_keyboard
+        assert any("\U0001f504" in b.text for row in buttons for b in row)
+
 
 class TestHandleMyAptCallback:
     @patch("src.handlers.cancel.load_config")
@@ -220,6 +233,20 @@ class TestHandleMyAptCallback:
         session.commit.assert_awaited_once()
 
     @patch("src.handlers.cancel.load_config")
+    async def test_recurring_asks_scope(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        apt = _make_apt(recurring_rule_id=5)
+        sm, session = _mock_sm(apt)
+        mock_update_cb.callback_query.data = "myapt:confirm:1"
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await handle_my_apt_callback(mock_update_cb, mock_context)
+        assert apt.status == "confirmed"
+        args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
+        assert "ponavlja" in args
+
+    @patch("src.handlers.cancel.load_config")
     async def test_deadline_passed(self, mock_load, mock_update_cb, mock_context, mock_cfg):
         apt = _make_apt(days_ahead=0, hour=(datetime.now() + timedelta(hours=1)).hour)
         mock_update_cb.callback_query.data = "myapt:confirm:1"
@@ -231,5 +258,114 @@ class TestHandleMyAptCallback:
         args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
         assert "nije moguće" in args
 
+    @patch("src.handlers.cancel.load_config")
+    async def test_recurring_scope_single(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        apt = _make_apt(recurring_rule_id=5)
+        sm, session = _mock_sm(apt)
+        mock_update_cb.callback_query.data = "myapt:recurring_scope:1:single"
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await handle_my_apt_callback(mock_update_cb, mock_context)
+        assert apt.status == "cancelled"
+        args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
+        assert "Samo ovaj termin" in args
+
+    @patch("src.handlers.cancel.load_config")
+    async def test_cmd_cancel_recurring_shows_note(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_context.args = ["abc123"]
+        apt = _make_apt(recurring_rule_id=5)
+        sm, session = _mock_sm(apt)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await cmd_cancel(mock_update, mock_context)
+        assert apt.status == "cancelled"
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "serije" in args
+
     def test_handler_type(self):
         assert isinstance(cancel_callback_handler, CallbackQueryHandler)
+
+
+# ── appointment_cancelled event ──
+
+
+class TestCancelEvent:
+    def _assert_event(self, mock_event, bot_id="test_bot", recurring_rule_id=None):
+        mock_event.assert_awaited_once()
+        args = mock_event.await_args[0]
+        assert args[0] == bot_id
+        assert args[1] == "appointment_cancelled"
+        payload = args[2]
+        if recurring_rule_id is not None:
+            assert payload["recurring_rule_id"] == recurring_rule_id
+        else:
+            assert "recurring_rule_id" not in payload
+        return payload
+
+    @patch("src.handlers.cancel.load_config")
+    @patch("src.handlers.cancel.send_event_to_father")
+    async def test_cmd_cancel_emits_event(
+        self, mock_event, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_context.args = ["abc123"]
+        apt = _make_apt()
+        sm, _ = _mock_sm(apt)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await cmd_cancel(mock_update, mock_context)
+        payload = self._assert_event(mock_event)
+        assert payload["appointment_id"] == apt.id
+        assert payload["date"] == apt.appointment_date.isoformat()
+        assert payload["time"] == apt.start_time.strftime("%H:%M")
+
+    @patch("src.handlers.cancel.load_config")
+    @patch("src.handlers.cancel.send_event_to_father")
+    async def test_confirm_emits_event(
+        self, mock_event, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        apt = _make_apt()
+        sm, _ = _mock_sm(apt)
+        mock_update_cb.callback_query.data = "myapt:confirm:1"
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await handle_my_apt_callback(mock_update_cb, mock_context)
+        payload = self._assert_event(mock_event)
+        assert payload["appointment_id"] == apt.id
+        assert payload["date"] == apt.appointment_date.isoformat()
+        assert payload["time"] == apt.start_time.strftime("%H:%M")
+
+    @patch("src.handlers.cancel.load_config")
+    @patch("src.handlers.cancel.send_event_to_father")
+    async def test_recurring_scope_single_emits_event(
+        self, mock_event, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        apt = _make_apt(recurring_rule_id=5)
+        sm, _ = _mock_sm(apt)
+        mock_update_cb.callback_query.data = "myapt:recurring_scope:1:single"
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await handle_my_apt_callback(mock_update_cb, mock_context)
+        payload = self._assert_event(mock_event)
+        assert payload["appointment_id"] == apt.id
+        assert payload["date"] == apt.appointment_date.isoformat()
+        assert payload["time"] == apt.start_time.strftime("%H:%M")
+
+    @patch("src.handlers.cancel.load_config")
+    @patch("src.handlers.cancel.send_event_to_father")
+    async def test_recurring_scope_all_emits_event_with_rule_id(
+        self, mock_event, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        apt = _make_apt(recurring_rule_id=5)
+        sm, _ = _mock_sm(apt)
+        mock_update_cb.callback_query.data = "myapt:recurring_scope:1:all"
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await handle_my_apt_callback(mock_update_cb, mock_context)
+        payload = self._assert_event(mock_event, recurring_rule_id=apt.recurring_rule_id)
+        assert payload["appointment_id"] == apt.id
+        assert payload["date"] == apt.appointment_date.isoformat()
+        assert payload["time"] == apt.start_time.strftime("%H:%M")
