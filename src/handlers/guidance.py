@@ -273,3 +273,76 @@ async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYP
 help_handler = CommandHandler("help", cmd_help)
 help_callback_handler = CallbackQueryHandler(handle_help_callback, pattern=r"^help:")
 guidance_text_handler = MessageHandler(filters.TEXT & ~filters.COMMAND, handle_guidance_text)
+
+
+
+async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Baza nije dostupna.")
+        return
+    async with sm() as session:
+        emp = await session.execute(
+            select(Employee).where(
+                Employee.telegram_id == update.effective_user.id, Employee.is_active
+            )
+        )
+        emp_obj = emp.scalars().first()
+        if not emp_obj:
+            await update.message.reply_text("Niste prepoznati kao zaposleni.")
+            return
+        rows = await session.execute(
+            select(EmployeeSchedule).where(EmployeeSchedule.employee_id == emp_obj.id)
+        )
+        entries = rows.scalars().all()
+    if not entries:
+        await update.message.reply_text(
+            f"Raspored za {emp_obj.name}:\nNema definisanog rasporeda — koristi se globalni."
+        )
+        return
+    lines = [f"Raspored za {emp_obj.name}:"]
+    for e in entries:
+        day_name = DAY_NAMES_REVERSE.get(e.day_of_week, str(e.day_of_week))
+        s = e.start_time.strftime("%H:%M") if hasattr(e.start_time, "strftime") else str(e.start_time)
+        es = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
+        lines.append(f"  {day_name}: {s} — {es}")
+    await update.message.reply_text("\n".join(lines))
+
+
+async def show_employee_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from datetime import date
+
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Baza nije dostupna.")
+        return
+    async with sm() as session:
+        emp = await session.execute(
+            select(Employee).where(
+                Employee.telegram_id == update.effective_user.id, Employee.is_active
+            )
+        )
+        emp_obj = emp.scalars().first()
+        if not emp_obj:
+            await update.message.reply_text("Niste prepoznati kao zaposleni.")
+            return
+        result = await session.execute(
+            select(Appointment)
+            .where(
+                Appointment.employee_id == emp_obj.id,
+                Appointment.status == "confirmed",
+                Appointment.appointment_date >= date.today(),
+            )
+            .order_by(Appointment.appointment_date, Appointment.start_time)
+        )
+        apts = result.scalars().all()
+    if not apts:
+        await update.message.reply_text("Nemate predstojećih termina.")
+        return
+    lines = ["📅 Vaši termini:", ""]
+    for a in apts:
+        lines.append(
+            f"• {a.appointment_date.strftime('%d.%m.%Y')} "
+            f"{a.start_time.strftime('%H:%M')} — {a.client_name}"
+        )
+    await update.message.reply_text("\n".join(lines))

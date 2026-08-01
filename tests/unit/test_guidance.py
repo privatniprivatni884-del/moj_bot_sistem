@@ -546,6 +546,142 @@ class TestEmployeeHelpActionAppointments:
         mock_show.assert_awaited_once_with(query.message, mock_context)
 
 
+class TestShowEmployeeSchedule:
+    @pytest.fixture
+    def update(self):
+        u = MagicMock()
+        u.message.reply_text = AsyncMock()
+        u.effective_user.id = 456
+        return u
+
+    async def test_no_sessionmaker(self, update):
+        from src.handlers.guidance import show_employee_schedule
+
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": None}
+        await show_employee_schedule(update, context)
+        update.message.reply_text.assert_awaited_once_with("Baza nije dostupna.")
+
+    async def test_employee_not_found(self, update):
+        from src.handlers.guidance import show_employee_schedule
+
+        result = MagicMock()
+        result.scalars.return_value.first.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_schedule(update, context)
+        update.message.reply_text.assert_awaited_once_with("Niste prepoznati kao zaposleni.")
+
+    async def test_no_entries(self, update):
+        from src.handlers.guidance import show_employee_schedule
+
+        emp = MagicMock()
+        emp.id = 1
+        emp.name = "Milena"
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = []
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_schedule(update, context)
+        text = update.message.reply_text.call_args[0][0]
+        assert "Raspored za Milena" in text
+        assert "globalni" in text
+
+    async def test_with_entries(self, update):
+        from src.handlers.guidance import show_employee_schedule
+
+        emp = MagicMock()
+        emp.id = 1
+        emp.name = "Milena"
+        entry = MagicMock()
+        entry.day_of_week = 1
+        entry.start_time.strftime.return_value = "09:00"
+        entry.end_time.strftime.return_value = "17:00"
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = [entry]
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_schedule(update, context)
+        text = update.message.reply_text.call_args[0][0]
+        assert "uto" in text
+        assert "09:00" in text
+
+
+class TestShowEmployeeAppointments:
+    @pytest.fixture
+    def update(self):
+        u = MagicMock()
+        u.message.reply_text = AsyncMock()
+        u.effective_user.id = 456
+        return u
+
+    async def test_no_sessionmaker(self, update):
+        from src.handlers.guidance import show_employee_appointments
+
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": None}
+        await show_employee_appointments(update, context)
+        update.message.reply_text.assert_awaited_once_with("Baza nije dostupna.")
+
+    async def test_no_appointments(self, update):
+        from src.handlers.guidance import show_employee_appointments
+
+        emp = MagicMock()
+        emp.id = 1
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = []
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_appointments(update, context)
+        update.message.reply_text.assert_awaited_once_with("Nemate predstojećih termina.")
+
+    async def test_with_appointments(self, update):
+        from src.handlers.guidance import show_employee_appointments
+
+        emp = MagicMock()
+        emp.id = 1
+        apt = MagicMock()
+        apt.appointment_date.strftime.return_value = "22.07.2026"
+        apt.start_time.strftime.return_value = "10:00"
+        apt.client_name = "Marko"
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = [apt]
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_appointments(update, context)
+        text = update.message.reply_text.call_args[0][0]
+        assert "22.07.2026" in text
+        assert "Marko" in text
+
+
 class TestClientHelpAction:
     """Cover lines 196-203 — _handle_client_help_action."""
 

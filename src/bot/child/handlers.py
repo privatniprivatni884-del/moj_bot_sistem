@@ -272,3 +272,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_owner_reports(update, context)
     elif text == "⚙️ Podešavanja":
         await _child.show_owner_settings(update, context)
+    elif text == "🗓 Moj raspored":
+        await _child.show_employee_schedule(update, context)
+    elif text == "📅 Moji termini":
+        await _child.show_employee_appointments(update, context)

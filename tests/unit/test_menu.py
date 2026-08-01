@@ -139,6 +139,20 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
+    async def test_routes_moj_raspored(self, update_context):
+        update, context = update_context
+        update.message.text = "🗓 Moj raspored"
+        with patch("src.bot.child.show_employee_schedule") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_moji_termini(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        with patch("src.bot.child.show_employee_appointments") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
 
 class TestOwnerAppointments:
     @pytest.fixture

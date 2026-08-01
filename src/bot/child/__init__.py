@@ -27,6 +27,10 @@ from src.config import load_config  # noqa: F401
 from src.database import get_sessionmaker  # noqa: F401
 from src.handlers.booking import show_services_for_booking  # noqa: F401
 from src.handlers.cancel import show_my_appointments  # noqa: F401
+from src.handlers.guidance import (  # noqa: F401
+    show_employee_appointments,
+    show_employee_schedule,
+)
 from src.services.onboarding import sync_config_to_db  # noqa: F401
 
 logger = logging.getLogger(__name__)
