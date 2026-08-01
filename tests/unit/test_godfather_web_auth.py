@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from unittest.mock import patch
-
 import pytest
 from aiohttp import web
 
-from src.godfather.auth import create_session_cookie, verify_session_cookie
-from src.godfather.auth import require_web_session
+from src.godfather.auth import create_session_cookie, require_web_session, verify_session_cookie
 
 
 @pytest.fixture(autouse=True)

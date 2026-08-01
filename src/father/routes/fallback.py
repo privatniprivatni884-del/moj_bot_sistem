@@ -63,7 +63,7 @@ def _build_business_context(services, employees, locations, schedule) -> str:
         f"Danasnji datum: {date.today().isoformat()}\n"
         f"Usluge: {', '.join(f'{s.name} ({s.duration_minutes}min, {s.price}EUR)' for s in services) if services else 'nema definisanih'}\n"
         f"Zaposleni: {', '.join(e.name for e in employees) if employees else 'nema'}\n"
-        f"Lokacije: {', '.join(f'{l.name} ({l.address})' for l in locations) if locations else 'nije definisano'}\n"
+        f"Lokacije: {', '.join(f'{loc.name} ({loc.address})' for loc in locations) if locations else 'nije definisano'}\n"
         f"Radno vreme: {schedule_str}\n"
     )
 
@@ -101,7 +101,6 @@ async def _save_to_knowledge_base(session, owner_id: int, question: str, answer:
 
 
 async def _log_question(session, owner_id: int, text: str) -> int | None:
-    from datetime import datetime, timezone
     bq = BotQuestion(
         owner_id=owner_id,
         question=text[:500],

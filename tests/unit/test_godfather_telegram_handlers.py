@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from telegram import Update, User, Message, Chat
+import pytest
+from telegram import Chat, Message, Update, User
 from telegram.ext import ContextTypes
 
 

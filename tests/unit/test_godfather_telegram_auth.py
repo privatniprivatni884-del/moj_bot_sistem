@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import pytest
 from unittest.mock import MagicMock
 
+import pytest
 from telegram import Update, User
 from telegram.ext import ContextTypes
 

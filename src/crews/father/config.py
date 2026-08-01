@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 
-
 GROQ_MODEL_PRICING: dict[str, tuple[float, float]] = {
     "llama-3.3-70b-versatile": (0.59, 0.79),
     "llama-3.1-8b-instant": (0.05, 0.08),

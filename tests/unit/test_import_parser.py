@@ -11,7 +11,6 @@ from src.services.import_parser import (
     _parse_date,
     _parse_time,
     parse_import_csv,
-    stream_import_csv,
     validate_row,
 )
 

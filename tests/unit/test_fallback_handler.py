@@ -6,7 +6,7 @@ import pytest
 from telegram import Message, Update, User
 from telegram.ext import ContextTypes
 
-from src.handlers.fallback import handle_fallback, fallback_handler
+from src.handlers.fallback import fallback_handler, handle_fallback
 
 
 class TestFallbackHandlerRegistration:

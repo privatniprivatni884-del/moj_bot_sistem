@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.models.base import Base
-from src.models.father import AIInsight, AIDecision, BotQuestion, BotRegistry
+from src.models.father import AIDecision, AIInsight, BotQuestion, BotRegistry
 
 
 @pytest.fixture

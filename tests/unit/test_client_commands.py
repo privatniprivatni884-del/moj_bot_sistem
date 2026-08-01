@@ -74,7 +74,7 @@ class TestCmdClient:
             "Greška: vlasnik nije pronađen."
         )
 
-    async def test_requires_id_arg(self):
+    async def test_non_owner_with_args_rejected(self):
         update, context = _make_update(user_id=999, args=[])
         context.bot_data["_sessionmaker"] = None
         await cmd_client(update, context)
@@ -372,7 +372,7 @@ class TestCmdClientSearch:
             "Greška: vlasnik nije pronađen."
         )
 
-    async def test_requires_search_term(self):
+    async def test_non_owner_with_args_rejected(self):
         update, context = _make_update(user_id=999, args=["Marko"])
         context.bot_data["_sessionmaker"] = None
         await cmd_client_search(update, context)

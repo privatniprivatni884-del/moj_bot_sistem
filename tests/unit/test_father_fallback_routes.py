@@ -4,16 +4,15 @@ import json
 from datetime import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from aiohttp.streams import StreamReader
 from aiohttp.test_utils import make_mocked_request
 
 from src.father.routes.fallback import (
     _build_business_context,
+    _circuit_breaker,
     _is_circuit_open,
     _record_failure,
     _record_success,
-    _circuit_breaker,
 )
 
 

@@ -66,7 +66,6 @@ class TestAuthGuard:
         assert "/login" in resp.headers.get("Location", "")
 
     async def test_logout_clears_cookie_and_redirects(self, aiohttp_client):
-        from src.godfather.auth import create_session_cookie
         from src.godfather.routes.web_ui import routes as ui_routes
 
         app = web.Application()

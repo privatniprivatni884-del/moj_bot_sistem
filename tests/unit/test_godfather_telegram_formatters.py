@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import pytest
-
 
 class TestFormatDashboard:
     async def test_returns_formatted_string_with_all_stats(self):

@@ -71,7 +71,7 @@ async def test_save_cost_log():
     sm = MagicMock(return_value=session)
 
     with patch("src.crews.godfather.db.get_sessionmaker", return_value=sm):
-        rid = await save_cost_log(
+        await save_cost_log(
             db_cfg, agent_role="godfather", model="gpt-4",
             input_tokens=100, output_tokens=50, cost=0.01, duration_ms=200,
         )

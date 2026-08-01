@@ -20,8 +20,9 @@ def _check_groq_reachable() -> bool:
     from dotenv import load_dotenv
 
     load_dotenv()
-    from groq import Groq
     import os
+
+    from groq import Groq
     try:
         client = Groq(api_key=os.environ.get("GROQ_API_KEY", ""))
         client.chat.completions.create(
