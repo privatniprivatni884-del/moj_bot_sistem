@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
 from src.models.child import Employee
+from src.services.registry_client import send_event_to_father
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -29,11 +31,18 @@ async def cmd_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     args = context.args
     if len(args) < 1:
-        await update.message.reply_text("Koristite: /dodaj_zaposlenog <ime> [@telegram_id]")
+        await update.message.reply_text(
+            "Koristite: /dodaj_zaposlenog <ime> [telegram_id]\n\n"
+            "Telegram ID je broj koji zaposleni može da vam pošalje.\n"
+            "On ga dobija tako što napiše /start ovom botu, a vi zatim pošaljete njegov ID."
+        )
         return
 
     name = args[0]
-    telegram_id = int(args[1]) if len(args) > 1 else None
+    telegram_id = int(args[1]) if len(args) > 1 and args[1].lstrip("-").isdigit() else None
+    invite_code = None
+    if telegram_id is None:
+        invite_code = secrets.token_urlsafe(24)
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -54,11 +63,60 @@ async def cmd_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             owner_id=owner_obj.id,
             name=name,
             telegram_id=telegram_id,
+            invite_code=invite_code,
         )
         session.add(emp)
         await session.commit()
 
-    await update.message.reply_text(f"Zaposleni {name} je dodat.")
+    reply = f"Zaposleni {name} je dodat."
+
+    await send_event_to_father(
+        context.bot_data.get("_bot_id", "config"),
+        "employee_added",
+        {"employee_name": name, "via_invite": telegram_id is None},
+    )
+
+    if telegram_id:
+        try:
+            bot_username = context.bot.username or "SalonLepote_bot"
+            bot_name = context.bot.first_name or "Bot"
+            bot_link = f"https://t.me/{bot_username}"
+            await context.bot.send_message(
+                chat_id=telegram_id,
+                text=f"🌟 Dobro došli!\n\n"
+                     f"Dodati ste kao pružalac usluge — {bot_name}!\n\n"
+                     f"👉 {bot_link}\n\n"
+                     "Kliknite na link i pokrenite /start da biste videli svoj meni.\n\n"
+                     "Ako niste sigurni, ja ću vas provesti kroz meni konfiguracije!",
+            )
+            reply += "\n\n📨 Obaveštenje poslato zaposlenom."
+        except Exception as exc:
+            logger.warning(
+                "Failed to notify employee %s: %s",
+                telegram_id,
+                exc,
+                exc_info=True,
+            )
+            reply += (
+                "\n\n⚠️ Zaposleni je dodat, ali obaveštenje nije stiglo. "
+                "Proverite da li je zaposleni pokrenuo /start kod bota i da li "
+                "je Telegram ID tačan."
+            )
+    else:
+        bot_username = context.bot.username or "SalonLepote_bot"
+        reply += (
+            "\n\n📨 Podelite ovaj link radniku:\n"
+            f"https://t.me/{bot_username}?start=zaposleni_{invite_code}"
+        )
+
+    reply += (
+        "\nSledeći korak: povežite zaposlenog sa uslugama koje pruža.\n"
+        "Koristite: /dodaj_uslugu_zaposlenom <id_zaposlenog> <id_usluge>\n\n"
+        "Takođe možete:\n"
+        "/radno_vreme — podesite radno vreme\n"
+        "/pomoc — lista svih komandi"
+    )
+    await update.message.reply_text(reply)
 
 
 async def cmd_remove_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

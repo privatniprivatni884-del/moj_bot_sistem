@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -68,6 +69,7 @@ def _mock_session_with_owner(owner_result=True, first_result=None, scalar_result
         m.scalars.return_value.all.return_value = scalar_result
         results.append(m)
 
+    session.add = MagicMock()
     session.execute = AsyncMock(side_effect=results)
     return session
 
@@ -85,9 +87,8 @@ class TestCmdAddEmployee:
         mock_context.args = []
         mock_load.return_value = mock_cfg
         await cmd_add_employee(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Koristite: /dodaj_zaposlenog <ime> [@telegram_id]"
-        )
+        reply = mock_update.message.reply_text.call_args[0][0]
+        assert "Koristite: /dodaj_zaposlenog <ime>" in reply
 
     @patch("src.handlers.employees.load_config")
     async def test_adds_employee_without_telegram(
@@ -101,11 +102,77 @@ class TestCmdAddEmployee:
 
         await cmd_add_employee(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_with("Zaposleni Milena je dodat.")
+        reply = mock_update.message.reply_text.call_args[0][0]
+        assert reply.startswith("Zaposleni Milena je dodat.")
         session.add.assert_called_once()
         added = session.add.call_args[0][0]
         assert added.name == "Milena"
         assert added.telegram_id is None
+        assert added.invite_code
+
+    @patch("src.handlers.employees.load_config")
+    async def test_adds_employee_without_telegram_shows_invite_link(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_context.args = ["Milena"]
+        mock_load.return_value = mock_cfg
+        mock_update._mock_ctx = mock_context
+        session = _mock_session_with_owner(owner_result=True)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        await cmd_add_employee(mock_update, mock_context)
+
+        reply = mock_update.message.reply_text.call_args[0][0]
+        assert "?start=zaposleni_" in reply
+        assert "t.me/" in reply
+
+    @patch("src.handlers.employees.load_config")
+    async def test_add_employee_without_telegram_emits_event(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_context.args = ["Milena"]
+        mock_load.return_value = mock_cfg
+        session = _mock_session_with_owner(owner_result=True)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with (
+            patch(
+                "src.handlers.employees.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ) as mock_event,
+        ):
+            await cmd_add_employee(mock_update, mock_context)
+
+        mock_event.assert_awaited_once_with("test_bot", "employee_added", {
+            "employee_name": "Milena",
+            "via_invite": True,
+        })
+
+    @patch("src.handlers.employees.load_config")
+    async def test_add_employee_with_telegram_emits_event(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_context.args = ["Petar", "98765"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot.send_message = AsyncMock()
+        session = _mock_session_with_owner(owner_result=True)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with (
+            patch(
+                "src.handlers.employees.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ) as mock_event,
+        ):
+            await cmd_add_employee(mock_update, mock_context)
+
+        mock_event.assert_awaited_once_with("test_bot", "employee_added", {
+            "employee_name": "Petar",
+            "via_invite": False,
+        })
 
     @patch("src.handlers.employees.load_config")
     async def test_adds_employee_with_telegram(
@@ -119,7 +186,8 @@ class TestCmdAddEmployee:
 
         await cmd_add_employee(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_with("Zaposleni Petar je dodat.")
+        reply = mock_update.message.reply_text.call_args[0][0]
+        assert reply.startswith("Zaposleni Petar je dodat.")
         added = session.add.call_args[0][0]
         assert added.name == "Petar"
         assert added.telegram_id == 98765
@@ -141,6 +209,70 @@ class TestCmdAddEmployee:
         mock_context.bot_data["_sessionmaker"] = sm
         await cmd_add_employee(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
+
+    @patch("src.handlers.employees.load_config")
+    async def test_add_employee_send_notification_success(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_context.args = ["Petar", "98765"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot.send_message = AsyncMock()
+        session = _mock_session_with_owner(owner_result=True)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        await cmd_add_employee(mock_update, mock_context)
+
+        mock_context.bot.send_message.assert_awaited_once()
+        _, kwargs = mock_context.bot.send_message.await_args
+        assert kwargs["chat_id"] == 98765
+        reply = mock_update.message.reply_text.call_args[0][0]
+        assert "Obaveštenje poslato" in reply
+
+    @patch("src.handlers.employees.load_config")
+    async def test_add_employee_notification_failure_logs_and_informs(
+        self, mock_load, mock_update, mock_context, mock_cfg, caplog
+    ):
+        mock_context.args = ["Petar", "98765"]
+        mock_load.return_value = mock_cfg
+        mock_context.bot.send_message = AsyncMock(
+            side_effect=Exception("bot cannot initiate conversation")
+        )
+        session = _mock_session_with_owner(owner_result=True)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with caplog.at_level(logging.WARNING, logger="src.handlers.employees"):
+            await cmd_add_employee(mock_update, mock_context)
+
+        reply = mock_update.message.reply_text.call_args[0][0]
+        assert "obaveštenje nije stiglo" in reply
+        assert "/start" in reply
+
+        records = [
+            r
+            for r in caplog.records
+            if r.name == "src.handlers.employees"
+            and r.getMessage().startswith("Failed to notify employee 98765")
+        ]
+        assert records, "logger.warning nije pozvan za neuspeh notifikacije"
+        assert records[0].exc_info is not None
+
+    @patch("src.handlers.employees.load_config")
+    async def test_add_employee_without_telegram_shows_invite_guidance(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_context.args = ["Milena"]
+        mock_load.return_value = mock_cfg
+        session = _mock_session_with_owner(owner_result=True)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        await cmd_add_employee(mock_update, mock_context)
+
+        reply = mock_update.message.reply_text.call_args[0][0]
+        assert "Podelite ovaj link radniku" in reply
+        assert "https://t.me/" in reply
 
 
 class TestCmdRemoveEmployee:
