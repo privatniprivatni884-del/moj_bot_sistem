@@ -180,11 +180,13 @@ class TestLocationPicker:
         mock_load.return_value = mock_cfg
         session = AsyncMock()
         session.__aenter__.return_value = session
+        mock_owner = MagicMock()
+        mock_owner.accepts_online_payment = False
         owner_result = MagicMock()
-        owner_result.scalar_one_or_none.return_value = MagicMock()
+        owner_result.scalar_one_or_none.return_value = mock_owner
         svc_result = MagicMock()
         svc_result.scalar_one_or_none.return_value = MagicMock()
-        session.execute = AsyncMock(side_effect=[owner_result, svc_result])
+        session.execute = AsyncMock(side_effect=[owner_result, svc_result, MagicMock(scalar_one_or_none=MagicMock(return_value=None))])
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.bot.send_document = AsyncMock()
