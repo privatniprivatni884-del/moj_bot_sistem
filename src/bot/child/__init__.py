@@ -5,6 +5,7 @@ import logging
 
 from src.bot.child.handlers import (  # noqa: F401
     CLIENT_KEYBOARD,
+    EMPLOYEE_KEYBOARD,
     MENU_HANDLERS,
     OWNER_KEYBOARD,
     SCOPE_KEY,

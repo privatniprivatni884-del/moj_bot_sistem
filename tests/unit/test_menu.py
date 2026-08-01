@@ -41,6 +41,18 @@ class TestKeyboards:
         texts = _collect_keyboard_texts(CLIENT_KEYBOARD)
         assert texts == CLIENT_BUTTONS
 
+    def test_employee_keyboard_has_expected_buttons(self):
+        from src.bot.child import EMPLOYEE_KEYBOARD
+
+        texts = _collect_keyboard_texts(EMPLOYEE_KEYBOARD)
+        assert texts == {"🗓 Moj raspored", "📅 Moji termini"}
+
+    def test_employee_buttons_in_menu_handlers(self):
+        from src.bot.child import EMPLOYEE_KEYBOARD
+
+        for t in _collect_keyboard_texts(EMPLOYEE_KEYBOARD):
+            assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
+
     def test_all_keyboard_buttons_in_menu_handlers(self):
         owner = _collect_keyboard_texts(OWNER_KEYBOARD)
         client = _collect_keyboard_texts(CLIENT_KEYBOARD)
@@ -49,8 +61,12 @@ class TestKeyboards:
             assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
 
     def test_all_menu_handlers_have_corresponding_keyboard_button(self):
-        all_texts = _collect_keyboard_texts(OWNER_KEYBOARD) | _collect_keyboard_texts(
-            CLIENT_KEYBOARD
+        from src.bot.child import EMPLOYEE_KEYBOARD
+
+        all_texts = (
+            _collect_keyboard_texts(OWNER_KEYBOARD)
+            | _collect_keyboard_texts(CLIENT_KEYBOARD)
+            | _collect_keyboard_texts(EMPLOYEE_KEYBOARD)
         )
         for t in MENU_HANDLERS:
             assert t in all_texts, f"{t} in MENU_HANDLERS but not in any keyboard"

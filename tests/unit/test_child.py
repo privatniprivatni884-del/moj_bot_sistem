@@ -44,6 +44,137 @@ class TestGetScope:
         scope = _get_scope(update, 123)
         assert scope == UserScope.CLIENT
 
+    @pytest.fixture
+    def start_context(self):
+        update = MagicMock()
+        update.message.reply_text = AsyncMock()
+        update.effective_user.id = 456
+        update.effective_user.first_name = "Milena"
+        context = MagicMock()
+        context.args = []
+        context.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None, "_owner_id": 123}
+        context.user_data = {}
+        return update, context
+
+    @patch("src.bot.child.load_config")
+    async def test_start_greets_owner(self, mock_load, start_context):
+        from src.bot.child import OWNER_KEYBOARD, start
+
+        update, context = start_context
+        update.effective_user.id = 123
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await start(update, context)
+        args, kwargs = update.message.reply_text.call_args
+        assert "vlasnik" in args[0]
+        assert kwargs["reply_markup"] is OWNER_KEYBOARD
+
+    @patch("src.bot.child.load_config")
+    async def test_start_greets_employee(self, mock_load, start_context):
+        from src.bot.child import EMPLOYEE_KEYBOARD, start
+
+        update, context = start_context
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")):
+            await start(update, context)
+        args, kwargs = update.message.reply_text.call_args
+        assert "zaposleni" in args[0]
+        assert kwargs["reply_markup"] is EMPLOYEE_KEYBOARD
+
+    @patch("src.bot.child.load_config")
+    async def test_start_greets_client(self, mock_load, start_context):
+        from src.bot.child import CLIENT_KEYBOARD, start
+
+        update, context = start_context
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")):
+            await start(update, context)
+        args, kwargs = update.message.reply_text.call_args
+        assert "Izaberite opciju" in args[0]
+        assert kwargs["reply_markup"] is CLIENT_KEYBOARD
+
+    @patch("src.bot.child.load_config")
+    async def test_start_activates_employee_invite(self, mock_load, start_context):
+        from src.bot.child import EMPLOYEE_KEYBOARD, start
+
+        update, context = start_context
+        context.args = ["zaposleni_abc123"]
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+
+        emp = MagicMock()
+        emp.telegram_id = None
+        emp.name = "Milena"
+        emp.invite_code = "abc123"
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = emp
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=result)
+        session.commit = AsyncMock()
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context.bot_data["_sessionmaker"] = sm
+
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
+            patch("sqlalchemy.select"),
+            patch(
+                "src.bot.child.handlers.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ) as mock_event,
+        ):
+            await start(update, context)
+
+        assert emp.telegram_id == 456
+        assert emp.invite_code is None
+        session.commit.assert_awaited_once()
+        args, kwargs = update.message.reply_text.call_args
+        assert "zaposleni" in args[0]
+        assert kwargs["reply_markup"] is EMPLOYEE_KEYBOARD
+        mock_event.assert_awaited_once_with("test_bot", "employee_invite_activated", {
+            "employee_name": "Milena",
+            "telegram_id": 456,
+        })
+
+    @patch("src.bot.child.load_config")
+    async def test_start_unknown_invite_code_logs_warning(self, mock_load, start_context, caplog):
+        import logging
+
+        from src.bot.child import CLIENT_KEYBOARD, start
+
+        update, context = start_context
+        context.args = ["zaposleni_nepoznat"]
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context.bot_data["_sessionmaker"] = sm
+
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("sqlalchemy.select"),
+            caplog.at_level(logging.WARNING, logger="src.bot.child.handlers"),
+        ):
+            await start(update, context)
+
+        args, kwargs = update.message.reply_text.call_args
+        assert "Izaberite opciju" in args[0]
+        assert kwargs["reply_markup"] is CLIENT_KEYBOARD
+        assert any("invite" in r.getMessage().lower() for r in caplog.records)
+
 
 class TestShowServices:
     @pytest.fixture

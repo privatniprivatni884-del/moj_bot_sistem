@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+import logging
+
+from sqlalchemy import select
 from telegram import ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 import src.bot.child as _child
+from src.models.child import Employee
 from src.services.auth import UserScope, resolve_scope
+from src.services.guidance import resolve_role
+from src.services.registry_client import send_event_to_father
+
+logger = logging.getLogger(__name__)
 
 OWNER_KEYBOARD = ReplyKeyboardMarkup(
     [
@@ -19,6 +27,13 @@ CLIENT_KEYBOARD = ReplyKeyboardMarkup(
     [
         ["📋 Usluge", "📅 Zakaži termin"],
         ["❌ Otkaži termin"],
+    ],
+    resize_keyboard=True,
+)
+
+EMPLOYEE_KEYBOARD = ReplyKeyboardMarkup(
+    [
+        ["🗓 Moj raspored", "📅 Moji termini"],
     ],
     resize_keyboard=True,
 )
@@ -56,27 +71,65 @@ async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_
     await start_owner_wizard(update, context)
 
 
+async def _activate_employee_invite(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, code: str
+) -> None:
+    sm = context.bot_data.get("_sessionmaker")
+    user = update.effective_user
+    if not sm or not user:
+        return
+
+    async with sm() as session:
+        result = await session.execute(
+            select(Employee).where(Employee.invite_code == code)
+        )
+        emp = result.scalar_one_or_none()
+        if not emp:
+            logger.warning("Unknown or used employee invite code: %s", code)
+            return
+        if emp.telegram_id is None:
+            emp.telegram_id = user.id
+        emp.invite_code = None
+        await session.commit()
+        employee_name = emp.name
+
+    await send_event_to_father(
+        context.bot_data.get("_bot_id", "config"),
+        "employee_invite_activated",
+        {"employee_name": employee_name, "telegram_id": user.id},
+    )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
-    scope = _get_scope(update, cfg.bot.owner_id)
+    owner_id = context.bot_data.get("_owner_id") or cfg.bot.owner_id
+    scope = _get_scope(update, owner_id)
     _store_scope(context, scope)
 
+    if context.args and context.args[0].startswith("zaposleni_"):
+        code = context.args[0][len("zaposleni_"):]
+        await _activate_employee_invite(update, context, code)
+
+    role = await resolve_role(update, context)
     user = update.effective_user
     name = user.first_name if user else ""
 
-    if scope == UserScope.OWNER:
+    if role == "owner":
         await update.message.reply_text(
             f"Dobrodošli {name}! (vlasnik)",
             reply_markup=OWNER_KEYBOARD,
+        )
+        await _maybe_start_onboarding(update, context)
+    elif role == "employee":
+        await update.message.reply_text(
+            f"Dobrodošli {name}! (zaposleni)",
+            reply_markup=EMPLOYEE_KEYBOARD,
         )
     else:
         await update.message.reply_text(
             "Dobrodošli! Izaberite opciju:",
             reply_markup=CLIENT_KEYBOARD,
         )
-
-    if scope == UserScope.OWNER:
-        await _maybe_start_onboarding(update, context)
 
 
 async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -104,6 +157,8 @@ MENU_HANDLERS: dict[str, str | None] = {
     "🛠 Usluge": None,
     "📊 Izveštaji": None,
     "⚙️ Podešavanja": None,
+    "🗓 Moj raspored": None,
+    "📅 Moji termini": None,
 }
 
 
