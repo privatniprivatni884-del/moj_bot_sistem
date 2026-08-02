@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from src.config import load_config
 from src.decorators import require_owner
 from src.services.reporter import generate_daily_report
 

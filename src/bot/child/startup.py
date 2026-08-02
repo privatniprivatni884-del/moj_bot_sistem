@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 
-from sqlalchemy import text as sa_text
 from telegram.ext import Application
 
 import src.bot.child as _child

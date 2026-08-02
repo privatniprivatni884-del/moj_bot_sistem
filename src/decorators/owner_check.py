@@ -10,7 +10,7 @@ from src.config import load_config
 
 def require_owner(func: Callable) -> Callable:
     """Decorator that ensures only the owner can execute the handler.
-    
+
     Usage:
         @require_owner
         async def my_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -23,13 +23,13 @@ def require_owner(func: Callable) -> Callable:
             if update.message:
                 await update.message.reply_text("Nije moguće identifikovati korisnika.")
             return
-        
+
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         if user.id != cfg.bot.owner_id:
             if update.message:
                 await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
             return
-        
+
         return await func(update, context, *args, **kwargs)
-    
+
     return wrapper

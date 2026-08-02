@@ -38,7 +38,7 @@ async def test_rejects_non_owner():
     update = _make_update(owner_id=999)
     context = _make_context()
 
-    with patch("src.handlers.report.load_config", return_value=_make_cfg(owner_id=1)), patch("src.decorators.owner_check.load_config", return_value=_make_cfg(owner_id=1)):
+    with patch("src.decorators.owner_check.load_config", return_value=_make_cfg(owner_id=1)):
         await cmd_daily_report(update, context)
 
     update.message.reply_text.assert_awaited_once_with("Samo vlasnik može da koristi ovu komandu.")
@@ -48,7 +48,7 @@ async def test_errors_without_db():
     update = _make_update()
     context = _make_context(sessionmaker=None, owner_db_id=None)
 
-    with patch("src.handlers.report.load_config", return_value=_make_cfg()), patch("src.decorators.owner_check.load_config", return_value=_make_cfg()):
+    with patch("src.decorators.owner_check.load_config", return_value=_make_cfg()):
         await cmd_daily_report(update, context)
 
     update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
@@ -59,7 +59,6 @@ async def test_handles_string_report():
     context = _make_context(sessionmaker=MagicMock())
 
     with (
-        patch("src.handlers.report.load_config", return_value=_make_cfg()),
         patch("src.decorators.owner_check.load_config", return_value=_make_cfg()),
         patch(
             "src.handlers.report.generate_daily_report",
@@ -83,7 +82,6 @@ async def test_sends_report_to_owner():
     context = _make_context(sessionmaker=MagicMock(), bot_id="test-bot")
 
     with (
-        patch("src.handlers.report.load_config", return_value=_make_cfg()),
         patch("src.decorators.owner_check.load_config", return_value=_make_cfg()),
         patch(
             "src.handlers.report.generate_daily_report",
