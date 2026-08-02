@@ -120,7 +120,8 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     notified = await _auto_notify_interested(sm, owner_id, name, context)
 
-    msg = f"Usluga dodata:\n📌 {name}\n⏱ {duration} min\n💰 {price:.2f}"
+    service_id = service.id
+    msg = f"Usluga dodata:\n📌 {name} (ID: {service_id})\n⏱ {duration} min\n💰 {price:.2f}"
     if notified:
         msg += f"\n\nObavešteno {notified} klijenata koji su tražili ovu uslugu."
     await update.message.reply_text(msg)

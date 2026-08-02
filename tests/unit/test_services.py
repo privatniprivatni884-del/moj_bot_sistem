@@ -129,6 +129,33 @@ class TestCmdAddService:
         assert "Usluga dodata" in msg
         assert "Obavešteno" not in msg
 
+    async def test_add_service_reply_includes_id(self):
+        owner_r = _make_owner_result(1)
+        dup_r = MagicMock()
+        dup_r.scalar_one_or_none.return_value = None
+        unmet_r = _make_unmet_result()
+
+        cm1, _ = _make_session(owner_r)
+        cm2, s2 = _make_session(dup_r)
+        cm3, s3 = _make_session(unmet_r)
+
+        async def _commit_populates_id():
+            s2.add.call_args[0][0].id = 42
+
+        s2.commit = AsyncMock(side_effect=_commit_populates_id)
+
+        sm = MagicMock()
+        sm.side_effect = [cm1, cm2, cm3]
+
+        update, context = _make_update(
+            user_id=5718409587, text="/dodaj_usluga", args=["Farbanje", "60", "35"]
+        )
+        context.bot_data["_sessionmaker"] = sm
+
+        await cmd_add_service(update, context)
+        msg = update.message.reply_text.call_args[0][0]
+        assert "(ID: 42)" in msg
+
     async def test_adds_service_auto_notifies_interested(self):
         owner_r = _make_owner_result(1)
         dup_r = MagicMock()
