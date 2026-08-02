@@ -198,17 +198,24 @@ async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TY
         return
 
 
+async def _send_reply(reply_target, text: str, reply_markup=None) -> None:
+    if hasattr(reply_target, "edit_message_text"):
+        await reply_target.edit_message_text(text, reply_markup=reply_markup)
+    else:
+        await reply_target.reply_text(text, reply_markup=reply_markup)
+
+
 async def _render_service_picker(reply_target, context, state) -> None:
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     if not sm:
-        await reply_target.edit_message_text("Greška: baza nije dostupna.")
+        await _send_reply(reply_target, "Greška: baza nije dostupna.")
         return
     async with sm() as session:
         owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
-            await reply_target.edit_message_text("Greška: vlasnik nije pronađen.")
+            await _send_reply(reply_target, "Greška: vlasnik nije pronađen.")
             return
         result = await session.execute(
             select(Service).where(Service.owner_id == owner_obj.id, Service.is_active)
@@ -224,10 +231,7 @@ async def _render_service_picker(reply_target, context, state) -> None:
     buttons.append([InlineKeyboardButton("✅ Primeni", callback_data="promo_svc_done")])
     buttons.append([InlineKeyboardButton("❌ Otkazi", callback_data="promo_discount:cancel")])
     text = "Izaberite usluge za promociju:"
-    if hasattr(reply_target, "edit_message_text"):
-        await reply_target.edit_message_text(text, reply_markup=InlineKeyboardMarkup(buttons))
-    else:
-        await reply_target.reply_text(text, reply_markup=InlineKeyboardMarkup(buttons))
+    await _send_reply(reply_target, text, reply_markup=InlineKeyboardMarkup(buttons))
 
 
 async def _confirm_promotion(query, context, state) -> None:
