@@ -28,12 +28,13 @@ def test_create_backup_creates_file(tmp_path):
     )
 
     backup_dir = tmp_path / "backups"
+    fake_now = MagicMock()
+    fake_now.strftime.return_value = "20260721_120000"
     with (
         patch("src.services.backup.BACKUP_DIR", backup_dir),
         patch("src.services.backup.subprocess.run") as mock_run,
-        patch("src.services.backup.datetime") as mock_dt,
+        patch("src.services.backup.now_aware", return_value=fake_now),
     ):
-        mock_dt.now.return_value.strftime.return_value = "20260721_120000"
         path = create_backup(db)
 
     assert isinstance(path, Path)
@@ -100,12 +101,13 @@ def test_create_backup_fails_gracefully(tmp_path):
     )
 
     backup_dir = tmp_path / "backups"
+    fake_now = MagicMock()
+    fake_now.strftime.return_value = "20260721_120000"
     with (
         patch("src.services.backup.BACKUP_DIR", backup_dir),
         patch("src.services.backup.subprocess.run", side_effect=Exception("pg_dump not found")),
-        patch("src.services.backup.datetime") as mock_dt,
+        patch("src.services.backup.now_aware", return_value=fake_now),
     ):
-        mock_dt.now.return_value.strftime.return_value = "20260721_120000"
         with pytest.raises(Exception, match="pg_dump not found"):
             create_backup(db)
 
@@ -120,12 +122,13 @@ def test_backup_schema_creates_file(tmp_path):
     )
 
     backup_dir = tmp_path / "backups"
+    fake_now = MagicMock()
+    fake_now.strftime.return_value = "20260721_120000"
     with (
         patch("src.services.backup.BACKUP_DIR", backup_dir),
         patch("src.services.backup.subprocess.run") as mock_run,
-        patch("src.services.backup.datetime") as mock_dt,
+        patch("src.services.backup.now_aware", return_value=fake_now),
     ):
-        mock_dt.now.return_value.strftime.return_value = "20260721_120000"
         path = backup_schema(db, "child_bot_1", "test-bot")
 
     assert isinstance(path, Path)

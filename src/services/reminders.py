@@ -4,11 +4,14 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
+from src.config import load_config
 from src.models.child import Appointment
+from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -33,7 +36,9 @@ async def check_and_send_reminders(app: Application) -> None:
     if not sm:
         return
 
-    now = datetime.now()
+    cfg = load_config(app.bot_data.get("_bot_id", "config"))
+    tz = ZoneInfo(cfg.bot.timezone)
+    now = now_aware(cfg.bot.timezone)
     async with sm() as session:
         result = await session.execute(
             select(Appointment)
@@ -49,7 +54,7 @@ async def check_and_send_reminders(app: Application) -> None:
     for apt in appointments:
         if not apt.client_telegram_id:
             continue
-        apt_dt = datetime.combine(apt.appointment_date, apt.start_time)
+        apt_dt = datetime.combine(apt.appointment_date, apt.start_time, tzinfo=tz)
         service_name = apt.service.name if apt.service else "Usluga"
 
         # 24h reminder

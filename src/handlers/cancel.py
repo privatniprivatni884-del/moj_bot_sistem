@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -12,6 +13,7 @@ from src.config import load_config
 from src.models.child import Appointment
 from src.services.feature_request import log_feature_request
 from src.services.registry_client import send_event_to_father
+from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -50,8 +52,9 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         deadline = cfg.bot.cancel_deadline_min
-        apt_dt = datetime.combine(apt.appointment_date, apt.start_time)
-        now = datetime.now()
+        tz = ZoneInfo(cfg.bot.timezone)
+        apt_dt = datetime.combine(apt.appointment_date, apt.start_time, tzinfo=tz)
+        now = now_aware(cfg.bot.timezone)
         mins_left = (apt_dt - now).total_seconds() / 60
         if mins_left < deadline:
             bot_id = context.bot_data.get("_bot_id")
@@ -166,8 +169,9 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
 
             cfg = load_config(context.bot_data.get("_bot_id", "config"))
             deadline = cfg.bot.cancel_deadline_min
-            apt_dt = datetime.combine(apt.appointment_date, apt.start_time)
-            now = datetime.now()
+            tz = ZoneInfo(cfg.bot.timezone)
+            apt_dt = datetime.combine(apt.appointment_date, apt.start_time, tzinfo=tz)
+            now = now_aware(cfg.bot.timezone)
             mins_left = (apt_dt - now).total_seconds() / 60
             if mins_left < deadline:
                 bot_id = context.bot_data.get("_bot_id")
@@ -189,11 +193,23 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                 await query.edit_message_text(
                     "Ovaj termin se ponavlja. Želite li da otkažete samo ovaj ili "
                     "sve buduće termine?",
-                    reply_markup=InlineKeyboardMarkup([
-                        [InlineKeyboardButton("Samo ovaj", callback_data=f"myapt:recurring_scope:{apt.id}:single")],
-                        [InlineKeyboardButton("Sve buduće", callback_data=f"myapt:recurring_scope:{apt.id}:all")],
-                        [InlineKeyboardButton("❌ Odustani", callback_data="myapt:cancel")],
-                    ]),
+                    reply_markup=InlineKeyboardMarkup(
+                        [
+                            [
+                                InlineKeyboardButton(
+                                    "Samo ovaj",
+                                    callback_data=f"myapt:recurring_scope:{apt.id}:single",
+                                )
+                            ],
+                            [
+                                InlineKeyboardButton(
+                                    "Sve buduće",
+                                    callback_data=f"myapt:recurring_scope:{apt.id}:all",
+                                )
+                            ],
+                            [InlineKeyboardButton("❌ Odustani", callback_data="myapt:cancel")],
+                        ]
+                    ),
                 )
                 return
 
@@ -279,9 +295,7 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                         "recurring_rule_id": apt.recurring_rule_id,
                     },
                 )
-                await query.edit_message_text(
-                    "Svi budući termini u ovoj seriji su otkazani."
-                )
+                await query.edit_message_text("Svi budući termini u ovoj seriji su otkazani.")
 
 
 cancel_handler = CommandHandler("otkazi", cmd_cancel)

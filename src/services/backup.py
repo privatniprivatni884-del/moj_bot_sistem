@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from src.config import DatabaseConfig
+from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -34,7 +34,7 @@ def _schema_name(bot_id: str) -> str:
 
 def create_backup(db: DatabaseConfig) -> Path:
     _ensure_backup_dir()
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = now_aware().strftime("%Y%m%d_%H%M%S")
     backup_path = BACKUP_DIR / f"backup_{timestamp}.sql"
 
     cmd = [
@@ -57,7 +57,7 @@ def create_backup(db: DatabaseConfig) -> Path:
 
 def backup_schema(db: DatabaseConfig, schema: str, label: str = "") -> Path:
     _ensure_backup_dir()
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = now_aware().strftime("%Y%m%d_%H%M%S")
     label_part = f"_{label}" if label else ""
     backup_path = BACKUP_DIR / f"backup_{schema}{label_part}_{timestamp}.sql"
 

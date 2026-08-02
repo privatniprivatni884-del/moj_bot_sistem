@@ -56,6 +56,7 @@ def mock_cfg():
     cfg = MagicMock()
     cfg.bot.cancel_deadline_min = 120
     cfg.bot.owner_id = 8855637769
+    cfg.bot.timezone = "Europe/Belgrade"
     return cfg
 
 

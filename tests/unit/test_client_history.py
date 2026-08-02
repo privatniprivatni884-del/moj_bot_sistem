@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import date, datetime, time, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 from src.models.child import Appointment, ClientHistory
 from src.services.client_history import (
@@ -12,6 +13,10 @@ from src.services.client_history import (
 )
 
 FIXED_NOW = datetime(2026, 7, 21, 10, 0)
+FIXED_NOW_AWARE = datetime(2026, 7, 21, 10, 0, tzinfo=ZoneInfo("Europe/Belgrade"))
+
+_mock_cfg = MagicMock()
+_mock_cfg.bot.timezone = "Europe/Belgrade"
 
 
 class TestUpdateClientHistory:
@@ -20,8 +25,7 @@ class TestUpdateClientHistory:
         session.execute.return_value = MagicMock()
         session.execute.return_value.scalar_one_or_none.return_value = None
 
-        with patch("src.services.client_history.datetime") as mock_dt:
-            mock_dt.now.return_value = FIXED_NOW
+        with patch("src.services.client_history.now_aware", return_value=FIXED_NOW):
             await update_client_history(
                 session,
                 owner_id=1,
@@ -52,8 +56,7 @@ class TestUpdateClientHistory:
         session.execute.return_value = MagicMock()
         session.execute.return_value.scalar_one_or_none.return_value = existing
 
-        with patch("src.services.client_history.datetime") as mock_dt:
-            mock_dt.now.return_value = FIXED_NOW
+        with patch("src.services.client_history.now_aware", return_value=FIXED_NOW):
             await update_client_history(
                 session,
                 owner_id=1,
@@ -155,11 +158,13 @@ class TestCheckNoShows:
         sm.return_value = session
 
         app = MagicMock()
-        app.bot_data = {"_sessionmaker": sm}
+        app.bot_data = {"_sessionmaker": sm, "_bot_id": "test_bot"}
 
-        with patch("src.services.client_history.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(yesterday, time(14, 0))
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(yesterday, time(14, 0), tzinfo=ZoneInfo("Europe/Belgrade"))
+        with (
+            patch("src.services.client_history.now_aware", return_value=fake_now),
+            patch("src.services.client_history.load_config", return_value=_mock_cfg),
+        ):
             await check_no_shows(app)
 
         assert db_apt.status == "no_show"
@@ -177,11 +182,13 @@ class TestCheckNoShows:
         sm.return_value = session
 
         app = MagicMock()
-        app.bot_data = {"_sessionmaker": sm}
+        app.bot_data = {"_sessionmaker": sm, "_bot_id": "test_bot"}
 
-        with patch("src.services.client_history.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0))
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade"))
+        with (
+            patch("src.services.client_history.now_aware", return_value=fake_now),
+            patch("src.services.client_history.load_config", return_value=_mock_cfg),
+        ):
             await check_no_shows(app)
 
         assert apt.status == "confirmed"
@@ -261,11 +268,13 @@ class TestCheckNoShowsExtended:
         sm.return_value = session
 
         app = MagicMock()
-        app.bot_data = {"_sessionmaker": sm}
+        app.bot_data = {"_sessionmaker": sm, "_bot_id": "test_bot"}
 
-        with patch("src.services.client_history.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(yesterday, time(14, 0))
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(yesterday, time(14, 0), tzinfo=ZoneInfo("Europe/Belgrade"))
+        with (
+            patch("src.services.client_history.now_aware", return_value=fake_now),
+            patch("src.services.client_history.load_config", return_value=_mock_cfg),
+        ):
             await check_no_shows(app)
 
         assert db_apt.status == "no_show"
@@ -306,11 +315,13 @@ class TestCheckNoShowsExtended:
         sm.return_value = session
 
         app = MagicMock()
-        app.bot_data = {"_sessionmaker": sm}
+        app.bot_data = {"_sessionmaker": sm, "_bot_id": "test_bot"}
 
-        with patch("src.services.client_history.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(yesterday, time(14, 0))
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(yesterday, time(14, 0), tzinfo=ZoneInfo("Europe/Belgrade"))
+        with (
+            patch("src.services.client_history.now_aware", return_value=fake_now),
+            patch("src.services.client_history.load_config", return_value=_mock_cfg),
+        ):
             await check_no_shows(app)
 
         assert existing_ch.total_no_shows == 3

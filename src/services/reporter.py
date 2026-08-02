@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 
 from src.models.child import Appointment, ClientHistory, FeatureRequest, UnmetDemand
+from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -33,7 +34,7 @@ REPORT_HOUR = 22  # 22:00
 
 async def daily_report_loop(app: Application) -> None:
     while True:
-        now = datetime.now()
+        now = now_aware()
         target = now.replace(hour=REPORT_HOUR, minute=0, second=0, microsecond=0)
         if now > target:
             target += timedelta(days=1)

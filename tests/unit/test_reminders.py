@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from src.services.reminders import check_and_send_reminders, reminder_loop
+
+_mock_cfg = MagicMock()
+_mock_cfg.bot.timezone = "Europe/Belgrade"
 
 
 @pytest.fixture
@@ -31,7 +35,7 @@ def make_apt():
 def _make_app(bot, sm):
     app = MagicMock()
     app.bot = bot
-    app.bot_data = {"_sessionmaker": sm}
+    app.bot_data = {"_sessionmaker": sm, "_bot_id": "test_bot"}
     return app
 
 
@@ -53,11 +57,13 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(future, time(10, 0)) - timedelta(
-                hours=23, minutes=55
-            )
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(future, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
+            hours=23, minutes=55
+        )
+        with (
+            patch("src.services.reminders.now_aware", return_value=fake_now),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+        ):
             await check_and_send_reminders(_make_app(bot, sm))
 
         bot.send_message.assert_awaited_once()
@@ -78,11 +84,13 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
-                hours=1, minutes=55
-            )
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
+            hours=1, minutes=55
+        )
+        with (
+            patch("src.services.reminders.now_aware", return_value=fake_now),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+        ):
             await check_and_send_reminders(_make_app(bot, sm))
 
         bot.send_message.assert_awaited_once()
@@ -107,11 +115,13 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
-                hours=1, minutes=55
-            )
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
+            hours=1, minutes=55
+        )
+        with (
+            patch("src.services.reminders.now_aware", return_value=fake_now),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+        ):
             await check_and_send_reminders(_make_app(bot, sm))
 
         bot.send_message.assert_not_awaited()
@@ -128,11 +138,13 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
-                hours=1, minutes=55
-            )
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
+            hours=1, minutes=55
+        )
+        with (
+            patch("src.services.reminders.now_aware", return_value=fake_now),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+        ):
             await check_and_send_reminders(_make_app(bot, sm))
 
         bot.send_message.assert_not_awaited()
@@ -151,11 +163,13 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        with patch("src.services.reminders.datetime") as mock_dt:
-            mock_dt.now.return_value = datetime.combine(today, time(10, 0)) - timedelta(
-                hours=1, minutes=55
-            )
-            mock_dt.combine.side_effect = datetime.combine
+        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
+            hours=1, minutes=55
+        )
+        with (
+            patch("src.services.reminders.now_aware", return_value=fake_now),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+        ):
             await check_and_send_reminders(_make_app(bot, sm))
 
         bot.send_message.assert_awaited_once()

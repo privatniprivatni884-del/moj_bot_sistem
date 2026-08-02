@@ -4,10 +4,13 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
+from src.config import load_config
 from src.models.child import Appointment, ClientHistory
+from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -33,7 +36,9 @@ async def check_no_shows(app: Application) -> None:
     if not sm:
         return
 
-    cutoff = datetime.now() - timedelta(minutes=NO_SHOW_GRACE_MINUTES)
+    cfg = load_config(app.bot_data.get("_bot_id", "config"))
+    tz = ZoneInfo(cfg.bot.timezone)
+    cutoff = now_aware(cfg.bot.timezone) - timedelta(minutes=NO_SHOW_GRACE_MINUTES)
     async with sm() as session:
         result = await session.execute(
             select(Appointment).where(
@@ -44,7 +49,7 @@ async def check_no_shows(app: Application) -> None:
         candidates = list(result.scalars().all())
 
     for apt in candidates:
-        apt_end = datetime.combine(apt.appointment_date, apt.end_time)
+        apt_end = datetime.combine(apt.appointment_date, apt.end_time, tzinfo=tz)
         if apt_end > cutoff:
             continue
 
@@ -113,7 +118,7 @@ async def update_client_history(
         )
         ch = result.scalar_one_or_none()
 
-    now = datetime.now()
+    now = now_aware()
 
     if ch:
         ch.total_visits += 1
