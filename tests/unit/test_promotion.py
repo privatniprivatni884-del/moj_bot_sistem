@@ -344,6 +344,98 @@ class TestGetActivePromotions:
         assert res == []
 
 
+class TestComputePromoPrice:
+    def test_percent(self):
+        from src.handlers.promotion import _compute_promo_price
+
+        assert _compute_promo_price(20.0, "percent", 10.0) == 18.0
+
+    def test_amount(self):
+        from src.handlers.promotion import _compute_promo_price
+
+        assert _compute_promo_price(20.0, "amount", 5.0) == 15.0
+
+    def test_fixed_price(self):
+        from src.handlers.promotion import _compute_promo_price
+
+        assert _compute_promo_price(20.0, "fixed_price", 12.0) == 12.0
+
+    def test_never_negative(self):
+        from src.handlers.promotion import _compute_promo_price
+
+        assert _compute_promo_price(3.0, "amount", 10.0) == 0.0
+
+    def test_unknown_type_returns_price(self):
+        from src.handlers.promotion import _compute_promo_price
+
+        assert _compute_promo_price(20.0, "unknown", 5.0) == 20.0
+
+
+class TestGetPromoPriceForService:
+    @patch("src.handlers.promotion._get_active_promotions")
+    async def test_returns_computed_price_when_service_matched(self, mock_active):
+        from src.handlers.promotion import _get_promo_price_for_service
+
+        promo = MagicMock()
+        promo.id = 7
+        promo.discount_type = "percent"
+        promo.discount_value = 10.0
+        mock_active.return_value = [promo]
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        matched = MagicMock()
+        matched.all.return_value = [(7, 3)]
+        session.execute = AsyncMock(return_value=matched)
+        sm = MagicMock(return_value=session)
+
+        res = await _get_promo_price_for_service(
+            sm, owner_id=1, service_id=3, service_price=20.0
+        )
+        assert res == 18.0
+        mock_active.assert_awaited_once_with(sm, 1, on_date=None)
+
+    @patch("src.handlers.promotion._get_active_promotions")
+    async def test_returns_none_when_service_not_matched(self, mock_active):
+        from src.handlers.promotion import _get_promo_price_for_service
+
+        promo = MagicMock()
+        promo.id = 7
+        promo.discount_type = "percent"
+        promo.discount_value = 10.0
+        mock_active.return_value = [promo]
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        matched = MagicMock()
+        matched.all.return_value = []
+        session.execute = AsyncMock(return_value=matched)
+        sm = MagicMock(return_value=session)
+
+        res = await _get_promo_price_for_service(
+            sm, owner_id=1, service_id=99, service_price=20.0
+        )
+        assert res is None
+
+    @patch("src.handlers.promotion._get_active_promotions")
+    async def test_returns_none_without_active_promotions(self, mock_active):
+        from src.handlers.promotion import _get_promo_price_for_service
+
+        mock_active.return_value = []
+        res = await _get_promo_price_for_service(
+            MagicMock(), owner_id=1, service_id=3, service_price=20.0
+        )
+        assert res is None
+
+    async def test_returns_none_without_sessionmaker(self):
+        from src.handlers.promotion import _get_promo_price_for_service
+
+        res = await _get_promo_price_for_service(
+            None, owner_id=1, service_id=3, service_price=20.0
+        )
+        assert res is None
+
+
 class TestHandlerTypes:
     def test_handler_types(self):
         assert isinstance(promotion_handler, CommandHandler)

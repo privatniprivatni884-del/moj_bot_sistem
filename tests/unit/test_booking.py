@@ -148,6 +148,55 @@ class TestHandleBookingCallback:
         args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
         assert "Potvrda" in args
 
+    @patch("src.handlers.promotion._get_promo_price_for_service", new_callable=AsyncMock)
+    @patch("src.handlers.booking._get_service")
+    @patch("src.handlers.booking._get_owner")
+    @patch("src.handlers.booking.load_config")
+    async def test_select_slot_applies_promo_price(
+        self,
+        mock_load,
+        mock_get_owner,
+        mock_get_svc,
+        mock_promo,
+        mock_update_cb,
+        mock_context,
+        mock_cfg,
+    ):
+        mock_update_cb.callback_query.data = "slot:10:00:00"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_context.user_data["selected_date"] = date.today()
+        mock_load.return_value = mock_cfg
+        owner = MagicMock()
+        owner.id = 1
+        mock_get_owner.return_value = owner
+        db_svc = MagicMock()
+        db_svc.id = 10
+        mock_get_svc.return_value = db_svc
+        mock_promo.return_value = 13.5
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+        await handle_booking_callback(mock_update_cb, mock_context)
+        assert mock_context.user_data["promo_price"] == 13.5
+        args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
+        assert "Cena: 13.5€" in args
+        assert "Promo cena" in args
+
+    @patch("src.handlers.booking.load_config")
+    async def test_select_slot_without_sessionmaker_no_promo(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "slot:10:00:00"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_context.user_data["selected_date"] = date.today()
+        mock_context.bot_data["_sessionmaker"] = None
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        assert mock_context.user_data["promo_price"] is None
+        args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
+        assert "Cena: 15.0€" in args
+        assert "Promo cena" not in args
+
     @patch("src.handlers.booking._confirm_booking")
     async def test_confirm(self, mock_confirm, mock_update_cb, mock_context, mock_cfg):
         mock_update_cb.callback_query.data = "book_confirm"
@@ -895,6 +944,83 @@ class TestConfirmBookingNotifications:
         mock_context.bot.send_document.assert_awaited_once()
         doc_kwargs = mock_context.bot.send_document.await_args[1]
         assert doc_kwargs["chat_id"] == mock_update_cb.effective_chat.id
+
+    @patch("src.handlers.booking.update_client_history")
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_owner")
+    @patch("src.handlers.booking._get_service")
+    async def test_confirm_uses_promo_price_in_history(
+        self, mock_get_svc, mock_get_owner, mock_load, mock_history, mock_update_cb, mock_context, mock_cfg
+    ):
+        from src.handlers.booking import _confirm_booking
+
+        mock_update_cb.callback_query.data = "book_confirm"
+        mock_context.user_data["selected_slot"] = Slot(date.today(), time(10, 0), time(10, 30))
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_context.user_data["selected_employee_id"] = 5
+        mock_context.user_data["promo_price"] = 13.5
+        mock_context.bot.send_document = AsyncMock()
+        mock_context.bot.send_message = AsyncMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+
+        owner, svc, emp, session = _make_confirm_session(
+            emp_telegram_id=111, owner_telegram_id=8855637769
+        )
+        mock_get_owner.return_value = owner
+        mock_get_svc.return_value = svc
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with (
+            patch(
+                "src.handlers.booking.booking_notifications.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ),
+            patch("src.handlers.booking.booking_core.select"),
+        ):
+            await _confirm_booking(mock_update_cb, mock_context)
+
+        call = mock_history.await_args
+        assert call.args[5] == 13.5
+
+    @patch("src.handlers.booking.update_client_history")
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_owner")
+    @patch("src.handlers.booking._get_service")
+    async def test_confirm_without_promo_uses_service_price(
+        self, mock_get_svc, mock_get_owner, mock_load, mock_history, mock_update_cb, mock_context, mock_cfg
+    ):
+        from src.handlers.booking import _confirm_booking
+
+        mock_update_cb.callback_query.data = "book_confirm"
+        mock_context.user_data["selected_slot"] = Slot(date.today(), time(10, 0), time(10, 30))
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_context.user_data["selected_employee_id"] = 5
+        mock_context.bot.send_document = AsyncMock()
+        mock_context.bot.send_message = AsyncMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+
+        owner, svc, emp, session = _make_confirm_session(
+            emp_telegram_id=111, owner_telegram_id=8855637769
+        )
+        mock_get_owner.return_value = owner
+        mock_get_svc.return_value = svc
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with (
+            patch(
+                "src.handlers.booking.booking_notifications.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ),
+            patch("src.handlers.booking.booking_core.select"),
+        ):
+            await _confirm_booking(mock_update_cb, mock_context)
+
+        call = mock_history.await_args
+        assert call.args[5] == mock_cfg.bot.services[0].price
 
 
 class TestHandleBookingCallbackBranching:

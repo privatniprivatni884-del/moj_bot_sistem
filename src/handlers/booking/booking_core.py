@@ -213,8 +213,30 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         total = service.duration_minutes + getattr(service, "buffer_minutes", 0)
         slot_end_dt = datetime.combine(selected_date, slot_time) + timedelta(minutes=total)
         context.user_data["selected_slot"] = Slot(selected_date, slot_time, slot_end_dt.time())
+        context.user_data["promo_price"] = await _resolve_promo_price(
+            context, service, selected_date
+        )
         await _show_confirmation(query, context)
         return
+
+
+async def _resolve_promo_price(context, service_item, on_date) -> float | None:
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        return None
+    cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
+    async with sm() as session:
+        owner = await _booking._get_owner(session, cfg.bot.owner_id)
+        if not owner:
+            return None
+        db_svc = await _booking._get_service(session, owner.id, service_item.name)
+        if not db_svc:
+            return None
+    from src.handlers.promotion import _get_promo_price_for_service
+
+    return await _get_promo_price_for_service(
+        sm, owner.id, db_svc.id, service_item.price, on_date=on_date
+    )
 
 
 async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -276,13 +298,15 @@ async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             if emp_obj:
                 emp_telegram_id = emp_obj.telegram_id
 
+        promo_price = context.user_data.get("promo_price")
+        paid_price = promo_price if promo_price is not None else service_item.price
         await _booking.update_client_history(
             session,
             owner.id,
             user.id if user else None,
             user.full_name if user else "",
             "",
-            service_item.price,
+            paid_price,
         )
         await session.commit()
 

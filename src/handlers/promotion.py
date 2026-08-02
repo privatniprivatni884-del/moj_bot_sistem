@@ -39,6 +39,43 @@ async def _get_active_promotions(
         return list(result.scalars().all())
 
 
+def _compute_promo_price(price: float, discount_type: str, discount_value: float) -> float:
+    if discount_type == "percent":
+        return round(price * (1 - discount_value / 100.0), 2)
+    if discount_type == "amount":
+        return max(0.0, round(price - discount_value, 2))
+    if discount_type == "fixed_price":
+        return round(discount_value, 2)
+    return price
+
+
+async def _get_promo_price_for_service(
+    sm,
+    owner_id: int,
+    service_id: int,
+    service_price: float,
+    on_date: date | None = None,
+) -> float | None:
+    if not sm:
+        return None
+    promos = await _get_active_promotions(sm, owner_id, on_date=on_date)
+    if not promos:
+        return None
+    async with sm() as session:
+        promo_ids = [p.id for p in promos]
+        result = await session.execute(
+            select(PromotionService.service_id).where(
+                PromotionService.promotion_id.in_(promo_ids),
+                PromotionService.service_id == service_id,
+            )
+        )
+        matched = result.all()
+    if not matched:
+        return None
+    promo = promos[0]
+    return _compute_promo_price(service_price, promo.discount_type, promo.discount_value)
+
+
 def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     return cfg.bot.owner_id
