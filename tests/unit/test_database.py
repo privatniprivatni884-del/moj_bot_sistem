@@ -101,3 +101,39 @@ class TestCloseAll:
         engine_mock.dispose.assert_awaited_once()
         assert len(_engines) == 0
         assert len(_sessionmakers) == 0
+
+
+class TestKeyingBySchema:
+    def test_engines_distinct_per_schema_same_url(self):
+        cfg_a = _make_cfg()
+        cfg_b = _make_cfg().model_copy(update={"db_schema": "other_schema"})
+        e_a = get_engine(cfg_a)
+        e_b = get_engine(cfg_b)
+        assert e_a is not e_b
+
+    def test_engines_cached_same_schema(self):
+        cfg = _make_cfg()
+        assert get_engine(cfg) is get_engine(cfg)
+
+    def test_sessionmakers_distinct_per_schema_same_url(self):
+        cfg_a = _make_cfg()
+        cfg_b = _make_cfg().model_copy(update={"db_schema": "other_schema"})
+        sm_a = get_sessionmaker(cfg_a)
+        sm_b = get_sessionmaker(cfg_b)
+        assert sm_a is not sm_b
+
+
+class TestSetConnectSearchPath:
+    def test_quotes_schema_and_executes(self):
+        from src.database import _set_connect_search_path
+
+        dbapi_conn = MagicMock()
+        engine = MagicMock()
+        engine.dialect.identifier_preparer.quote_schema.return_value = '"frizer_e276ed25"'
+
+        _set_connect_search_path(dbapi_conn, engine, "frizer_e276ed25")
+
+        dbapi_conn._connection.execute.assert_called_once_with(
+            'SET search_path TO "frizer_e276ed25"'
+        )
+        dbapi_conn.await_.assert_called_once()

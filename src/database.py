@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -13,18 +14,35 @@ _engines: dict[str, AsyncEngine] = {}
 _sessionmakers: dict[str, async_sessionmaker[AsyncSession]] = {}
 
 
+def _engine_key(cfg: DatabaseConfig) -> str:
+    return f"{cfg.url}|{cfg.db_schema}"
+
+
+def _set_connect_search_path(dbapi_conn, engine: AsyncEngine, schema: str) -> None:
+    quoted = engine.dialect.identifier_preparer.quote_schema(schema)
+    dbapi_conn.await_(dbapi_conn._connection.execute(f"SET search_path TO {quoted}"))
+
+
 def get_engine(cfg: DatabaseConfig) -> AsyncEngine:
-    if cfg.url not in _engines:
+    key = _engine_key(cfg)
+    if key not in _engines:
         engine = create_async_engine(cfg.url, echo=False, pool_size=5, max_overflow=10)
-        _engines[cfg.url] = engine
-    return _engines[cfg.url]
+        engine_schema = cfg.db_schema
+
+        @event.listens_for(engine.sync_engine, "connect")
+        def _apply_search_path(dbapi_conn, connection_record):
+            _set_connect_search_path(dbapi_conn, engine, engine_schema)
+
+        _engines[key] = engine
+    return _engines[key]
 
 
 def get_sessionmaker(cfg: DatabaseConfig) -> async_sessionmaker[AsyncSession]:
-    if cfg.url not in _sessionmakers:
+    key = _engine_key(cfg)
+    if key not in _sessionmakers:
         engine = get_engine(cfg)
-        _sessionmakers[cfg.url] = async_sessionmaker(engine, expire_on_commit=False)
-    return _sessionmakers[cfg.url]
+        _sessionmakers[key] = async_sessionmaker(engine, expire_on_commit=False)
+    return _sessionmakers[key]
 
 
 async def get_session(cfg: DatabaseConfig) -> AsyncSession:
