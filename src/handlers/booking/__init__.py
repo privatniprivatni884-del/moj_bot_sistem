@@ -3,12 +3,12 @@ from __future__ import annotations
 from src.config import load_config  # noqa: F401
 from src.handlers.booking.booking_core import (  # noqa: F401
     _confirm_booking,
-    _generate_ics,
-    _show_confirmation,
     booking_callback_handler,
     handle_booking_callback,
     show_services_for_booking,
 )
+from src.handlers.booking.booking_notifications import _generate_ics  # noqa: F401
+from src.handlers.booking.booking_utils import _show_confirmation  # noqa: F401
 from src.handlers.booking.keyboards import (  # noqa: F401
     _back_data,
     _build_confirm_keyboard,

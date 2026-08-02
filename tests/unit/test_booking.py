@@ -744,7 +744,7 @@ class TestConfirmBookingNotifications:
 
         with (
             patch(
-                "src.handlers.booking.booking_core.send_event_to_father",
+                "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ) as mock_event,
             patch("src.handlers.booking.booking_core.select"),
@@ -783,7 +783,7 @@ class TestConfirmBookingNotifications:
 
         with (
             patch(
-                "src.handlers.booking.booking_core.send_event_to_father",
+                "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
             patch("src.handlers.booking.booking_core.select"),
@@ -829,7 +829,7 @@ class TestConfirmBookingNotifications:
 
         with (
             patch(
-                "src.handlers.booking.booking_core.send_event_to_father",
+                "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
             patch("src.handlers.booking.booking_core.select"),
@@ -868,7 +868,7 @@ class TestConfirmBookingNotifications:
 
         with (
             patch(
-                "src.handlers.booking.booking_core.send_event_to_father",
+                "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
             patch("src.handlers.booking.booking_core.select"),

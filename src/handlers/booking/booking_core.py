@@ -2,48 +2,23 @@ from __future__ import annotations
 
 import logging
 import secrets
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from telegram import InputFile, Update
+from telegram import Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 import src.handlers.booking as _booking
+from src.handlers.booking.booking_notifications import _send_booking_notifications
+from src.handlers.booking.booking_utils import _show_confirmation
 from src.models.child import Appointment, Employee
-from src.services.registry_client import send_event_to_father
 from src.services.scheduler import Slot
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger(__name__)
-
-
-def _generate_ics(slot: Slot, service_name: str, location: str) -> str:
-    import zoneinfo
-
-    tz = zoneinfo.ZoneInfo("Europe/Belgrade")
-    dt_start = datetime.combine(slot.day, slot.start).replace(tzinfo=tz)
-    dt_end = datetime.combine(slot.day, slot.end).replace(tzinfo=tz)
-    now_utc = datetime.now(tz).astimezone(timezone.utc)
-    uid = secrets.token_hex(16)
-    return (
-        "BEGIN:VCALENDAR\r\n"
-        "VERSION:2.0\r\n"
-        "PRODID:-//MojBotSistem//Termin//SR\r\n"
-        "CALSCALE:GREGORIAN\r\n"
-        "METHOD:PUBLISH\r\n"
-        "BEGIN:VEVENT\r\n"
-        f"UID:{uid}\r\n"
-        f"DTSTAMP:{now_utc.strftime('%Y%m%dT%H%M%SZ')}\r\n"
-        f"DTSTART:{dt_start.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}\r\n"
-        f"DTEND:{dt_end.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}\r\n"
-        f"SUMMARY:{service_name}\r\n"
-        f"LOCATION:{location or ''}\r\n"
-        "END:VEVENT\r\n"
-        "END:VCALENDAR\r\n"
-    )
 
 
 async def show_services_for_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -236,23 +211,6 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         return
 
 
-async def _show_confirmation(query, context: ContextTypes.DEFAULT_TYPE) -> None:
-    service = context.user_data["selected_service"]
-    slot = context.user_data["selected_slot"]
-    loc_name = context.user_data.get("selected_location")
-    lines = [
-        "Potvrda zakazivanja:",
-        "",
-        f"Usluga: {service.name}",
-        f"Datum: {slot.day.strftime('%d.%m.%Y')}",
-        f"Vreme: {slot.start.strftime('%H:%M')} - {slot.end.strftime('%H:%M')}",
-        f"Cena: {service.price}€",
-    ]
-    if loc_name:
-        lines.append(f"Lokacija: {loc_name}")
-    await query.edit_message_text("\n".join(lines), reply_markup=_booking._build_confirm_keyboard())
-
-
 async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
@@ -322,60 +280,19 @@ async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         await session.commit()
 
-    lines = [
-        "✅ Termin uspešno zakazan!",
-        "",
-        f"Usluga: {service_item.name}",
-        f"Datum: {slot.day.strftime('%d.%m.%Y')}",
-        f"Vreme: {slot.start.strftime('%H:%M')} - {slot.end.strftime('%H:%M')}",
-        f"Cena: {service_item.price}€",
-        "",
-        f"Šifra za otkazivanje: {code}",
-    ]
-    await query.edit_message_text("\n".join(lines))
-
-    loc_name = context.user_data.get("selected_location", "")
-    ics_location = loc_name or cfg.bot.location
-    ics_content = _generate_ics(slot, service_item.name, ics_location)
-    await context.bot.send_document(
-        chat_id=update.effective_chat.id,
-        document=InputFile(ics_content.encode("utf-8"), filename="termin.ics"),
-        caption="Dodajte termin u svoj kalendar.",
-    )
-
-    client_name = user.full_name if user else ""
-    notif = (
-        f"📅 Novi termin:\n"
-        f"{service_item.name} — {slot.day.strftime('%d.%m.%Y')} "
-        f"{slot.start.strftime('%H:%M')}\n"
-        f"Klijent: {client_name}"
-    )
-    recipients = set()
-    if emp_telegram_id:
-        recipients.add(emp_telegram_id)
-    recipients.add(cfg.bot.owner_id)
-    if isinstance(emp_id, int) and not emp_telegram_id:
-        logger.warning(
-            "Appointment %s: assigned employee %s has no telegram_id; owner still notified",
-            appointment.id,
-            emp_id,
-        )
-    for tg in recipients:
-        try:
-            await context.bot.send_message(chat_id=tg, text=notif)
-        except Exception as exc:
-            logger.warning("Failed to notify %s: %s", tg, exc)
-
-    await send_event_to_father(
-        context.bot_data.get("_bot_id", "config"),
-        "appointment_booked",
-        {
-            "service": service_item.name,
-            "date": slot.day.isoformat(),
-            "time": slot.start.strftime("%H:%M"),
-            "employee_name": emp_obj.name if isinstance(emp_id, int) and emp_obj else None,
-            "client_name": client_name,
-        },
+    await _send_booking_notifications(
+        query,
+        context,
+        cfg,
+        slot,
+        service_item,
+        user,
+        code,
+        emp_id,
+        emp_obj,
+        emp_telegram_id,
+        appointment,
+        update.effective_chat.id,
     )
 
     context.user_data.clear()
