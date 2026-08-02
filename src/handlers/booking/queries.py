@@ -169,23 +169,23 @@ async def _get_owner(session: AsyncSession, owner_telegram_id: int) -> Owner | N
 async def _assign_any_employee(
     session: AsyncSession, slot: Slot, service_id: int, owner_id: int
 ) -> int | None:
-    result = await session.execute(
-        select(Employee).where(Employee.owner_id == owner_id, Employee.is_active)
-    )
-    employees: list[Employee] = list(result.scalars().all())
-    for emp in employees:
-        cnt = await session.execute(
-            select(Appointment).where(
-                Appointment.employee_id == emp.id,
-                Appointment.appointment_date == slot.day,
-                Appointment.start_time < slot.end,
-                Appointment.end_time > slot.start,
-                Appointment.status.in_(["confirmed", "pending"]),
-            )
+    busy_subq = (
+        select(Appointment.employee_id)
+        .where(
+            Appointment.appointment_date == slot.day,
+            Appointment.start_time < slot.end,
+            Appointment.end_time > slot.start,
+            Appointment.status.in_(["confirmed", "pending"]),
         )
-        if cnt.first() is None:
-            return emp.id
-    return None
+    )
+    stmt = (
+        select(Employee.id)
+        .where(Employee.owner_id == owner_id, Employee.is_active)
+        .where(~Employee.id.in_(busy_subq))
+        .limit(1)
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
 
 
 async def _get_service(session: AsyncSession, owner_id: int, name: str) -> Service | None:

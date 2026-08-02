@@ -586,45 +586,51 @@ class TestGetEmployeesForService:
 
 
 class TestAssignAnyEmployee:
-    async def test_returns_none_when_no_free_employee(self):
+    async def test_returns_none_when_all_busy(self):
         from src.handlers.booking import _assign_any_employee
         from src.services.scheduler import Slot as S
         slot = S(date.today(), time(10, 0), time(10, 30))
-        emp = MagicMock()
-        emp.id = 1
         session = AsyncMock()
         session.__aenter__.return_value = session
         result = MagicMock()
-        result.scalars.return_value.all.return_value = [emp]
-        cnt_result = MagicMock()
-        cnt_result.first.return_value = MagicMock()  # all busy
-        session.execute = AsyncMock(side_effect=[result, cnt_result])
-        sm = MagicMock(return_value=session)
+        result.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(return_value=result)
 
-        eid = await _assign_any_employee(sm(), slot, 1, 1)
+        eid = await _assign_any_employee(session, slot, 1, 1)
         assert eid is None
+        assert session.execute.await_count == 1
 
-    async def test_returns_first_free_employee(self):
+    async def test_returns_free_employee(self):
         from src.handlers.booking import _assign_any_employee
         from src.services.scheduler import Slot as S
         slot = S(date.today(), time(10, 0), time(10, 30))
-        emp1 = MagicMock()
-        emp1.id = 1
-        emp2 = MagicMock()
-        emp2.id = 2
         session = AsyncMock()
         session.__aenter__.return_value = session
         result = MagicMock()
-        result.scalars.return_value.all.return_value = [emp1, emp2]
-        cnt_free = MagicMock()
-        cnt_free.first.return_value = None
-        cnt_busy = MagicMock()
-        cnt_busy.first.return_value = MagicMock()
-        session.execute = AsyncMock(side_effect=[result, cnt_free, cnt_busy])
-        sm = MagicMock(return_value=session)
+        result.scalar_one_or_none.return_value = 2
+        session.execute = AsyncMock(return_value=result)
 
-        eid = await _assign_any_employee(sm(), slot, 1, 1)
-        assert eid == 1
+        eid = await _assign_any_employee(session, slot, 1, 1)
+        assert eid == 2
+        assert session.execute.await_count == 1
+
+    async def test_query_uses_not_in_subquery(self):
+        from src.handlers.booking import _assign_any_employee
+        from src.services.scheduler import Slot as S
+        slot = S(date.today(), time(10, 0), time(10, 30))
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = 1
+        session.execute = AsyncMock(return_value=result)
+
+        await _assign_any_employee(session, slot, 10, 20)
+
+        stmt = session.execute.call_args[0][0]
+        compiled = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        assert "NOT IN" in compiled or "not in" in compiled.lower()
+        assert "employees" in compiled
+        assert "appointments" in compiled
 
 
 class TestConfirmBookingErrorPaths:
