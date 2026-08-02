@@ -97,7 +97,7 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
             await query.edit_message_text("Nemate definisanih usluga.")
             return
         lines = [
-            f"{s.id}. {s.name} — {s.duration_min}min" + (f" ({s.price}€)" if s.price else "")
+            f"{s.id}. {s.name} — {s.duration_minutes}min" + (f" ({s.price}€)" if s.price else "")
             for s in services
         ]
         await query.edit_message_text("Vaše usluge:\n" + "\n".join(lines))

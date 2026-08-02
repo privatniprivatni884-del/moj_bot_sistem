@@ -331,12 +331,12 @@ class TestOwnerHelpActionServices:
         s1 = MagicMock()
         s1.id = 1
         s1.name = "Šišanje"
-        s1.duration_min = 30
+        s1.duration_minutes = 30
         s1.price = 15
         s2 = MagicMock()
         s2.id = 2
         s2.name = "Brijanje"
-        s2.duration_min = 15
+        s2.duration_minutes = 15
         s2.price = None
         svc_result = MagicMock()
         svc_result.scalars.return_value.all.return_value = [s1, s2]
