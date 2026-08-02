@@ -251,6 +251,10 @@ async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bo
 
 
 async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from src.handlers.promotion import _handle_promo_value_message
+
+    if await _handle_promo_value_message(update, context):
+        return
     from src.bot.child.startup import handle_bot_answer
 
     if await handle_bot_answer(update, context):

@@ -110,6 +110,11 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if context.user_data.get("calendar_action") == "promo_period":
+        from src.handlers.promotion import _pick_promo_period
+
+        await _pick_promo_period(update, context)
+        return
     await handle_calendar_callback(update, context)
     if "calendar_result" not in context.user_data:
         return

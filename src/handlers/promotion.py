@@ -1,23 +1,28 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.models.child import ClientHistory, Owner
+from src.models.child import Owner, Promotion, PromotionService, Service
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger(__name__)
-
-SPAM_DAYS = 7
 
 
 def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     return cfg.bot.owner_id
+
+
+def _promo_state(context: ContextTypes.DEFAULT_TYPE) -> dict:
+    return context.user_data.setdefault("promo", {})
 
 
 async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -33,87 +38,207 @@ async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if not context.args:
         await update.message.reply_text(
-            "Koristi: /promocija <tekst_poruke>\n"
-            "Primer: /promocija Akcija! Svi termini -20% ovog vikenda!"
+            "Koristi: /promocija <naslov>\nPrimer: /promocija Letnja akcija"
         )
         return
 
-    promo_text = " ".join(context.args)
-    context.user_data["pending_promo_text"] = promo_text
+    title = " ".join(context.args)
+    state = _promo_state(context)
+    state.clear()
+    state["title"] = title
 
+    from src.handlers.calendar import start_calendar
+
+    context.user_data["calendar_action"] = "promo_period"
+    await start_calendar(
+        update,
+        context,
+        mode="multi",
+        title="Izaberite period promocije (početak i kraj, 2+ dana):",
+        min_days=2,
+        max_days=365,
+    )
+
+
+async def _pick_promo_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from src.handlers.calendar import handle_calendar_callback
+
+    await handle_calendar_callback(update, context)
+    result = context.user_data.pop("calendar_result", None)
+    context.user_data.pop("calendar_action", None)
+    if result is None:
+        await update.callback_query.edit_message_text("Promocija otkazana.")
+        context.user_data.pop("promo", None)
+        return
+    state = _promo_state(context)
+    state["start_date"] = result[0]
+    state["end_date"] = result[-1]
     buttons = [
-        [InlineKeyboardButton("✅ Da, pošalji", callback_data="promo_confirm")],
-        [InlineKeyboardButton("❌ Ne, otkaži", callback_data="promo_cancel")],
+        [InlineKeyboardButton("📉 Procenat (npr. 10%)", callback_data="promo_discount:percent")],
+        [InlineKeyboardButton("💶 Fiksni iznos (npr. 5)", callback_data="promo_discount:amount")],
+        [InlineKeyboardButton("🏷 Konkretna cena", callback_data="promo_discount:fixed_price")],
+        [InlineKeyboardButton("❌ Otkazi", callback_data="promo_discount:cancel")],
     ]
-    await update.message.reply_text(
-        f"Poslati promociju SVIM klijentima?\n\nPoruka: {promo_text}\n\n",
-        reply_markup=InlineKeyboardMarkup(buttons),
+    await update.callback_query.edit_message_text(
+        "Izaberite vrstu umanjenja:", reply_markup=InlineKeyboardMarkup(buttons)
     )
 
 
 async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    await query.answer()
+    data = query.data
 
-    if query.data == "promo_cancel":
-        context.user_data.pop("pending_promo_text", None)
+    if data.startswith("promo_discount:"):
+        await query.answer()
+        d_type = data.split(":")[1]
+        if d_type == "cancel":
+            context.user_data.pop("promo", None)
+            await query.edit_message_text("Promocija otkazana.")
+            return
+        state = _promo_state(context)
+        state["discount_type"] = d_type
+        await query.edit_message_text(
+            "Unesite vrednost umanjenja (broj):\n"
+            "• percent → procenat (npr. 10 = 10% niže)\n"
+            "• amount → fiksan iznos (npr. 5 = 5 EUR niže)\n"
+            "• fixed_price → nova cena (npr. 12 = 12 EUR)"
+        )
+        return
+
+    if data == "promo_svc_done":
+        await query.answer()
+        state = _promo_state(context)
+        service_ids = state.get("service_ids", [])
+        if not service_ids:
+            await query.answer("Izaberite bar jednu uslugu.")
+            return
+        await _confirm_promotion(query, context, state)
+        return
+
+    if data.startswith("promo_svc:"):
+        await query.answer()
+        svc_id = int(data.split(":")[1])
+        state = _promo_state(context)
+        ids = state.setdefault("service_ids", [])
+        if svc_id in ids:
+            ids.remove(svc_id)
+        else:
+            ids.append(svc_id)
+        await _render_service_picker(query, context, state)
+        return
+
+    if data == "promo_final_confirm":
+        await query.answer()
+        await _save_promotion(update, context)
+        return
+
+    if data == "promo_final_cancel":
+        await query.answer()
+        context.user_data.pop("promo", None)
         await query.edit_message_text("Promocija otkazana.")
         return
 
-    if query.data != "promo_confirm":
-        return
 
-    promo_text = context.user_data.pop("pending_promo_text", None)
-    if not promo_text:
-        await query.edit_message_text("Nema pending promocije.")
+async def _render_service_picker(reply_target, context, state) -> None:
+    sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    if not sm:
+        await reply_target.edit_message_text("Greška: baza nije dostupna.")
         return
+    async with sm() as session:
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
+        owner_obj = owner.scalar_one_or_none()
+        if not owner_obj:
+            await reply_target.edit_message_text("Greška: vlasnik nije pronađen.")
+            return
+        result = await session.execute(
+            select(Service).where(Service.owner_id == owner_obj.id, Service.is_active)
+        )
+        services = result.scalars().all()
+    selected = set(state.get("service_ids", []))
+    buttons = []
+    for s in services:
+        mark = "✅ " if s.id in selected else ""
+        buttons.append(
+            [InlineKeyboardButton(f"{mark}{s.name}", callback_data=f"promo_svc:{s.id}")]
+        )
+    buttons.append([InlineKeyboardButton("✅ Primeni", callback_data="promo_svc_done")])
+    buttons.append([InlineKeyboardButton("❌ Otkazi", callback_data="promo_discount:cancel")])
+    text = "Izaberite usluge za promociju:"
+    if hasattr(reply_target, "edit_message_text"):
+        await reply_target.edit_message_text(text, reply_markup=InlineKeyboardMarkup(buttons))
+    else:
+        await reply_target.reply_text(text, reply_markup=InlineKeyboardMarkup(buttons))
 
-    sm = context.bot_data.get("_sessionmaker")
+
+async def _confirm_promotion(query, context, state) -> None:
+    start_s = state["start_date"].strftime("%d.%m.%Y")
+    end_s = state["end_date"].strftime("%d.%m.%Y")
+    d_type = state["discount_type"]
+    value = state.get("discount_value", 0)
+    buttons = [
+        [InlineKeyboardButton("✅ Potvrdi", callback_data="promo_final_confirm")],
+        [InlineKeyboardButton("❌ Otkazi", callback_data="promo_final_cancel")],
+    ]
+    await query.edit_message_text(
+        f"📢 Promocija:\n"
+        f"Naslov: {state['title']}\n"
+        f"Period: {start_s} — {end_s}\n"
+        f"Umanjenje: {d_type} ({value})\n"
+        f"Usluge: {len(state.get('service_ids', []))}",
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
+
+
+async def _save_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    state = _promo_state(context)
+    sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await query.edit_message_text("Greška: baza nije dostupna.")
         return
-
-    now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(days=SPAM_DAYS)
-    sent = 0
-    skipped = 0
-
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
     async with sm() as session:
-        cfg = load_config(context.bot_data.get("_bot_id", "config"))
         owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
             await query.edit_message_text("Greška: vlasnik nije pronađen.")
             return
-
-        result = await session.execute(
-            select(ClientHistory).where(
-                ClientHistory.owner_id == owner_obj.id,
-                ClientHistory.client_telegram_id.isnot(None),
-            )
+        promo = Promotion(
+            owner_id=owner_obj.id,
+            title=state["title"],
+            description="",
+            start_date=state["start_date"],
+            end_date=state["end_date"],
+            discount_type=state["discount_type"],
+            discount_value=float(state.get("discount_value", 0)),
+            is_active=True,
         )
-        clients = result.scalars().all()
-
-        for client in clients:
-            if client.last_notified_at and client.last_notified_at > cutoff:
-                skipped += 1
-                continue
-            try:
-                await context.bot.send_message(
-                    chat_id=client.client_telegram_id,
-                    text=f"📢 Promocija:\n\n{promo_text}",
-                )
-                client.last_notified_at = now
-                sent += 1
-            except Exception as e:
-                logger.warning("Failed to send promo to %s: %s", client.client_telegram_id, e)
-
+        session.add(promo)
+        await session.flush()
+        for svc_id in state.get("service_ids", []):
+            session.add(PromotionService(promotion_id=promo.id, service_id=svc_id))
         await session.commit()
+    context.user_data.pop("promo", None)
+    await query.edit_message_text(
+        f"✅ Promocija sačuvana:\n{state['title']}\n"
+        f"Period: {state['start_date'].strftime('%d.%m.%Y')} — {state['end_date'].strftime('%d.%m.%Y')}"
+    )
 
-    msg = f"Promocija poslata {sent} klijenata."
-    if skipped:
-        msg += f" Preskočeno {skipped} (anti-spam)."
-    await query.edit_message_text(msg)
+
+# Prijem vrednosti umanjenja putem tekst poruke; poziva se iz guidance_text_handler
+async def _handle_promo_value_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    state = _promo_state(context)
+    if "discount_type" not in state or "discount_value" in state:
+        return False
+    try:
+        value = float(update.message.text.strip().replace(",", "."))
+    except (ValueError, TypeError, AttributeError):
+        await update.message.reply_text("Unesite broj.")
+        return True
+    state["discount_value"] = value
+    await _render_service_picker(update.message, context, state)
+    return True
 
 
 promotion_handler = CommandHandler("promocija", cmd_promotion)
