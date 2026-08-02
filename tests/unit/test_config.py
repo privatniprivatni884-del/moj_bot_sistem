@@ -214,3 +214,12 @@ class TestGodfatherConfig:
 
         assert result.godfather.api_key == "file-key"
         assert result.godfather.api_url == "http://127.0.0.1:8002"
+
+
+@pytest.mark.skipif(
+    not Path("config/frizer-e276ed25.toml").exists(),
+    reason="local deploy config not present",
+)
+def test_frizer_config_booking_horizon_is_30_days():
+    cfg = load_config("frizer-e276ed25")
+    assert cfg.bot.booking_horizon_days == 30
