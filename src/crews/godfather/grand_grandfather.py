@@ -32,8 +32,7 @@ WEEKLY_REVIEW_INTERVAL = 604800  # 7 days in seconds
 async def run_weekly_review(decisions: list[dict], cost_tracker=None) -> WeeklyReview:
     week_start = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     decisions_text = "\n".join(
-        f"- {d['decision_type']}: {d['status']} — {d.get('summary', '')}"
-        for d in decisions
+        f"- {d['decision_type']}: {d['status']} — {d.get('summary', '')}" for d in decisions
     )
     prompt = REVIEW_PROMPT.format(
         week_start=week_start,

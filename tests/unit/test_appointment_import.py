@@ -25,21 +25,23 @@ CSV_MISSING_NAME = """client_name,client_phone,client_telegram_id,service_name,e
 CSV_INVALID_SERVICE = """client_name,client_phone,client_telegram_id,service_name,employee_name,date,start_time,end_time,location,extra_data,status
 Marko,,,NepostojecaUsluga,,2026-08-01,10:00,10:30,,,confirmed"""
 
-JSON_VALID = json.dumps([
-    {
-        "client_name": "Marko Markovic",
-        "client_phone": "+38160123456",
-        "client_telegram_id": None,
-        "service_name": "Šišanje",
-        "employee_name": "Marko",
-        "date": "2026-08-01",
-        "start_time": "10:00",
-        "end_time": "10:30",
-        "location": "Kneza Miloša 10",
-        "extra_data": {},
-        "status": "confirmed",
-    }
-])
+JSON_VALID = json.dumps(
+    [
+        {
+            "client_name": "Marko Markovic",
+            "client_phone": "+38160123456",
+            "client_telegram_id": None,
+            "service_name": "Šišanje",
+            "employee_name": "Marko",
+            "date": "2026-08-01",
+            "start_time": "10:00",
+            "end_time": "10:30",
+            "location": "Kneza Miloša 10",
+            "extra_data": {},
+            "status": "confirmed",
+        }
+    ]
+)
 
 
 class TestParseAppointmentCSV:
@@ -53,7 +55,9 @@ class TestParseAppointmentCSV:
         assert rows[1]["extra_data"] == {"boja": "plava"}
 
     def test_empty_csv(self):  # noqa: PLR6301
-        rows = parse_appointment_csv("client_name,client_phone,client_telegram_id,service_name,employee_name,date,start_time,end_time,location,extra_data,status")
+        rows = parse_appointment_csv(
+            "client_name,client_phone,client_telegram_id,service_name,employee_name,date,start_time,end_time,location,extra_data,status"
+        )
         assert rows == []
 
 
@@ -81,6 +85,7 @@ class TestValidateAppointmentRows:
 
     async def test_valid_rows_pass(self, mock_sm):
         rows = parse_appointment_csv(CSV_VALID)
+
         async def mock_execute(query):
             result = MagicMock()
             scalars_result = MagicMock()
@@ -114,6 +119,7 @@ class TestValidateAppointmentRows:
 
     async def test_missing_client_name(self, mock_sm):
         rows = parse_appointment_csv(CSV_MISSING_NAME)
+
         async def mock_execute(query):
             result = MagicMock()
             scalars_result = MagicMock()
@@ -138,6 +144,7 @@ class TestValidateAppointmentRows:
 
     async def test_invalid_service_name(self, mock_sm):
         rows = parse_appointment_csv(CSV_INVALID_SERVICE)
+
         async def mock_execute(query):
             result = MagicMock()
             scalars_result = MagicMock()
@@ -168,6 +175,7 @@ class TestImportEngine:
 
     async def _setup_session(self, mock_sm, service_names, employee_names):
         """Helper to create a mocked session with services and employees."""
+
         async def mock_execute(query):
             result = MagicMock()
             scalars_result = MagicMock()
@@ -198,16 +206,19 @@ class TestImportEngine:
         session.commit = AsyncMock()
 
         added_appointments = []
+
         def track_add(obj):
             if isinstance(obj, Appointment):
                 added_appointments.append(obj)
             return None
+
         session.add = MagicMock(side_effect=track_add)
 
         async def set_ids():
             for i, a in enumerate(added_appointments):
                 if getattr(a, "id", None) is None:
                     a.id = i + 1
+
         session.flush = AsyncMock(side_effect=set_ids)
 
         mock_sm.return_value.__aenter__.return_value = session
@@ -216,18 +227,30 @@ class TestImportEngine:
     async def test_import_creates_appointments(self, mock_sm):
         rows = [
             {
-                "client_name": "Marko Markovic", "client_phone": "+38160123456",
-                "client_telegram_id": None, "service_name": "Šišanje",
-                "employee_name": "Marko", "date": "2026-08-01",
-                "start_time": "10:00", "end_time": "10:30",
-                "location": "Kneza Miloša 10", "extra_data": {}, "status": "confirmed",
+                "client_name": "Marko Markovic",
+                "client_phone": "+38160123456",
+                "client_telegram_id": None,
+                "service_name": "Šišanje",
+                "employee_name": "Marko",
+                "date": "2026-08-01",
+                "start_time": "10:00",
+                "end_time": "10:30",
+                "location": "Kneza Miloša 10",
+                "extra_data": {},
+                "status": "confirmed",
             },
             {
-                "client_name": "Jelena Kovac", "client_phone": "",
-                "client_telegram_id": 123456789, "service_name": "Farbanje",
-                "employee_name": None, "date": "2026-08-01",
-                "start_time": "14:00", "end_time": "15:30",
-                "location": "", "extra_data": {"boja": "plava"}, "status": "confirmed",
+                "client_name": "Jelena Kovac",
+                "client_phone": "",
+                "client_telegram_id": 123456789,
+                "service_name": "Farbanje",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "14:00",
+                "end_time": "15:30",
+                "location": "",
+                "extra_data": {"boja": "plava"},
+                "status": "confirmed",
             },
         ]
 
@@ -258,10 +281,17 @@ class TestImportEngine:
     async def test_import_generates_cancellation_codes(self, mock_sm):
         rows = [
             {
-                "client_name": "Marko", "client_phone": "", "client_telegram_id": None,
-                "service_name": "Šišanje", "employee_name": None,
-                "date": "2026-08-01", "start_time": "10:00", "end_time": "10:30",
-                "location": "", "extra_data": {}, "status": "confirmed",
+                "client_name": "Marko",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "Šišanje",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "10:00",
+                "end_time": "10:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
             },
         ]
 
@@ -276,10 +306,17 @@ class TestImportEngine:
     async def test_import_handles_employee_name_none(self, mock_sm):
         rows = [
             {
-                "client_name": "Marko", "client_phone": "", "client_telegram_id": None,
-                "service_name": "Šišanje", "employee_name": None,
-                "date": "2026-08-01", "start_time": "10:00", "end_time": "10:30",
-                "location": "", "extra_data": {}, "status": "confirmed",
+                "client_name": "Marko",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "Šišanje",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "10:00",
+                "end_time": "10:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
             },
         ]
 
@@ -292,10 +329,17 @@ class TestImportEngine:
     async def test_import_skips_missing_service(self, mock_sm):
         rows = [
             {
-                "client_name": "Marko", "client_phone": "", "client_telegram_id": None,
-                "service_name": "NepostojecaUsluga", "employee_name": None,
-                "date": "2026-08-01", "start_time": "10:00", "end_time": "10:30",
-                "location": "", "extra_data": {}, "status": "confirmed",
+                "client_name": "Marko",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "NepostojecaUsluga",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "10:00",
+                "end_time": "10:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
             },
         ]
 
@@ -309,10 +353,17 @@ class TestImportEngine:
     async def test_import_updates_log_when_log_id_provided(self, mock_sm):
         rows = [
             {
-                "client_name": "Marko", "client_phone": "", "client_telegram_id": None,
-                "service_name": "Šišanje", "employee_name": None,
-                "date": "2026-08-01", "start_time": "10:00", "end_time": "10:30",
-                "location": "", "extra_data": {}, "status": "confirmed",
+                "client_name": "Marko",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "Šišanje",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "10:00",
+                "end_time": "10:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
             },
         ]
 
@@ -343,15 +394,19 @@ class TestImportEngine:
         session.flush = AsyncMock()
         session.commit = AsyncMock()
         added_appointments = []
+
         def track_add(obj):
             if isinstance(obj, Appointment):
                 added_appointments.append(obj)
             return None
+
         session.add = MagicMock(side_effect=track_add)
+
         async def set_ids():
             for i, a in enumerate(added_appointments):
                 if getattr(a, "id", None) is None:
                     a.id = i + 1
+
         session.flush = AsyncMock(side_effect=set_ids)
         mock_sm.return_value.__aenter__.return_value = session
 
@@ -365,22 +420,43 @@ class TestImportEngine:
     async def test_import_error_continues(self, mock_sm):
         rows = [
             {
-                "client_name": "Marko", "client_phone": "", "client_telegram_id": None,
-                "service_name": "Šišanje", "employee_name": None,
-                "date": "2026-08-01", "start_time": "10:00", "end_time": "10:30",
-                "location": "", "extra_data": {}, "status": "confirmed",
+                "client_name": "Marko",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "Šišanje",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "10:00",
+                "end_time": "10:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
             },
             {
-                "client_name": "Jelena", "client_phone": "", "client_telegram_id": None,
-                "service_name": "Nepostojeca", "employee_name": None,
-                "date": "2026-08-01", "start_time": "14:00", "end_time": "15:30",
-                "location": "", "extra_data": {}, "status": "confirmed",
+                "client_name": "Jelena",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "Nepostojeca",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "14:00",
+                "end_time": "15:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
             },
             {
-                "client_name": "Petar", "client_phone": "", "client_telegram_id": None,
-                "service_name": "Šišanje", "employee_name": None,
-                "date": "2026-08-01", "start_time": "16:00", "end_time": "16:30",
-                "location": "", "extra_data": {}, "status": "confirmed",
+                "client_name": "Petar",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "Šišanje",
+                "employee_name": None,
+                "date": "2026-08-01",
+                "start_time": "16:00",
+                "end_time": "16:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
             },
         ]
 
@@ -403,15 +479,19 @@ class TestImportEngine:
         session.flush = AsyncMock()
         session.commit = AsyncMock()
         added_appointments = []
+
         def track_add(obj):
             if isinstance(obj, Appointment):
                 added_appointments.append(obj)
             return None
+
         session.add = MagicMock(side_effect=track_add)
+
         async def set_ids():
             for i, a in enumerate(added_appointments):
                 if getattr(a, "id", None) is None:
                     a.id = i + 1
+
         session.flush = AsyncMock(side_effect=set_ids)
         mock_sm.return_value.__aenter__.return_value = session
 

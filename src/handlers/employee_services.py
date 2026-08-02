@@ -92,7 +92,9 @@ async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT
     await update.message.reply_text(f"Usluga '{svc.name}' je dodata zaposlenom '{emp.name}'.")
 
 
-cmd_add_employee_service_handler = CommandHandler("dodaj_uslugu_zaposlenom", cmd_add_employee_service)
+cmd_add_employee_service_handler = CommandHandler(
+    "dodaj_uslugu_zaposlenom", cmd_add_employee_service
+)
 
 
 async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -115,9 +117,7 @@ async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             await update.message.reply_text("Greška: vlasnik nije pronađen.")
             return
         result = await session.execute(
-            select(Employee).where(
-                Employee.owner_id == owner_obj.id, Employee.is_active
-            )
+            select(Employee).where(Employee.owner_id == owner_obj.id, Employee.is_active)
         )
         employees = result.scalars().all()
     finally:
@@ -128,10 +128,7 @@ async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     kb = InlineKeyboardMarkup(
-        [
-            [InlineKeyboardButton(e.name, callback_data=f"esvc:emp:{e.id}")]
-            for e in employees
-        ]
+        [[InlineKeyboardButton(e.name, callback_data=f"esvc:emp:{e.id}")] for e in employees]
     )
     await update.message.reply_text("Izaberite zaposlenog:", reply_markup=kb)
 
@@ -164,18 +161,14 @@ async def handle_employee_service_callback(
         if data.startswith("esvc:emp:"):
             emp_id = int(data.split(":")[2])
             emp = await session.execute(
-                select(Employee).where(
-                    Employee.id == emp_id, Employee.owner_id == owner_obj.id
-                )
+                select(Employee).where(Employee.id == emp_id, Employee.owner_id == owner_obj.id)
             )
             emp_obj = emp.scalar_one_or_none()
             if not emp_obj:
                 await query.edit_message_text("Zaposleni nije pronađen.")
                 return
             services = await session.execute(
-                select(Service).where(
-                    Service.owner_id == owner_obj.id, Service.is_active
-                )
+                select(Service).where(Service.owner_id == owner_obj.id, Service.is_active)
             )
             services_list = services.scalars().all()
             linked = await session.execute(
@@ -193,9 +186,7 @@ async def handle_employee_service_callback(
                         )
                     ]
                 )
-            buttons.append(
-                [InlineKeyboardButton("🔙 Nazad", callback_data="esvc:list")]
-            )
+            buttons.append([InlineKeyboardButton("🔙 Nazad", callback_data="esvc:list")])
             await query.edit_message_text(
                 f"Usluge za {emp_obj.name}:",
                 reply_markup=InlineKeyboardMarkup(buttons),
@@ -207,14 +198,10 @@ async def handle_employee_service_callback(
             emp_id = int(emp_id_str)
             svc_id = int(svc_id_str)
             emp = await session.execute(
-                select(Employee).where(
-                    Employee.id == emp_id, Employee.owner_id == owner_obj.id
-                )
+                select(Employee).where(Employee.id == emp_id, Employee.owner_id == owner_obj.id)
             )
             svc = await session.execute(
-                select(Service).where(
-                    Service.id == svc_id, Service.owner_id == owner_obj.id
-                )
+                select(Service).where(Service.id == svc_id, Service.owner_id == owner_obj.id)
             )
             emp_obj = emp.scalar_one_or_none()
             svc_obj = svc.scalar_one_or_none()
@@ -235,9 +222,7 @@ async def handle_employee_service_callback(
             await session.commit()
 
             services = await session.execute(
-                select(Service).where(
-                    Service.owner_id == owner_obj.id, Service.is_active
-                )
+                select(Service).where(Service.owner_id == owner_obj.id, Service.is_active)
             )
             services_list = services.scalars().all()
             linked = await session.execute(
@@ -255,9 +240,7 @@ async def handle_employee_service_callback(
                         )
                     ]
                 )
-            buttons.append(
-                [InlineKeyboardButton("🔙 Nazad", callback_data="esvc:list")]
-            )
+            buttons.append([InlineKeyboardButton("🔙 Nazad", callback_data="esvc:list")])
             await query.edit_message_text(
                 f"Usluge za {emp_obj.name}:",
                 reply_markup=InlineKeyboardMarkup(buttons),
@@ -266,9 +249,7 @@ async def handle_employee_service_callback(
 
         if data == "esvc:list":
             result = await session.execute(
-                select(Employee).where(
-                    Employee.owner_id == owner_obj.id, Employee.is_active
-                )
+                select(Employee).where(Employee.owner_id == owner_obj.id, Employee.is_active)
             )
             employees = result.scalars().all()
             if not employees:

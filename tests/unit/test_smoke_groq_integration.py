@@ -23,6 +23,7 @@ def _check_groq_reachable() -> bool:
     import os
 
     from groq import Groq
+
     try:
         client = Groq(api_key=os.environ.get("GROQ_API_KEY", ""))
         client.chat.completions.create(
@@ -47,21 +48,23 @@ async def test_strategist_prompt_and_parsing():
     escalation = {
         "decision_type": "no_show",
         "summary": "Klijent je zakazao termin za 15:00, ali niko nije dosao. "
-                   "Father predlaze da se klijentu ponudi novi termin.",
+        "Father predlaze da se klijentu ponudi novi termin.",
         "risk_level": "medium",
     }
 
     if not GROQ_REACHABLE:
-        mock_json = json.dumps({
-            "decision": "approved",
-            "summary": "Test zakljucak",
-            "analysis": "Test analiza",
-            "solution": "Test resenje",
-            "alternatives": ["alt1"],
-            "risks": [],
-            "impact": "Test uticaj",
-            "cost_estimate": "0",
-        })
+        mock_json = json.dumps(
+            {
+                "decision": "approved",
+                "summary": "Test zakljucak",
+                "analysis": "Test analiza",
+                "solution": "Test resenje",
+                "alternatives": ["alt1"],
+                "risks": [],
+                "impact": "Test uticaj",
+                "cost_estimate": "0",
+            }
+        )
         with patch("src.crews.godfather.strategist_crew.godfather_get_llm") as mock_get_llm:
             mock_llm = mock_get_llm.return_value
             mock_llm.generate.return_value = mock_json
@@ -85,7 +88,7 @@ async def test_analyst_prompt_and_parsing():
     escalation = {
         "decision_type": "cancelation",
         "summary": "Klijent je otkazao 3 termina uzastopno. "
-                   "Potencijalni gubitak ili nezadovoljstvo.",
+        "Potencijalni gubitak ili nezadovoljstvo.",
     }
 
     if not GROQ_REACHABLE:

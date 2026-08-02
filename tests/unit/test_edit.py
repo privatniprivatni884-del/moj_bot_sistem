@@ -429,9 +429,7 @@ class TestEditSelectEdgeCases:
         )
 
     @patch("src.handlers.edit.load_config")
-    async def test_select_no_sessionmaker(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_select_no_sessionmaker(self, mock_load, mock_update_cb_owner, mock_context):
         mock_load.return_value.bot.owner_id = 999
         mock_context.bot_data["_sessionmaker"] = None
 
@@ -444,9 +442,7 @@ class TestEditSelectEdgeCases:
         )
 
     @patch("src.handlers.edit.load_config")
-    async def test_select_past_date(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_select_past_date(self, mock_load, mock_update_cb_owner, mock_context):
         mock_load.return_value.bot.owner_id = 999
         past_apt = MagicMock(spec=Appointment)
         past_apt.id = 1
@@ -507,9 +503,7 @@ class TestEditWhatEdgeCases:
         mock_update_cb_owner.callback_query.edit_message_text.assert_not_called()
 
     @patch("src.handlers.edit.load_config")
-    async def test_what_no_appointment(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_what_no_appointment(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "edit_what:1"
 
         session = AsyncMock()
@@ -539,9 +533,7 @@ class TestEditChangeEdgeCases:
         mock_update_cb_owner.callback_query.edit_message_text.assert_not_called()
 
     @patch("src.handlers.edit.load_config")
-    async def test_change_no_appointment(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_change_no_appointment(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "edit_date:1"
 
         session = AsyncMock()
@@ -581,9 +573,7 @@ class TestEditPickEdgeCases:
 
         await edit_pick_handler(mock_update_cb_owner, mock_context)
 
-        mock_update_cb_owner.callback_query.edit_message_text.assert_any_call(
-            "Usluga promenjena."
-        )
+        mock_update_cb_owner.callback_query.edit_message_text.assert_any_call("Usluga promenjena.")
 
     @patch("src.handlers.edit._get_working_hours")
     @patch("src.handlers.booking._get_overrides")
@@ -706,9 +696,7 @@ class TestEditReasonText:
         )
 
     @patch("src.handlers.edit.load_config")
-    async def test_reason_no_appointment(
-        self, mock_load, mock_context
-    ):
+    async def test_reason_no_appointment(self, mock_load, mock_context):
         update = MagicMock(spec=Update)
         update.message = AsyncMock()
         update.message.text = "valid reason"
@@ -728,14 +716,10 @@ class TestEditReasonText:
 
         await edit_reason_text_handler(update, mock_context)
 
-        update.message.reply_text.assert_called_once_with(
-            "Termin nije prona\u0111en."
-        )
+        update.message.reply_text.assert_called_once_with("Termin nije prona\u0111en.")
 
     @patch("src.handlers.edit.load_config")
-    async def test_reason_with_service_change(
-        self, mock_load, mock_context, mock_appointment
-    ):
+    async def test_reason_with_service_change(self, mock_load, mock_context, mock_appointment):
         update = MagicMock(spec=Update)
         update.message = AsyncMock()
         update.message.text = "Promena usluge"
@@ -755,19 +739,13 @@ class TestEditReasonText:
         apt_result.scalar_one_or_none.return_value = mock_appointment
 
         current_svc_result = MagicMock()
-        current_svc_result.scalar_one_or_none.return_value = MagicMock(
-            spec=Service, name="Šišanje"
-        )
+        current_svc_result.scalar_one_or_none.return_value = MagicMock(spec=Service, name="Šišanje")
 
         new_svc_result = MagicMock()
-        new_svc_result.scalar_one_or_none.return_value = MagicMock(
-            spec=Service, name="Farbanje"
-        )
+        new_svc_result.scalar_one_or_none.return_value = MagicMock(spec=Service, name="Farbanje")
 
         new_emp_result = MagicMock()
-        new_emp_result.scalar_one_or_none.return_value = MagicMock(
-            spec=Employee, name="Milena"
-        )
+        new_emp_result.scalar_one_or_none.return_value = MagicMock(spec=Employee, name="Milena")
 
         session.execute = AsyncMock(
             side_effect=[apt_result, current_svc_result, new_svc_result, new_emp_result]
@@ -790,9 +768,7 @@ class TestEditReasonText:
 
 class TestEditSubmitEdgeCases:
     @patch("src.handlers.edit.load_config")
-    async def test_submit_no_sessionmaker(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_submit_no_sessionmaker(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "edit_submit:1"
         mock_context.bot_data["_sessionmaker"] = None
 
@@ -805,9 +781,7 @@ class TestEditSubmitEdgeCases:
         )
 
     @patch("src.handlers.edit.load_config")
-    async def test_submit_no_appointment(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_submit_no_appointment(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "edit_submit:1"
 
         session = AsyncMock()
@@ -841,9 +815,7 @@ class TestEditSubmitEdgeCases:
         apt_result = MagicMock()
         apt_result.scalar_one_or_none.return_value = mock_appointment
         svc_result = MagicMock()
-        svc_result.scalar_one_or_none.return_value = MagicMock(
-            spec=Service, name="Farbanje"
-        )
+        svc_result.scalar_one_or_none.return_value = MagicMock(spec=Service, name="Farbanje")
         session.execute = AsyncMock(side_effect=[apt_result, svc_result])
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
@@ -881,9 +853,7 @@ class TestEditSubmitEdgeCases:
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.bot_data["_edit_proposals"] = {}
         mock_load.return_value.bot.owner_id = 999
-        mock_context.bot.send_message = AsyncMock(
-            side_effect=Exception("Network error")
-        )
+        mock_context.bot.send_message = AsyncMock(side_effect=Exception("Network error"))
 
         from src.handlers.edit import edit_submit_handler
 
@@ -897,9 +867,7 @@ class TestEditSubmitEdgeCases:
 
 class TestClientAccept:
     @patch("src.handlers.edit.load_config")
-    async def test_accept_no_proposal(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_accept_no_proposal(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "client_edit_accept:1"
         mock_context.bot_data["_edit_proposals"] = {}
 
@@ -912,9 +880,7 @@ class TestClientAccept:
         )
 
     @patch("src.handlers.edit.load_config")
-    async def test_accept_no_sessionmaker(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_accept_no_sessionmaker(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "client_edit_accept:1"
         mock_context.bot_data["_edit_proposals"] = {1: {"changes": {}}}
         mock_context.bot_data["_sessionmaker"] = None
@@ -928,9 +894,7 @@ class TestClientAccept:
         )
 
     @patch("src.handlers.edit.load_config")
-    async def test_accept_appointment_gone(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_accept_appointment_gone(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "client_edit_accept:1"
         mock_context.bot_data["_edit_proposals"] = {1: {"changes": {}}}
 
@@ -1003,13 +967,9 @@ class TestClientAccept:
         emp_svc_result.scalar_one_or_none.return_value = None
 
         all_emp_svc_result = MagicMock()
-        all_emp_svc_result.scalars.return_value.all.return_value = [
-            MagicMock(spec=EmployeeService)
-        ]
+        all_emp_svc_result.scalars.return_value.all.return_value = [MagicMock(spec=EmployeeService)]
 
-        session.execute = AsyncMock(
-            side_effect=[apt_result, emp_svc_result, all_emp_svc_result]
-        )
+        session.execute = AsyncMock(side_effect=[apt_result, emp_svc_result, all_emp_svc_result])
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
@@ -1046,7 +1006,11 @@ class TestClientAccept:
         }
 
         mock_get_slots.return_value = [
-            Slot(mock_appointment.appointment_date, mock_appointment.start_time, mock_appointment.end_time)
+            Slot(
+                mock_appointment.appointment_date,
+                mock_appointment.start_time,
+                mock_appointment.end_time,
+            )
         ]
 
         session = AsyncMock()
@@ -1109,9 +1073,7 @@ class TestClientAccept:
 
 class TestClientReject:
     @patch("src.handlers.edit.load_config")
-    async def test_reject_no_sessionmaker(
-        self, mock_load, mock_update_cb_owner, mock_context
-    ):
+    async def test_reject_no_sessionmaker(self, mock_load, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "client_edit_reject:1"
         mock_context.bot_data["_edit_proposals"] = {1: {"changes": {}, "owner_telegram_id": 999}}
         mock_context.bot_data["_sessionmaker"] = None

@@ -3,8 +3,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
-from telegram import Update
-from telegram.ext import ContextTypes
 
 from src.database import get_sessionmaker
 from src.godfather.services import (
@@ -83,25 +81,30 @@ async def cmd_father(update, context):
         )
         father = result.scalar_one_or_none()
         if not father:
-            await update.message.reply_text(
-                f"Father '{context.args[0]}' nije pronadjen."
-            )
+            await update.message.reply_text(f"Father '{context.args[0]}' nije pronadjen.")
             return
         rpt = await session.execute(
-            select(SystemReport).where(SystemReport.father_id == context.args[0])
-            .order_by(SystemReport.report_date.desc()).limit(1)
+            select(SystemReport)
+            .where(SystemReport.father_id == context.args[0])
+            .order_by(SystemReport.report_date.desc())
+            .limit(1)
         )
         report = rpt.scalar_one_or_none()
-    f = dict(father_id=father.father_id, status=father.status,
-             is_active=father.is_active,
-             registered_at=str(father.registered_at or "N/A"))
+    f = dict(
+        father_id=father.father_id,
+        status=father.status,
+        is_active=father.is_active,
+        registered_at=str(father.registered_at or "N/A"),
+    )
     r = None
     if report:
-        r = dict(report_date=str(report.report_date or ""),
-                 child_bot_count=report.child_bot_count,
-                 total_appointments=report.total_appointments,
-                 total_revenue=report.total_revenue,
-                 total_clients=report.total_clients)
+        r = dict(
+            report_date=str(report.report_date or ""),
+            child_bot_count=report.child_bot_count,
+            total_appointments=report.total_appointments,
+            total_revenue=report.total_revenue,
+            total_clients=report.total_clients,
+        )
     await update.message.reply_text(format_father_detail(f, r), parse_mode="Markdown")
 
 
@@ -117,13 +120,21 @@ async def cmd_reports(update, context):
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
-            select(SystemReport).where(SystemReport.report_date >= cutoff)
-            .order_by(SystemReport.report_date.desc()).limit(100)
+            select(SystemReport)
+            .where(SystemReport.report_date >= cutoff)
+            .order_by(SystemReport.report_date.desc())
+            .limit(100)
         )
         reports = result.scalars().all()
-    items = [dict(report_date=str(r.report_date or "N/A"),
-                  father_id=r.father_id, child_bot_count=r.child_bot_count,
-                  total_revenue=r.total_revenue) for r in reports]
+    items = [
+        dict(
+            report_date=str(r.report_date or "N/A"),
+            father_id=r.father_id,
+            child_bot_count=r.child_bot_count,
+            total_revenue=r.total_revenue,
+        )
+        for r in reports
+    ]
     await update.message.reply_text(format_reports(items), parse_mode="Markdown")
 
 
@@ -152,9 +163,7 @@ async def cmd_template(update, context):
         return
     data = await get_template_detail(context.args[0])
     if not data:
-        await update.message.reply_text(
-            f"Template '{context.args[0]}' nije pronadjen."
-        )
+        await update.message.reply_text(f"Template '{context.args[0]}' nije pronadjen.")
         return
     await update.message.reply_text(format_template_detail(data), parse_mode="Markdown")
 
@@ -177,9 +186,13 @@ async def cmd_alert(update, context):
         await update.message.reply_text("\u2705 Nema silent father-ova.")
         return
     from src.godfather.telegram.formatters import format_silent_alert
+
     await update.message.reply_text(
-        format_silent_alert([{"father_id": f.father_id,
-                              "last_report_at": str(f.last_report_at or "-")}
-                             for f in silent]),
+        format_silent_alert(
+            [
+                {"father_id": f.father_id, "last_report_at": str(f.last_report_at or "-")}
+                for f in silent
+            ]
+        ),
         parse_mode="Markdown",
     )

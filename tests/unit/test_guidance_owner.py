@@ -184,13 +184,12 @@ class TestOwnerWizard:
         assert "dodata" in args.lower()
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_add_service_invalid_price(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_add_service_invalid_price(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "Šišanje 30 abc"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         args = mock_update.message.reply_text.call_args[0][0]
@@ -202,8 +201,11 @@ class TestOwnerWizard:
     ):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "da"
-        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        mock_context.user_data["guidance"] = GuidanceSession(
+            "owner", "wizard", step="ask_employees"
+        )
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "add_employee"
@@ -215,21 +217,23 @@ class TestOwnerWizard:
     ):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "ne"
-        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        mock_context.user_data["guidance"] = GuidanceSession(
+            "owner", "wizard", step="ask_employees"
+        )
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "set_hours"
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_wizard_step_add_employee(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_wizard_step_add_employee(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "Marko"
         mock_context.bot_data["_sessionmaker"] = None
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_employee")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert "Marko" in mock_context.user_data["guidance"].data["employees"]
@@ -250,6 +254,7 @@ class TestOwnerWizard:
         mock_session.execute = AsyncMock(return_value=mock_result)
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_employee")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         mock_session.add.assert_called_once()
@@ -262,8 +267,11 @@ class TestOwnerWizard:
     ):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "da"
-        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_locations")
+        mock_context.user_data["guidance"] = GuidanceSession(
+            "owner", "wizard", step="ask_locations"
+        )
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "add_location"
@@ -274,30 +282,33 @@ class TestOwnerWizard:
     ):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "ne"
-        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_locations")
-        with patch("src.handlers.guidance_owner.end_guidance") as mock_end:
+        mock_context.user_data["guidance"] = GuidanceSession(
+            "owner", "wizard", step="ask_locations"
+        )
+        with patch("src.handlers.guidance_owner.end_guidance"):
             from src.handlers.guidance_owner import handle_wizard_input
+
             result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "done"
 
-    async def test_wizard_unknown_step(
-        self, mock_update, mock_context
-    ):
+    async def test_wizard_unknown_step(self, mock_update, mock_context):
         mock_update.message.text = "unknown"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="nonexistent")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is False
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_next_step_ask_employees_no(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_next_step_ask_employees_no(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
-        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        mock_context.user_data["guidance"] = GuidanceSession(
+            "owner", "wizard", step="ask_employees"
+        )
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "set_hours"
@@ -308,31 +319,31 @@ class TestOwnerWizard:
     ):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "da"
-        mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="ask_employees")
+        mock_context.user_data["guidance"] = GuidanceSession(
+            "owner", "wizard", step="ask_employees"
+        )
         from src.handlers.guidance_owner import _wizard_next_step
+
         result = await _wizard_next_step(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "add_employee"
         assert mock_context.user_data["guidance"].data["employees"] == []
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_next_step_add_employee(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_next_step_add_employee(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_employee")
         mock_context.user_data["guidance"].data["employees"] = ["Marko"]
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "set_hours"
         mock_update.message.reply_text.assert_awaited_once()
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_next_step_save_services(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_next_step_save_services(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
         mock_session = AsyncMock()
@@ -348,6 +359,7 @@ class TestOwnerWizard:
             {"name": "Šišanje", "duration": 30, "price": 800.0},
         ]
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         mock_session.add.assert_called_once()
@@ -355,9 +367,7 @@ class TestOwnerWizard:
         assert mock_context.user_data["guidance"].step == "ask_employees"
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_next_step_save_hours(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_next_step_save_hours(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
         mock_session = AsyncMock()
@@ -371,6 +381,7 @@ class TestOwnerWizard:
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         mock_context.user_data["guidance"].data["hours"] = [("pon", "09:00", "17:00")]
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         mock_session.add.assert_called_once()
@@ -378,27 +389,25 @@ class TestOwnerWizard:
         assert mock_context.user_data["guidance"].step == "ask_locations"
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_next_step_add_location(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_next_step_add_location(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_location")
         with patch("src.handlers.guidance_owner.end_guidance") as mock_end:
             from src.handlers.guidance_owner import handle_wizard_input
+
             result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "done"
         mock_end.assert_called_once_with(mock_context)
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_next_step_unmatched(
-        self, mock_load, mock_update, mock_context, mock_cfg
-    ):
+    async def test_next_step_unmatched(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="nonexistent")
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is False
 
@@ -419,6 +428,7 @@ class TestOwnerWizard:
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_location")
         mock_context.user_data["guidance"].data["locations"] = []
         from src.handlers.guidance_owner import handle_wizard_input
+
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert "Novi Sad" in mock_context.user_data["guidance"].data["locations"]
@@ -428,7 +438,9 @@ class TestOwnerWizard:
 
 class TestCmdSetup:
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_setup_starts_wizard_for_owner(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_setup_starts_wizard_for_owner(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = mock_cfg.bot.owner_id
         await cmd_setup(mock_update, mock_context)
@@ -440,13 +452,19 @@ class TestCmdSetup:
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = 999
         await cmd_setup(mock_update, mock_context)
-        assert "guidance" not in mock_context.user_data or not mock_context.user_data.get("guidance")
+        assert "guidance" not in mock_context.user_data or not mock_context.user_data.get(
+            "guidance"
+        )
 
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_setup_clears_existing_guidance(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_setup_clears_existing_guidance(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
-        mock_context.user_data["guidance"].data["services"] = [{"name": "Old", "duration": 30, "price": 500}]
+        mock_context.user_data["guidance"].data["services"] = [
+            {"name": "Old", "duration": 30, "price": 500}
+        ]
         mock_update.effective_user.id = mock_cfg.bot.owner_id
         with patch("src.handlers.guidance_owner.end_guidance") as mock_end:
             await cmd_setup(mock_update, mock_context)

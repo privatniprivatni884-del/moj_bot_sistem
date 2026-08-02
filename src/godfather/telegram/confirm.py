@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from telegram.ext import ConversationHandler
-
 from sqlalchemy import select
+from telegram.ext import ConversationHandler
 
 from src.database import get_sessionmaker
 from src.godfather.services import propagate_template
@@ -53,9 +52,7 @@ async def cmd_toggle_father_confirm(update, context):
         father.status = new_status
         await session.commit()
 
-    await update.message.reply_text(
-        f"\u2705 Status {father_id} promenjen u \"{new_status}\""
-    )
+    await update.message.reply_text(f'\u2705 Status {father_id} promenjen u "{new_status}"')
     return ConversationHandler.END
 
 
@@ -92,9 +89,7 @@ async def cmd_propagiraj_confirm(update, context):
             f"\u2705 Template '{template_name}' propagiran na {result['propagated_to']} father-a."
         )
     else:
-        await update.message.reply_text(
-            f"\u274c Greska: {result.get('error', 'Nepoznata greska')}"
-        )
+        await update.message.reply_text(f"\u274c Greska: {result.get('error', 'Nepoznata greska')}")
     return ConversationHandler.END
 
 

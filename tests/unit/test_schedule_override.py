@@ -338,9 +338,7 @@ class TestNonWorkingPeriodBranching:
         self.ctx.args = ["2020-08-15", "2020-08-17"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
-        update.message.reply_text.assert_awaited_once_with(
-            "Ne možete dodati izuzetak u prošlost."
-        )
+        update.message.reply_text.assert_awaited_once_with("Ne možete dodati izuzetak u prošlost.")
 
     async def test_no_db(self):
         update = _make_update()
@@ -411,18 +409,14 @@ class TestWorkingDayBranching:
         self.ctx.args = ["2020-08-15", "10:00", "15:00"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
-        update.message.reply_text.assert_awaited_once_with(
-            "Ne možete dodati izuzetak u prošlost."
-        )
+        update.message.reply_text.assert_awaited_once_with("Ne možete dodati izuzetak u prošlost.")
 
     async def test_rejects_start_after_end(self):
         update = _make_update()
         self.ctx.args = ["2030-08-15", "15:00", "10:00"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
-        update.message.reply_text.assert_awaited_once_with(
-            "Početak mora biti pre kraja."
-        )
+        update.message.reply_text.assert_awaited_once_with("Početak mora biti pre kraja.")
 
     async def test_no_db(self):
         update = _make_update()
@@ -495,18 +489,14 @@ class TestModifyDayBranching:
         self.ctx.args = ["2020-08-15", "08:00", "13:00"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
-        update.message.reply_text.assert_awaited_once_with(
-            "Ne možete dodati izuzetak u prošlost."
-        )
+        update.message.reply_text.assert_awaited_once_with("Ne možete dodati izuzetak u prošlost.")
 
     async def test_rejects_start_after_end(self):
         update = _make_update()
         self.ctx.args = ["2030-08-15", "15:00", "08:00"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
-        update.message.reply_text.assert_awaited_once_with(
-            "Početak mora biti pre kraja."
-        )
+        update.message.reply_text.assert_awaited_once_with("Početak mora biti pre kraja.")
 
     async def test_no_db(self):
         update = _make_update()

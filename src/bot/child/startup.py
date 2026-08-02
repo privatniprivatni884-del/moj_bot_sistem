@@ -6,7 +6,6 @@ from sqlalchemy import text as sa_text
 from telegram.ext import Application
 
 import src.bot.child as _child
-from src.database import get_sessionmaker
 
 _REMINDER_TASKS: list[_child.asyncio.Task] = []
 

@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import csv
 import io
 import json
-from datetime import date
 from typing import TYPE_CHECKING
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -44,7 +42,9 @@ async def cmd_import_appointments(update: Update, context: ContextTypes.DEFAULT_
     )
 
 
-async def handle_import_appointment_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def handle_import_appointment_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
     query = update.callback_query
     await query.answer()
 
@@ -79,21 +79,25 @@ async def _send_template_csv(message, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def _send_template_json(message, context: ContextTypes.DEFAULT_TYPE) -> None:
-    template = json.dumps([
-        {
-            "client_name": "",
-            "client_phone": "",
-            "client_telegram_id": None,
-            "service_name": "",
-            "employee_name": "",
-            "date": "2026-01-01",
-            "start_time": "10:00",
-            "end_time": "10:30",
-            "location": "",
-            "extra_data": {},
-            "status": "confirmed",
-        }
-    ], indent=2, ensure_ascii=False)
+    template = json.dumps(
+        [
+            {
+                "client_name": "",
+                "client_phone": "",
+                "client_telegram_id": None,
+                "service_name": "",
+                "employee_name": "",
+                "date": "2026-01-01",
+                "start_time": "10:00",
+                "end_time": "10:30",
+                "location": "",
+                "extra_data": {},
+                "status": "confirmed",
+            }
+        ],
+        indent=2,
+        ensure_ascii=False,
+    )
     await message.reply_document(
         document=io.BytesIO(template.encode("utf-8")),
         filename="template_termini.json",
@@ -101,7 +105,9 @@ async def _send_template_json(message, context: ContextTypes.DEFAULT_TYPE) -> No
     )
 
 
-async def handle_import_appointment_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def handle_import_appointment_file(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
     user = update.effective_user
     if not user or user.id != _get_owner_id(context):
         return
@@ -116,9 +122,7 @@ async def handle_import_appointment_file(update: Update, context: ContextTypes.D
     is_json = file_name.lower().endswith(".json")
 
     if not is_csv and not is_json:
-        await update.message.reply_text(
-            "Podrzani formati: CSV (.csv) i JSON (.json)."
-        )
+        await update.message.reply_text("Podrzani formati: CSV (.csv) i JSON (.json).")
         return
 
     sm = context.bot_data.get("_sessionmaker")
@@ -249,9 +253,7 @@ async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> N
             )
     except Exception as e:
         logger.error("Appointment import failed: %s", e)
-        await query.edit_message_text(
-            "Greska pri importu termina. Pokusaj ponovo."
-        )
+        await query.edit_message_text("Greska pri importu termina. Pokusaj ponovo.")
 
 
 async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -288,9 +290,12 @@ async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAU
     lines = ["Istorija importa termina:", ""]
     for log in logs:
         status_icon = (
-            "✅" if log.status == "completed"
-            else "❌" if log.status == "failed"
-            else "↩️" if log.status == "reverted"
+            "✅"
+            if log.status == "completed"
+            else "❌"
+            if log.status == "failed"
+            else "↩️"
+            if log.status == "reverted"
             else "⏳"
         )
         lines.append(
@@ -324,13 +329,9 @@ async def cmd_undo_appointment_import(update: Update, context: ContextTypes.DEFA
 
     count = await undo_import(log_id, sm)
     if count == 0:
-        await update.message.reply_text(
-            f"Import #{log_id} nije pronadjen ili je vec ponisten."
-        )
+        await update.message.reply_text(f"Import #{log_id} nije pronadjen ili je vec ponisten.")
     else:
-        await update.message.reply_text(
-            f"Import #{log_id} ponisten.\nObrisano {count} termina."
-        )
+        await update.message.reply_text(f"Import #{log_id} ponisten.\nObrisano {count} termina.")
 
 
 cmd_import_appointments_handler = CommandHandler("import_termini", cmd_import_appointments)

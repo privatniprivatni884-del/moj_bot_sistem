@@ -55,7 +55,10 @@ async def test_ai_monitor_loop_escalates_owner():
 
     with (
         patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
-        patch("src.crews.father.monitor.get_owners_with_changes", return_value=[{"id": 1, "business_name": "Test"}]),
+        patch(
+            "src.crews.father.monitor.get_owners_with_changes",
+            return_value=[{"id": 1, "business_name": "Test"}],
+        ),
         patch("src.crews.father.monitor.analyze_owner", return_value=insight),
         patch("src.crews.father.monitor.get_clients_with_changes", return_value=[]),
         patch("src.crews.father.monitor.analyze_clients"),
@@ -86,7 +89,10 @@ async def test_ai_monitor_loop_saves_owner_insight():
 
     with (
         patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
-        patch("src.crews.father.monitor.get_owners_with_changes", return_value=[{"id": 1, "business_name": "Test"}]),
+        patch(
+            "src.crews.father.monitor.get_owners_with_changes",
+            return_value=[{"id": 1, "business_name": "Test"}],
+        ),
         patch("src.crews.father.monitor.analyze_owner", return_value=insight),
         patch("src.crews.father.monitor.get_clients_with_changes", return_value=[]),
         patch("src.crews.father.monitor.analyze_clients"),
@@ -120,7 +126,10 @@ async def test_ai_monitor_loop_analyzes_clients():
         patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
         patch("src.crews.father.monitor.get_owners_with_changes", return_value=[]),
         patch("src.crews.father.monitor.analyze_owner"),
-        patch("src.crews.father.monitor.get_clients_with_changes", return_value=[{"client_name": "Marko", "cancellations": 2, "no_shows": 0}]),
+        patch(
+            "src.crews.father.monitor.get_clients_with_changes",
+            return_value=[{"client_name": "Marko", "cancellations": 2, "no_shows": 0}],
+        ),
         patch("src.crews.father.monitor.analyze_clients", return_value=client_insight),
         patch("src.crews.father.monitor.save_insight", new=save_mock),
         patch("src.crews.father.monitor.EscalationManager", return_value=manager_mock),

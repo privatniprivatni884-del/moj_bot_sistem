@@ -18,16 +18,18 @@ async def test_analyze_escalation_returns_decision():
         "risk_level": "warning",
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = json.dumps({
-        "decision": "approved",
-        "summary": "Dodaj group_booking u template",
-        "analysis": "Tri frizer bota traze istu funkcionalnost",
-        "solution": "Dodati max_group_size parametar u template",
-        "alternatives": ["Ignorisi", "Pitaj vlasnike"],
-        "risks": ["Malo povecanje kompleksnosti"],
-        "impact": "12 botova bi koristilo",
-        "cost_estimate": "2h implementacije",
-    })
+    mock_llm.generate.return_value = json.dumps(
+        {
+            "decision": "approved",
+            "summary": "Dodaj group_booking u template",
+            "analysis": "Tri frizer bota traze istu funkcionalnost",
+            "solution": "Dodati max_group_size parametar u template",
+            "alternatives": ["Ignorisi", "Pitaj vlasnike"],
+            "risks": ["Malo povecanje kompleksnosti"],
+            "impact": "12 botova bi koristilo",
+            "cost_estimate": "2h implementacije",
+        }
+    )
 
     with patch("src.crews.godfather.strategist_crew.godfather_get_llm", return_value=mock_llm):
         result = await analyze_escalation(escalation)
@@ -46,16 +48,18 @@ async def test_analyze_escalation_with_cost_tracker():
         "risk_level": "info",
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = json.dumps({
-        "decision": "approved",
-        "summary": "OK",
-        "analysis": "Test",
-        "solution": "Test",
-        "alternatives": [],
-        "risks": [],
-        "impact": "Nepoznat",
-        "cost_estimate": "?",
-    })
+    mock_llm.generate.return_value = json.dumps(
+        {
+            "decision": "approved",
+            "summary": "OK",
+            "analysis": "Test",
+            "solution": "Test",
+            "alternatives": [],
+            "risks": [],
+            "impact": "Nepoznat",
+            "cost_estimate": "?",
+        }
+    )
     mock_llm.last_usage = MagicMock(prompt_tokens=100, completion_tokens=50)
     mock_llm.model = "llama3-70b-8192"
     cost_tracker = AsyncMock()
@@ -106,16 +110,18 @@ async def test_analyze_escalation_invalid_json():
 async def test_analyze_escalation_rejected_decision():
     escalation = {"id": 1, "decision_type": "test", "summary": "Test", "risk_level": "info"}
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = json.dumps({
-        "decision": "rejected",
-        "summary": "Odbijeno",
-        "analysis": "Rizik prevelik",
-        "solution": "Pitati coveka",
-        "alternatives": [],
-        "risks": ["Veliki rizik"],
-        "impact": "Nepoznat",
-        "cost_estimate": "?",
-    })
+    mock_llm.generate.return_value = json.dumps(
+        {
+            "decision": "rejected",
+            "summary": "Odbijeno",
+            "analysis": "Rizik prevelik",
+            "solution": "Pitati coveka",
+            "alternatives": [],
+            "risks": ["Veliki rizik"],
+            "impact": "Nepoznat",
+            "cost_estimate": "?",
+        }
+    )
 
     with patch("src.crews.godfather.strategist_crew.godfather_get_llm", return_value=mock_llm):
         result = await analyze_escalation(escalation)

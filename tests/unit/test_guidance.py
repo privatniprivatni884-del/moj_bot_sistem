@@ -252,9 +252,7 @@ class TestHandleHelpCallbackRoles:
         from src.handlers.guidance import handle_help_callback
 
         await handle_help_callback(mock_update, mock_context)
-        mock_update.callback_query.edit_message_text.assert_awaited_once_with(
-            "Baza nije dostupna."
-        )
+        mock_update.callback_query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.")
 
     async def test_client_role_dispatches(self, mock_update, mock_context):
         mock_update.callback_query = AsyncMock()
@@ -699,9 +697,7 @@ class TestClientHelpAction:
         from src.handlers.guidance import _handle_client_help_action
 
         await _handle_client_help_action(query, MagicMock(), "cancel")
-        query.edit_message_text.assert_awaited_once_with(
-            "Pošaljite /otkazi da otkažete termin."
-        )
+        query.edit_message_text.assert_awaited_once_with("Pošaljite /otkazi da otkažete termin.")
 
     @patch("src.handlers.cancel.show_my_appointments")
     async def test_my_appointments(self, mock_show, mock_context):
@@ -732,6 +728,6 @@ class TestGuidanceTextHandlerFullCoverage:
         mock_wizard.return_value = False
         mock_active.return_value = True
         from src.handlers.guidance import handle_guidance_text
-    
+
         await handle_guidance_text(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()

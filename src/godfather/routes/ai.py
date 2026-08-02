@@ -74,9 +74,7 @@ async def audit_log(request: web.Request) -> web.Response:
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
-            select(AiDecisionLog)
-            .order_by(AiDecisionLog.created_at.desc())
-            .limit(limit)
+            select(AiDecisionLog).order_by(AiDecisionLog.created_at.desc()).limit(limit)
         )
         items = result.scalars().all()
 

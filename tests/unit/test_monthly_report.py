@@ -180,7 +180,10 @@ async def test_send_telegram_handles_exception(mock_cs):
 async def test_monthly_report_loop_skips_without_db_cfg():
     app_mock: dict = {}
 
-    with patch("src.services.monthly_report.asyncio.sleep", side_effect=[asyncio.sleep(0), asyncio.CancelledError()]):
+    with patch(
+        "src.services.monthly_report.asyncio.sleep",
+        side_effect=[asyncio.sleep(0), asyncio.CancelledError()],
+    ):
         task = asyncio.create_task(monthly_report_loop(app_mock))
         await asyncio.sleep(0)
         task.cancel()
@@ -253,10 +256,16 @@ async def test_monthly_report_loop_continues_on_exception():
     sm = MagicMock(return_value=session)
 
     with (
-        patch("src.services.monthly_report.asyncio.sleep", side_effect=[asyncio.sleep(0), asyncio.CancelledError()]),
+        patch(
+            "src.services.monthly_report.asyncio.sleep",
+            side_effect=[asyncio.sleep(0), asyncio.CancelledError()],
+        ),
         patch("src.services.monthly_report.datetime") as mock_dt,
         patch("src.services.monthly_report.get_sessionmaker", return_value=sm),
-        patch("src.services.monthly_report.generate_and_send_monthly", side_effect=ValueError("db error")),
+        patch(
+            "src.services.monthly_report.generate_and_send_monthly",
+            side_effect=ValueError("db error"),
+        ),
     ):
         mock_dt.now.return_value = real_datetime(2026, 7, 1, tzinfo=timezone.utc)
 

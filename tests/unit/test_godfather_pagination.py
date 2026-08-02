@@ -101,10 +101,10 @@ class TestCmdFathers:
 
         with (
             patch("src.godfather.telegram.pagination.require_owner"),
-            patch("src.godfather.telegram.pagination.get_sessionmaker",
-                  return_value=sm),
-            patch("src.godfather.telegram.pagination.format_fathers_list",
-                  return_value="formatted"),
+            patch("src.godfather.telegram.pagination.get_sessionmaker", return_value=sm),
+            patch(
+                "src.godfather.telegram.pagination.format_fathers_list", return_value="formatted"
+            ),
         ):
             await cmd_fathers(mock_update, mock_context)
 
@@ -120,9 +120,7 @@ class TestCmdFathers:
         with patch("src.godfather.telegram.pagination.require_owner"):
             await cmd_fathers(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Neispravan broj stranice."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Neispravan broj stranice.")
 
 
 class TestCmdFeatures:
@@ -131,10 +129,14 @@ class TestCmdFeatures:
 
         with (
             patch("src.godfather.telegram.pagination.require_owner"),
-            patch("src.godfather.telegram.pagination.get_pending_feature_requests",
-                  AsyncMock(return_value=[])),
-            patch("src.godfather.telegram.pagination.format_features",
-                  return_value="features formatted"),
+            patch(
+                "src.godfather.telegram.pagination.get_pending_feature_requests",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.godfather.telegram.pagination.format_features",
+                return_value="features formatted",
+            ),
         ):
             await cmd_features(mock_update, mock_context)
 
@@ -150,9 +152,7 @@ class TestCmdFeatures:
         with patch("src.godfather.telegram.pagination.require_owner"):
             await cmd_features(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Neispravan broj stranice."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Neispravan broj stranice.")
 
 
 class TestPaginationCallback:
@@ -167,10 +167,11 @@ class TestPaginationCallback:
 
         with (
             patch("src.godfather.telegram.pagination.require_owner"),
-            patch("src.godfather.telegram.pagination.get_sessionmaker",
-                  return_value=sm),
-            patch("src.godfather.telegram.pagination.format_fathers_list",
-                  return_value="fathers page 2"),
+            patch("src.godfather.telegram.pagination.get_sessionmaker", return_value=sm),
+            patch(
+                "src.godfather.telegram.pagination.format_fathers_list",
+                return_value="fathers page 2",
+            ),
         ):
             await pagination_callback(callback_update, mock_context)
 
@@ -186,10 +187,13 @@ class TestPaginationCallback:
 
         with (
             patch("src.godfather.telegram.pagination.require_owner"),
-            patch("src.godfather.telegram.pagination.get_pending_feature_requests",
-                  AsyncMock(return_value=[])),
-            patch("src.godfather.telegram.pagination.format_features",
-                  return_value="features page 3"),
+            patch(
+                "src.godfather.telegram.pagination.get_pending_feature_requests",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.godfather.telegram.pagination.format_features", return_value="features page 3"
+            ),
         ):
             await pagination_callback(callback_update, mock_context)
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-
 from src.bot.father import CYCLE_INTERVAL, MAX_PER_CYCLE, SUPERVISOR_INTERVAL
 
 
@@ -61,12 +60,13 @@ class TestCrewLoop:
         mock_instance.run.return_value = []
         mock_owner_crew_class.return_value = mock_instance
 
-
         db_cfg = app.get("db_cfg")
         sm = mock_get_sm(db_cfg)
         owners = await mock_get_owners(sm)
         for owner in owners[:MAX_PER_CYCLE]:
-            crew = mock_owner_crew_class(sm, owner["bot_id"], owner["owner_telegram_id"], owner["template"])
+            crew = mock_owner_crew_class(
+                sm, owner["bot_id"], owner["owner_telegram_id"], owner["template"]
+            )
             await crew.run()
 
         assert mock_owner_crew_class.call_count == 2

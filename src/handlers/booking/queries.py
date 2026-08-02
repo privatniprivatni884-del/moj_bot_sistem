@@ -133,9 +133,7 @@ async def _get_existing_slots(
         return [Slot(row.appointment_date, row.start_time, row.end_time) for row in result.all()]
 
 
-async def _get_available_slots(
-    cfg, day: date, context: ContextTypes.DEFAULT_TYPE
-) -> list[Slot]:
+async def _get_available_slots(cfg, day: date, context: ContextTypes.DEFAULT_TYPE) -> list[Slot]:
     def _parse_time(t: str) -> time:
         parts = t.split(":")
         return time(int(parts[0]), int(parts[1]))
@@ -169,14 +167,11 @@ async def _get_owner(session: AsyncSession, owner_telegram_id: int) -> Owner | N
 async def _assign_any_employee(
     session: AsyncSession, slot: Slot, service_id: int, owner_id: int
 ) -> int | None:
-    busy_subq = (
-        select(Appointment.employee_id)
-        .where(
-            Appointment.appointment_date == slot.day,
-            Appointment.start_time < slot.end,
-            Appointment.end_time > slot.start,
-            Appointment.status.in_(["confirmed", "pending"]),
-        )
+    busy_subq = select(Appointment.employee_id).where(
+        Appointment.appointment_date == slot.day,
+        Appointment.start_time < slot.end,
+        Appointment.end_time > slot.start,
+        Appointment.status.in_(["confirmed", "pending"]),
     )
     stmt = (
         select(Employee.id)

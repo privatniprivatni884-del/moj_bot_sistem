@@ -59,9 +59,14 @@ async def update_decision_status(
         await session.commit()
 
     from src.crews.father.db import log_decision_event
+
     await log_decision_event(
-        db_cfg, decision_id, "reviewed", reviewed_by,
-        prev_status="pending", new_status=new_status,
+        db_cfg,
+        decision_id,
+        "reviewed",
+        reviewed_by,
+        prev_status="pending",
+        new_status=new_status,
     )
 
 

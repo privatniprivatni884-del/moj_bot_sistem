@@ -74,7 +74,9 @@ def format_features(features: list, page: int, total_pages: int) -> str:
         return "\u2705 Nema pending feature request-a."
     lines = [f"\U0001f195 *FEATURE REQUEST-OVI (strana {page}/{total_pages})*\n"]
     for f in features:
-        lines.append(f"#{f['id']} | {f['father_id']} | {f['request_type']}\n   {f.get('description', '')[:80]}\n")
+        lines.append(
+            f"#{f['id']} | {f['father_id']} | {f['request_type']}\n   {f.get('description', '')[:80]}\n"
+        )
     return "\n".join(lines)
 
 

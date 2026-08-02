@@ -16,7 +16,6 @@ from src.godfather.services import (
     get_all_features,
     get_dashboard_data,
     get_father_with_report,
-    get_template_detail,
     get_template_list,
     mark_all_features_implemented,
     mark_feature_implemented,
@@ -122,7 +121,7 @@ async def features_list(request: web.Request) -> dict:
 
 @require_web_session
 async def features_mark_all(request: web.Request) -> web.Response:
-    result = await mark_all_features_implemented(request.app["db_cfg"])
+    await mark_all_features_implemented(request.app["db_cfg"])
     raise web.HTTPFound("/features")
 
 
@@ -135,7 +134,9 @@ async def feature_implement(request: web.Request) -> web.Response:
     result = await mark_feature_implemented(request.app["db_cfg"], feature_id)
     if result["success"]:
         return web.json_response({"success": True})
-    return web.json_response({"success": False, "error": result.get("error", "Unknown")}, status=404)
+    return web.json_response(
+        {"success": False, "error": result.get("error", "Unknown")}, status=404
+    )
 
 
 routes = [

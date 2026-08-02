@@ -168,9 +168,7 @@ class Appointment(Base, IdentifiedMixin, TimestampMixin):
     notes: Mapped[str] = mapped_column(Text, default="")
     reminder_sent_24h: Mapped[bool] = mapped_column(Boolean, default=False)
     reminder_sent_2h: Mapped[bool] = mapped_column(Boolean, default=False)
-    recurring_rule_id: Mapped[int] = mapped_column(
-        ForeignKey("recurring_rules.id"), nullable=True
-    )
+    recurring_rule_id: Mapped[int] = mapped_column(ForeignKey("recurring_rules.id"), nullable=True)
     payment_status: Mapped[str | None] = mapped_column(String(20), nullable=True, default=None)
 
     service = relationship("Service", back_populates="appointments")
@@ -180,9 +178,7 @@ class Appointment(Base, IdentifiedMixin, TimestampMixin):
 class RecurringRule(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "recurring_rules"
 
-    appointment_id: Mapped[int] = mapped_column(
-        ForeignKey("appointments.id"), nullable=False
-    )
+    appointment_id: Mapped[int] = mapped_column(ForeignKey("appointments.id"), nullable=False)
     frequency: Mapped[str] = mapped_column(String(20), nullable=False)
     day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)

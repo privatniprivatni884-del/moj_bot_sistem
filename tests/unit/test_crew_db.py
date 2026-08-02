@@ -25,7 +25,9 @@ class TestSaveInsight:
     async def test_inserts_and_returns_id(self, sm: async_sessionmaker[AsyncSession]) -> None:
         from src.father.crew_db import save_insight
 
-        result_id = await save_insight(sm, bot_id="bot1", content="Test insight", insight_type="filter_stats")
+        result_id = await save_insight(
+            sm, bot_id="bot1", content="Test insight", insight_type="filter_stats"
+        )
 
         async with sm() as s:
             row = (await s.execute(select(AIInsight).where(AIInsight.id == result_id))).scalar_one()
@@ -35,12 +37,18 @@ class TestSaveInsight:
             assert row.severity == "info"
             assert row.metadata_json == "{}"
 
-    async def test_accepts_custom_severity_and_metadata(self, sm: async_sessionmaker[AsyncSession]) -> None:
+    async def test_accepts_custom_severity_and_metadata(
+        self, sm: async_sessionmaker[AsyncSession]
+    ) -> None:
         from src.father.crew_db import save_insight
 
         result_id = await save_insight(
-            sm, bot_id="bot2", content="Critical!", insight_type="business_insight",
-            severity="critical", metadata_json='{"key": "val"}',
+            sm,
+            bot_id="bot2",
+            content="Critical!",
+            insight_type="business_insight",
+            severity="critical",
+            metadata_json='{"key": "val"}',
         )
 
         async with sm() as s:
@@ -53,10 +61,14 @@ class TestSaveDecision:
     async def test_inserts_and_returns_id(self, sm: async_sessionmaker[AsyncSession]) -> None:
         from src.father.crew_db import save_decision
 
-        result_id = await save_decision(sm, bot_id="bot1", action="alert", message="Something happened")
+        result_id = await save_decision(
+            sm, bot_id="bot1", action="alert", message="Something happened"
+        )
 
         async with sm() as s:
-            row = (await s.execute(select(AIDecision).where(AIDecision.id == result_id))).scalar_one()
+            row = (
+                await s.execute(select(AIDecision).where(AIDecision.id == result_id))
+            ).scalar_one()
             assert row.bot_id == "bot1"
             assert row.action == "alert"
             assert row.message == "Something happened"
@@ -68,12 +80,18 @@ class TestSaveDecision:
         from src.father.crew_db import save_decision
 
         result_id = await save_decision(
-            sm, bot_id="bot2", action="ask_owner", message="Question?",
-            target="owner", severity="warning",
+            sm,
+            bot_id="bot2",
+            action="ask_owner",
+            message="Question?",
+            target="owner",
+            severity="warning",
         )
 
         async with sm() as s:
-            row = (await s.execute(select(AIDecision).where(AIDecision.id == result_id))).scalar_one()
+            row = (
+                await s.execute(select(AIDecision).where(AIDecision.id == result_id))
+            ).scalar_one()
             assert row.target == "owner"
             assert row.severity == "warning"
 
@@ -85,7 +103,9 @@ class TestSaveQuestion:
         result_id = await save_question(sm, bot_id="bot1", target="owner", question="How are you?")
 
         async with sm() as s:
-            row = (await s.execute(select(BotQuestion).where(BotQuestion.id == result_id))).scalar_one()
+            row = (
+                await s.execute(select(BotQuestion).where(BotQuestion.id == result_id))
+            ).scalar_one()
             assert row.bot_id == "bot1"
             assert row.target == "owner"
             assert row.question == "How are you?"
@@ -101,7 +121,9 @@ class TestUpdateDecisionFeedback:
         await update_decision_feedback(sm, decision_id=decision_id, was_helpful=True)
 
         async with sm() as s:
-            row = (await s.execute(select(AIDecision).where(AIDecision.id == decision_id))).scalar_one()
+            row = (
+                await s.execute(select(AIDecision).where(AIDecision.id == decision_id))
+            ).scalar_one()
             assert row.was_helpful is True
 
     async def test_sets_was_helpful_false(self, sm: async_sessionmaker[AsyncSession]) -> None:
@@ -111,22 +133,32 @@ class TestUpdateDecisionFeedback:
         await update_decision_feedback(sm, decision_id=decision_id, was_helpful=False)
 
         async with sm() as s:
-            row = (await s.execute(select(AIDecision).where(AIDecision.id == decision_id))).scalar_one()
+            row = (
+                await s.execute(select(AIDecision).where(AIDecision.id == decision_id))
+            ).scalar_one()
             assert row.was_helpful is False
 
 
 class TestGetOwnersWithChanges:
-    async def test_returns_active_bots_with_template(self, sm: async_sessionmaker[AsyncSession]) -> None:
+    async def test_returns_active_bots_with_template(
+        self, sm: async_sessionmaker[AsyncSession]
+    ) -> None:
         from src.father.crew_db import get_owners_with_changes
 
         async with sm() as s:
             bot1 = BotRegistry(
-                bot_id="bot_active", token_encrypted="tok1", owner_telegram_id=111,
-                template="salon", is_active=True,
+                bot_id="bot_active",
+                token_encrypted="tok1",
+                owner_telegram_id=111,
+                template="salon",
+                is_active=True,
             )
             bot2 = BotRegistry(
-                bot_id="bot_inactive", token_encrypted="tok2", owner_telegram_id=222,
-                template="gym", is_active=False,
+                bot_id="bot_inactive",
+                token_encrypted="tok2",
+                owner_telegram_id=222,
+                template="gym",
+                is_active=False,
             )
             s.add_all([bot1, bot2])
             await s.commit()
@@ -138,7 +170,9 @@ class TestGetOwnersWithChanges:
         assert result[0]["owner_telegram_id"] == 111
         assert result[0]["template"] == "salon"
 
-    async def test_returns_empty_list_for_fresh_db(self, sm: async_sessionmaker[AsyncSession]) -> None:
+    async def test_returns_empty_list_for_fresh_db(
+        self, sm: async_sessionmaker[AsyncSession]
+    ) -> None:
         from src.father.crew_db import get_owners_with_changes
 
         result = await get_owners_with_changes(sm)
@@ -151,8 +185,11 @@ class TestGetClientsWithChanges:
 
         async with sm() as s:
             bot = BotRegistry(
-                bot_id="bot1", token_encrypted="tok1", owner_telegram_id=111,
-                template="salon", is_active=True,
+                bot_id="bot1",
+                token_encrypted="tok1",
+                owner_telegram_id=111,
+                template="salon",
+                is_active=True,
             )
             s.add(bot)
             await s.commit()

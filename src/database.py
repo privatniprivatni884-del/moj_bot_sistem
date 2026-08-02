@@ -47,3 +47,7 @@ async def close_all() -> None:
         await engine.dispose()
     _engines.clear()
     _sessionmakers.clear()
+
+
+def get_godfather_sessionmaker(cfg: DatabaseConfig) -> async_sessionmaker[AsyncSession]:
+    return get_sessionmaker(cfg)

@@ -15,18 +15,24 @@ from src.crews.models import WeeklyReview
 @pytest.mark.asyncio
 async def test_weekly_review_returns_review():
     decisions = [
-        {"decision_type": "feature_request", "status": "approved", "summary": "Dodaj group_booking"},
+        {
+            "decision_type": "feature_request",
+            "status": "approved",
+            "summary": "Dodaj group_booking",
+        },
         {"decision_type": "safety", "status": "rejected", "summary": "Preagresivna kampanja"},
     ]
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = json.dumps({
-        "week_start": "2026-07-28",
-        "total_decisions": 2,
-        "approved": 1,
-        "vetoed": 0,
-        "summary": "Jedna odluka odbijena",
-        "concerns": ["Nema brige"],
-    })
+    mock_llm.generate.return_value = json.dumps(
+        {
+            "week_start": "2026-07-28",
+            "total_decisions": 2,
+            "approved": 1,
+            "vetoed": 0,
+            "summary": "Jedna odluka odbijena",
+            "concerns": ["Nema brige"],
+        }
+    )
 
     with patch("src.crews.godfather.grand_grandfather.godfather_get_llm", return_value=mock_llm):
         result = await run_weekly_review(decisions)
@@ -44,14 +50,16 @@ async def test_weekly_review_with_cost_tracker():
     mock_usage.prompt_tokens = 100
     mock_usage.completion_tokens = 50
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = json.dumps({
-        "week_start": "2026-07-28",
-        "total_decisions": 1,
-        "approved": 1,
-        "vetoed": 0,
-        "summary": "Ok",
-        "concerns": [],
-    })
+    mock_llm.generate.return_value = json.dumps(
+        {
+            "week_start": "2026-07-28",
+            "total_decisions": 1,
+            "approved": 1,
+            "vetoed": 0,
+            "summary": "Ok",
+            "concerns": [],
+        }
+    )
     mock_llm.last_usage = mock_usage
     mock_llm.model = "llama3-70b-8192"
 
@@ -110,6 +118,6 @@ async def test_weekly_review_if_due_triggers_review():
             new_callable=AsyncMock,
         ),
     ):
-        result = await run_weekly_review_if_due(db_cfg)
+        await run_weekly_review_if_due(db_cfg)
 
     mock_run.assert_awaited_once()

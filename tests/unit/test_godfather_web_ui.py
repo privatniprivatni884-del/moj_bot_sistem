@@ -111,8 +111,10 @@ class TestFeatureImplement:
         login_resp = await client.post("/login", data={"key": "test-key"}, allow_redirects=False)
         cookies = login_resp.cookies
 
-        with patch("src.godfather.routes.web_ui.mark_feature_implemented",
-                   AsyncMock(return_value={"success": True, "feature_id": 1, "is_implemented": True})):
+        with patch(
+            "src.godfather.routes.web_ui.mark_feature_implemented",
+            AsyncMock(return_value={"success": True, "feature_id": 1, "is_implemented": True}),
+        ):
             resp = await client.post("/features/1/implement", cookies=cookies)
             assert resp.status == 200
             data = await resp.json()

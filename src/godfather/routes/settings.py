@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from aiohttp import web
-
 import logging
+
+from aiohttp import web
 
 from src.database import get_sessionmaker
 from src.godfather.auth import require_auth
-from src.godfather.telegram.alerts import notify_feature_request
-
-logger = logging.getLogger(__name__)
 from src.godfather.services import (
     get_pending_feature_requests,
     get_template_detail,
@@ -16,7 +13,10 @@ from src.godfather.services import (
     mark_feature_implemented,
     propagate_template,
 )
+from src.godfather.telegram.alerts import notify_feature_request
 from src.models.godfather import FeatureRequestLog
+
+logger = logging.getLogger(__name__)
 
 routes = web.RouteTableDef()
 

@@ -20,7 +20,9 @@ class TestFilterResult:
         assert result.response_message == ""
 
     def test_non_business_result_structure(self):
-        result = FilterResult(is_business=False, source="pre_filter", response_message=NON_BUSINESS_RESPONSE)
+        result = FilterResult(
+            is_business=False, source="pre_filter", response_message=NON_BUSINESS_RESPONSE
+        )
         assert result.is_business is False
         assert result.source == "pre_filter"
         assert result.response_message == NON_BUSINESS_RESPONSE

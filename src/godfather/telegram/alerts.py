@@ -35,10 +35,12 @@ async def check_silent_fathers(app) -> None:
         silent = result.scalars().all()
 
     if silent:
-        msg = format_silent_alert([
-            {"father_id": f.father_id, "last_report_at": str(f.last_report_at or "-")}
-            for f in silent
-        ])
+        msg = format_silent_alert(
+            [
+                {"father_id": f.father_id, "last_report_at": str(f.last_report_at or "-")}
+                for f in silent
+            ]
+        )
         await bot.send_message(chat_id=owner_id, text=msg, parse_mode="Markdown")
 
 

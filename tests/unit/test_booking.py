@@ -588,8 +588,9 @@ class TestGetEmployeesForService:
 class TestAssignAnyEmployee:
     async def test_returns_none_when_all_busy(self):
         from src.handlers.booking import _assign_any_employee
-        from src.services.scheduler import Slot as S
-        slot = S(date.today(), time(10, 0), time(10, 30))
+        from src.services.scheduler import Slot
+
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
         session = AsyncMock()
         session.__aenter__.return_value = session
         result = MagicMock()
@@ -602,8 +603,9 @@ class TestAssignAnyEmployee:
 
     async def test_returns_free_employee(self):
         from src.handlers.booking import _assign_any_employee
-        from src.services.scheduler import Slot as S
-        slot = S(date.today(), time(10, 0), time(10, 30))
+        from src.services.scheduler import Slot
+
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
         session = AsyncMock()
         session.__aenter__.return_value = session
         result = MagicMock()
@@ -616,8 +618,9 @@ class TestAssignAnyEmployee:
 
     async def test_query_uses_not_in_subquery(self):
         from src.handlers.booking import _assign_any_employee
-        from src.services.scheduler import Slot as S
-        slot = S(date.today(), time(10, 0), time(10, 30))
+        from src.services.scheduler import Slot
+
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
         session = AsyncMock()
         session.__aenter__.return_value = session
         result = MagicMock()
@@ -635,7 +638,9 @@ class TestAssignAnyEmployee:
 
 class TestConfirmBookingErrorPaths:
     @patch("src.handlers.booking.load_config")
-    async def test_no_sessionmaker_shows_error(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_no_sessionmaker_shows_error(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "book_confirm"
         mock_context.bot_data["_sessionmaker"] = None
         from src.handlers.booking import _confirm_booking
@@ -647,7 +652,9 @@ class TestConfirmBookingErrorPaths:
 
     @patch("src.handlers.booking._get_owner")
     @patch("src.handlers.booking.load_config")
-    async def test_no_owner_shows_error(self, mock_load, mock_get_owner, mock_update_cb, mock_context, mock_cfg):
+    async def test_no_owner_shows_error(
+        self, mock_load, mock_get_owner, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "book_confirm"
         mock_context.user_data["selected_slot"] = Slot(date.today(), time(10, 0), time(10, 30))
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
@@ -666,7 +673,9 @@ class TestConfirmBookingErrorPaths:
     @patch("src.handlers.booking._get_owner")
     @patch("src.handlers.booking._get_service")
     @patch("src.handlers.booking.load_config")
-    async def test_no_service_shows_error(self, mock_load, mock_get_svc, mock_get_owner, mock_update_cb, mock_context, mock_cfg):
+    async def test_no_service_shows_error(
+        self, mock_load, mock_get_svc, mock_get_owner, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_update_cb.callback_query.data = "book_confirm"
         mock_context.user_data["selected_slot"] = Slot(date.today(), time(10, 0), time(10, 30))
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
@@ -725,14 +734,19 @@ class TestConfirmBookingNotifications:
         mock_cfg.bot.owner_id = 8855637769
         mock_load.return_value = mock_cfg
 
-        owner, svc, emp, session = _make_confirm_session(emp_telegram_id=111, owner_telegram_id=8855637769)
+        owner, svc, emp, session = _make_confirm_session(
+            emp_telegram_id=111, owner_telegram_id=8855637769
+        )
         mock_get_owner.return_value = owner
         mock_get_svc.return_value = svc
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
         with (
-            patch("src.handlers.booking.booking_core.send_event_to_father", new=AsyncMock(return_value=True)) as mock_event,
+            patch(
+                "src.handlers.booking.booking_core.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ) as mock_event,
             patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
@@ -768,7 +782,10 @@ class TestConfirmBookingNotifications:
         mock_context.bot_data["_sessionmaker"] = sm
 
         with (
-            patch("src.handlers.booking.booking_core.send_event_to_father", new=AsyncMock(return_value=True)),
+            patch(
+                "src.handlers.booking.booking_core.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ),
             patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
@@ -779,7 +796,14 @@ class TestConfirmBookingNotifications:
     @patch("src.handlers.booking._get_owner")
     @patch("src.handlers.booking._get_service")
     async def test_employee_without_telegram_still_notifies_owner(
-        self, mock_get_svc, mock_get_owner, mock_load, mock_update_cb, mock_context, mock_cfg, caplog
+        self,
+        mock_get_svc,
+        mock_get_owner,
+        mock_load,
+        mock_update_cb,
+        mock_context,
+        mock_cfg,
+        caplog,
     ):
         import logging
 
@@ -794,14 +818,19 @@ class TestConfirmBookingNotifications:
         mock_cfg.bot.owner_id = 8855637769
         mock_load.return_value = mock_cfg
 
-        owner, svc, emp, session = _make_confirm_session(emp_telegram_id=None, owner_telegram_id=8855637769)
+        owner, svc, emp, session = _make_confirm_session(
+            emp_telegram_id=None, owner_telegram_id=8855637769
+        )
         mock_get_owner.return_value = owner
         mock_get_svc.return_value = svc
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
         with (
-            patch("src.handlers.booking.booking_core.send_event_to_father", new=AsyncMock(return_value=True)),
+            patch(
+                "src.handlers.booking.booking_core.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ),
             patch("src.handlers.booking.booking_core.select"),
             caplog.at_level(logging.WARNING, logger="src.handlers.booking.booking_core"),
         ):
@@ -828,14 +857,19 @@ class TestConfirmBookingNotifications:
         mock_cfg.bot.owner_id = 8855637769
         mock_load.return_value = mock_cfg
 
-        owner, svc, emp, session = _make_confirm_session(emp_telegram_id=111, owner_telegram_id=8855637769)
+        owner, svc, emp, session = _make_confirm_session(
+            emp_telegram_id=111, owner_telegram_id=8855637769
+        )
         mock_get_owner.return_value = owner
         mock_get_svc.return_value = svc
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
         with (
-            patch("src.handlers.booking.booking_core.send_event_to_father", new=AsyncMock(return_value=True)),
+            patch(
+                "src.handlers.booking.booking_core.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ),
             patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
@@ -847,7 +881,9 @@ class TestConfirmBookingNotifications:
 
 class TestHandleBookingCallbackBranching:
     @patch("src.handlers.booking.load_config")
-    async def test_empty_services_with_callback(self, mock_load, mock_update_cb, mock_context, mock_cfg):
+    async def test_empty_services_with_callback(
+        self, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
         mock_cfg.bot.services = []
         mock_update_cb.callback_query.data = "show_services"
         mock_load.return_value = mock_cfg
@@ -958,9 +994,7 @@ class TestHandleBookingCallbackBranching:
         mock_update_cb.callback_query.edit_message_text.assert_awaited_once()
 
     @patch("src.handlers.booking.load_config")
-    async def test_confirm_with_location(
-        self, mock_load, mock_update_cb, mock_context, mock_cfg
-    ):
+    async def test_confirm_with_location(self, mock_load, mock_update_cb, mock_context, mock_cfg):
         mock_update_cb.callback_query.data = "slot:10:00:00"
         mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
         mock_context.user_data["selected_date"] = date.today()
@@ -1029,8 +1063,9 @@ class TestHandleBookingCallbackBranching:
 class TestBuildSlotKeyboard:
     def test_odd_number_of_slots_produces_last_row(self):
         from src.handlers.booking import _build_slot_keyboard
-        from src.services.scheduler import Slot as S
-        slots = [S(date.today(), time(10, 0), time(10, 30)) for _ in range(5)]
+        from src.services.scheduler import Slot
+
+        slots = [Slot(date.today(), time(10, 0), time(10, 30)) for _ in range(5)]
         kb = _build_slot_keyboard(slots)
         # 5 slots in groups of 4 = 2 slot rows + back + cancel = 4 rows
         assert len(kb.inline_keyboard) == 4

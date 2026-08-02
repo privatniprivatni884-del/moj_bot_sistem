@@ -931,9 +931,7 @@ class TestTakeoverEndpoint:
 
 
 class TestFatherForwarderRoutes:
-    async def test_forward_system_report_endpoint_requires_auth(
-        self, aiohttp_client, father_app
-    ):
+    async def test_forward_system_report_endpoint_requires_auth(self, aiohttp_client, father_app):
         client = await aiohttp_client(father_app)
         resp = await client.post("/api/forward/system-report")
         assert resp.status == 401

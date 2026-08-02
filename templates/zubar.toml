@@ -1,0 +1,61 @@
+[bot]
+template = "zubar"
+timezone = "Europe/Belgrade"
+language = "sr"
+cancel_deadline_minutes = 120
+booking_horizon_days = 14
+
+[[bot.services]]
+name = "Pregled"
+duration_minutes = 15
+price = 20.0
+
+[[bot.services]]
+name = "Čišćenje kamenca"
+duration_minutes = 30
+price = 35.0
+
+[[bot.services]]
+name = "Plomba"
+duration_minutes = 30
+price = 45.0
+
+[[bot.services]]
+name = "Vađenje zuba"
+duration_minutes = 20
+price = 50.0
+
+[[bot.services]]
+name = "Beljenje zuba"
+duration_minutes = 60
+price = 150.0
+
+[[bot.services]]
+name = "Korekcija zagriza"
+duration_minutes = 45
+price = 60.0
+
+[[bot.schedule]]
+day_of_week = 1
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 2
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 3
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 4
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 5
+start_time = "09:00"
+end_time = "17:00"

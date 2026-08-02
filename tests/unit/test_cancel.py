@@ -61,7 +61,10 @@ def mock_cfg():
 
 
 def _make_apt(
-    status: str = "confirmed", days_ahead: int = 2, hour: int = 10, apt_id: int = 1,
+    status: str = "confirmed",
+    days_ahead: int = 2,
+    hour: int = 10,
+    apt_id: int = 1,
     recurring_rule_id: int | None = None,
 ) -> MagicMock:
     apt = MagicMock(spec=Appointment)
@@ -234,9 +237,7 @@ class TestHandleMyAptCallback:
         session.commit.assert_awaited_once()
 
     @patch("src.handlers.cancel.load_config")
-    async def test_recurring_asks_scope(
-        self, mock_load, mock_update_cb, mock_context, mock_cfg
-    ):
+    async def test_recurring_asks_scope(self, mock_load, mock_update_cb, mock_context, mock_cfg):
         apt = _make_apt(recurring_rule_id=5)
         sm, session = _mock_sm(apt)
         mock_update_cb.callback_query.data = "myapt:confirm:1"
@@ -260,9 +261,7 @@ class TestHandleMyAptCallback:
         assert "nije moguće" in args
 
     @patch("src.handlers.cancel.load_config")
-    async def test_recurring_scope_single(
-        self, mock_load, mock_update_cb, mock_context, mock_cfg
-    ):
+    async def test_recurring_scope_single(self, mock_load, mock_update_cb, mock_context, mock_cfg):
         apt = _make_apt(recurring_rule_id=5)
         sm, session = _mock_sm(apt)
         mock_update_cb.callback_query.data = "myapt:recurring_scope:1:single"

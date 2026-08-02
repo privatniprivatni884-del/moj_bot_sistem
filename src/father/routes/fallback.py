@@ -45,7 +45,9 @@ def _record_failure():
     _circuit_breaker["failure_count"] += 1
     if _circuit_breaker["failure_count"] >= _CB_THRESHOLD:
         _circuit_breaker["open_since"] = time.time()
-        logger.warning("Groq circuit breaker OPEN after %d failures", _circuit_breaker["failure_count"])
+        logger.warning(
+            "Groq circuit breaker OPEN after %d failures", _circuit_breaker["failure_count"]
+        )
 
 
 def _record_success():
@@ -54,10 +56,14 @@ def _record_success():
 
 def _build_business_context(services, employees, locations, schedule) -> str:
     day_names = ["ponedeljak", "utorak", "sreda", "cetvrtak", "petak", "subota", "nedelja"]
-    schedule_str = "; ".join(
-        f"{day_names[s.day_of_week]}: {s.start_time.isoformat()}-{s.end_time.isoformat()}"
-        for s in schedule
-    ) if schedule else "nije definisano"
+    schedule_str = (
+        "; ".join(
+            f"{day_names[s.day_of_week]}: {s.start_time.isoformat()}-{s.end_time.isoformat()}"
+            for s in schedule
+        )
+        if schedule
+        else "nije definisano"
+    )
 
     return (
         f"Danasnji datum: {date.today().isoformat()}\n"
@@ -81,10 +87,12 @@ async def _query_knowledge_base(session, text: str) -> KnowledgeBase | None:
         return kb
     # 2. Fallback to ILIKE partial match
     result = await session.execute(
-        select(KnowledgeBase).where(
+        select(KnowledgeBase)
+        .where(
             KnowledgeBase.question.ilike(f"%{text[:50]}%"),
             KnowledgeBase.answered.is_(True),
-        ).order_by(KnowledgeBase.usage_count.desc())
+        )
+        .order_by(KnowledgeBase.usage_count.desc())
     )
     return result.scalar_one_or_none()
 
@@ -114,7 +122,9 @@ async def _log_question(session, owner_id: int, text: str) -> int | None:
     return bq.id
 
 
-async def _log_cost(session, model: str, duration_ms: int, success: bool, error_message: str | None = None) -> None:
+async def _log_cost(
+    session, model: str, duration_ms: int, success: bool, error_message: str | None = None
+) -> None:
     cl = AiCostLog(
         agent_role="fallback",
         model=model,
@@ -138,19 +148,23 @@ async def _ask_llm(bot_id: str, text: str, context: str) -> dict:
         "4. Ako je pitanje van domena -> 'To pitanje je van mog domena. Mozda vam mogu pomoci oko zakazivanja termina?'\n"
         f"\nKontekst bota (bot_id: {bot_id}):\n{context}"
     )
-    user_msg = f"Korisnik pita: \"{text}\"\n\nOdgovori u JSON formatu: {{\"type\": \"answer\"|\"unknown\"|\"out_of_domain\", \"text\": \"odgovor\"}}"
+    user_msg = f'Korisnik pita: "{text}"\n\nOdgovori u JSON formatu: {{"type": "answer"|"unknown"|"out_of_domain", "text": "odgovor"}}'
 
     raw = await chat_completion(system_prompt, user_msg, temperature=0.3)
     try:
         result = json.loads(raw)
     except (json.JSONDecodeError, TypeError):
-        result = {"type": "unknown", "text": "Nemam te informacije, potrudicu se da ih za vas dobavim!"}
+        result = {
+            "type": "unknown",
+            "text": "Nemam te informacije, potrudicu se da ih za vas dobavim!",
+        }
 
     return result
 
 
 def _get_child_sm(request: web.Request, bot_id: str):
     from src.config import DatabaseConfig
+
     schema = bot_id.replace("-", "_")
     db_cfg = DatabaseConfig(
         host=request.app["db_cfg"].host,
@@ -178,10 +192,12 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
     if _is_circuit_open():
         logger.info("Circuit breaker open — skipping LLM for %s", bot_id)
-        return web.json_response({
-            "type": "unknown",
-            "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
-        })
+        return web.json_response(
+            {
+                "type": "unknown",
+                "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
+            }
+        )
 
     child_sm = _get_child_sm(request, bot_id)
     father_sm = get_sessionmaker(request.app["db_cfg"])
@@ -190,7 +206,9 @@ async def fallback_handler(request: web.Request) -> web.Response:
         await session.execute(select(1))  # warm connection
 
         services = (await session.execute(select(Service))).scalars().all()
-        employees = (await session.execute(select(Employee).where(Employee.is_active))).scalars().all()
+        employees = (
+            (await session.execute(select(Employee).where(Employee.is_active))).scalars().all()
+        )
         locations = (await session.execute(select(Location))).scalars().all()
         schedule = (await session.execute(select(Schedule))).scalars().all()
         context = _build_business_context(services, employees, locations, schedule)
@@ -202,10 +220,12 @@ async def fallback_handler(request: web.Request) -> web.Response:
         if kb_match:
             kb_match.usage_count += 1
             await session.commit()
-            return web.json_response({
-                "type": "answer",
-                "text": kb_match.answer,
-            })
+            return web.json_response(
+                {
+                    "type": "answer",
+                    "text": kb_match.answer,
+                }
+            )
 
         t0 = time.time()
         try:
@@ -219,10 +239,12 @@ async def fallback_handler(request: web.Request) -> web.Response:
             async with father_sm() as fs:
                 await _log_cost(fs, "mixtral-8x7b-32768", duration_ms, False, str(exc))
                 await fs.commit()
-            return web.json_response({
-                "type": "unknown",
-                "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
-            })
+            return web.json_response(
+                {
+                    "type": "unknown",
+                    "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
+                }
+            )
 
         answer_type = llm_result.get("type", "unknown")
         answer_text = llm_result.get("text", "Nemam te informacije...")
@@ -242,7 +264,9 @@ async def fallback_handler(request: web.Request) -> web.Response:
         await _log_cost(fs, "mixtral-8x7b-32768", duration_ms, True)
         await fs.commit()
 
-    return web.json_response({
-        "type": answer_type,
-        "text": answer_text,
-    })
+    return web.json_response(
+        {
+            "type": answer_type,
+            "text": answer_text,
+        }
+    )

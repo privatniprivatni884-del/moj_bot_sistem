@@ -55,7 +55,13 @@ from src.handlers.employees import (
     list_employees_handler,
     remove_employee_handler,
 )
-from src.handlers.guidance import cmd_help, guidance_text_handler, help_callback_handler, help_handler
+from src.handlers.fallback import fallback_handler
+from src.handlers.guidance import (
+    cmd_help,
+    guidance_text_handler,
+    help_callback_handler,
+    help_handler,
+)
 from src.handlers.guidance_owner import setup_handler
 from src.handlers.import_appointments import (
     cmd_appointment_import_log_handler,
@@ -79,7 +85,6 @@ from src.handlers.schedule_override import (
     working_day_handler,
 )
 from src.handlers.services import add_service_handler, remove_service_handler
-from src.handlers.fallback import fallback_handler
 from src.handlers.unmet_demand import neostvareni_handler, unmet_demand_handler
 
 

@@ -100,8 +100,14 @@ async def test_godfather_ai_loop_approves_escalation():
 
     with (
         patch("src.crews.godfather.weekly_review.asyncio.sleep", controlled_sleep),
-        patch("src.crews.godfather.weekly_review.get_pending_escalations", return_value=[{"id": 1}]),
-        patch("src.crews.godfather.weekly_review.analyze_escalation", new_callable=AsyncMock, return_value=decision),
+        patch(
+            "src.crews.godfather.weekly_review.get_pending_escalations", return_value=[{"id": 1}]
+        ),
+        patch(
+            "src.crews.godfather.weekly_review.analyze_escalation",
+            new_callable=AsyncMock,
+            return_value=decision,
+        ),
         patch("src.crews.godfather.weekly_review.Orchestrator", return_value=orchestrator_mock),
         patch("src.crews.godfather.weekly_review.CostTracker", return_value=cost_tracker_mock),
         patch("src.crews.godfather.weekly_review.CircuitBreaker", return_value=cb_mock),
@@ -145,8 +151,14 @@ async def test_godfather_ai_loop_rejects_escalation():
 
     with (
         patch("src.crews.godfather.weekly_review.asyncio.sleep", controlled_sleep),
-        patch("src.crews.godfather.weekly_review.get_pending_escalations", return_value=[{"id": 1}]),
-        patch("src.crews.godfather.weekly_review.analyze_escalation", new_callable=AsyncMock, return_value=decision),
+        patch(
+            "src.crews.godfather.weekly_review.get_pending_escalations", return_value=[{"id": 1}]
+        ),
+        patch(
+            "src.crews.godfather.weekly_review.analyze_escalation",
+            new_callable=AsyncMock,
+            return_value=decision,
+        ),
         patch("src.crews.godfather.weekly_review.Orchestrator", return_value=orchestrator_mock),
         patch("src.crews.godfather.weekly_review.CostTracker", return_value=cost_tracker_mock),
         patch("src.crews.godfather.weekly_review.CircuitBreaker", return_value=cb_mock),
@@ -190,8 +202,14 @@ async def test_godfather_ai_loop_needs_human():
 
     with (
         patch("src.crews.godfather.weekly_review.asyncio.sleep", controlled_sleep),
-        patch("src.crews.godfather.weekly_review.get_pending_escalations", return_value=[{"id": 1}]),
-        patch("src.crews.godfather.weekly_review.analyze_escalation", new_callable=AsyncMock, return_value=decision),
+        patch(
+            "src.crews.godfather.weekly_review.get_pending_escalations", return_value=[{"id": 1}]
+        ),
+        patch(
+            "src.crews.godfather.weekly_review.analyze_escalation",
+            new_callable=AsyncMock,
+            return_value=decision,
+        ),
         patch("src.crews.godfather.weekly_review.Orchestrator", return_value=orchestrator_mock),
         patch("src.crews.godfather.weekly_review.CostTracker", return_value=cost_tracker_mock),
         patch("src.crews.godfather.weekly_review.CircuitBreaker", return_value=cb_mock),

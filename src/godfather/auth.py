@@ -24,8 +24,11 @@ def create_session_cookie(response: web.Response, master_key: str) -> None:
     sig = _sign(payload, master_key)
     cookie_val = f"{payload}.{sig}"
     response.set_cookie(
-        "godfather_sid", cookie_val,
-        max_age=2592000, httponly=True, samesite="Lax",
+        "godfather_sid",
+        cookie_val,
+        max_age=2592000,
+        httponly=True,
+        samesite="Lax",
         path="/",
     )
 

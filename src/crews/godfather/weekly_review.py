@@ -44,15 +44,18 @@ async def godfather_ai_loop(app) -> None:
                 circuit_breaker.record_decision(decision.decision)
 
                 if decision.decision == "approved":
-                    await orchestrator.approve(escalation["id"], solution={
-                        "summary": decision.summary,
-                        "analysis": decision.analysis,
-                        "solution": decision.solution,
-                        "alternatives": decision.alternatives,
-                        "risks": decision.risks,
-                        "impact": decision.impact,
-                        "cost_estimate": decision.cost_estimate,
-                    })
+                    await orchestrator.approve(
+                        escalation["id"],
+                        solution={
+                            "summary": decision.summary,
+                            "analysis": decision.analysis,
+                            "solution": decision.solution,
+                            "alternatives": decision.alternatives,
+                            "risks": decision.risks,
+                            "impact": decision.impact,
+                            "cost_estimate": decision.cost_estimate,
+                        },
+                    )
                 elif decision.decision == "rejected":
                     await orchestrator.reject(escalation["id"], reason=decision.summary)
                 else:

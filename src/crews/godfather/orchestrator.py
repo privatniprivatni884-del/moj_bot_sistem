@@ -21,7 +21,10 @@ class Orchestrator:
     async def reject(self, decision_id: int, reason: str = "") -> bool:
         await update_decision_status(self.db_cfg, decision_id, "rejected", "godfather")
         await log_decision_event(
-            self.db_cfg, decision_id, "rejected", "godfather",
+            self.db_cfg,
+            decision_id,
+            "rejected",
+            "godfather",
             notes=reason,
         )
         logger.info("Decision %d rejected by Godfather: %s", decision_id, reason)
@@ -30,7 +33,10 @@ class Orchestrator:
     async def need_human(self, decision_id: int, reason: str = "") -> bool:
         await update_decision_status(self.db_cfg, decision_id, "need_human", "godfather")
         await log_decision_event(
-            self.db_cfg, decision_id, "escalated_to_human", "godfather",
+            self.db_cfg,
+            decision_id,
+            "escalated_to_human",
+            "godfather",
             notes=reason,
         )
         logger.info("Decision %d escalated to human: %s", decision_id, reason)

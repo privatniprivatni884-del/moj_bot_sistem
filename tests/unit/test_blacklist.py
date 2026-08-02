@@ -124,7 +124,9 @@ class TestCmdBlock:
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_block(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
 
     @patch("src.handlers.blacklist.load_config")
     async def test_block_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -179,7 +181,9 @@ class TestCmdUnblock:
     async def test_unblock_no_args(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         await cmd_unblock(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Koristite: /odblokiraj <telegram_id>")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Koristite: /odblokiraj <telegram_id>"
+        )
 
     @patch("src.handlers.blacklist.load_config")
     async def test_unblock_invalid_id(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -194,7 +198,9 @@ class TestCmdUnblock:
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_unblock(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
 
     def test_handler_type(self):
         assert isinstance(unblock_handler, CommandHandler)
@@ -240,10 +246,14 @@ class TestCmdListBlocked:
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_list_blocked(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
 
     @patch("src.handlers.blacklist.load_config")
-    async def test_list_blocked_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_list_blocked_owner_not_found(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         sm, _ = _mock_sm_with_owner(first_result=None, owner_result=None)
         mock_context.bot_data["_sessionmaker"] = sm

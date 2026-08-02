@@ -24,7 +24,9 @@ class ClientCrew:
         self.sm = sm
         self.bot_id = bot_id
 
-    async def run(self, client_message: str, client_telegram_id: int | None = None) -> ClientResponse:
+    async def run(
+        self, client_message: str, client_telegram_id: int | None = None
+    ) -> ClientResponse:
         filter_result = await check_scope(client_message)
         if not filter_result.is_business:
             return ClientResponse(
@@ -83,7 +85,9 @@ Return ONLY valid JSON, no other text.'''
             severity=data.get("severity", "info"),
         )
 
-    async def analyze_and_save(self, client_message: str, client_telegram_id: int | None = None) -> ClientResponse:
+    async def analyze_and_save(
+        self, client_message: str, client_telegram_id: int | None = None
+    ) -> ClientResponse:
         response = await self.run(client_message, client_telegram_id)
 
         await save_decision(

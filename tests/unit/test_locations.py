@@ -186,7 +186,13 @@ class TestLocationPicker:
         owner_result.scalar_one_or_none.return_value = mock_owner
         svc_result = MagicMock()
         svc_result.scalar_one_or_none.return_value = MagicMock()
-        session.execute = AsyncMock(side_effect=[owner_result, svc_result, MagicMock(scalar_one_or_none=MagicMock(return_value=None))])
+        session.execute = AsyncMock(
+            side_effect=[
+                owner_result,
+                svc_result,
+                MagicMock(scalar_one_or_none=MagicMock(return_value=None)),
+            ]
+        )
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.bot.send_document = AsyncMock()

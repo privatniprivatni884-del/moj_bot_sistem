@@ -59,7 +59,9 @@ class TestNotifyFeatureRequest:
 
         feature = {"id": 1, "father_id": "F1", "request_type": "feature", "description": "test"}
 
-        with patch("src.godfather.telegram.alerts.format_feature_request_alert", return_value="FEATURE"):
+        with patch(
+            "src.godfather.telegram.alerts.format_feature_request_alert", return_value="FEATURE"
+        ):
             await notify_feature_request(app, feature)
 
         bot.send_message.assert_awaited_once_with(

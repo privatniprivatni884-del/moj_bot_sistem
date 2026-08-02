@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.crews.godfather.analyst import run_analysis
-from src.crews.models import StrategistDecision
 
 
 @pytest.mark.asyncio
@@ -14,10 +13,12 @@ async def test_run_analysis_enriches_decision():
     mock_llm.generate.return_value = '{"additional_insight": "Potrebno je azurirati 12 botova"}'
 
     with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=mock_llm):
-        result = await run_analysis({
-            "decision_type": "template_change",
-            "summary": "Dodaj group_booking",
-        })
+        result = await run_analysis(
+            {
+                "decision_type": "template_change",
+                "summary": "Dodaj group_booking",
+            }
+        )
 
     assert "enriched_analysis" in result
     assert result["original_type"] == "template_change"
@@ -57,10 +58,12 @@ async def test_run_analysis_llm_error():
     mock_llm.generate.side_effect = Exception("LLM down")
 
     with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=mock_llm):
-        result = await run_analysis({
-            "decision_type": "template_change",
-            "summary": "Dodaj group_booking",
-        })
+        result = await run_analysis(
+            {
+                "decision_type": "template_change",
+                "summary": "Dodaj group_booking",
+            }
+        )
 
     assert result["enriched_analysis"] == {"additional_insight": "Greska u analizi"}
     assert result["original_type"] == "template_change"
@@ -72,9 +75,11 @@ async def test_run_analysis_invalid_json():
     mock_llm.generate.return_value = "not json"
 
     with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=mock_llm):
-        result = await run_analysis({
-            "decision_type": "template_change",
-            "summary": "Dodaj group_booking",
-        })
+        result = await run_analysis(
+            {
+                "decision_type": "template_change",
+                "summary": "Dodaj group_booking",
+            }
+        )
 
     assert result["enriched_analysis"] == {"additional_insight": "Greska u analizi"}

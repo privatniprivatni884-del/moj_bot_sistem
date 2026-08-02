@@ -216,7 +216,13 @@ class TestFormatErrors:
         from src.handlers.bulk_import import _format_errors
 
         errors = [
-            {"row": 1, "field": "name", "value": "", "message": "Polje je obavezno", "hint": "Unesi ime"},
+            {
+                "row": 1,
+                "field": "name",
+                "value": "",
+                "message": "Polje je obavezno",
+                "hint": "Unesi ime",
+            },
         ]
         result = _format_errors(errors)
         assert "Unesi ime" in result
@@ -231,7 +237,9 @@ class TestHandleImportCallback:
         return query
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_template_csv_callback(self, mock_load, mock_update, mock_context, mock_cfg, mock_query):
+    async def test_template_csv_callback(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
         mock_load.return_value = mock_cfg
         mock_update.callback_query = mock_query
         mock_query.data = "import_template_csv"
@@ -244,7 +252,9 @@ class TestHandleImportCallback:
             mock_send.assert_awaited_once_with(mock_query.message, mock_context)
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_template_json_callback(self, mock_load, mock_update, mock_context, mock_cfg, mock_query):
+    async def test_template_json_callback(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
         mock_load.return_value = mock_cfg
         mock_update.callback_query = mock_query
         mock_query.data = "import_template_json"
@@ -268,7 +278,9 @@ class TestHandleImportCallback:
         mock_query.edit_message_text.assert_awaited_once()
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_confirm_callback(self, mock_load, mock_update, mock_context, mock_cfg, mock_query):
+    async def test_confirm_callback(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
         mock_load.return_value = mock_cfg
         mock_update.callback_query = mock_query
         mock_query.data = "import_confirm"
@@ -280,7 +292,9 @@ class TestHandleImportCallback:
             mock_do.assert_awaited_once_with(mock_query, mock_context, mode="merge", strict=True)
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_confirm_lenient_callback(self, mock_load, mock_update, mock_context, mock_cfg, mock_query):
+    async def test_confirm_lenient_callback(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
         mock_load.return_value = mock_cfg
         mock_update.callback_query = mock_query
         mock_query.data = "import_confirm_lenient"
@@ -292,7 +306,9 @@ class TestHandleImportCallback:
             mock_do.assert_awaited_once_with(mock_query, mock_context, mode="merge", strict=False)
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_confirm_replace_callback(self, mock_load, mock_update, mock_context, mock_cfg, mock_query):
+    async def test_confirm_replace_callback(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
         mock_load.return_value = mock_cfg
         mock_update.callback_query = mock_query
         mock_query.data = "import_confirm_replace"
@@ -304,7 +320,9 @@ class TestHandleImportCallback:
             mock_do.assert_awaited_once_with(mock_query, mock_context, mode="replace", strict=True)
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_cancel_callback(self, mock_load, mock_update, mock_context, mock_cfg, mock_query):
+    async def test_cancel_callback(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
         mock_load.return_value = mock_cfg
         mock_update.callback_query = mock_query
         mock_query.data = "import_cancel"
@@ -325,7 +343,9 @@ class TestDoImport:
         query = AsyncMock()
         query.message = AsyncMock()
         mock_context.bot_data = {}
-        mock_context.user_data = {"import_data": {"rows": [], "owner_id": 1, "filename": "test.csv"}}
+        mock_context.user_data = {
+            "import_data": {"rows": [], "owner_id": 1, "filename": "test.csv"}
+        }
 
         from src.handlers.bulk_import import _do_import
 
@@ -356,7 +376,9 @@ class TestDoImport:
         with patch("src.handlers.bulk_import.import_rows_async", AsyncMock()) as mock_import:
             log = MagicMock()
             log.status = "failed"
-            log.errors_json = json.dumps([{"row": 1, "field": "name", "value": "", "message": "Obavezno"}])
+            log.errors_json = json.dumps(
+                [{"row": 1, "field": "name", "value": "", "message": "Obavezno"}]
+            )
             mock_import.return_value = log
 
             from src.handlers.bulk_import import _do_import
@@ -369,7 +391,9 @@ class TestDoImport:
             assert "import_data" not in mock_context.user_data
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_failed_import_no_errors_json(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_failed_import_no_errors_json(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         query = AsyncMock()
         query.message = AsyncMock()
@@ -440,7 +464,9 @@ class TestDoImport:
 class TestHandleImportFileExtended:
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_no_sessionmaker(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_no_sessionmaker(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_context.bot_data = {"_bot_id": "test_bot"}
         doc = MagicMock(spec=Document)
@@ -454,7 +480,9 @@ class TestHandleImportFileExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_owner_not_found(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_owner_not_found(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = None
         doc = MagicMock(spec=Document)
@@ -468,7 +496,9 @@ class TestHandleImportFileExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_download_error(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_download_error(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         doc = MagicMock(spec=Document)
@@ -487,7 +517,9 @@ class TestHandleImportFileExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_parse_error_csv(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_parse_error_csv(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         doc = MagicMock(spec=Document)
@@ -525,7 +557,9 @@ class TestHandleImportFileExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_validation_errors(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_validation_errors(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         doc = MagicMock(spec=Document)
@@ -539,7 +573,9 @@ class TestHandleImportFileExtended:
             patch("src.handlers.bulk_import.parse_csv", return_value=[{"name": "Test", "day": 0}]),
             patch(
                 "src.handlers.bulk_import.validate_rows",
-                AsyncMock(return_value=([], [{"row": 1, "field": "name", "value": "", "message": "Err"}])),
+                AsyncMock(
+                    return_value=([], [{"row": 1, "field": "name", "value": "", "message": "Err"}])
+                ),
             ),
         ):
             from src.handlers.bulk_import import handle_import_file
@@ -551,7 +587,9 @@ class TestHandleImportFileExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_successful_csv_flow(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_successful_csv_flow(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         doc = MagicMock(spec=Document)
@@ -582,7 +620,9 @@ class TestHandleImportFileExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_successful_json_flow(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_successful_json_flow(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         doc = MagicMock(spec=Document)
@@ -605,18 +645,26 @@ class TestHandleImportFileExtended:
 
 class TestCmdTemplateExtended:
     @patch("src.handlers.bulk_import.load_config")
-    async def test_template_csv_rejects_non_owner(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_template_csv_rejects_non_owner(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
         await cmd_template_csv(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Samo vlasnik moze da koristi ovu komandu.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik moze da koristi ovu komandu."
+        )
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_template_json_rejects_non_owner(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_template_json_rejects_non_owner(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
         await cmd_template_json(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Samo vlasnik moze da koristi ovu komandu.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik moze da koristi ovu komandu."
+        )
 
 
 class TestCmdExportExtended:
@@ -629,7 +677,9 @@ class TestCmdExportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_owner_not_found(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_owner_not_found(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = None
         await cmd_export(mock_update, mock_context)
@@ -637,7 +687,9 @@ class TestCmdExportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_no_employees(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_no_employees(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         session = AsyncMock()
@@ -653,7 +705,9 @@ class TestCmdExportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_csv_export_with_schedules(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_csv_export_with_schedules(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
 
@@ -706,7 +760,9 @@ class TestCmdExportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_csv_export_without_schedules(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_csv_export_without_schedules(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
 
@@ -723,7 +779,6 @@ class TestCmdExportExtended:
 
         async def execute_side_effect(*args, **kwargs):
             nonlocal call_count
-            stmt = args[0]
             result = MagicMock()
             if call_count == 0:
                 r = MagicMock()
@@ -753,7 +808,9 @@ class TestCmdExportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_json_export(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_json_export(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
 
@@ -776,7 +833,6 @@ class TestCmdExportExtended:
         async def execute_side_effect(*args, **kwargs):
             nonlocal call_count
             result = MagicMock()
-            stmt = args[0]
             if call_count == 0:
                 r = MagicMock()
                 r.scalars.return_value.all.return_value = [emp]
@@ -816,7 +872,9 @@ class TestCmdImportLogExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_owner_not_found(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_owner_not_found(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = None
         await cmd_import_log(mock_update, mock_context)
@@ -900,7 +958,9 @@ class TestCmdUndoImportExtended:
         mock_load.return_value = mock_cfg
         mock_context.args = []
         await cmd_undo_import(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Koristi: /ponisti_import <id_importa>")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Koristi: /ponisti_import <id_importa>"
+        )
 
     @patch("src.handlers.bulk_import.load_config")
     async def test_invalid_arg(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -919,7 +979,9 @@ class TestCmdUndoImportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_owner_not_found(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_owner_not_found(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = None
         mock_context.args = ["1"]
@@ -928,7 +990,9 @@ class TestCmdUndoImportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_log_not_found(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_log_not_found(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         mock_context.args = ["99"]
@@ -946,7 +1010,9 @@ class TestCmdUndoImportExtended:
 
     @patch("src.handlers.bulk_import.load_config")
     @patch("src.handlers.bulk_import._get_owner_db_id")
-    async def test_already_rolled_back(self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_already_rolled_back(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         mock_get_owner.return_value = 1
         mock_context.args = ["1"]
@@ -1123,6 +1189,7 @@ class TestExportBulkQueryOptimization:
         doc_io = call_kwargs["document"]
         doc_bytes = doc_io.read()
         import json
+
         data = json.loads(doc_bytes.decode("utf-8"))
 
         ana = next(d for d in data if d["name"] == "Ana")
@@ -1185,7 +1252,7 @@ class TestExportBulkQueryOptimization:
         call_kwargs = mock_update.message.reply_document.call_args.kwargs
         doc_io = call_kwargs["document"]
         content = doc_io.read().decode("utf-8")
-        lines = [l.strip() for l in content.strip().splitlines()]
+        lines = [line.strip() for line in content.strip().splitlines()]
         assert lines[0] == "name,telegram_id,phone,day,start_time,end_time,services"
         assert "Marko" in lines[1]
         assert "12345" in lines[1]

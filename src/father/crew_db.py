@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from src.models.father import AIInsight, AIDecision, BotQuestion, BotRegistry
+from src.models.father import AIDecision, AIInsight, BotQuestion, BotRegistry
 
 
 async def get_owners_with_changes(sm: async_sessionmaker) -> list[dict]:
@@ -106,9 +106,7 @@ async def update_decision_feedback(
 ) -> None:
     async with sm() as session:
         stmt = (
-            update(AIDecision)
-            .where(AIDecision.id == decision_id)
-            .values(was_helpful=was_helpful)
+            update(AIDecision).where(AIDecision.id == decision_id).values(was_helpful=was_helpful)
         )
         await session.execute(stmt)
         await session.commit()

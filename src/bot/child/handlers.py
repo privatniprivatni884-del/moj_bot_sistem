@@ -80,9 +80,7 @@ async def _activate_employee_invite(
         return
 
     async with sm() as session:
-        result = await session.execute(
-            select(Employee).where(Employee.invite_code == code)
-        )
+        result = await session.execute(select(Employee).where(Employee.invite_code == code))
         emp = result.scalar_one_or_none()
         if not emp:
             logger.warning("Unknown or used employee invite code: %s", code)
@@ -107,7 +105,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     _store_scope(context, scope)
 
     if context.args and context.args[0].startswith("zaposleni_"):
-        code = context.args[0][len("zaposleni_"):]
+        code = context.args[0][len("zaposleni_") :]
         await _activate_employee_invite(update, context, code)
 
     role = await resolve_role(update, context)

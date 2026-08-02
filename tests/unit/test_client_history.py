@@ -200,7 +200,10 @@ class TestNoShowLoop:
 
         with (
             patch("src.services.client_history.check_no_shows", AsyncMock()) as mock_check,
-            patch("src.services.client_history.asyncio.sleep", side_effect=[asyncio.sleep(0), asyncio.CancelledError()]),
+            patch(
+                "src.services.client_history.asyncio.sleep",
+                side_effect=[asyncio.sleep(0), asyncio.CancelledError()],
+            ),
         ):
             task = asyncio.create_task(no_show_loop(app))
             await asyncio.sleep(0)
@@ -219,7 +222,10 @@ class TestNoShowLoop:
 
         with (
             patch("src.services.client_history.check_no_shows", check_side_effect),
-            patch("src.services.client_history.asyncio.sleep", side_effect=[asyncio.sleep(0), asyncio.CancelledError()]),
+            patch(
+                "src.services.client_history.asyncio.sleep",
+                side_effect=[asyncio.sleep(0), asyncio.CancelledError()],
+            ),
         ):
             task = asyncio.create_task(no_show_loop(app))
             await asyncio.sleep(0)

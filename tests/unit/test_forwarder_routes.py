@@ -47,9 +47,7 @@ def _patch_forwarder_services():
 class TestForwarderRoutesAuth:
     async def test_system_report_returns_401_without_auth(self, aiohttp_client):
         app = web.Application()
-        app.router.add_post(
-            "/api/forward/system-report", trigger_forward_system_report
-        )
+        app.router.add_post("/api/forward/system-report", trigger_forward_system_report)
         client = await aiohttp_client(app)
 
         resp = await client.post("/api/forward/system-report")
@@ -57,9 +55,7 @@ class TestForwarderRoutesAuth:
 
     async def test_feature_requests_returns_401_without_auth(self, aiohttp_client):
         app = web.Application()
-        app.router.add_post(
-            "/api/forward/feature-requests", trigger_forward_feature_requests
-        )
+        app.router.add_post("/api/forward/feature-requests", trigger_forward_feature_requests)
         client = await aiohttp_client(app)
 
         resp = await client.post("/api/forward/feature-requests")
@@ -67,9 +63,7 @@ class TestForwarderRoutesAuth:
 
     async def test_system_report_returns_200_with_valid_auth(self, aiohttp_client):
         app = web.Application()
-        app.router.add_post(
-            "/api/forward/system-report", trigger_forward_system_report
-        )
+        app.router.add_post("/api/forward/system-report", trigger_forward_system_report)
         client = await aiohttp_client(app)
 
         with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
@@ -80,9 +74,7 @@ class TestForwarderRoutesAuth:
 
     async def test_feature_requests_returns_200_with_valid_auth(self, aiohttp_client):
         app = web.Application()
-        app.router.add_post(
-            "/api/forward/feature-requests", trigger_forward_feature_requests
-        )
+        app.router.add_post("/api/forward/feature-requests", trigger_forward_feature_requests)
         client = await aiohttp_client(app)
 
         with patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}):
@@ -93,9 +85,7 @@ class TestForwarderRoutesAuth:
 
     async def test_system_report_calls_forwarder_with_app(self, aiohttp_client):
         app = web.Application()
-        app.router.add_post(
-            "/api/forward/system-report", trigger_forward_system_report
-        )
+        app.router.add_post("/api/forward/system-report", trigger_forward_system_report)
         client = await aiohttp_client(app)
 
         with (
@@ -106,16 +96,12 @@ class TestForwarderRoutesAuth:
                 return_value={"status": "ok"},
             ) as mock_forward,
         ):
-            await client.post(
-                "/api/forward/system-report", headers={"X-API-Key": "test-key"}
-            )
+            await client.post("/api/forward/system-report", headers={"X-API-Key": "test-key"})
             mock_forward.assert_called_once_with(app)
 
     async def test_feature_requests_calls_forwarder_with_app(self, aiohttp_client):
         app = web.Application()
-        app.router.add_post(
-            "/api/forward/feature-requests", trigger_forward_feature_requests
-        )
+        app.router.add_post("/api/forward/feature-requests", trigger_forward_feature_requests)
         client = await aiohttp_client(app)
 
         with (
@@ -126,7 +112,5 @@ class TestForwarderRoutesAuth:
                 return_value=[],
             ) as mock_forward,
         ):
-            await client.post(
-                "/api/forward/feature-requests", headers={"X-API-Key": "test-key"}
-            )
+            await client.post("/api/forward/feature-requests", headers={"X-API-Key": "test-key"})
             mock_forward.assert_called_once_with(app)

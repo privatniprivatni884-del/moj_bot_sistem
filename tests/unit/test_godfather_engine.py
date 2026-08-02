@@ -136,7 +136,9 @@ class TestGodfatherAppFactory:
         from src.bot.godfather import _check_silent_fathers
 
         with (
-            patch("src.bot.godfather.alerts_check_silent_fathers", new_callable=AsyncMock) as mock_check,
+            patch(
+                "src.bot.godfather.alerts_check_silent_fathers", new_callable=AsyncMock
+            ) as mock_check,
             patch("src.bot.godfather.SILENT_CHECK_INTERVAL", 0.01),
         ):
             task = asyncio.create_task(_check_silent_fathers(app_mock))
@@ -153,7 +155,9 @@ class TestGodfatherAppFactory:
         from src.bot.godfather import _check_silent_fathers
 
         with (
-            patch("src.bot.godfather.alerts_check_silent_fathers", new_callable=AsyncMock) as mock_check,
+            patch(
+                "src.bot.godfather.alerts_check_silent_fathers", new_callable=AsyncMock
+            ) as mock_check,
             patch("src.bot.godfather.SILENT_CHECK_INTERVAL", 0.01),
         ):
             task = asyncio.create_task(_check_silent_fathers(app_mock))

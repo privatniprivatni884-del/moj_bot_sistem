@@ -119,7 +119,8 @@ class TestRunDailyAnalysis:
         assert report.recommendations[0].title == "Podesi filtere"
 
         mock_save.assert_awaited_once_with(
-            sm, "bot1",
+            sm,
+            "bot1",
             "Podesi filtere: Filteri propustaju previse",
             insight_type="supervisor_analysis",
             severity="warning",

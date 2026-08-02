@@ -58,7 +58,7 @@ class TestGetScope:
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_owner(self, mock_load, start_context):
-        from src.bot.child import OWNER_KEYBOARD, start
+        from src.bot.child import OWNER_KEYBOARD
 
         update, context = start_context
         update.effective_user.id = 123
@@ -73,7 +73,7 @@ class TestGetScope:
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_employee(self, mock_load, start_context):
-        from src.bot.child import EMPLOYEE_KEYBOARD, start
+        from src.bot.child import EMPLOYEE_KEYBOARD
 
         update, context = start_context
         mock_cfg = MagicMock()
@@ -87,7 +87,7 @@ class TestGetScope:
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_client(self, mock_load, start_context):
-        from src.bot.child import CLIENT_KEYBOARD, start
+        from src.bot.child import CLIENT_KEYBOARD
 
         update, context = start_context
         mock_cfg = MagicMock()
@@ -101,7 +101,7 @@ class TestGetScope:
 
     @patch("src.bot.child.load_config")
     async def test_start_activates_employee_invite(self, mock_load, start_context):
-        from src.bot.child import EMPLOYEE_KEYBOARD, start
+        from src.bot.child import EMPLOYEE_KEYBOARD
 
         update, context = start_context
         context.args = ["zaposleni_abc123"]
@@ -138,16 +138,20 @@ class TestGetScope:
         args, kwargs = update.message.reply_text.call_args
         assert "zaposleni" in args[0]
         assert kwargs["reply_markup"] is EMPLOYEE_KEYBOARD
-        mock_event.assert_awaited_once_with("test_bot", "employee_invite_activated", {
-            "employee_name": "Milena",
-            "telegram_id": 456,
-        })
+        mock_event.assert_awaited_once_with(
+            "test_bot",
+            "employee_invite_activated",
+            {
+                "employee_name": "Milena",
+                "telegram_id": 456,
+            },
+        )
 
     @patch("src.bot.child.load_config")
     async def test_start_unknown_invite_code_logs_warning(self, mock_load, start_context, caplog):
         import logging
 
-        from src.bot.child import CLIENT_KEYBOARD, start
+        from src.bot.child import CLIENT_KEYBOARD
 
         update, context = start_context
         context.args = ["zaposleni_nepoznat"]
@@ -191,9 +195,7 @@ class TestShowServices:
         mock_cfg.bot.services = []
         with patch("src.bot.child.load_config", return_value=mock_cfg):
             await show_services(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Trenutno nema dostupnih usluga."
-        )
+        update.message.reply_text.assert_awaited_once_with("Trenutno nema dostupnih usluga.")
 
     async def test_with_services(self, update_context):
         update, context = update_context
@@ -232,9 +234,7 @@ class TestShowOwnerAppointments:
         with patch("src.bot.child.load_config") as mock_cfg:
             mock_cfg.return_value.bot.owner_id = 123
             await show_owner_appointments(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: baza podataka nije dostupna."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
 
 
 class TestOnStartup:
@@ -472,9 +472,7 @@ class TestOnStartup:
         mock_engine = MagicMock()
         mock_conn = AsyncMock()
         mock_conn.run_sync = AsyncMock()
-        mock_conn.execute = AsyncMock(
-            side_effect=Exception("column already exists")
-        )
+        mock_conn.execute = AsyncMock(side_effect=Exception("column already exists"))
         mock_engine.begin.return_value.__aenter__.return_value = mock_conn
         mock_engine.begin.return_value.__aexit__ = AsyncMock()
 
@@ -624,6 +622,7 @@ class TestBuildApp:
         mock_cfg.database = MagicMock()
 
         from telegram.ext import MessageHandler
+
         from src.bot.child.main import _dispatch_document
 
         with patch("src.bot.child.load_config", return_value=mock_cfg):
@@ -653,7 +652,11 @@ class TestBuildApp:
 
         handlers = app.handlers.get(0, [])
         doc_count = sum(
-            1 for h in handlers if isinstance(h, MessageHandler) and hasattr(h.filters, "ALL") and "Document" in str(h.filters)
+            1
+            for h in handlers
+            if isinstance(h, MessageHandler)
+            and hasattr(h.filters, "ALL")
+            and "Document" in str(h.filters)
         )
         assert doc_count <= 1, f"Expected at most 1 document handler, found {doc_count}"
 
@@ -716,6 +719,7 @@ class TestMain:
 
     def test_module_entry_guard_covers_line_452(self):
         import linecache
+
         import src.bot.child as child_mod
 
         mock_app = MagicMock()
@@ -840,7 +844,8 @@ class TestOwnerAppointmentsBackButton:
             await show_owner_appointments(update, context)
 
         back_calls = [
-            c for c in update.message.reply_text.call_args_list
+            c
+            for c in update.message.reply_text.call_args_list
             if "povratak" in c[0][0] or "nazad" in c[0][0] or "glavni meni" in c[0][0]
         ]
         assert len(back_calls) == 1

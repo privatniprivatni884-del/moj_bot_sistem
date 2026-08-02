@@ -29,7 +29,7 @@ def _mock_db_cfg():
 def _make_post_request(body: bytes):
     protocol = MagicMock()
     protocol.transport = MagicMock()
-    reader = StreamReader(protocol, 2 ** 16)
+    reader = StreamReader(protocol, 2**16)
     reader.feed_data(body)
     reader.feed_eof()
     return make_mocked_request(
@@ -100,7 +100,10 @@ class TestCircuitBreaker:
 
 class TestFallbackEndpoint:
     @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
-    @patch("src.father.routes.fallback.chat_completion", return_value='{"type": "answer", "text": "Danas je 30. jul 2026."}')
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "answer", "text": "Danas je 30. jul 2026."}',
+    )
     @patch("src.father.routes.fallback.get_sessionmaker")
     async def test_returns_answer(self, mock_sm, mock_chat, mock_cb):
         mock_session = AsyncMock()

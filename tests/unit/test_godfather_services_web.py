@@ -9,6 +9,7 @@ import pytest
 def cfg():
     return MagicMock()
 
+
 @pytest.fixture
 def mock_db():
     res = MagicMock()
@@ -25,11 +26,18 @@ def mock_db():
 class TestGetAllFathers:
     async def test_returns_list_of_fathers(self, mock_db, cfg):
         from src.godfather.services import get_all_fathers
+
         sm, cm, session, res = mock_db
         father = MagicMock()
-        father.configure_mock(father_id="F1", name="Alpha", status="active",
-                              is_active=True, child_bot_count=3,
-                              last_report_at=None, created_at=None)
+        father.configure_mock(
+            father_id="F1",
+            name="Alpha",
+            status="active",
+            is_active=True,
+            child_bot_count=3,
+            last_report_at=None,
+            created_at=None,
+        )
         res.scalars.return_value.all.return_value = [father]
         result = await get_all_fathers(cfg)
         assert len(result) == 1
@@ -41,6 +49,7 @@ class TestGetAllFathers:
 
     async def test_returns_empty_list_when_no_fathers(self, mock_db, cfg):
         from src.godfather.services import get_all_fathers
+
         sm, cm, session, res = mock_db
         res.scalars.return_value.all.return_value = []
         result = await get_all_fathers(cfg)
@@ -50,6 +59,7 @@ class TestGetAllFathers:
 class TestGetFatherWithReport:
     async def test_returns_none_when_father_not_found(self, mock_db, cfg):
         from src.godfather.services import get_father_with_report
+
         sm, cm, session, res = mock_db
         res.scalar_one_or_none.return_value = None
         f, r = await get_father_with_report(cfg, "X")
@@ -58,14 +68,25 @@ class TestGetFatherWithReport:
 
     async def test_returns_father_and_report(self, mock_db, cfg):
         from src.godfather.services import get_father_with_report
+
         sm, cm, session, res = mock_db
         father = MagicMock()
-        father.configure_mock(father_id="F1", name="Alpha", status="active",
-                              is_active=True, child_bot_count=3, created_at=None)
+        father.configure_mock(
+            father_id="F1",
+            name="Alpha",
+            status="active",
+            is_active=True,
+            child_bot_count=3,
+            created_at=None,
+        )
         report = MagicMock()
-        report.configure_mock(report_date=None, total_bots=5,
-                              total_appointments=100, total_revenue=5000.0,
-                              total_clients=50)
+        report.configure_mock(
+            report_date=None,
+            total_bots=5,
+            total_appointments=100,
+            total_revenue=5000.0,
+            total_clients=50,
+        )
         res_father = MagicMock()
         res_father.scalar_one_or_none.return_value = father
         res_report = MagicMock()
@@ -80,11 +101,18 @@ class TestGetFatherWithReport:
 class TestGetRecentReports:
     async def test_returns_list_of_reports(self, mock_db, cfg):
         from src.godfather.services import get_recent_reports
+
         sm, cm, session, res = mock_db
         report = MagicMock()
-        report.configure_mock(id=1, father_id="F1", report_date=None,
-                              total_bots=5, total_appointments=50,
-                              total_revenue=2500.0, total_clients=25)
+        report.configure_mock(
+            id=1,
+            father_id="F1",
+            report_date=None,
+            total_bots=5,
+            total_appointments=50,
+            total_revenue=2500.0,
+            total_clients=25,
+        )
         res.scalars.return_value.all.return_value = [report]
         result = await get_recent_reports(cfg, limit=5)
         assert len(result) == 1
@@ -95,24 +123,39 @@ class TestGetRecentReports:
 class TestGetDashboardData:
     async def test_returns_dashboard_dict(self, mock_db, cfg):
         from src.godfather.services import get_dashboard_data
+
         sm, cm, session, res = mock_db
         res.scalars.return_value.all.return_value = []
         with (
-            patch("src.godfather.services.get_all_fathers", return_value=[
-                {"father_id": "F1", "name": "Alpha", "status": "active",
-                 "is_active": True, "child_bot_count": 3, "last_report_at": None,
-                 "created_at": None},
-            ]),
-            patch("src.godfather.services.get_system_report_summary", return_value={
-                "total_appointments": 100, "total_revenue": 5000.0,
-                "total_clients": 50,
-            }),
-            patch("src.godfather.services.get_pending_feature_requests",
-                  return_value=[]),
-            patch("src.godfather.services.get_recent_reports", return_value=[
-                {"report_date": "2024-01-01", "father_id": "F1",
-                 "total_appointments": 50},
-            ]),
+            patch(
+                "src.godfather.services.get_all_fathers",
+                return_value=[
+                    {
+                        "father_id": "F1",
+                        "name": "Alpha",
+                        "status": "active",
+                        "is_active": True,
+                        "child_bot_count": 3,
+                        "last_report_at": None,
+                        "created_at": None,
+                    },
+                ],
+            ),
+            patch(
+                "src.godfather.services.get_system_report_summary",
+                return_value={
+                    "total_appointments": 100,
+                    "total_revenue": 5000.0,
+                    "total_clients": 50,
+                },
+            ),
+            patch("src.godfather.services.get_pending_feature_requests", return_value=[]),
+            patch(
+                "src.godfather.services.get_recent_reports",
+                return_value=[
+                    {"report_date": "2024-01-01", "father_id": "F1", "total_appointments": 50},
+                ],
+            ),
         ):
             result = await get_dashboard_data(cfg)
         assert result["total_fathers"] == 1
@@ -126,6 +169,7 @@ class TestGetDashboardData:
 
     async def test_silent_fathers_uses_temporal_query(self, mock_db, cfg):
         from src.godfather.services import get_dashboard_data
+
         sm, cm, session, res = mock_db
         sf1 = MagicMock()
         sf1.configure_mock(father_id="F2")
@@ -133,16 +177,29 @@ class TestGetDashboardData:
         sf2.configure_mock(father_id="F3")
         res.scalars.return_value.all.return_value = [sf1, sf2]
         with (
-            patch("src.godfather.services.get_all_fathers", return_value=[
-                {"father_id": "F1", "name": "Active", "status": "active",
-                 "is_active": True, "child_bot_count": 2, "last_report_at": None,
-                 "created_at": None},
-            ]),
-            patch("src.godfather.services.get_system_report_summary", return_value={
-                "total_appointments": 0, "total_revenue": 0, "total_clients": 0,
-            }),
-            patch("src.godfather.services.get_pending_feature_requests",
-                  return_value=[]),
+            patch(
+                "src.godfather.services.get_all_fathers",
+                return_value=[
+                    {
+                        "father_id": "F1",
+                        "name": "Active",
+                        "status": "active",
+                        "is_active": True,
+                        "child_bot_count": 2,
+                        "last_report_at": None,
+                        "created_at": None,
+                    },
+                ],
+            ),
+            patch(
+                "src.godfather.services.get_system_report_summary",
+                return_value={
+                    "total_appointments": 0,
+                    "total_revenue": 0,
+                    "total_clients": 0,
+                },
+            ),
+            patch("src.godfather.services.get_pending_feature_requests", return_value=[]),
             patch("src.godfather.services.get_recent_reports", return_value=[]),
         ):
             result = await get_dashboard_data(cfg)
@@ -152,6 +209,7 @@ class TestGetDashboardData:
 class TestGetAllFeatures:
     async def test_delegates_to_pending_feature_requests(self, cfg):
         from src.godfather.services import get_all_features
+
         with patch(
             "src.godfather.services.get_pending_feature_requests",
             return_value=[{"id": 1}],
@@ -164,6 +222,7 @@ class TestGetAllFeatures:
 class TestMarkAllFeaturesImplemented:
     async def test_marks_all_unimplemented_as_implemented(self, mock_db, cfg):
         from src.godfather.services import mark_all_features_implemented
+
         sm, cm, session, res = mock_db
         f1 = MagicMock()
         f1.configure_mock(is_implemented=False)
@@ -181,6 +240,7 @@ class TestMarkAllFeaturesImplemented:
 class TestToggleFatherStatus:
     async def test_toggles_active_to_inactive(self, mock_db, cfg):
         from src.godfather.services import toggle_father_status
+
         sm, cm, session, res = mock_db
         father = MagicMock()
         father.configure_mock(father_id="F1", is_active=True, status="active")
@@ -193,6 +253,7 @@ class TestToggleFatherStatus:
 
     async def test_returns_error_when_father_not_found(self, mock_db, cfg):
         from src.godfather.services import toggle_father_status
+
         sm, cm, session, res = mock_db
         res.scalar_one_or_none.return_value = None
         result = await toggle_father_status(cfg, "NONEXISTENT")

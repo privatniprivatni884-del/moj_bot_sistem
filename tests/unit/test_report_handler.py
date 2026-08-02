@@ -41,9 +41,7 @@ async def test_rejects_non_owner():
     with patch("src.handlers.report.load_config", return_value=_make_cfg(owner_id=1)):
         await cmd_daily_report(update, context)
 
-    update.message.reply_text.assert_awaited_once_with(
-        "Samo vlasnik može da koristi ovu komandu."
-    )
+    update.message.reply_text.assert_awaited_once_with("Samo vlasnik može da koristi ovu komandu.")
 
 
 async def test_errors_without_db():
@@ -53,9 +51,7 @@ async def test_errors_without_db():
     with patch("src.handlers.report.load_config", return_value=_make_cfg()):
         await cmd_daily_report(update, context)
 
-    update.message.reply_text.assert_awaited_once_with(
-        "Greška: baza podataka nije dostupna."
-    )
+    update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
 
 
 async def test_handles_string_report():

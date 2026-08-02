@@ -21,8 +21,12 @@ class EscalationManager:
     async def push(self, db_cfg, req: EscalationRequest) -> int:
         dec_id = await save_escalation(db_cfg, req)
         await log_decision_event(
-            db_cfg, dec_id, "escalated", "father",
-            new_status="pending", notes=req.reason,
+            db_cfg,
+            dec_id,
+            "escalated",
+            "father",
+            new_status="pending",
+            notes=req.reason,
         )
         logger.info("Escalated to Godfather: %s", req.reason)
         return dec_id

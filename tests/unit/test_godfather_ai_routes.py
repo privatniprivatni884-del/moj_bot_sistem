@@ -30,7 +30,9 @@ def app_no_db():
 
 @pytest.mark.asyncio
 async def test_pending_endpoint_returns_json(aiohttp_client, app):
-    with patch("src.godfather.routes.ai.get_pending_escalations", new_callable=AsyncMock, return_value=[]):
+    with patch(
+        "src.godfather.routes.ai.get_pending_escalations", new_callable=AsyncMock, return_value=[]
+    ):
         client = await aiohttp_client(app)
         resp = await client.get("/api/ai/pending", headers={"X-API-Key": "test-key"})
         assert resp.status == 200

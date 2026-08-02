@@ -84,10 +84,10 @@ async def cmd_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await context.bot.send_message(
                 chat_id=telegram_id,
                 text=f"🌟 Dobro došli!\n\n"
-                     f"Dodati ste kao pružalac usluge — {bot_name}!\n\n"
-                     f"👉 {bot_link}\n\n"
-                     "Kliknite na link i pokrenite /start da biste videli svoj meni.\n\n"
-                     "Ako niste sigurni, ja ću vas provesti kroz meni konfiguracije!",
+                f"Dodati ste kao pružalac usluge — {bot_name}!\n\n"
+                f"👉 {bot_link}\n\n"
+                "Kliknite na link i pokrenite /start da biste videli svoj meni.\n\n"
+                "Ako niste sigurni, ja ću vas provesti kroz meni konfiguracije!",
             )
             reply += "\n\n📨 Obaveštenje poslato zaposlenom."
         except Exception as exc:

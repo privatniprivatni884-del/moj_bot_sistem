@@ -57,9 +57,9 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        fake_now = datetime.combine(future, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
-            hours=23, minutes=55
-        )
+        fake_now = datetime.combine(
+            future, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")
+        ) - timedelta(hours=23, minutes=55)
         with (
             patch("src.services.reminders.now_aware", return_value=fake_now),
             patch("src.services.reminders.load_config", return_value=_mock_cfg),
@@ -84,9 +84,9 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
-            hours=1, minutes=55
-        )
+        fake_now = datetime.combine(
+            today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")
+        ) - timedelta(hours=1, minutes=55)
         with (
             patch("src.services.reminders.now_aware", return_value=fake_now),
             patch("src.services.reminders.load_config", return_value=_mock_cfg),
@@ -115,9 +115,9 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
-            hours=1, minutes=55
-        )
+        fake_now = datetime.combine(
+            today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")
+        ) - timedelta(hours=1, minutes=55)
         with (
             patch("src.services.reminders.now_aware", return_value=fake_now),
             patch("src.services.reminders.load_config", return_value=_mock_cfg),
@@ -138,9 +138,9 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
-            hours=1, minutes=55
-        )
+        fake_now = datetime.combine(
+            today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")
+        ) - timedelta(hours=1, minutes=55)
         with (
             patch("src.services.reminders.now_aware", return_value=fake_now),
             patch("src.services.reminders.load_config", return_value=_mock_cfg),
@@ -163,9 +163,9 @@ class TestCheckAndSendReminders:
 
         sm = MagicMock(return_value=session)
 
-        fake_now = datetime.combine(today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")) - timedelta(
-            hours=1, minutes=55
-        )
+        fake_now = datetime.combine(
+            today, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")
+        ) - timedelta(hours=1, minutes=55)
         with (
             patch("src.services.reminders.now_aware", return_value=fake_now),
             patch("src.services.reminders.load_config", return_value=_mock_cfg),

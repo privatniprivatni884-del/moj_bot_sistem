@@ -12,10 +12,12 @@ from src.handlers.fallback import fallback_handler, handle_fallback
 class TestFallbackHandlerRegistration:
     def test_handler_is_message_handler(self):
         from telegram.ext import MessageHandler
+
         assert isinstance(fallback_handler, MessageHandler)
 
     def test_handler_filters_text_no_commands(self):
         from telegram.ext import filters
+
         f = fallback_handler.filters
         assert isinstance(f, filters.BaseFilter)
         assert "TEXT" in str(f)
@@ -45,10 +47,12 @@ class TestHandleFallback:
     async def test_calls_father_and_replies(self, mock_client_cls, mock_update, mock_context):
         mock_resp = MagicMock()
         mock_resp.status_code = 200
-        mock_resp.json = MagicMock(return_value={
-            "type": "answer",
-            "text": "Danas je 30. jul 2026.",
-        })
+        mock_resp.json = MagicMock(
+            return_value={
+                "type": "answer",
+                "text": "Danas je 30. jul 2026.",
+            }
+        )
         mock_client = AsyncMock()
         mock_client.__aenter__.return_value = mock_client
         mock_client.post = AsyncMock(return_value=mock_resp)
@@ -62,6 +66,7 @@ class TestHandleFallback:
     @patch("src.handlers.fallback.httpx.AsyncClient")
     async def test_silent_on_connection_error(self, mock_client_cls, mock_update, mock_context):
         import httpx
+
         mock_client = AsyncMock()
         mock_client.__aenter__.return_value = mock_client
         mock_client.post = AsyncMock(side_effect=httpx.ConnectError("connection refused"))

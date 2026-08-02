@@ -5,10 +5,9 @@ import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from typing import TYPE_CHECKING
 
+from sqlalchemy import select
 from telegram import InputFile, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
-
-from sqlalchemy import select
 
 import src.handlers.booking as _booking
 from src.models.child import Appointment, Employee
@@ -47,9 +46,7 @@ def _generate_ics(slot: Slot, service_name: str, location: str) -> str:
     )
 
 
-async def show_services_for_booking(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
+async def show_services_for_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
     if not cfg.bot.services:
         text = "Trenutno nema dostupnih usluga."
@@ -68,9 +65,7 @@ async def show_services_for_booking(
         await update.message.reply_text(msg, reply_markup=_booking._build_service_keyboard(cfg))
 
 
-async def handle_booking_callback(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
+async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
 
@@ -126,9 +121,7 @@ async def handle_booking_callback(
         idx = int(data.split(":")[1])
         context.user_data["selected_service"] = cfg.bot.services[idx]
         sm = context.bot_data.get("_sessionmaker")
-        employees = await _booking._get_employees_for_service(
-            sm, cfg, cfg.bot.services[idx]
-        )
+        employees = await _booking._get_employees_for_service(sm, cfg, cfg.bot.services[idx])
         if len(employees) >= 2:
             await query.edit_message_text(
                 "Izaberite zaposlenog:",
@@ -238,9 +231,7 @@ async def handle_booking_callback(
         selected_date = context.user_data["selected_date"]
         total = service.duration_minutes + getattr(service, "buffer_minutes", 0)
         slot_end_dt = datetime.combine(selected_date, slot_time) + timedelta(minutes=total)
-        context.user_data["selected_slot"] = Slot(
-            selected_date, slot_time, slot_end_dt.time()
-        )
+        context.user_data["selected_slot"] = Slot(selected_date, slot_time, slot_end_dt.time())
         await _show_confirmation(query, context)
         return
 
@@ -259,14 +250,10 @@ async def _show_confirmation(query, context: ContextTypes.DEFAULT_TYPE) -> None:
     ]
     if loc_name:
         lines.append(f"Lokacija: {loc_name}")
-    await query.edit_message_text(
-        "\n".join(lines), reply_markup=_booking._build_confirm_keyboard()
-    )
+    await query.edit_message_text("\n".join(lines), reply_markup=_booking._build_confirm_keyboard())
 
 
-async def _confirm_booking(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
+async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -296,9 +283,7 @@ async def _confirm_booking(
 
         emp_id = context.user_data.get("selected_employee_id")
         if emp_id == "any":
-            emp_id = await _booking._assign_any_employee(
-                session, slot, db_svc.id, owner.id
-            )
+            emp_id = await _booking._assign_any_employee(session, slot, db_svc.id, owner.id)
         if emp_id is None and context.user_data.get("selected_employee_id") is not None:
             await query.edit_message_text(
                 "Nažalost, nema dostupnih zaposlenih za izabrani termin. Izaberite drugi termin."
@@ -322,9 +307,7 @@ async def _confirm_booking(
         await session.commit()
 
         if isinstance(emp_id, int):
-            emp_result = await session.execute(
-                select(Employee).where(Employee.id == emp_id)
-            )
+            emp_result = await session.execute(select(Employee).where(Employee.id == emp_id))
             emp_obj = emp_result.scalar_one_or_none()
             if emp_obj:
                 emp_telegram_id = emp_obj.telegram_id

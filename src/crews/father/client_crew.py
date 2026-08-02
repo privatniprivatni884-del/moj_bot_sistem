@@ -48,4 +48,8 @@ async def analyze_clients(client_data: dict, cost_tracker=None) -> ClientInsight
         return ClientInsight(**data)
     except Exception:
         logger.exception("Client analysis failed for %s", client_data.get("client_name"))
-        return ClientInsight(action="nothing", message="Greska u analizi", client_name=client_data.get("client_name", ""))
+        return ClientInsight(
+            action="nothing",
+            message="Greska u analizi",
+            client_name=client_data.get("client_name", ""),
+        )

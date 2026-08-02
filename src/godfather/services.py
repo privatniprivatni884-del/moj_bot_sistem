@@ -197,9 +197,7 @@ async def get_all_fathers(
 ) -> list[dict]:
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
-        result = await session.execute(
-            select(FatherRegistry).order_by(FatherRegistry.father_id)
-        )
+        result = await session.execute(select(FatherRegistry).order_by(FatherRegistry.father_id))
         fathers = result.scalars().all()
     return [
         {
@@ -228,8 +226,10 @@ async def get_father_with_report(
         if not father:
             return None, None
         rpt = await session.execute(
-            select(SystemReport).where(SystemReport.father_id == father_id)
-            .order_by(SystemReport.report_date.desc()).limit(1)
+            select(SystemReport)
+            .where(SystemReport.father_id == father_id)
+            .order_by(SystemReport.report_date.desc())
+            .limit(1)
         )
         report = rpt.scalar_one_or_none()
     f = {
@@ -311,9 +311,7 @@ async def get_dashboard_data(
         "implemented_features": len(features_implemented),
         "recent_reports": recent,
         "reports_by_date": [r for r in recent if r.get("report_date")],
-        "revenue_by_father": [
-            {"father_id": f["father_id"], "revenue": 0} for f in fathers
-        ],
+        "revenue_by_father": [{"father_id": f["father_id"], "revenue": 0} for f in fathers],
     }
 
 

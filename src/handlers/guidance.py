@@ -275,7 +275,6 @@ help_callback_handler = CallbackQueryHandler(handle_help_callback, pattern=r"^he
 guidance_text_handler = MessageHandler(filters.TEXT & ~filters.COMMAND, handle_guidance_text)
 
 
-
 async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -303,7 +302,11 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
     lines = [f"Raspored za {emp_obj.name}:"]
     for e in entries:
         day_name = DAY_NAMES_REVERSE.get(e.day_of_week, str(e.day_of_week))
-        s = e.start_time.strftime("%H:%M") if hasattr(e.start_time, "strftime") else str(e.start_time)
+        s = (
+            e.start_time.strftime("%H:%M")
+            if hasattr(e.start_time, "strftime")
+            else str(e.start_time)
+        )
         es = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
         lines.append(f"  {day_name}: {s} — {es}")
     await update.message.reply_text("\n".join(lines))

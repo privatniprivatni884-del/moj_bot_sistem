@@ -85,9 +85,7 @@ class TestRequireWebSession:
 
         client = await aiohttp_client(app)
         login_resp = await client.get("/login-set")
-        resp = await client.get(
-            "/protected", cookies=login_resp.cookies
-        )
+        resp = await client.get("/protected", cookies=login_resp.cookies)
         assert resp.status == 200
         text = await resp.text()
         assert text == "protected"

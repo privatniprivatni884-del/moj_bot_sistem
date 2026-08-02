@@ -54,10 +54,12 @@ class SupervisorCrew:
                 f"{rec.title}: {rec.description}",
                 insight_type="supervisor_analysis",
                 severity=rec.severity,
-                metadata_json=json.dumps({
-                    "category": rec.category,
-                    "suggested_action": rec.suggested_action,
-                }),
+                metadata_json=json.dumps(
+                    {
+                        "category": rec.category,
+                        "suggested_action": rec.suggested_action,
+                    }
+                ),
             )
 
         return report

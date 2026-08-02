@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import ContextTypes, MessageHandler, filters
+from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config
 from src.models.child import Owner, UnmetDemand
@@ -108,3 +108,29 @@ unmet_demand_handler = MessageHandler(
     filters.TEXT & ~filters.COMMAND,
     handle_unmet_demand,
 )
+
+
+async def _neostvareni_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
+    sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Greška: sesija nije dostupna.")
+        return
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    if update.effective_user.id != cfg.bot.owner_id:
+        await update.message.reply_text("Samo owner može koristiti ovu komandu.")
+        return
+    async with sm() as session:
+        result = await session.execute(
+            select(UnmetDemand).order_by(UnmetDemand.id.desc()).limit(20)
+        )
+        demands = result.scalars().all()
+    if not demands:
+        await update.message.reply_text("Nema neostvarenih zahteva.")
+        return
+    lines = [f"• {d.client_message[:100]}" for d in demands]
+    await update.message.reply_text("Poslednji neostvareni zahtevi:\n" + "\n".join(lines))
+
+
+neostvareni_handler = CommandHandler("neostvareni_zahtevi", _neostvareni_cmd)

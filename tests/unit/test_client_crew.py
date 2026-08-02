@@ -129,12 +129,14 @@ class TestAnalyzeAndSave:
         self, mock_scope, mock_chat, mock_save_decision, mock_save_question, crew, sm
     ):
         mock_scope.return_value = _filter_result(is_business=True)
-        mock_chat.return_value = json.dumps({
-            "reply_to_client": "Pitanje",
-            "action": "ask_owner",
-            "internal_message": "Treba vlasnika",
-            "severity": "warning",
-        })
+        mock_chat.return_value = json.dumps(
+            {
+                "reply_to_client": "Pitanje",
+                "action": "ask_owner",
+                "internal_message": "Treba vlasnika",
+                "severity": "warning",
+            }
+        )
 
         result = await crew.analyze_and_save("poruka", client_telegram_id=42)
 
@@ -155,12 +157,14 @@ class TestAnalyzeAndSave:
         self, mock_scope, mock_chat, mock_save_decision, mock_save_question, crew, sm
     ):
         mock_scope.return_value = _filter_result(is_business=True)
-        mock_chat.return_value = json.dumps({
-            "reply_to_client": "Odgovor",
-            "action": "answer",
-            "internal_message": "Direktno odgovoreno",
-            "severity": "info",
-        })
+        mock_chat.return_value = json.dumps(
+            {
+                "reply_to_client": "Odgovor",
+                "action": "answer",
+                "internal_message": "Direktno odgovoreno",
+                "severity": "info",
+            }
+        )
 
         await crew.analyze_and_save("poruka")
 

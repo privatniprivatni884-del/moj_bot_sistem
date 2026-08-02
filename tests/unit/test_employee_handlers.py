@@ -145,10 +145,14 @@ class TestCmdAddEmployee:
         ):
             await cmd_add_employee(mock_update, mock_context)
 
-        mock_event.assert_awaited_once_with("test_bot", "employee_added", {
-            "employee_name": "Milena",
-            "via_invite": True,
-        })
+        mock_event.assert_awaited_once_with(
+            "test_bot",
+            "employee_added",
+            {
+                "employee_name": "Milena",
+                "via_invite": True,
+            },
+        )
 
     @patch("src.handlers.employees.load_config")
     async def test_add_employee_with_telegram_emits_event(
@@ -169,10 +173,14 @@ class TestCmdAddEmployee:
         ):
             await cmd_add_employee(mock_update, mock_context)
 
-        mock_event.assert_awaited_once_with("test_bot", "employee_added", {
-            "employee_name": "Petar",
-            "via_invite": False,
-        })
+        mock_event.assert_awaited_once_with(
+            "test_bot",
+            "employee_added",
+            {
+                "employee_name": "Petar",
+                "via_invite": False,
+            },
+        )
 
     @patch("src.handlers.employees.load_config")
     async def test_adds_employee_with_telegram(
@@ -198,10 +206,14 @@ class TestCmdAddEmployee:
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_add_employee(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
 
     @patch("src.handlers.employees.load_config")
-    async def test_add_employee_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_add_employee_owner_not_found(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_context.args = ["Milena"]
         mock_load.return_value = mock_cfg
         session = _mock_session_with_owner(owner_result=False)
@@ -339,7 +351,9 @@ class TestCmdRemoveEmployee:
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_remove_employee(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
 
 
 class TestCmdListEmployees:
@@ -382,10 +396,14 @@ class TestCmdListEmployees:
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_list_employees(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
 
     @patch("src.handlers.employees.load_config")
-    async def test_list_employees_owner_not_found(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_list_employees_owner_not_found(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         session = _mock_session_with_owner(owner_result=False)
         sm = MagicMock(return_value=session)
@@ -499,9 +517,7 @@ class TestLinkEmployeeServices:
         mock_context.bot_data["_sessionmaker"] = sm
 
         await cmd_link_services(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Nemate registrovanih zaposlenih."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Nemate registrovanih zaposlenih.")
 
     @patch("src.handlers.employee_services.load_config")
     async def test_pick_employee_shows_services(self, mock_load, mock_update, mock_context):
@@ -523,9 +539,7 @@ class TestLinkEmployeeServices:
         linked_result = MagicMock()
         linked_result.scalars.return_value.all.return_value = [MagicMock(service_id=10)]
         session = AsyncMock()
-        session.execute = AsyncMock(
-            side_effect=[owner_mock, emp_mock, svc_result, linked_result]
-        )
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock, svc_result, linked_result])
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 

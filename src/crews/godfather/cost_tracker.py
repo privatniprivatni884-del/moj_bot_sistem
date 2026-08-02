@@ -44,7 +44,8 @@ class CostTracker:
         async with sm() as session:
             today = datetime.now(timezone.utc).date()
             result = await session.scalar(
-                select(func.coalesce(func.sum(AiCostLog.cost), 0))
-                .where(func.date(AiCostLog.created_at) == today)
+                select(func.coalesce(func.sum(AiCostLog.cost), 0)).where(
+                    func.date(AiCostLog.created_at) == today
+                )
             )
             return float(result or 0)

@@ -95,9 +95,7 @@ class TestAlembicMigration:
         import sqlite3
 
         conn = sqlite3.connect(tmp_db)
-        cur = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
-        )
+        cur = conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
         tables = {row[0] for row in cur.fetchall()}
         conn.close()
 
@@ -119,9 +117,7 @@ class TestAlembicMigration:
         downgrade(cfg, "-1")
 
         conn = sqlite3.connect(tmp_db)
-        cur = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
-        )
+        cur = conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
         after = {row[0] for row in cur.fetchall()}
         conn.close()
 
@@ -141,9 +137,7 @@ class TestAlembicMigration:
         import sqlite3
 
         conn = sqlite3.connect(tmp_db)
-        cur = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
-        )
+        cur = conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
         tables = {row[0] for row in cur.fetchall()}
         conn.close()
 
@@ -183,9 +177,9 @@ class TestAlembicMigration:
 
         conn = sqlite3.connect(tmp_db)
         emp_cols = {row[1] for row in conn.execute("PRAGMA table_info(employees)")}
-        tables = {row[0] for row in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        )}
+        tables = {
+            row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
         conn.close()
 
         assert "invite_code" in emp_cols

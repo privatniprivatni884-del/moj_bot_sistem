@@ -49,14 +49,17 @@ async def save_decision(db_cfg: DatabaseConfig, decision: dict) -> int:
 
 
 async def save_escalation(db_cfg: DatabaseConfig, req: EscalationRequest) -> int:
-    return await save_decision(db_cfg, {
-        "decision_type": "escalation",
-        "status": "pending",
-        "summary": req.reason,
-        "escalated_to": "godfather",
-        "risk_level": req.severity,
-        "details": {"source_bot_id": req.source_bot_id, **req.details},
-    })
+    return await save_decision(
+        db_cfg,
+        {
+            "decision_type": "escalation",
+            "status": "pending",
+            "summary": req.reason,
+            "escalated_to": "godfather",
+            "risk_level": req.severity,
+            "details": {"source_bot_id": req.source_bot_id, **req.details},
+        },
+    )
 
 
 async def log_decision_event(

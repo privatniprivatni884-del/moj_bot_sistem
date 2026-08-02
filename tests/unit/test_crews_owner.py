@@ -17,9 +17,7 @@ async def test_analyze_owner_returns_insight():
         "employee_count": 0,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = (
-        '{"action": "ask_owner", "message": "Nemate usluga", "target": "owner", "severity": "warning"}'
-    )
+    mock_llm.generate.return_value = '{"action": "ask_owner", "message": "Nemate usluga", "target": "owner", "severity": "warning"}'
 
     with patch("src.crews.father.owner_crew.father_get_llm", return_value=mock_llm):
         result = await analyze_owner(owner_data)
@@ -37,9 +35,7 @@ async def test_analyze_owner_empty_services():
         "employee_count": 0,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = (
-        '{"action": "alert", "message": "Vlasnik nema usluga", "target": "owner", "severity": "warning"}'
-    )
+    mock_llm.generate.return_value = '{"action": "alert", "message": "Vlasnik nema usluga", "target": "owner", "severity": "warning"}'
 
     with patch("src.crews.father.owner_crew.father_get_llm", return_value=mock_llm):
         result = await analyze_owner(owner_data)

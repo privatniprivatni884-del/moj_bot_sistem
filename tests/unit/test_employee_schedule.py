@@ -89,6 +89,7 @@ class TestParseTime:
 
     def test_returns_time_when_valid(self):
         from datetime import time
+
         assert _parse_time("09:00") == time(9, 0)
         assert _parse_time("00:00") == time(0, 0)
         assert _parse_time("23:59") == time(23, 59)
@@ -298,9 +299,7 @@ class TestCmdEmployeeSchedule:
         session = _mock_session_with_owner(owner_result=False)
         mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
         await cmd_employee_schedule(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     @patch("src.handlers.employee_schedule.load_config")
     async def test_list_no_employees(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -331,9 +330,7 @@ class TestCmdEmployeeSchedule:
         session = _mock_session_with_owner(owner_result=False)
         mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
         await cmd_employee_schedule(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     # --- fallback ---
 
@@ -355,9 +352,7 @@ class TestCmdEmployeeSchedule:
         session = _mock_session_with_owner(owner_result=False)
         mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
         await cmd_employee_schedule(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     @patch("src.handlers.employee_schedule.load_config")
     async def test_add_entry_employee_not_found(
@@ -396,9 +391,7 @@ class TestCmdEmployeeSchedule:
         session = _mock_session_with_owner(owner_result=False)
         mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
         await cmd_employee_schedule(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     @patch("src.handlers.employee_schedule.load_config")
     async def test_remove_entry_employee_not_found(

@@ -56,9 +56,7 @@ async def test_get_owners_with_changes_returns_list():
     session = AsyncMock()
     session.__aenter__.return_value = session
     session.execute.return_value = MagicMock()
-    session.execute.return_value.all.return_value = [
-        (1, 12345, "Salon", "Europe/Belgrade", 3, 2)
-    ]
+    session.execute.return_value.all.return_value = [(1, 12345, "Salon", "Europe/Belgrade", 3, 2)]
     sm = MagicMock(return_value=session)
 
     with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
@@ -107,8 +105,13 @@ async def test_log_decision_event():
 
     with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
         await log_decision_event(
-            db_cfg, 1, "rejected", "godfather",
-            prev_status="pending", new_status="rejected", notes="no reason",
+            db_cfg,
+            1,
+            "rejected",
+            "godfather",
+            prev_status="pending",
+            new_status="rejected",
+            notes="no reason",
         )
 
     session.add.assert_called_once()

@@ -55,9 +55,7 @@ class TestCmdClient:
         update, context = _make_update(user_id=5718409587, args=["12345"])
         context.bot_data["_sessionmaker"] = None
         await cmd_client(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: baza podataka nije dostupna."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
 
     async def test_owner_not_found(self):
         owner_r = MagicMock()
@@ -70,9 +68,7 @@ class TestCmdClient:
         update, context = _make_update(user_id=5718409587, args=["12345"])
         context.bot_data["_sessionmaker"] = sm
         await cmd_client(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     async def test_non_owner_with_args_rejected(self):
         update, context = _make_update(user_id=999, args=[])
@@ -154,9 +150,7 @@ class TestCmdMyClients:
         update, context = _make_update(user_id=5718409587, args=[])
         context.bot_data["_sessionmaker"] = None
         await cmd_my_clients(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: baza podataka nije dostupna."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
 
     async def test_owner_not_found(self):
         owner_r = MagicMock()
@@ -169,9 +163,7 @@ class TestCmdMyClients:
         update, context = _make_update(user_id=5718409587, args=[])
         context.bot_data["_sessionmaker"] = sm
         await cmd_my_clients(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     async def test_shows_client_list(self):
         clients = [
@@ -241,9 +233,7 @@ class TestCmdMarkArrival:
         update, context = _make_update(user_id=5718409587, args=["42"])
         context.bot_data["_sessionmaker"] = None
         await cmd_mark_arrival(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: baza podataka nije dostupna."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
 
     async def test_owner_not_found(self):
         owner_r = MagicMock()
@@ -256,9 +246,7 @@ class TestCmdMarkArrival:
         update, context = _make_update(user_id=5718409587, args=["42"])
         context.bot_data["_sessionmaker"] = sm
         await cmd_mark_arrival(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     async def test_appointment_not_found(self):
         owner_r = _make_owner_result(1)
@@ -353,9 +341,7 @@ class TestCmdClientSearch:
         update, context = _make_update(user_id=5718409587, args=["Marko"])
         context.bot_data["_sessionmaker"] = None
         await cmd_client_search(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: baza podataka nije dostupna."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")
 
     async def test_owner_not_found(self):
         owner_r = MagicMock()
@@ -368,9 +354,7 @@ class TestCmdClientSearch:
         update, context = _make_update(user_id=5718409587, args=["Marko"])
         context.bot_data["_sessionmaker"] = sm
         await cmd_client_search(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Greška: vlasnik nije pronađen."
-        )
+        update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
     async def test_non_owner_with_args_rejected(self):
         update, context = _make_update(user_id=999, args=["Marko"])

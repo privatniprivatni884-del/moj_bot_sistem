@@ -56,18 +56,29 @@ class TestCmdDashboard:
     async def test_sends_dashboard_stats(self, mock_update, mock_context):
         from src.godfather.telegram.handlers import cmd_dashboard
 
-        summary = {"total_fathers": 5, "active_fathers": 3,
-                   "total_appointments": 100, "total_revenue": 500000.0,
-                   "total_clients": 200, "total_reports": 10}
+        summary = {
+            "total_fathers": 5,
+            "active_fathers": 3,
+            "total_appointments": 100,
+            "total_revenue": 500000.0,
+            "total_clients": 200,
+            "total_reports": 10,
+        }
         sm = _session_fixture(scalar_return=0)
 
         with (
-            patch("src.godfather.telegram.handlers.get_system_report_summary",
-                  AsyncMock(return_value=summary)),
-            patch("src.godfather.telegram.handlers.get_pending_feature_requests",
-                  AsyncMock(return_value=[])),
-            patch("src.godfather.telegram.handlers.get_sessionmaker",
-                  return_value=MagicMock(return_value=sm)),
+            patch(
+                "src.godfather.telegram.handlers.get_system_report_summary",
+                AsyncMock(return_value=summary),
+            ),
+            patch(
+                "src.godfather.telegram.handlers.get_pending_feature_requests",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "src.godfather.telegram.handlers.get_sessionmaker",
+                return_value=MagicMock(return_value=sm),
+            ),
         ):
             await cmd_dashboard(mock_update, mock_context)
 
@@ -80,9 +91,7 @@ class TestCmdFather:
 
         await cmd_father(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Koristi: /father <id>"
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Koristi: /father <id>")
 
     async def test_shows_not_found(self, mock_update, mock_context):
         from src.godfather.telegram.handlers import cmd_father
@@ -92,8 +101,10 @@ class TestCmdFather:
         result.scalar_one_or_none.return_value = None
         sm = _session_fixture(execute_return=result)
 
-        with patch("src.godfather.telegram.handlers.get_sessionmaker",
-                   return_value=MagicMock(return_value=sm)):
+        with patch(
+            "src.godfather.telegram.handlers.get_sessionmaker",
+            return_value=MagicMock(return_value=sm),
+        ):
             await cmd_father(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()
@@ -109,8 +120,10 @@ class TestCmdReports:
         result.scalars.return_value.all.return_value = []
         sm = _session_fixture(execute_return=result)
 
-        with patch("src.godfather.telegram.handlers.get_sessionmaker",
-                   return_value=MagicMock(return_value=sm)):
+        with patch(
+            "src.godfather.telegram.handlers.get_sessionmaker",
+            return_value=MagicMock(return_value=sm),
+        ):
             await cmd_reports(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()
@@ -130,11 +143,20 @@ class TestCmdAnalytics:
     async def test_sends_analytics_with_default_days(self, mock_update, mock_context):
         from src.godfather.telegram.handlers import cmd_analytics
 
-        with patch("src.godfather.telegram.handlers.get_system_report_summary",
-                   AsyncMock(return_value={"period_days": 30, "total_reports": 0,
-                                           "total_appointments": 0, "total_revenue": 0.0,
-                                           "total_clients": 0, "active_fathers": 0,
-                                           "total_fathers": 0})):
+        with patch(
+            "src.godfather.telegram.handlers.get_system_report_summary",
+            AsyncMock(
+                return_value={
+                    "period_days": 30,
+                    "total_reports": 0,
+                    "total_appointments": 0,
+                    "total_revenue": 0.0,
+                    "total_clients": 0,
+                    "active_fathers": 0,
+                    "total_fathers": 0,
+                }
+            ),
+        ):
             await cmd_analytics(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()
@@ -154,8 +176,7 @@ class TestCmdTemplates:
     async def test_sends_template_list(self, mock_update, mock_context):
         from src.godfather.telegram.handlers import cmd_templates
 
-        with patch("src.godfather.telegram.handlers.get_template_list",
-                   AsyncMock(return_value=[])):
+        with patch("src.godfather.telegram.handlers.get_template_list", AsyncMock(return_value=[])):
             await cmd_templates(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()
@@ -167,17 +188,16 @@ class TestCmdTemplate:
 
         await cmd_template(mock_update, mock_context)
 
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Koristi: /template <ime>"
-        )
+        mock_update.message.reply_text.assert_awaited_once_with("Koristi: /template <ime>")
 
     async def test_shows_not_found(self, mock_update, mock_context):
         from src.godfather.telegram.handlers import cmd_template
 
         mock_context.args = ["nonexistent"]
 
-        with patch("src.godfather.telegram.handlers.get_template_detail",
-                   AsyncMock(return_value=None)):
+        with patch(
+            "src.godfather.telegram.handlers.get_template_detail", AsyncMock(return_value=None)
+        ):
             await cmd_template(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()
@@ -193,8 +213,10 @@ class TestCmdAlert:
         result.scalars.return_value.all.return_value = []
         sm = _session_fixture(execute_return=result)
 
-        with patch("src.godfather.telegram.handlers.get_sessionmaker",
-                   return_value=MagicMock(return_value=sm)):
+        with patch(
+            "src.godfather.telegram.handlers.get_sessionmaker",
+            return_value=MagicMock(return_value=sm),
+        ):
             await cmd_alert(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_awaited_once()

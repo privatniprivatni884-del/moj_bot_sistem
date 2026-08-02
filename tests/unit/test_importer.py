@@ -453,24 +453,72 @@ class TestExport:
 class TestMergeEmployeeRowsExtended:
     def test_merge_updates_telegram_id(self):
         rows = [
-            {"name": "Marko", "telegram_id": None, "phone": "", "day": 0, "start_time": "09:00", "end_time": "17:00", "services": ["a"]},
-            {"name": "Marko", "telegram_id": "123", "phone": "", "day": 1, "start_time": "09:00", "end_time": "17:00", "services": ["a"]},
+            {
+                "name": "Marko",
+                "telegram_id": None,
+                "phone": "",
+                "day": 0,
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": ["a"],
+            },
+            {
+                "name": "Marko",
+                "telegram_id": "123",
+                "phone": "",
+                "day": 1,
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": ["a"],
+            },
         ]
         merged = merge_employee_rows(rows)
         assert merged[0]["telegram_id"] == "123"
 
     def test_merge_updates_phone(self):
         rows = [
-            {"name": "Marko", "telegram_id": None, "phone": "", "day": 0, "start_time": "09:00", "end_time": "17:00", "services": ["a"]},
-            {"name": "Marko", "telegram_id": None, "phone": "062123", "day": 1, "start_time": "09:00", "end_time": "17:00", "services": ["a"]},
+            {
+                "name": "Marko",
+                "telegram_id": None,
+                "phone": "",
+                "day": 0,
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": ["a"],
+            },
+            {
+                "name": "Marko",
+                "telegram_id": None,
+                "phone": "062123",
+                "day": 1,
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": ["a"],
+            },
         ]
         merged = merge_employee_rows(rows)
         assert merged[0]["phone"] == "062123"
 
     def test_merge_combines_services(self):
         rows = [
-            {"name": "Marko", "telegram_id": None, "phone": "", "day": 0, "start_time": "09:00", "end_time": "17:00", "services": ["a"]},
-            {"name": "Marko", "telegram_id": None, "phone": "", "day": 1, "start_time": "09:00", "end_time": "17:00", "services": ["b"]},
+            {
+                "name": "Marko",
+                "telegram_id": None,
+                "phone": "",
+                "day": 0,
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": ["a"],
+            },
+            {
+                "name": "Marko",
+                "telegram_id": None,
+                "phone": "",
+                "day": 1,
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": ["b"],
+            },
         ]
         merged = merge_employee_rows(rows)
         assert len(merged[0]["services"]) == 2
@@ -516,7 +564,17 @@ Marko,,,abc,09:00,17:00,šišanje"""
         assert len(errors) == 0
 
     def test_day_type_error(self, session, services):
-        rows = [{"name": "Test", "telegram_id": None, "phone": "", "day": [], "start_time": "09:00", "end_time": "17:00", "services": []}]
+        rows = [
+            {
+                "name": "Test",
+                "telegram_id": None,
+                "phone": "",
+                "day": [],
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": [],
+            }
+        ]
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) >= 1
         assert any("broj" in e["message"] for e in errors)

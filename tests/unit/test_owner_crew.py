@@ -51,9 +51,7 @@ class TestOwnerCrewRun:
         assert result[0].severity == "critical"
         assert result[1].action == "suggest_reminder"
         assert mock_save.await_count == 2
-        mock_save.assert_any_await(
-            sm, "bot-123", "alert", "Nema usluga", "owner", "critical"
-        )
+        mock_save.assert_any_await(sm, "bot-123", "alert", "Nema usluga", "owner", "critical")
         mock_save.assert_any_await(
             sm, "bot-123", "suggest_reminder", "Podseti vlasnika", "", "info"
         )
