@@ -118,7 +118,9 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         await query.edit_message_text(
             f"Izabrali ste: {cfg.bot.services[idx].name}\nIzaberite datum:",
             reply_markup=_booking._build_date_keyboard(
-                days_ahead=cfg.bot.booking_horizon_days, has_employee=has_emp
+                days_ahead=cfg.bot.booking_horizon_days,
+                has_employee=has_emp,
+                schedule=cfg.bot.schedule,
             ),
         )
         return
@@ -142,7 +144,9 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         await query.edit_message_text(
             "Izaberite datum:",
             reply_markup=_booking._build_date_keyboard(
-                days_ahead=cfg.bot.booking_horizon_days, has_employee=True
+                days_ahead=cfg.bot.booking_horizon_days,
+                has_employee=True,
+                schedule=cfg.bot.schedule,
             ),
         )
         return
@@ -158,6 +162,7 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
                 days_ahead=cfg.bot.booking_horizon_days,
                 has_employee=has_emp,
                 has_location=True,
+                schedule=cfg.bot.schedule,
             ),
         )
         return
@@ -185,6 +190,7 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
                     days_ahead=cfg.bot.booking_horizon_days,
                     has_employee=has_emp,
                     has_location=has_loc,
+                    schedule=cfg.bot.schedule,
                 ),
             )
             return

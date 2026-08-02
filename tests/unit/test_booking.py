@@ -56,6 +56,7 @@ def mock_cfg():
     svc = SimpleNamespace(name="Šišanje", duration_minutes=30, price=15.0, buffer_minutes=0)
     cfg.bot.services = [svc]
     cfg.bot.schedule = []
+    cfg.bot.booking_horizon_days = 14
     cfg.bot.owner_id = 8855637769
     cfg.bot.location = "Knez Mihailova 5, Beograd"
     return cfg
@@ -247,7 +248,9 @@ class TestHandleBookingCallback:
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await handle_booking_callback(mock_update_cb, mock_context)
-        mock_date_kb.assert_called_once_with(days_ahead=7, has_employee=False)
+        mock_date_kb.assert_called_once_with(
+            days_ahead=7, has_employee=False, schedule=mock_cfg.bot.schedule
+        )
 
     @patch("src.handlers.booking.load_config")
     async def test_book_back_employees_from_date(
@@ -307,6 +310,20 @@ class TestDateKeyboard:
         buttons = kb.inline_keyboard
         day_buttons = [b for row in buttons for b in row if b.callback_data.startswith("date:")]
         assert len(day_buttons) == 7
+
+    def test_only_working_days_when_schedule_given(self):
+        from src.config import ScheduleItem
+
+        schedule = [ScheduleItem(day_of_week=1, start_time="09:00", end_time="17:00")] + [
+            ScheduleItem(day_of_week=2, start_time="09:00", end_time="17:00")
+        ]
+        kb = _build_date_keyboard(days_ahead=30, schedule=schedule)
+        buttons = kb.inline_keyboard
+        day_buttons = [b for row in buttons for b in row if b.callback_data.startswith("date:")]
+        assert day_buttons
+        for b in day_buttons:
+            day = date.fromisoformat(b.callback_data.split(":")[1]).weekday()
+            assert day in (1, 2)
 
 
 class TestConfirmKeyboard:

@@ -31,15 +31,25 @@ def _build_service_keyboard(cfg) -> InlineKeyboardMarkup:
 
 
 def _build_date_keyboard(
-    days_ahead: int = 14, has_employee: bool = False, has_location: bool = False
+    days_ahead: int = 14,
+    has_employee: bool = False,
+    has_location: bool = False,
+    schedule: list | None = None,
 ) -> InlineKeyboardMarkup:
     today = date.today()
+    working_days = {s.day_of_week for s in schedule} if schedule else None
     buttons = []
     row = []
-    for i in range(days_ahead):
+    shown = 0
+    i = 0
+    while shown < days_ahead and i < days_ahead * 3:
         d = today + timedelta(days=i)
+        i += 1
+        if working_days is not None and d.weekday() not in working_days:
+            continue
         label = d.strftime("%d.%m")
         row.append(InlineKeyboardButton(label, callback_data=f"date:{d.isoformat()}"))
+        shown += 1
         if len(row) == 4:
             buttons.append(row)
             row = []

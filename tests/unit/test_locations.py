@@ -56,6 +56,7 @@ def mock_cfg():
     svc = SimpleNamespace(name="Šišanje", duration_minutes=30, price=15.0, buffer_minutes=0)
     cfg.bot.services = [svc]
     cfg.bot.schedule = []
+    cfg.bot.booking_horizon_days = 14
     cfg.bot.owner_id = 8855637769
     cfg.bot.location = "Knez Mihailova 5, Beograd"
     return cfg
