@@ -84,13 +84,50 @@ class TestNonWorkingDay:
             "Samo vlasnik može da koristi ovu komandu."
         )
 
-    async def test_rejects_no_args(self):
+    async def test_cmd_non_working_day_without_args_opens_calendar(self):
         update = _make_update()
         self.ctx.args = []
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
+        self.ctx.user_data = {}
+        with patch(
+            "src.handlers.schedule_override.start_calendar",
+            new_callable=AsyncMock,
+            create=True,
+        ) as start_mock, patch(
+            "src.handlers.schedule_override.load_config", return_value=self.cfg
+        ), patch(
+            "src.decorators.owner_check.load_config", return_value=self.cfg
+        ):
             await cmd_non_working_day(update, self.ctx)
-        text = update.message.reply_text.call_args[0][0]
-        assert "Koristite" in text
+        start_mock.assert_awaited_once()
+        assert self.ctx.user_data["calendar_action"] == "non_working_day"
+
+    async def test_handle_calendar_pick_creates_override(self):
+        from src.handlers.schedule_override import _handle_calendar_pick
+
+        update = MagicMock()
+        update.callback_query.data = "cal:tok:done"
+        update.callback_query.answer = AsyncMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.effective_user.id = 1
+        self.ctx.user_data = {
+            "calendar": {
+                "tok": {
+                    "mode": "single",
+                    "min_days": 1,
+                    "max_days": 31,
+                    "year": 2026,
+                    "month": 8,
+                    "selected": [date(2026, 8, 15)],
+                    "user_id": 1,
+                }
+            },
+            "calendar_action": "non_working_day",
+        }
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            await _handle_calendar_pick(update, self.ctx)
+        self.session.add.assert_called_once()
+        text = update.callback_query.edit_message_text.call_args[0][0]
+        assert "15.08.2026" in text
 
     async def test_rejects_past_date(self):
         update = _make_update()

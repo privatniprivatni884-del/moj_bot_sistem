@@ -115,7 +115,7 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
     cal_state = (context.user_data.get("calendar") or {}).get(token)
     if not cal_state:
         await query.answer("Sesija kalendara je istekla.")
-        return None
+        return False
     user_id = update.effective_user.id if update.effective_user else None
     if cal_state["user_id"] != user_id:
         await query.answer("Nije tvoj kalendar.")
@@ -164,11 +164,13 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
             return False
         selected.sort()
         context.user_data["calendar"].pop(token, None)
-        return selected
+        context.user_data["calendar_result"] = selected
+        return True
 
     if action == "cancel":
         context.user_data["calendar"].pop(token, None)
-        return None
+        context.user_data["calendar_result"] = None
+        return True
 
     return False
 
