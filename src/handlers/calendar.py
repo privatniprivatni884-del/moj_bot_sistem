@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+import calendar
+import logging
+import secrets
+from datetime import date
+from typing import TYPE_CHECKING
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import CallbackQueryHandler, ContextTypes
+
+if TYPE_CHECKING:
+    pass
+
+logger = logging.getLogger(__name__)
+
+_MONTHS_SR = [
+    "Januar", "Februar", "Mart", "April", "Maj", "Jun",
+    "Jul", "Avgust", "Septembar", "Oktobar", "Novembar", "Decembar",
+]
+
+
+def _month_title(year: int, month: int) -> str:
+    return f"{_MONTHS_SR[month - 1]} {year}"
+
+
+def _build_month_view(
+    year: int, month: int, selected: set[date]
+) -> tuple[list[list[InlineKeyboardButton]], str]:
+    cal = calendar.Calendar(firstweekday=0)  # ponedeljak prvi
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton("◀️", callback_data="cal:T:nav:-1"),
+            InlineKeyboardButton(f"{_month_title(year, month)}", callback_data="cal:noop"),
+            InlineKeyboardButton("▶️", callback_data="cal:T:nav:1"),
+        ]
+    ]
+    weekday_row = [
+        InlineKeyboardButton(w, callback_data="cal:noop")
+        for w in ["Po", "Ut", "Sr", "Če", "Pe", "Su", "Ne"]
+    ]
+    rows.append(weekday_row)
+
+    for week in cal.monthdayscalendar(year, month):
+        row: list[InlineKeyboardButton] = []
+        for day_num in week:
+            if day_num == 0:
+                row.append(InlineKeyboardButton(" ", callback_data="cal:noop"))
+                continue
+            d = date(year, month, day_num)
+            mark = "✅ " if d in selected else ""
+            row.append(
+                InlineKeyboardButton(
+                    f"{mark}{day_num}", callback_data=f"cal:T:day:{d.isoformat()}"
+                )
+            )
+        rows.append(row)
+
+    return rows, _month_title(year, month)
+
+
+async def start_calendar(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    mode: str = "single",
+    title: str = "Izaberite datum:",
+    min_days: int = 1,
+    max_days: int = 31,
+) -> None:
+    token = secrets.token_hex(4)
+    today = date.today()
+    state = {
+        "mode": mode,
+        "title": title,
+        "min_days": min_days,
+        "max_days": max_days,
+        "year": today.year,
+        "month": today.month,
+        "selected": [],
+        "user_id": update.effective_user.id if update.effective_user else None,
+    }
+    context.user_data["calendar"] = {token: state}
+    context.user_data["calendar_token"] = token
+
+    rows, _ = _build_month_view(today.year, today.month, set())
+    rows = [_replace_token(r, token) for r in rows]
+    rows.append([InlineKeyboardButton("✅ Primeni", callback_data=f"cal:{token}:done")])
+    rows.append([InlineKeyboardButton("❌ Otkazi", callback_data=f"cal:{token}:cancel")])
+
+    reply_markup = InlineKeyboardMarkup(rows)
+    if update.callback_query:
+        await update.callback_query.edit_message_text(title, reply_markup=reply_markup)
+    else:
+        await update.message.reply_text(title, reply_markup=reply_markup)
+
+
+def _replace_token(row: list[InlineKeyboardButton], token: str) -> list[InlineKeyboardButton]:
+    return [
+        InlineKeyboardButton(b.text, callback_data=b.callback_data.replace("cal:T:", f"cal:{token}:"))
+        for b in row
+    ]
+
+
+async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    data = query.data
+    if not data.startswith("cal:"):
+        return False
+
+    parts = data.split(":", 2)
+    if len(parts) != 3:
+        return False
+    _, token, action = parts
+
+    cal_state = (context.user_data.get("calendar") or {}).get(token)
+    if not cal_state:
+        await query.answer("Sesija kalendara je istekla.")
+        return None
+    user_id = update.effective_user.id if update.effective_user else None
+    if cal_state["user_id"] != user_id:
+        await query.answer("Nije tvoj kalendar.")
+        return False
+
+    await query.answer()
+
+    if action == "noop":
+        return False
+
+    if action.startswith("nav:"):
+        offset = int(action.split(":")[1])
+        new_month = cal_state["month"] + offset
+        new_year = cal_state["year"]
+        if new_month < 1:
+            new_month = 12
+            new_year -= 1
+        elif new_month > 12:
+            new_month = 1
+            new_year += 1
+        cal_state["year"] = new_year
+        cal_state["month"] = new_month
+        await _render_calendar(query, context, cal_state, token)
+        return False
+
+    if action.startswith("day:"):
+        d = date.fromisoformat(action.split(":")[1])
+        if d < date.today():
+            await query.answer("Ne možete izabrati datum u prošlosti.")
+            return False
+        selected = cal_state["selected"]
+        if d in selected:
+            selected.remove(d)
+        else:
+            if len(selected) >= cal_state["max_days"]:
+                await query.answer(f"Maksimum {cal_state['max_days']} dana.")
+                return False
+            selected.append(d)
+        await _render_calendar(query, context, cal_state, token)
+        return False
+
+    if action == "done":
+        selected = cal_state["selected"]
+        if len(selected) < cal_state["min_days"]:
+            await query.answer(f"Izaberite bar {cal_state['min_days']} dan(a).")
+            return False
+        selected.sort()
+        context.user_data["calendar"].pop(token, None)
+        return selected
+
+    if action == "cancel":
+        context.user_data["calendar"].pop(token, None)
+        return None
+
+    return False
+
+
+async def _render_calendar(query, context, cal_state, token) -> None:
+    rows, _ = _build_month_view(
+        cal_state["year"], cal_state["month"], set(cal_state["selected"])
+    )
+    rows = [_replace_token(r, token) for r in rows]
+    count = len(cal_state["selected"])
+    footer = f"✅ Primeni ({count})"
+    rows.append([InlineKeyboardButton(footer, callback_data=f"cal:{token}:done")])
+    rows.append([InlineKeyboardButton("❌ Otkazi", callback_data=f"cal:{token}:cancel")])
+    await query.edit_message_text(
+        f"{cal_state['title']}\n\nIzabrano: {count} dan(a)",
+        reply_markup=InlineKeyboardMarkup(rows),
+    )
+
+
+calendar_callback_handler = CallbackQueryHandler(handle_calendar_callback, pattern=r"^cal:")
