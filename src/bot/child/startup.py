@@ -21,12 +21,6 @@ async def _setup_db(cfg):
     async with engine.begin() as conn:
         child_tables = [t for t in Base.metadata.tables.values() if not t.schema]
         await conn.run_sync(Base.metadata.create_all, tables=child_tables)
-        try:
-            await conn.execute(
-                sa_text("ALTER TABLE client_history ADD COLUMN total_no_shows INTEGER DEFAULT 0")
-            )
-        except Exception:
-            pass
 
     return _child.get_sessionmaker(cfg.database)
 

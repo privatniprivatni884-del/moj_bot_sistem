@@ -67,6 +67,19 @@ def _create_child_tables(db_path):
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
         );
+        CREATE TABLE client_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            client_telegram_id BIGINT,
+            client_name VARCHAR(255) NOT NULL,
+            client_phone VARCHAR(50) NOT NULL DEFAULT '',
+            total_visits INTEGER NOT NULL DEFAULT 0,
+            total_spent FLOAT NOT NULL DEFAULT 0.0,
+            first_visit DATETIME,
+            last_visit DATETIME,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
     """)
     conn.commit()
     conn.close()
@@ -184,3 +197,17 @@ class TestAlembicMigration:
 
         assert "invite_code" in emp_cols
         assert "bot_events" in tables
+
+    def test_client_history_has_total_no_shows_column(self, tmp_db):
+        _create_child_tables(tmp_db)
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "head")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+        cur = conn.execute("PRAGMA table_info(client_history)")
+        cols = {row[1] for row in cur.fetchall()}
+        conn.close()
+
+        assert "total_no_shows" in cols, "client_history should have total_no_shows column"
