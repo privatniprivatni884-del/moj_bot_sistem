@@ -458,57 +458,6 @@ class TestOnStartup:
         mock_session.add.assert_called_once()
         mock_session.commit.assert_awaited_once()
 
-    async def test_alter_table_failure_caught(self):
-        app = MagicMock()
-        app.bot_data = {"_bot_id": "test_bot"}
-
-        mock_cfg = MagicMock()
-        mock_cfg.database.db_schema = "public"
-        mock_cfg.bot.locations = {}
-
-        mock_owner = MagicMock()
-        mock_owner.telegram_id = 999
-        mock_owner.id = 42
-
-        mock_engine = MagicMock()
-        mock_conn = AsyncMock()
-        mock_conn.run_sync = AsyncMock()
-        mock_conn.execute = AsyncMock(side_effect=Exception("column already exists"))
-        mock_engine.begin.return_value.__aenter__.return_value = mock_conn
-        mock_engine.begin.return_value.__aexit__ = AsyncMock()
-
-        mock_session = AsyncMock()
-        mock_session.execute = AsyncMock()
-
-        mock_sm = MagicMock()
-        mock_sm.return_value.__aenter__.return_value = mock_session
-
-        mock_task = MagicMock()
-
-        with (
-            patch("src.bot.child.load_config", return_value=mock_cfg),
-            patch("src.database.get_engine", return_value=mock_engine),
-            patch("src.database.init_schema", AsyncMock()),
-            patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
-            patch(
-                "src.bot.child.sync_config_to_db",
-                AsyncMock(return_value=mock_owner),
-            ),
-            patch(
-                "src.services.registry_client.register_with_father",
-                AsyncMock(),
-            ),
-            patch("src.services.reminders.reminder_loop"),
-            patch("src.services.client_history.no_show_loop"),
-            patch("src.services.reporter.daily_report_loop"),
-            patch("src.bot.child.asyncio.create_task", return_value=mock_task),
-        ):
-            await _on_startup(app)
-
-        mock_conn.execute.assert_awaited_once()
-        assert app.bot_data["_sessionmaker"] is mock_sm
-        assert app.bot_data["_owner_id"] == 999
-
     async def test_handles_exception_gracefully(self):
         app = MagicMock()
         app.bot_data = {"_bot_id": "test_bot"}

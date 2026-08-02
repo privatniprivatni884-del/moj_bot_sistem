@@ -35,6 +35,7 @@ class BotConfig(BaseModel):
     cancel_deadline_min: int = 120
     booking_horizon_days: int = 90
     recurring_enabled: bool = False
+    log_level: str = "INFO"
     services: list[ServiceItem] = []
     schedule: list[ScheduleItem] = []
     locations: dict[str, dict] = {}

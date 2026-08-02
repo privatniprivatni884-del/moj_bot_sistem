@@ -185,12 +185,8 @@ def main(bot_id: str | None = None) -> None:
     if bot_id is None:
         bot_id = sys.argv[1] if len(sys.argv) > 1 else "config"
 
-    import logging
-
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
+    from src.logging_config import setup_logging
+    setup_logging()
 
     try:
         app = _child.build_app(bot_id)
