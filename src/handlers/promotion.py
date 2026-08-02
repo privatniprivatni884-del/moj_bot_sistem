@@ -64,7 +64,9 @@ async def _pick_promo_period(update: Update, context: ContextTypes.DEFAULT_TYPE)
     from src.handlers.calendar import handle_calendar_callback
 
     await handle_calendar_callback(update, context)
-    result = context.user_data.pop("calendar_result", None)
+    if "calendar_result" not in context.user_data:
+        return
+    result = context.user_data.pop("calendar_result")
     context.user_data.pop("calendar_action", None)
     if result is None:
         await update.callback_query.edit_message_text("Promocija otkazana.")

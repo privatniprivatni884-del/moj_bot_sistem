@@ -125,6 +125,21 @@ class TestPickPromoPeriod:
         assert "calendar_action" not in mock_context.user_data
 
     @patch("src.handlers.calendar.handle_calendar_callback", new_callable=AsyncMock)
+    async def test_intermediate_callback_does_not_cancel(self, mock_cal, mock_update, mock_context):
+        from src.handlers.promotion import _pick_promo_period
+
+        mock_update.callback_query = AsyncMock()
+        mock_update.callback_query.data = "cal:tok:day:2026-08-01"
+        mock_context.user_data = {
+            "calendar_action": "promo_period",
+            "promo": {"title": "Letnja"},
+        }
+        await _pick_promo_period(mock_update, mock_context)
+        mock_update.callback_query.edit_message_text.assert_not_awaited()
+        assert "promo" in mock_context.user_data
+        assert mock_context.user_data["calendar_action"] == "promo_period"
+
+    @patch("src.handlers.calendar.handle_calendar_callback", new_callable=AsyncMock)
     async def test_with_result_sets_period_and_shows_discount_buttons(
         self, mock_cal, mock_update, mock_context
     ):
