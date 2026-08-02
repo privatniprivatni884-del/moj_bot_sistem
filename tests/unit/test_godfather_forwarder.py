@@ -263,3 +263,24 @@ class TestForwardFeatureRequests:
             results = await forward_pending_feature_requests(app)
 
         assert len(results) == 0
+
+
+class TestLoadConfig:
+    @pytest.mark.unit
+    def test_load_config_reads_godfather_settings(self):
+        import src.services.godfather_forwarder as fwd
+
+        app = MagicMock()
+        app.get.return_value = "config"
+        fake_cfg = MagicMock()
+        fake_cfg.godfather.api_url = "http://10.0.0.5:8002"
+        fake_cfg.godfather.api_key = "abc123"
+
+        with patch("src.config.load_config", return_value=fake_cfg):
+            fwd._load_config(app)
+
+        assert fwd._godfather_api_url == "http://10.0.0.5:8002"
+        assert fwd._godfather_api_key == "abc123"
+
+        fwd._godfather_api_url = "http://127.0.0.1:8002"
+        fwd._godfather_api_key = ""

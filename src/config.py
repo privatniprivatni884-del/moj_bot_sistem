@@ -63,6 +63,8 @@ class DatabaseConfig(BaseModel):
 class GodfatherConfig(BaseModel):
     token_encrypted: str = ""
     owner_telegram_id: int = 0
+    api_url: str = "http://127.0.0.1:8002"
+    api_key: str = ""
 
 
 class Config(BaseModel):
@@ -91,9 +93,14 @@ def load_config(bot_id: str) -> Config:
     db_raw = {**db_defaults, **raw.get("database", {})}
     db_raw.setdefault("db_schema", bot_id.replace("-", "_"))
 
+    godfather_raw = dict(raw.get("godfather", {}))
+    godfather_raw["api_key"] = os.environ.get(
+        "BOT_MASTER_KEY", godfather_raw.get("api_key", "")
+    )
+
     return Config(
         bot=BotConfig(**bot_data),
         database=DatabaseConfig(**db_raw),
         log_level=raw.get("log_level", "INFO"),
-        godfather=GodfatherConfig(**raw.get("godfather", {})),
+        godfather=GodfatherConfig(**godfather_raw),
     )

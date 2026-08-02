@@ -176,3 +176,41 @@ class TestLoadConfig:
         item = ScheduleItem(day_of_week=1, start_time="09:00", end_time="17:00")
         assert item.start_time == "09:00"
         assert item.end_time == "17:00"
+
+
+class TestGodfatherConfig:
+    def test_godfather_api_key_from_env(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        cfg_data = {
+            "bot": {"token": "tok", "owner_id": 1},
+            "godfather": {"api_url": "http://127.0.0.1:9000"},
+        }
+        cfg_path = config_dir / "config.toml"
+        with open(cfg_path, "w") as f:
+            toml.dump(cfg_data, f)
+
+        monkeypatch.setenv("BOT_MASTER_KEY", "secret-key")
+        result = load_config("x")
+
+        assert result.godfather.api_url == "http://127.0.0.1:9000"
+        assert result.godfather.api_key == "secret-key"
+
+    def test_godfather_api_key_defaults_from_config(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        cfg_data = {
+            "bot": {"token": "tok", "owner_id": 1},
+            "godfather": {"api_key": "file-key"},
+        }
+        cfg_path = config_dir / "config.toml"
+        with open(cfg_path, "w") as f:
+            toml.dump(cfg_data, f)
+
+        monkeypatch.delenv("BOT_MASTER_KEY", raising=False)
+        result = load_config("x")
+
+        assert result.godfather.api_key == "file-key"
+        assert result.godfather.api_url == "http://127.0.0.1:8002"
