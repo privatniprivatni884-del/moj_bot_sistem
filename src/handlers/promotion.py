@@ -64,15 +64,15 @@ async def _get_promo_price_for_service(
     async with sm() as session:
         promo_ids = [p.id for p in promos]
         result = await session.execute(
-            select(PromotionService.service_id).where(
+            select(PromotionService.promotion_id).where(
                 PromotionService.promotion_id.in_(promo_ids),
                 PromotionService.service_id == service_id,
             )
         )
-        matched = result.all()
-    if not matched:
+        matched_ids = {row[0] for row in result.all()}
+    if not matched_ids:
         return None
-    promo = promos[0]
+    promo = next(p for p in promos if p.id in matched_ids)
     return _compute_promo_price(service_price, promo.discount_type, promo.discount_value)
 
 

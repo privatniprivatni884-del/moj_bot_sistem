@@ -396,6 +396,32 @@ class TestGetPromoPriceForService:
         mock_active.assert_awaited_once_with(sm, 1, on_date=None)
 
     @patch("src.handlers.promotion._get_active_promotions")
+    async def test_picks_matching_promo_not_first(self, mock_active):
+        from src.handlers.promotion import _get_promo_price_for_service
+
+        promo_other = MagicMock()
+        promo_other.id = 7
+        promo_other.discount_type = "percent"
+        promo_other.discount_value = 10.0
+        promo_match = MagicMock()
+        promo_match.id = 8
+        promo_match.discount_type = "amount"
+        promo_match.discount_value = 5.0
+        mock_active.return_value = [promo_other, promo_match]
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        matched = MagicMock()
+        matched.all.return_value = [(8, 3)]
+        session.execute = AsyncMock(return_value=matched)
+        sm = MagicMock(return_value=session)
+
+        res = await _get_promo_price_for_service(
+            sm, owner_id=1, service_id=3, service_price=20.0
+        )
+        assert res == 15.0
+
+    @patch("src.handlers.promotion._get_active_promotions")
     async def test_returns_none_when_service_not_matched(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 
