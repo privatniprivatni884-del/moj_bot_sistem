@@ -42,7 +42,7 @@ def _build_date_keyboard(
     row = []
     shown = 0
     i = 0
-    while shown < days_ahead and i < days_ahead * 3:
+    while shown < days_ahead and i < days_ahead * 7:
         d = today + timedelta(days=i)
         i += 1
         if working_days is not None and d.weekday() not in working_days:

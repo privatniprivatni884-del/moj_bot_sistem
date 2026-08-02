@@ -320,7 +320,7 @@ class TestDateKeyboard:
         kb = _build_date_keyboard(days_ahead=30, schedule=schedule)
         buttons = kb.inline_keyboard
         day_buttons = [b for row in buttons for b in row if b.callback_data.startswith("date:")]
-        assert day_buttons
+        assert len(day_buttons) == 30
         for b in day_buttons:
             day = date.fromisoformat(b.callback_data.split(":")[1]).weekday()
             assert day in (1, 2)
