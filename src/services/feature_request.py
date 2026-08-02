@@ -18,6 +18,7 @@ async def log_feature_request(
     owner_telegram_id: int,
     request_type: str,
     description: str,
+    bot_id: str | None = None,
 ) -> None:
     async with sm() as session:
         result = await session.execute(select(Owner).where(Owner.telegram_id == owner_telegram_id))

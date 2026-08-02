@@ -10,7 +10,7 @@ def test_templates_directory_exists():
     assert TEMPLATES_DIR.is_dir()
 
 
-def test_list_templates_returns_all_nine():
+def test_list_templates_returns_all_templates():
     names = list_templates()
     expected = {
         "depilacija",
@@ -22,9 +22,11 @@ def test_list_templates_returns_all_nine():
         "piercing",
         "sminka",
         "tetovaza",
+        "zubar",
+        "profesor",
     }
     assert set(names) == expected
-    assert len(names) == 9
+    assert len(names) == 11
 
 
 @pytest.mark.parametrize(
@@ -39,6 +41,8 @@ def test_list_templates_returns_all_nine():
         "tetovaza",
         "piercing",
         "fitness_trener",
+        "zubar",
+        "profesor",
     ],
 )
 def test_load_template_returns_valid_toml(name):
