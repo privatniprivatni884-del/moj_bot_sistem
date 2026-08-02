@@ -137,3 +137,26 @@ class TestSetConnectSearchPath:
             'SET search_path TO "frizer_e276ed25"'
         )
         dbapi_conn.await_.assert_called_once()
+
+    def test_engine_registers_connect_search_path_listener(self):
+        import sqlalchemy.event.api as event_api
+
+        engine = MagicMock()
+        dbapi_conn = MagicMock()
+
+        with (
+            patch("src.database.create_async_engine", return_value=engine),
+            patch.object(event_api, "listen") as mock_listen,
+            patch("src.database._set_connect_search_path") as mock_set,
+        ):
+            cfg = _make_cfg().model_copy(update={"db_schema": "test_schema"})
+            get_engine(cfg)
+
+            mock_listen.assert_called_once()
+            target, identifier, fn = mock_listen.call_args.args
+            assert target is engine.sync_engine
+            assert identifier == "connect"
+
+            fn(dbapi_conn, None)
+
+            mock_set.assert_called_once_with(dbapi_conn, engine, "test_schema")
