@@ -437,30 +437,36 @@ class TestOwnerWizard:
 
 
 class TestCmdSetup:
+    @patch("src.decorators.owner_check.load_config")
     @patch("src.handlers.guidance_owner.load_config")
     async def test_setup_starts_wizard_for_owner(
-        self, mock_load, mock_update, mock_context, mock_cfg
+        self, mock_load, mock_load_decorator, mock_update, mock_context, mock_cfg
     ):
         mock_load.return_value = mock_cfg
+        mock_load_decorator.return_value = mock_cfg
         mock_update.effective_user.id = mock_cfg.bot.owner_id
         await cmd_setup(mock_update, mock_context)
         assert mock_context.user_data["guidance"].active is True
         assert mock_context.user_data["guidance"].step == "add_service"
 
+    @patch("src.decorators.owner_check.load_config")
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_setup_rejects_non_owner(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_setup_rejects_non_owner(self, mock_load, mock_load_decorator, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
+        mock_load_decorator.return_value = mock_cfg
         mock_update.effective_user.id = 999
         await cmd_setup(mock_update, mock_context)
         assert "guidance" not in mock_context.user_data or not mock_context.user_data.get(
             "guidance"
         )
 
+    @patch("src.decorators.owner_check.load_config")
     @patch("src.handlers.guidance_owner.load_config")
     async def test_setup_clears_existing_guidance(
-        self, mock_load, mock_update, mock_context, mock_cfg
+        self, mock_load, mock_load_decorator, mock_update, mock_context, mock_cfg
     ):
         mock_load.return_value = mock_cfg
+        mock_load_decorator.return_value = mock_cfg
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
         mock_context.user_data["guidance"].data["services"] = [
             {"name": "Old", "duration": 30, "price": 500}

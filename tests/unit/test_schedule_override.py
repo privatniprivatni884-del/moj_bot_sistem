@@ -78,7 +78,7 @@ class TestNonWorkingDay:
 
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
@@ -87,7 +87,7 @@ class TestNonWorkingDay:
     async def test_rejects_no_args(self):
         update = _make_update()
         self.ctx.args = []
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, self.ctx)
         text = update.message.reply_text.call_args[0][0]
         assert "Koristite" in text
@@ -95,7 +95,7 @@ class TestNonWorkingDay:
     async def test_rejects_past_date(self):
         update = _make_update()
         self.ctx.args = ["2020-01-01"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, self.ctx)
         text = update.message.reply_text.call_args[0][0]
         assert "prošlost" in text
@@ -103,7 +103,7 @@ class TestNonWorkingDay:
     async def test_creates_override(self):
         update = _make_update()
         self.ctx.args = ["2026-08-15"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, self.ctx)
         self.session.add.assert_called_once()
         text = update.message.reply_text.call_args[0][0]
@@ -116,7 +116,7 @@ class TestNonWorkingDay:
         session = _make_session([mock_existing])
         _, ctx = _make_context(session)
         ctx.args = ["2026-08-15"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, ctx)
         session.add.assert_not_called()
         assert mock_existing.is_closed is True
@@ -135,7 +135,7 @@ class TestNonWorkingPeriod:
         self.session = session
         _, ctx = _make_context(session)
         ctx.args = ["2026-08-15", "2026-08-17"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, ctx)
         assert session.add.call_count >= 3
         text = update.message.reply_text.call_args[0][0]
@@ -151,7 +151,7 @@ class TestWorkingDay:
 
     async def test_creates_working_day(self):
         update = _make_update()
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         self.session.add.assert_called_once()
         text = update.message.reply_text.call_args[0][0]
@@ -167,7 +167,7 @@ class TestModifyDay:
 
     async def test_modifies_day(self):
         update = _make_update()
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         self.session.add.assert_called_once()
         text = update.message.reply_text.call_args[0][0]
@@ -186,13 +186,13 @@ class TestListOverrides:
 
     async def test_shows_no_overrides(self):
         update = _make_update()
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg_no_ov):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg_no_ov), patch("src.decorators.owner_check.load_config", return_value=self.cfg_no_ov):
             await cmd_list_overrides(update, self.ctx_no_ov)
         update.message.reply_text.assert_awaited_once_with("Nema definisanih izuzetaka rasporeda.")
 
     async def test_shows_overrides(self):
         update = _make_update()
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg_ov):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg_ov), patch("src.decorators.owner_check.load_config", return_value=self.cfg_ov):
             await cmd_list_overrides(update, self.ctx_ov)
         text = update.message.reply_text.call_args[0][0]
         assert "15.08.2026" in text
@@ -209,7 +209,7 @@ class TestDeleteOverride:
 
     async def test_deletes_override(self):
         update = _make_update()
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_delete_override(update, self.ctx)
         self.session.execute.assert_awaited_once()
         text = update.message.reply_text.call_args[0][0]
@@ -217,7 +217,7 @@ class TestDeleteOverride:
 
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_delete_override(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
@@ -226,7 +226,7 @@ class TestDeleteOverride:
     async def test_rejects_no_args(self):
         update = _make_update()
         self.ctx.args = []
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_delete_override(update, self.ctx)
         text = update.message.reply_text.call_args[0][0]
         assert "Koristite" in text
@@ -234,7 +234,7 @@ class TestDeleteOverride:
     async def test_rejects_invalid_date(self):
         update = _make_update()
         self.ctx.args = ["not-a-date"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_delete_override(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Neispravan format datuma.")
 
@@ -242,7 +242,7 @@ class TestDeleteOverride:
         update = _make_update()
         self.ctx.args = ["2026-08-15"]
         self.ctx.bot_data.pop("_sessionmaker", None)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_delete_override(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
 
@@ -253,7 +253,7 @@ class TestDeleteOverride:
         owner_result = MagicMock()
         owner_result.scalar_one_or_none.return_value = None
         self.session.execute = AsyncMock(return_value=owner_result)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_delete_override(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
@@ -267,7 +267,7 @@ class TestNonWorkingDayBranching:
     async def test_rejects_invalid_date(self):
         update = _make_update()
         self.ctx.args = ["not-a-date"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Neispravan format datuma. Koristite YYYY-MM-DD ili DD.MM.YYYY."
@@ -277,7 +277,7 @@ class TestNonWorkingDayBranching:
         update = _make_update()
         self.ctx.args = ["2030-08-15"]
         self.ctx.bot_data.pop("_sessionmaker", None)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
 
@@ -289,7 +289,7 @@ class TestNonWorkingDayBranching:
         owner_result = MagicMock()
         owner_result.scalar_one_or_none.return_value = None
         self.session.execute = AsyncMock(return_value=owner_result)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
@@ -303,7 +303,7 @@ class TestNonWorkingPeriodBranching:
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
         self.ctx.args = ["2030-08-15", "2030-08-17"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
@@ -312,7 +312,7 @@ class TestNonWorkingPeriodBranching:
     async def test_rejects_too_few_args(self):
         update = _make_update()
         self.ctx.args = ["2030-08-15"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
         text = update.message.reply_text.call_args[0][0]
         assert "Koristite" in text
@@ -320,14 +320,14 @@ class TestNonWorkingPeriodBranching:
     async def test_rejects_invalid_date(self):
         update = _make_update()
         self.ctx.args = ["bad", "dates"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Neispravan format datuma.")
 
     async def test_rejects_end_before_start(self):
         update = _make_update()
         self.ctx.args = ["2030-08-17", "2030-08-15"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Krajnji datum mora biti posle početnog."
@@ -336,7 +336,7 @@ class TestNonWorkingPeriodBranching:
     async def test_rejects_past_date(self):
         update = _make_update()
         self.ctx.args = ["2020-08-15", "2020-08-17"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Ne možete dodati izuzetak u prošlost.")
 
@@ -344,7 +344,7 @@ class TestNonWorkingPeriodBranching:
         update = _make_update()
         self.ctx.args = ["2030-08-15", "2030-08-17"]
         self.ctx.bot_data.pop("_sessionmaker", None)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
 
@@ -356,7 +356,7 @@ class TestNonWorkingPeriodBranching:
         owner_result = MagicMock()
         owner_result.scalar_one_or_none.return_value = None
         self.session.execute = AsyncMock(return_value=owner_result)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
@@ -367,7 +367,7 @@ class TestNonWorkingPeriodBranching:
         session = _make_session([mock_existing])
         _, ctx = _make_context(session)
         ctx.args = ["2030-08-15", "2030-08-17"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, ctx)
         assert mock_existing.is_closed is True
 
@@ -381,7 +381,7 @@ class TestWorkingDayBranching:
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
         self.ctx.args = ["2030-08-15", "10:00", "15:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
@@ -390,7 +390,7 @@ class TestWorkingDayBranching:
     async def test_rejects_too_few_args(self):
         update = _make_update()
         self.ctx.args = ["2030-08-15"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         text = update.message.reply_text.call_args[0][0]
         assert "Koristite" in text
@@ -398,7 +398,7 @@ class TestWorkingDayBranching:
     async def test_rejects_invalid_format(self):
         update = _make_update()
         self.ctx.args = ["bad", "args", "here"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Neispravan format. Koristite: /radni_dan YYYY-MM-DD HH:MM HH:MM"
@@ -407,14 +407,14 @@ class TestWorkingDayBranching:
     async def test_rejects_past_date(self):
         update = _make_update()
         self.ctx.args = ["2020-08-15", "10:00", "15:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Ne možete dodati izuzetak u prošlost.")
 
     async def test_rejects_start_after_end(self):
         update = _make_update()
         self.ctx.args = ["2030-08-15", "15:00", "10:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Početak mora biti pre kraja.")
 
@@ -422,7 +422,7 @@ class TestWorkingDayBranching:
         update = _make_update()
         self.ctx.args = ["2030-08-15", "10:00", "15:00"]
         self.ctx.bot_data.pop("_sessionmaker", None)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
 
@@ -434,7 +434,7 @@ class TestWorkingDayBranching:
         owner_result = MagicMock()
         owner_result.scalar_one_or_none.return_value = None
         self.session.execute = AsyncMock(return_value=owner_result)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
@@ -445,7 +445,7 @@ class TestWorkingDayBranching:
         session = _make_session([mock_existing])
         _, ctx = _make_context(session)
         ctx.args = ["2030-08-15", "10:00", "15:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_working_day(update, ctx)
         session.add.assert_not_called()
         assert mock_existing.is_closed is False
@@ -461,7 +461,7 @@ class TestModifyDayBranching:
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
         self.ctx.args = ["2030-08-15", "08:00", "13:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
@@ -470,7 +470,7 @@ class TestModifyDayBranching:
     async def test_rejects_too_few_args(self):
         update = _make_update()
         self.ctx.args = ["2030-08-15"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         text = update.message.reply_text.call_args[0][0]
         assert "Koristite" in text
@@ -478,7 +478,7 @@ class TestModifyDayBranching:
     async def test_rejects_invalid_format(self):
         update = _make_update()
         self.ctx.args = ["bad", "args", "here"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Neispravan format. Koristite: /izmeni_dan YYYY-MM-DD HH:MM HH:MM"
@@ -487,14 +487,14 @@ class TestModifyDayBranching:
     async def test_rejects_past_date(self):
         update = _make_update()
         self.ctx.args = ["2020-08-15", "08:00", "13:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Ne možete dodati izuzetak u prošlost.")
 
     async def test_rejects_start_after_end(self):
         update = _make_update()
         self.ctx.args = ["2030-08-15", "15:00", "08:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Početak mora biti pre kraja.")
 
@@ -502,7 +502,7 @@ class TestModifyDayBranching:
         update = _make_update()
         self.ctx.args = ["2030-08-15", "08:00", "13:00"]
         self.ctx.bot_data.pop("_sessionmaker", None)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
 
@@ -514,7 +514,7 @@ class TestModifyDayBranching:
         owner_result = MagicMock()
         owner_result.scalar_one_or_none.return_value = None
         self.session.execute = AsyncMock(return_value=owner_result)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
@@ -525,7 +525,7 @@ class TestModifyDayBranching:
         session = _make_session([mock_existing])
         _, ctx = _make_context(session)
         ctx.args = ["2030-08-15", "08:00", "13:00"]
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_modify_day(update, ctx)
         session.add.assert_not_called()
         assert mock_existing.is_closed is False
@@ -539,7 +539,7 @@ class TestListOverridesBranching:
 
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_list_overrides(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
@@ -548,7 +548,7 @@ class TestListOverridesBranching:
     async def test_no_db(self):
         update = _make_update()
         self.ctx.bot_data.pop("_sessionmaker", None)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_list_overrides(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
 
@@ -559,7 +559,7 @@ class TestListOverridesBranching:
         owner_result = MagicMock()
         owner_result.scalar_one_or_none.return_value = None
         self.session.execute = AsyncMock(return_value=owner_result)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_list_overrides(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
@@ -574,7 +574,7 @@ class TestListOverridesBranching:
         mock_ov.end_time.strftime.return_value = "13:00"
         session = _make_session([mock_ov])
         _, ctx = _make_context(session)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_list_overrides(update, ctx)
         text = update.message.reply_text.call_args[0][0]
         assert "08:00" in text

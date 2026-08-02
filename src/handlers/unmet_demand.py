@@ -9,6 +9,7 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Owner, UnmetDemand
 from src.services.feature_request import log_feature_request
 
@@ -110,16 +111,13 @@ unmet_demand_handler = MessageHandler(
 )
 
 
+@require_owner
 async def _neostvareni_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not update.message or not update.effective_user:
+    if not update.message:
         return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: sesija nije dostupna.")
-        return
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    if update.effective_user.id != cfg.bot.owner_id:
-        await update.message.reply_text("Samo owner može koristiti ovu komandu.")
         return
     async with sm() as session:
         result = await session.execute(

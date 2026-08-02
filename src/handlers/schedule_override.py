@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import delete, select
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Owner, ScheduleOverride
 
 if TYPE_CHECKING:
@@ -41,14 +42,6 @@ def _parse_time(raw: str) -> time | None:
     return None
 
 
-def _owner_check(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    user = update.effective_user
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    if not user or user.id != cfg.bot.owner_id:
-        return False
-    return True
-
-
 async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:
     async with sm() as session:
         result = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
@@ -56,10 +49,8 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
         return owner.id if owner else None
 
 
+@require_owner
 async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _owner_check(update, context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
     if not context.args:
         await update.message.reply_text(
             "Koristite: /neradni_dan <datum> (npr. 2026-08-15 ili 15.08.2026)"
@@ -115,10 +106,8 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
 
 
+@require_owner
 async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _owner_check(update, context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
     if len(context.args) < 2:
         await update.message.reply_text(
             "Koristite: /neradni_period <od> <do> (npr. 2026-08-15 2026-08-20)"
@@ -180,10 +169,8 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
     )
 
 
+@require_owner
 async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _owner_check(update, context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
     if len(context.args) < 3:
         await update.message.reply_text(
             "Koristite: /radni_dan <datum> <od> <do> (npr. 2026-08-15 10:00 15:00)"
@@ -242,10 +229,8 @@ async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
 
 
+@require_owner
 async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _owner_check(update, context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
     if len(context.args) < 3:
         await update.message.reply_text(
             "Koristite: /izmeni_dan <datum> <od> <do> (npr. 2026-08-15 08:00 13:00)"
@@ -304,10 +289,8 @@ async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     )
 
 
+@require_owner
 async def cmd_list_overrides(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _owner_check(update, context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
@@ -344,10 +327,8 @@ async def cmd_list_overrides(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text("\n".join(lines))
 
 
+@require_owner
 async def cmd_delete_override(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _owner_check(update, context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
     if not context.args:
         await update.message.reply_text("Koristite: /obrisi_izuzetak <datum>")
         return

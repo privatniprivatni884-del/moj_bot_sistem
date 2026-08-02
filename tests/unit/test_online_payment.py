@@ -48,7 +48,7 @@ class TestOnlinePaymentToggle:
         self._setup_owner(mock_context, accepted=False)
         mock_cfg = MagicMock()
         mock_cfg.bot.owner_id = 123
-        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg):
+        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg), patch("src.decorators.owner_check.load_config", return_value=mock_cfg):
             await handle_online_payment_toggle(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_called_once()
@@ -61,7 +61,7 @@ class TestOnlinePaymentToggle:
         mock_owner = self._setup_owner(mock_context, accepted=False)
         mock_cfg = MagicMock()
         mock_cfg.bot.owner_id = 123
-        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg):
+        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg), patch("src.decorators.owner_check.load_config", return_value=mock_cfg):
             await handle_online_payment_toggle(mock_update, mock_context)
 
         assert mock_owner.accepts_online_payment is True
@@ -74,7 +74,7 @@ class TestOnlinePaymentToggle:
         mock_owner = self._setup_owner(mock_context, accepted=True)
         mock_cfg = MagicMock()
         mock_cfg.bot.owner_id = 123
-        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg):
+        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg), patch("src.decorators.owner_check.load_config", return_value=mock_cfg):
             await handle_online_payment_toggle(mock_update, mock_context)
 
         assert mock_owner.accepts_online_payment is False
@@ -86,11 +86,11 @@ class TestOnlinePaymentToggle:
         mock_update.effective_user.id = 999
         mock_cfg = MagicMock()
         mock_cfg.bot.owner_id = 123
-        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg):
+        with patch("src.handlers.online_payment.load_config", return_value=mock_cfg), patch("src.decorators.owner_check.load_config", return_value=mock_cfg):
             await handle_online_payment_toggle(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_called_once_with(
-            "Samo vlasnik mo\u017ee da menja ovo pode\u0161avanje."
+            "Samo vlasnik mo\u017ee da koristi ovu komandu."
         )
 
 
