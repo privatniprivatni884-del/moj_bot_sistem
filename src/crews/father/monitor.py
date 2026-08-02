@@ -37,19 +37,19 @@ async def ai_monitor_loop(app) -> None:
                     from src.crews.models import EscalationRequest
 
                     req = EscalationRequest(
-                        source_bot_id=str(owner.get("id", "")),
+                        source_bot_id=str(owner.get("bot_id", "")),
                         reason=insight.message,
                         severity=insight.severity,
                     )
                     await manager.push(db_cfg, req)
                 elif insight.action != "nothing":
-                    await save_insight(db_cfg, owner.get("business_name", "unknown"), insight)
+                    await save_insight(db_cfg, owner.get("bot_id", "unknown"), insight)
 
             clients = await get_clients_with_changes(db_cfg)
             for client in clients[:MAX_PER_CYCLE]:
                 insight = await analyze_clients(client, cost_tracker=cost_tracker)
                 if insight.action != "nothing":
-                    await save_insight(db_cfg, client.get("client_name", "unknown"), insight)
+                    await save_insight(db_cfg, client.get("bot_id", "unknown"), insight)
 
         except asyncio.CancelledError:
             break

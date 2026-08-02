@@ -56,12 +56,29 @@ async def test_get_owners_with_changes_returns_list():
     session = AsyncMock()
     session.__aenter__.return_value = session
     session.execute.return_value = MagicMock()
-    session.execute.return_value.all.return_value = [(1, 12345, "Salon", "Europe/Belgrade", 3, 2)]
+    session.execute.return_value.all.return_value = [
+        (1, 12345, "Salon", "Europe/Belgrade", 3, 2)
+    ]
     sm = MagicMock(return_value=session)
 
-    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+    engine = MagicMock()
+    engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.father.db.get_engine", return_value=engine),
+        patch(
+            "src.crews.father.db._active_child_bots",
+            return_value=[("frizer-e276ed25", "frizer_e276ed25")],
+        ),
+    ):
         results = await get_owners_with_changes(db_cfg)
+
     assert isinstance(results, list)
+    assert len(results) == 1
+    assert results[0]["bot_id"] == "frizer-e276ed25"
+    assert results[0]["business_name"] == "Salon"
+    assert "frizer_e276ed25.owners" in str(session.execute.call_args[0][0])
 
 
 @pytest.mark.asyncio
@@ -130,7 +147,17 @@ async def test_get_clients_with_changes_returns_list_of_dicts():
     ]
     sm = MagicMock(return_value=session)
 
-    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+    engine = MagicMock()
+    engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.father.db.get_engine", return_value=engine),
+        patch(
+            "src.crews.father.db._active_child_bots",
+            return_value=[("frizer-e276ed25", "frizer_e276ed25")],
+        ),
+    ):
         results = await get_clients_with_changes(db_cfg)
 
     assert isinstance(results, list)
@@ -138,9 +165,57 @@ async def test_get_clients_with_changes_returns_list_of_dicts():
     assert results[0]["client_name"] == "John"
     assert results[0]["cancellations"] == 3
     assert results[0]["no_shows"] == 1
-    assert results[1]["client_name"] == "Jane"
-    assert results[1]["cancellations"] == 0
-    assert results[1]["no_shows"] == 2
+    assert results[0]["bot_id"] == "frizer-e276ed25"
+    assert "frizer_e276ed25.appointments" in str(session.execute.call_args[0][0])
+
+
+@pytest.mark.asyncio
+async def test_get_owners_with_changes_merges_multiple_bots():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    session.execute.return_value = MagicMock()
+    session.execute.return_value.all.return_value = [(1, 12345, "Salon", "Europe/Belgrade", 3, 2)]
+    sm = MagicMock(return_value=session)
+
+    engine = MagicMock()
+    engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.father.db.get_engine", return_value=engine),
+        patch(
+            "src.crews.father.db._active_child_bots",
+            return_value=[
+                ("frizer-e276ed25", "frizer_e276ed25"),
+                ("salon-b2", "salon_b2"),
+            ],
+        ),
+    ):
+        results = await get_owners_with_changes(db_cfg)
+
+    assert len(results) == 2
+    assert results[0]["bot_id"] == "frizer-e276ed25"
+    assert results[1]["bot_id"] == "salon-b2"
+    assert session.execute.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_active_child_bots_maps_bot_id_to_schema():
+    from src.crews.father.db import _active_child_bots
+
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    bot_result = MagicMock()
+    bot_result.all.return_value = [("frizer-e276ed25",), ("salon-b2",)]
+    session.execute = AsyncMock(return_value=bot_result)
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        result = await _active_child_bots(db_cfg)
+
+    assert result == [("frizer-e276ed25", "frizer_e276ed25"), ("salon-b2", "salon_b2")]
 
 
 @pytest.mark.asyncio

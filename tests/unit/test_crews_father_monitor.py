@@ -57,7 +57,7 @@ async def test_ai_monitor_loop_escalates_owner():
         patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
         patch(
             "src.crews.father.monitor.get_owners_with_changes",
-            return_value=[{"id": 1, "business_name": "Test"}],
+            return_value=[{"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}],
         ),
         patch("src.crews.father.monitor.analyze_owner", return_value=insight),
         patch("src.crews.father.monitor.get_clients_with_changes", return_value=[]),
@@ -91,7 +91,7 @@ async def test_ai_monitor_loop_saves_owner_insight():
         patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
         patch(
             "src.crews.father.monitor.get_owners_with_changes",
-            return_value=[{"id": 1, "business_name": "Test"}],
+            return_value=[{"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}],
         ),
         patch("src.crews.father.monitor.analyze_owner", return_value=insight),
         patch("src.crews.father.monitor.get_clients_with_changes", return_value=[]),
@@ -128,7 +128,7 @@ async def test_ai_monitor_loop_analyzes_clients():
         patch("src.crews.father.monitor.analyze_owner"),
         patch(
             "src.crews.father.monitor.get_clients_with_changes",
-            return_value=[{"client_name": "Marko", "cancellations": 2, "no_shows": 0}],
+            return_value=[{"bot_id": "frizer-e276ed25", "client_name": "Marko", "cancellations": 2, "no_shows": 0}],
         ),
         patch("src.crews.father.monitor.analyze_clients", return_value=client_insight),
         patch("src.crews.father.monitor.save_insight", new=save_mock),

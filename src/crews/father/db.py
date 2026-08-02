@@ -7,8 +7,8 @@ from sqlalchemy import text as sa_text
 
 from src.config import DatabaseConfig
 from src.crews.models import ClientInsight, EscalationRequest, MentorInsight
-from src.database import get_sessionmaker
-from src.models.father import AiDecision, AiDecisionLog, AiInsight
+from src.database import get_engine, get_sessionmaker
+from src.models.father import AiDecision, AiDecisionLog, AiInsight, BotRegistry
 
 
 async def save_insight(
@@ -85,61 +85,82 @@ async def log_decision_event(
         await session.commit()
 
 
-async def get_owners_with_changes(db_cfg: DatabaseConfig) -> list[dict]:
+async def _active_child_bots(db_cfg: DatabaseConfig) -> list[tuple[str, str]]:
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
-            sa_text("""
-                SELECT o.id, o.telegram_id, o.business_name, o.timezone,
-                       COUNT(s.id) as service_count,
-                       COUNT(e.id) as employee_count
-                FROM owners o
-                LEFT JOIN services s ON s.owner_id = o.id
-                LEFT JOIN employees e ON e.owner_id = o.id
-                WHERE o.is_active = TRUE
-                GROUP BY o.id
-                ORDER BY o.id
-            """)
+            select(BotRegistry.bot_id).where(BotRegistry.is_active.is_(True))
         )
-        rows = result.all()
-    return [
-        {
-            "id": r[0],
-            "telegram_id": r[1],
-            "business_name": r[2],
-            "timezone": r[3],
-            "service_count": r[4],
-            "employee_count": r[5],
-        }
-        for r in rows
-    ]
+        return [(bot_id, bot_id.replace("-", "_")) for (bot_id,) in result.all()]
+
+
+async def get_owners_with_changes(db_cfg: DatabaseConfig) -> list[dict]:
+    sm = get_sessionmaker(db_cfg)
+    preparer = get_engine(db_cfg).dialect.identifier_preparer
+    results: list[dict] = []
+    for bot_id, schema in await _active_child_bots(db_cfg):
+        q = preparer.quote_schema(schema)
+        async with sm() as session:
+            result = await session.execute(
+                sa_text(f"""
+                    SELECT o.id, o.telegram_id, o.business_name, o.timezone,
+                           COUNT(s.id) as service_count,
+                           COUNT(e.id) as employee_count
+                    FROM {q}.owners o
+                    LEFT JOIN {q}.services s ON s.owner_id = o.id
+                    LEFT JOIN {q}.employees e ON e.owner_id = o.id
+                    WHERE o.is_active = TRUE
+                    GROUP BY o.id
+                    ORDER BY o.id
+                """)
+            )
+            rows = result.all()
+        results.extend(
+            {
+                "bot_id": bot_id,
+                "id": r[0],
+                "telegram_id": r[1],
+                "business_name": r[2],
+                "timezone": r[3],
+                "service_count": r[4],
+                "employee_count": r[5],
+            }
+            for r in rows
+        )
+    return results
 
 
 async def get_clients_with_changes(db_cfg: DatabaseConfig) -> list[dict]:
     sm = get_sessionmaker(db_cfg)
-    async with sm() as session:
-        result = await session.execute(
-            sa_text("""
-                SELECT
-                    a.client_name,
-                    COUNT(*) FILTER (WHERE a.status = 'cancelled') as cancellations,
-                    COUNT(*) FILTER (WHERE a.status = 'no_show') as no_shows
-                FROM appointments a
-                WHERE a.created_at > NOW() - INTERVAL '7 days'
-                GROUP BY a.client_name
-                ORDER BY cancellations DESC
-                LIMIT 20
-            """)
+    preparer = get_engine(db_cfg).dialect.identifier_preparer
+    results: list[dict] = []
+    for bot_id, schema in await _active_child_bots(db_cfg):
+        q = preparer.quote_schema(schema)
+        async with sm() as session:
+            result = await session.execute(
+                sa_text(f"""
+                    SELECT
+                        a.client_name,
+                        COUNT(*) FILTER (WHERE a.status = 'cancelled') as cancellations,
+                        COUNT(*) FILTER (WHERE a.status = 'no_show') as no_shows
+                    FROM {q}.appointments a
+                    WHERE a.created_at > NOW() - INTERVAL '7 days'
+                    GROUP BY a.client_name
+                    ORDER BY cancellations DESC
+                    LIMIT 20
+                """)
+            )
+            rows = result.all()
+        results.extend(
+            {
+                "bot_id": bot_id,
+                "client_name": r[0],
+                "cancellations": r[1],
+                "no_shows": r[2],
+            }
+            for r in rows
         )
-        rows = result.all()
-    return [
-        {
-            "client_name": r[0],
-            "cancellations": r[1],
-            "no_shows": r[2],
-        }
-        for r in rows
-    ]
+    return results
 
 
 async def get_pending_decisions(db_cfg: DatabaseConfig) -> list[dict]:
