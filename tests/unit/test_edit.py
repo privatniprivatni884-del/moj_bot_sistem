@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, time, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -39,7 +39,7 @@ def mock_appointment() -> MagicMock:
     apt.employee_id = 1
     apt.client_telegram_id = 456
     apt.client_name = "Pera Peric"
-    apt.appointment_date = date(2026, 8, 1)
+    apt.appointment_date = date.today() + timedelta(days=2)
     apt.start_time = time(10, 0)
     apt.end_time = time(10, 30)
     apt.status = "confirmed"
