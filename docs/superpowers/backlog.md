@@ -104,6 +104,13 @@
 - Dnevni health check izveštaj
 - Log rotacija (7 dana)
 
+### 12. Godfather Telegram bot — token konfiguracija
+**Opis:** Godfather Telegram bot (vlasničke komande /dashboard, /fathers, /features, /toggle_father, /propagiraj) se ne pokreće jer je `[godfather].token_encrypted` prazan u `config/config.toml`. Web API na 8002 radi; Telegram polling ne startuje (`src/bot/godfather.py:79`).
+**Potrebno:**
+- [ ] Uneti token godfather bota (od @BotFather, čist token) u `[godfather].token_encrypted` — `src/bot/godfather.py:45` koristi token direktno, bez `decrypt_token`
+- [ ] Restartovati godfather i verifikovati `Application started` + vlasničke komande
+- **Napomena:** Father bot ne koristi Telegram token (čisto web API, port 8001) — nije potrebna promena.
+
 ---
 
 ## Napomene
