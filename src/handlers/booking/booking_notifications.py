@@ -52,14 +52,16 @@ async def _send_booking_notifications(
     emp_telegram_id,
     appointment,
     chat_id,
+    paid_price: float | None = None,
 ) -> None:
+    price = paid_price if paid_price is not None else service_item.price
     lines = [
         "✅ Termin uspešno zakazan!",
         "",
         f"Usluga: {service_item.name}",
         f"Datum: {slot.day.strftime('%d.%m.%Y')}",
         f"Vreme: {slot.start.strftime('%H:%M')} - {slot.end.strftime('%H:%M')}",
-        f"Cena: {service_item.price}€",
+        f"Cena: {price}€",
         "",
         f"Šifra za otkazivanje: {code}",
     ]

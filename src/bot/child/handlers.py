@@ -124,8 +124,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=EMPLOYEE_KEYBOARD,
         )
     else:
+        text = "Dobrodošli! Izaberite opciju:"
+        if role == "client":
+            from src.handlers.guidance import _append_promotions_text
+
+            text = await _append_promotions_text(context, text, role)
         await update.message.reply_text(
-            "Dobrodošli! Izaberite opciju:",
+            text,
             reply_markup=CLIENT_KEYBOARD,
         )
 

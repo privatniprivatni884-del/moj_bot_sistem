@@ -323,6 +323,7 @@ async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         emp_telegram_id,
         appointment,
         update.effective_chat.id,
+        paid_price,
     )
 
     context.user_data.clear()

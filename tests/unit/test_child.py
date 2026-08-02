@@ -100,6 +100,27 @@ class TestGetScope:
         assert kwargs["reply_markup"] is CLIENT_KEYBOARD
 
     @patch("src.bot.child.load_config")
+    async def test_start_client_appends_promotions(self, mock_load, start_context):
+        from src.bot.child import CLIENT_KEYBOARD
+
+        update, context = start_context
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch(
+                "src.handlers.guidance._append_promotions_text",
+                new=AsyncMock(return_value="Dobrodošli! Izaberite opciju:\n\n📢 AKTIVNE PROMOCIJE:"),
+            ) as mock_append,
+        ):
+            await start(update, context)
+        mock_append.assert_awaited_once()
+        args, kwargs = update.message.reply_text.call_args
+        assert "AKTIVNE PROMOCIJE" in args[0]
+        assert kwargs["reply_markup"] is CLIENT_KEYBOARD
+
+    @patch("src.bot.child.load_config")
     async def test_start_activates_employee_invite(self, mock_load, start_context):
         from src.bot.child import EMPLOYEE_KEYBOARD
 

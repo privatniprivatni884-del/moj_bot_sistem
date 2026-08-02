@@ -1023,6 +1023,46 @@ class TestConfirmBookingNotifications:
         assert call.args[5] == mock_cfg.bot.services[0].price
 
 
+class TestSendBookingNotificationsPrice:
+    async def test_confirmation_shows_paid_price(self):
+        from src.handlers.booking.booking_notifications import _send_booking_notifications
+
+        query = AsyncMock()
+        context = MagicMock()
+        context.bot.send_document = AsyncMock()
+        context.user_data = {"selected_location": ""}
+        cfg = MagicMock()
+        cfg.bot.location = "Knez Mihailova 5"
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
+        svc = SimpleNamespace(name="Šišanje", price=15.0)
+        user = MagicMock()
+        user.full_name = "Test User"
+        await _send_booking_notifications(
+            query, context, cfg, slot, svc, user, "code123", None, None, None, None, 123, paid_price=13.5
+        )
+        text = query.edit_message_text.await_args[0][0]
+        assert "Cena: 13.5€" in text
+
+    async def test_confirmation_defaults_to_service_price(self):
+        from src.handlers.booking.booking_notifications import _send_booking_notifications
+
+        query = AsyncMock()
+        context = MagicMock()
+        context.bot.send_document = AsyncMock()
+        context.user_data = {"selected_location": ""}
+        cfg = MagicMock()
+        cfg.bot.location = "Knez Mihailova 5"
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
+        svc = SimpleNamespace(name="Šišanje", price=15.0)
+        user = MagicMock()
+        user.full_name = "Test User"
+        await _send_booking_notifications(
+            query, context, cfg, slot, svc, user, "code123", None, None, None, None, 123
+        )
+        text = query.edit_message_text.await_args[0][0]
+        assert "Cena: 15.0€" in text
+
+
 class TestHandleBookingCallbackBranching:
     @patch("src.handlers.booking.load_config")
     async def test_empty_services_with_callback(
