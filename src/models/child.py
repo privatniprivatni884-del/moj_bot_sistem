@@ -86,6 +86,37 @@ class Service(Base, IdentifiedMixin, TimestampMixin):
     employee_services = relationship(
         "EmployeeService", back_populates="service", cascade="all, delete-orphan"
     )
+    promotions = relationship(
+        "Promotion", secondary="promotion_services", back_populates="services"
+    )
+
+
+class Promotion(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "promotions"
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    discount_type: Mapped[str] = mapped_column(String(20), default="percent")
+    discount_value: Mapped[float] = mapped_column(Float, default=0.0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    services = relationship(
+        "Service",
+        secondary="promotion_services",
+        back_populates="promotions",
+    )
+
+
+class PromotionService(Base):
+    __tablename__ = "promotion_services"
+
+    promotion_id: Mapped[int] = mapped_column(
+        ForeignKey("promotions.id"), primary_key=True
+    )
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id"), primary_key=True)
 
 
 class Schedule(Base, IdentifiedMixin, TimestampMixin):
