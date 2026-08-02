@@ -7,7 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 if TYPE_CHECKING:
     pass
@@ -201,6 +201,3 @@ async def _render_calendar(query, context, cal_state, token) -> None:
         f"{cal_state['title']}\n\nIzabrano: {count} dan(a)",
         reply_markup=InlineKeyboardMarkup(rows),
     )
-
-
-calendar_callback_handler = CallbackQueryHandler(handle_calendar_callback, pattern=r"^cal:")
