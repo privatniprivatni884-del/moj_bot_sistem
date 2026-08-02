@@ -822,7 +822,7 @@ async def test_questions_loop_sends_pending():
     sm = MagicMock(return_value=mock_session)
 
     app = MagicMock()
-    app.bot_data = {"_sessionmaker": sm, "_owner_id": 12345}
+    app.bot_data = {"_sessionmaker": sm, "_owner_id": 12345, "_owner_db_id": 1}
     app.bot = MagicMock()
     app.bot.send_message = AsyncMock()
 
@@ -843,6 +843,10 @@ async def test_questions_loop_sends_pending():
 
     app.bot.send_message.assert_awaited_once()
     assert question.status == "asked"
+    stmt = mock_session.execute.call_args[0][0]
+    params = stmt.compile().params
+    assert params.get("owner_id_1") == 1
+    assert params.get("status_1") == "pending"
 
 
 @pytest.mark.asyncio
@@ -867,9 +871,11 @@ async def test_handle_bot_answer():
     sm = MagicMock(return_value=session)
 
     context = MagicMock()
-    context.bot_data = {"_sessionmaker": sm, "_owner_id": 12345}
+    context.bot_data = {"_sessionmaker": sm, "_owner_id": 12345, "_owner_db_id": 1}
 
     result = await handle_bot_answer(update, context)
 
     assert result is True
     session.commit.assert_awaited_once()
+    stmt = session.execute.call_args[0][0]
+    assert stmt.compile().params.get("owner_id_1") == 1

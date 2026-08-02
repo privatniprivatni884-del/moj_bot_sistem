@@ -101,14 +101,15 @@ async def questions_loop(app) -> None:
             await asyncio.sleep(60)
             sm = app.bot_data.get("_sessionmaker")
             owner_id = app.bot_data.get("_owner_id")
+            owner_db_id = app.bot_data.get("_owner_db_id")
             bot = app.bot
-            if not sm or not owner_id or not bot:
+            if not sm or not owner_id or not owner_db_id or not bot:
                 continue
 
             async with sm() as session:
                 result = await session.execute(
                     select(BotQuestion).where(
-                        BotQuestion.owner_id == owner_id,
+                        BotQuestion.owner_id == owner_db_id,
                         BotQuestion.status == "pending",
                     )
                 )
@@ -135,8 +136,9 @@ async def handle_bot_answer(update, context) -> bool:
     from src.models.child import BotAnswer, BotQuestion
 
     owner_id = context.bot_data.get("_owner_id")
+    owner_db_id = context.bot_data.get("_owner_db_id")
     sm = context.bot_data.get("_sessionmaker")
-    if not owner_id or not sm:
+    if not owner_id or not owner_db_id or not sm:
         return False
     if update.effective_user.id != owner_id:
         return False
@@ -145,7 +147,7 @@ async def handle_bot_answer(update, context) -> bool:
         result = await session.execute(
             select(BotQuestion)
             .where(
-                BotQuestion.owner_id == owner_id,
+                BotQuestion.owner_id == owner_db_id,
                 BotQuestion.status == "asked",
             )
             .order_by(BotQuestion.asked_at.desc())
