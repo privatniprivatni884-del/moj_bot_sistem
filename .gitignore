@@ -10,3 +10,7 @@ logs/
 .venv/
 .pytest_cache/
 *.egg-info/
+.coverage
+.opencode_backup_*
+TestPlan_za_usluge/
+monitors/*.log
