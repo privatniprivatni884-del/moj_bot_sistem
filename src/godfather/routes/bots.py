@@ -115,7 +115,8 @@ async def receive_system_report(request: web.Request) -> web.Response:
         father = await session.execute(
             select(FatherRegistry).where(FatherRegistry.father_id == father_id)
         )
-        if not father.scalar_one_or_none():
+        father = father.scalar_one_or_none()
+        if not father:
             return web.json_response({"error": "father not registered"}, status=404)
 
         report = SystemReport(
@@ -130,8 +131,7 @@ async def receive_system_report(request: web.Request) -> web.Response:
         )
         session.add(report)
 
-        father_reg = father.scalar_one()
-        father_reg.last_report_at = datetime.now(timezone.utc)
+        father.last_report_at = datetime.now(timezone.utc)
         await session.commit()
 
     return web.json_response({"status": "report_received", "father_id": father_id})

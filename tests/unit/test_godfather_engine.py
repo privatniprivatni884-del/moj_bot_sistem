@@ -320,6 +320,46 @@ class TestSystemReportEndpoint:
         data = await resp.json()
         assert data["status"] == "report_received"
 
+    async def test_report_does_not_reread_closed_result(
+        self, aiohttp_client, godfather_app, mock_godfather_db_session
+    ):
+        from sqlalchemy.exc import ResourceClosedError
+
+        from src.models.godfather import FatherRegistry
+
+        db_cfg_mock, session_mock = mock_godfather_db_session
+        godfather_app["db_cfg"] = db_cfg_mock
+        godfather_app["db_engine"] = MagicMock()
+
+        existing_father = FatherRegistry(
+            father_id="father-1",
+            api_key_hash="hash",
+            status="active",
+        )
+        config_execute(
+            session_mock,
+            scalar_one_or_none=existing_father,
+        )
+        session_mock.execute.return_value.scalar_one.side_effect = ResourceClosedError(
+            "This result object is closed."
+        )
+
+        client = await aiohttp_client(godfather_app)
+        resp = await client.post(
+            "/api/system-report",
+            json={
+                "father_id": "father-1",
+                "total_bots": 3,
+                "active_bots": 2,
+                "total_appointments": 10,
+                "total_revenue": 100.0,
+                "total_clients": 5,
+            },
+            headers={"X-API-Key": "test-key"},
+        )
+        assert resp.status == 200
+        assert existing_father.last_report_at is not None
+
 
 class TestFeatureRequestEndpoint:
     async def test_feature_requires_auth(self, aiohttp_client, godfather_app):
