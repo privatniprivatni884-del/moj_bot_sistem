@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -14,6 +15,28 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger(__name__)
+
+
+async def _get_active_promotions(
+    sm: async_sessionmaker[AsyncSession],
+    owner_id: int,
+    on_date: date | None = None,
+) -> list[Promotion]:
+    if not sm:
+        return []
+    day = on_date or date.today()
+    async with sm() as session:
+        result = await session.execute(
+            select(Promotion)
+            .where(
+                Promotion.owner_id == owner_id,
+                Promotion.is_active.is_(True),
+                Promotion.start_date <= day,
+                Promotion.end_date >= day,
+            )
+            .order_by(Promotion.end_date)
+        )
+        return list(result.scalars().all())
 
 
 def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:

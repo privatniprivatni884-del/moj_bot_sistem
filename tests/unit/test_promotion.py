@@ -309,6 +309,41 @@ class TestSavePromotion:
         assert "Letnja akcija" in mock_update.callback_query.edit_message_text.call_args[0][0]
 
 
+class TestGetActivePromotions:
+    async def test_filters_by_date_and_returns_active_promotions(self):
+        from datetime import date
+
+        from src.handlers.promotion import _get_active_promotions
+
+        promo = MagicMock()
+        promo.start_date = date(2026, 8, 1)
+        promo.end_date = date(2026, 8, 31)
+        promo.is_active = True
+
+        session = AsyncMock()
+        in_range = MagicMock()
+        in_range.scalars.return_value.all.return_value = [promo]
+        out_of_range = MagicMock()
+        out_of_range.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(side_effect=[in_range, out_of_range])
+
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+
+        res = await _get_active_promotions(sm, owner_id=1, on_date=date(2026, 8, 15))
+        assert res == [promo]
+        res2 = await _get_active_promotions(sm, owner_id=1, on_date=date(2026, 9, 15))
+        assert res2 == []
+
+    async def test_returns_empty_without_sessionmaker(self):
+        from datetime import date
+
+        from src.handlers.promotion import _get_active_promotions
+
+        res = await _get_active_promotions(None, owner_id=1, on_date=date(2026, 8, 15))
+        assert res == []
+
+
 class TestHandlerTypes:
     def test_handler_types(self):
         assert isinstance(promotion_handler, CommandHandler)

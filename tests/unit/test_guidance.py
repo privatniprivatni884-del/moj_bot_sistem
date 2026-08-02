@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -102,6 +103,18 @@ class TestHelpHandler:
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Kako vam mogu pomoći?" in args
 
+    @patch("src.handlers.guidance._append_promotions_text", new_callable=AsyncMock)
+    @patch("src.handlers.guidance.resolve_role")
+    async def test_client_help_appends_promotions(
+        self, mock_role, mock_append, mock_update, mock_context, mock_cfg
+    ):
+        mock_role.return_value = "client"
+        mock_append.side_effect = lambda ctx, text, role: text + "\n📢 AKTIVNE PROMOCIJE"
+        await cmd_help(mock_update, mock_context)
+        mock_append.assert_awaited_once()
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "AKTIVNE PROMOCIJE" in args
+
     def test_help_menus_defined(self):
         assert "owner" in HELP_MENUS
         assert "employee" in HELP_MENUS
@@ -132,6 +145,52 @@ class TestHelpHandler:
 
         await handle_help_callback(mock_update, mock_context)
         mock_update.callback_query.edit_message_text.assert_awaited_once_with("Pomoć zatvorena.")
+
+
+class TestAppendPromotionsText:
+    @patch("src.handlers.promotion._get_active_promotions", new_callable=AsyncMock)
+    async def test_client_with_promos(self, mock_get, mock_context):
+        from src.handlers.guidance import _append_promotions_text
+
+        promo = MagicMock()
+        promo.title = "Letnja akcija"
+        promo.start_date = date(2026, 8, 1)
+        promo.end_date = date(2026, 8, 31)
+        mock_get.return_value = [promo]
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        mock_context.bot_data["_owner_db_id"] = 1
+        text = await _append_promotions_text(
+            mock_context, "Kako vam mogu pomoći?", "client"
+        )
+        assert "AKTIVNE PROMOCIJE" in text
+        assert "Letnja akcija (01.08 — 31.08)" in text
+
+    @patch("src.handlers.promotion._get_active_promotions", new_callable=AsyncMock)
+    async def test_client_no_promos_unchanged(self, mock_get, mock_context):
+        from src.handlers.guidance import _append_promotions_text
+
+        mock_get.return_value = []
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        mock_context.bot_data["_owner_db_id"] = 1
+        text = await _append_promotions_text(
+            mock_context, "Kako vam mogu pomoći?", "client"
+        )
+        assert text == "Kako vam mogu pomoći?"
+
+    async def test_non_client_unchanged(self, mock_context):
+        from src.handlers.guidance import _append_promotions_text
+
+        text = await _append_promotions_text(mock_context, "Šta želite?", "owner")
+        assert text == "Šta želite?"
+
+    async def test_client_without_owner_db_id_unchanged(self, mock_context):
+        from src.handlers.guidance import _append_promotions_text
+
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        text = await _append_promotions_text(
+            mock_context, "Kako vam mogu pomoći?", "client"
+        )
+        assert text == "Kako vam mogu pomoći?"
 
 
 class TestGuidanceTextHandler:

@@ -43,13 +43,35 @@ HELP_MENUS = {
 DAY_NAMES_REVERSE = {0: "pon", 1: "uto", 2: "sre", 3: "čet", 4: "pet", 5: "sub", 6: "ned"}
 
 
+async def _append_promotions_text(context, text: str, role: str) -> str:
+    if role != "client":
+        return text
+    sm = context.bot_data.get("_sessionmaker")
+    owner_id = context.bot_data.get("_owner_db_id")
+    if not sm or not owner_id:
+        return text
+    from src.handlers.promotion import _get_active_promotions
+
+    promos = await _get_active_promotions(sm, owner_id)
+    if not promos:
+        return text
+    lines = ["", "📢 AKTIVNE PROMOCIJE:", ""]
+    for p in promos:
+        period = f"{p.start_date.strftime('%d.%m')} — {p.end_date.strftime('%d.%m')}"
+        lines.append(f"• {p.title} ({period})")
+    return text + "\n".join(lines)
+
+
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     role = await resolve_role(update, context)
     menu = HELP_MENUS.get(role, HELP_MENUS["client"])
+    title = menu["title"]
+    if role == "client":
+        title = await _append_promotions_text(context, title, role)
     buttons = [[InlineKeyboardButton(label, callback_data=cb)] for label, cb in menu["options"]]
     buttons.append([InlineKeyboardButton("❌ Zatvori", callback_data="help_close")])
     await update.message.reply_text(
-        menu["title"],
+        title,
         reply_markup=InlineKeyboardMarkup(buttons),
     )
 
