@@ -61,9 +61,6 @@ async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def _pick_promo_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    from src.handlers.calendar import handle_calendar_callback
-
-    await handle_calendar_callback(update, context)
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")

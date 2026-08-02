@@ -175,6 +175,19 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
     return False
 
 
+async def route_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await handle_calendar_callback(update, context)
+    action = context.user_data.get("calendar_action")
+    if action == "non_working_day":
+        from src.handlers.schedule_override import _handle_calendar_pick
+
+        await _handle_calendar_pick(update, context)
+    elif action == "promo_period":
+        from src.handlers.promotion import _pick_promo_period
+
+        await _pick_promo_period(update, context)
+
+
 async def _render_calendar(query, context, cal_state, token) -> None:
     rows, _ = _build_month_view(
         cal_state["year"], cal_state["month"], set(cal_state["selected"])

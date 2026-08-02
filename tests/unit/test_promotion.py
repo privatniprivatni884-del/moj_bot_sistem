@@ -106,8 +106,7 @@ class TestCmdPromotion:
 
 
 class TestPickPromoPeriod:
-    @patch("src.handlers.calendar.handle_calendar_callback", new_callable=AsyncMock)
-    async def test_cancel_clears_state(self, mock_cal, mock_update, mock_context):
+    async def test_cancel_clears_state(self, mock_update, mock_context):
         from src.handlers.promotion import _pick_promo_period
 
         mock_update.callback_query = AsyncMock()
@@ -124,8 +123,7 @@ class TestPickPromoPeriod:
         assert "promo" not in mock_context.user_data
         assert "calendar_action" not in mock_context.user_data
 
-    @patch("src.handlers.calendar.handle_calendar_callback", new_callable=AsyncMock)
-    async def test_intermediate_callback_does_not_cancel(self, mock_cal, mock_update, mock_context):
+    async def test_intermediate_callback_does_not_cancel(self, mock_update, mock_context):
         from src.handlers.promotion import _pick_promo_period
 
         mock_update.callback_query = AsyncMock()
@@ -139,9 +137,8 @@ class TestPickPromoPeriod:
         assert "promo" in mock_context.user_data
         assert mock_context.user_data["calendar_action"] == "promo_period"
 
-    @patch("src.handlers.calendar.handle_calendar_callback", new_callable=AsyncMock)
     async def test_with_result_sets_period_and_shows_discount_buttons(
-        self, mock_cal, mock_update, mock_context
+        self, mock_update, mock_context
     ):
         from src.handlers.promotion import _pick_promo_period
 
@@ -310,18 +307,6 @@ class TestSavePromotion:
         session.commit.assert_awaited_once()
         assert "promo" not in mock_context.user_data
         assert "Letnja akcija" in mock_update.callback_query.edit_message_text.call_args[0][0]
-
-
-class TestCalendarPickBranch:
-    @patch("src.handlers.promotion._pick_promo_period", new_callable=AsyncMock, create=True)
-    async def test_delegates_to_promo_period(self, mock_pick, mock_update, mock_context):
-        from src.handlers.schedule_override import _handle_calendar_pick
-
-        mock_update.callback_query = AsyncMock()
-        mock_update.callback_query.data = "cal:tok:done"
-        mock_context.user_data = {"calendar_action": "promo_period"}
-        await _handle_calendar_pick(mock_update, mock_context)
-        mock_pick.assert_awaited_once_with(mock_update, mock_context)
 
 
 class TestHandlerTypes:

@@ -1,5 +1,5 @@
 from datetime import date
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.handlers.calendar import _build_month_view, handle_calendar_callback
 
@@ -44,3 +44,64 @@ async def test_handle_done_writes_calendar_result():
     }
     await handle_calendar_callback(update, context)
     assert context.user_data["calendar_result"] == [date(2026, 8, 15)]
+
+
+class TestRouteCalendarCallback:
+    async def test_non_working_day_dispatches_to_calendar_pick(self):
+        from src.handlers import calendar as cal
+        from src.handlers.calendar import route_calendar_callback
+
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {"calendar_action": "non_working_day"}
+        with (
+            patch.object(cal, "handle_calendar_callback", new_callable=AsyncMock) as mock_cal,
+            patch(
+                "src.handlers.schedule_override._handle_calendar_pick",
+                new_callable=AsyncMock,
+            ) as mock_pick,
+        ):
+            await route_calendar_callback(update, context)
+        mock_cal.assert_awaited_once_with(update, context)
+        mock_pick.assert_awaited_once_with(update, context)
+
+    async def test_promo_period_dispatches_to_promo_pick(self):
+        from src.handlers import calendar as cal
+        from src.handlers.calendar import route_calendar_callback
+
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {"calendar_action": "promo_period"}
+        with (
+            patch.object(cal, "handle_calendar_callback", new_callable=AsyncMock) as mock_cal,
+            patch(
+                "src.handlers.promotion._pick_promo_period",
+                new_callable=AsyncMock,
+            ) as mock_pick,
+        ):
+            await route_calendar_callback(update, context)
+        mock_cal.assert_awaited_once_with(update, context)
+        mock_pick.assert_awaited_once_with(update, context)
+
+    async def test_no_action_only_calls_calendar_callback(self):
+        from src.handlers import calendar as cal
+        from src.handlers.calendar import route_calendar_callback
+
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {}
+        with (
+            patch.object(cal, "handle_calendar_callback", new_callable=AsyncMock) as mock_cal,
+            patch(
+                "src.handlers.schedule_override._handle_calendar_pick",
+                new_callable=AsyncMock,
+            ) as mock_pick,
+            patch(
+                "src.handlers.promotion._pick_promo_period",
+                new_callable=AsyncMock,
+            ) as mock_promo,
+        ):
+            await route_calendar_callback(update, context)
+        mock_cal.assert_awaited_once_with(update, context)
+        mock_pick.assert_not_awaited()
+        mock_promo.assert_not_awaited()

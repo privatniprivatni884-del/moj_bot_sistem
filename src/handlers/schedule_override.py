@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 
 from src.config import load_config
 from src.decorators import require_owner
-from src.handlers.calendar import handle_calendar_callback, start_calendar
+from src.handlers.calendar import start_calendar
 from src.models.child import Owner, ScheduleOverride
 
 if TYPE_CHECKING:
@@ -110,12 +110,6 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    if context.user_data.get("calendar_action") == "promo_period":
-        from src.handlers.promotion import _pick_promo_period
-
-        await _pick_promo_period(update, context)
-        return
-    await handle_calendar_callback(update, context)
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")

@@ -122,6 +122,7 @@ class TestNonWorkingDay:
                 }
             },
             "calendar_action": "non_working_day",
+            "calendar_result": [date(2026, 8, 15)],
         }
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
             await _handle_calendar_pick(update, self.ctx)
