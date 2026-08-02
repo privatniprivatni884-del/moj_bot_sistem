@@ -665,6 +665,7 @@ class TestCmdExportExtended:
         emp.is_active = True
 
         schedule = MagicMock()
+        schedule.employee_id = 10
         schedule.day_of_week = 0
         schedule.start_time.strftime.return_value = "09:00"
         schedule.end_time.strftime.return_value = "17:00"
@@ -687,7 +688,7 @@ class TestCmdExportExtended:
                 return r
             elif call_count == 2:
                 r = MagicMock()
-                r.all.return_value = [("sisanje",)]
+                r.all.return_value = [(10, "sisanje")]
                 call_count += 1
                 return r
             return result
@@ -736,7 +737,7 @@ class TestCmdExportExtended:
                 return r
             elif call_count == 2:
                 r = MagicMock()
-                r.all.return_value = [("sisanje",)]
+                r.all.return_value = [(10, "sisanje")]
                 call_count += 1
                 return r
             return result
@@ -764,6 +765,7 @@ class TestCmdExportExtended:
         emp.is_active = True
 
         schedule = MagicMock()
+        schedule.employee_id = 10
         schedule.day_of_week = 0
         schedule.start_time.strftime.return_value = "09:00"
         schedule.end_time.strftime.return_value = "17:00"
@@ -991,3 +993,202 @@ class TestCmdUndoImportExtended:
         mock_update.message.reply_text.assert_awaited_once_with(
             "Import #5 ponisten.\nVraceno 3 zaposlenih."
         )
+
+
+class TestExportBulkQueryOptimization:
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_exactly_three_queries_for_multiple_employees(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+
+        emps = []
+        for i in range(5):
+            e = MagicMock()
+            e.id = 10 + i
+            e.name = f"Emp{i}"
+            e.telegram_id = 1000 + i
+            e.phone = f"555-000{i}"
+            e.is_active = True
+            emps.append(e)
+
+        schedules = []
+        for e in emps:
+            for day in range(3):
+                s = MagicMock()
+                s.employee_id = e.id
+                s.day_of_week = day
+                s.start_time.strftime.return_value = "09:00"
+                s.end_time.strftime.return_value = "17:00"
+                schedules.append(s)
+
+        svc_rows = [(e.id, f"svc_{e.id}") for e in emps]
+
+        session = AsyncMock()
+        call_count = 0
+
+        async def execute_side_effect(*args, **kwargs):
+            nonlocal call_count
+            result = MagicMock()
+            if call_count == 0:
+                r = MagicMock()
+                r.scalars.return_value.all.return_value = emps
+                call_count += 1
+                return r
+            elif call_count == 1:
+                r = MagicMock()
+                r.scalars.return_value.all.return_value = schedules
+                call_count += 1
+                return r
+            elif call_count == 2:
+                r = MagicMock()
+                r.all.return_value = svc_rows
+                call_count += 1
+                return r
+            return result
+
+        session.execute = MagicMock(side_effect=execute_side_effect)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = []
+
+        await cmd_export(mock_update, mock_context)
+
+        assert session.execute.call_count == 3
+        mock_update.message.reply_document.assert_awaited_once()
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_services_grouped_correctly_per_employee(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+
+        emp_a = MagicMock()
+        emp_a.id = 10
+        emp_a.name = "Ana"
+        emp_a.telegram_id = 111
+        emp_a.phone = "111"
+        emp_a.is_active = True
+
+        emp_b = MagicMock()
+        emp_b.id = 20
+        emp_b.name = "Bojan"
+        emp_b.telegram_id = 222
+        emp_b.phone = "222"
+        emp_b.is_active = True
+
+        svc_rows = [
+            (10, "sisanje"),
+            (10, "farbanje"),
+            (20, "manikir"),
+        ]
+
+        session = AsyncMock()
+        call_count = 0
+
+        async def execute_side_effect(*args, **kwargs):
+            nonlocal call_count
+            result = MagicMock()
+            if call_count == 0:
+                r = MagicMock()
+                r.scalars.return_value.all.return_value = [emp_a, emp_b]
+                call_count += 1
+                return r
+            elif call_count == 1:
+                r = MagicMock()
+                r.scalars.return_value.all.return_value = []
+                call_count += 1
+                return r
+            elif call_count == 2:
+                r = MagicMock()
+                r.all.return_value = svc_rows
+                call_count += 1
+                return r
+            return result
+
+        session.execute = MagicMock(side_effect=execute_side_effect)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = ["json"]
+
+        await cmd_export(mock_update, mock_context)
+
+        call_kwargs = mock_update.message.reply_document.call_args.kwargs
+        doc_io = call_kwargs["document"]
+        doc_bytes = doc_io.read()
+        import json
+        data = json.loads(doc_bytes.decode("utf-8"))
+
+        ana = next(d for d in data if d["name"] == "Ana")
+        bojan = next(d for d in data if d["name"] == "Bojan")
+        assert set(ana["services"]) == {"sisanje", "farbanje"}
+        assert bojan["services"] == ["manikir"]
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_csv_output_format_preserved(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+
+        emp = MagicMock()
+        emp.id = 10
+        emp.name = "Marko"
+        emp.telegram_id = 12345
+        emp.phone = "555-0100"
+        emp.is_active = True
+
+        schedule = MagicMock()
+        schedule.employee_id = 10
+        schedule.day_of_week = 0
+        schedule.start_time.strftime.return_value = "09:00"
+        schedule.end_time.strftime.return_value = "17:00"
+
+        session = AsyncMock()
+        call_count = 0
+
+        async def execute_side_effect(*args, **kwargs):
+            nonlocal call_count
+            result = MagicMock()
+            if call_count == 0:
+                r = MagicMock()
+                r.scalars.return_value.all.return_value = [emp]
+                call_count += 1
+                return r
+            elif call_count == 1:
+                r = MagicMock()
+                r.scalars.return_value.all.return_value = [schedule]
+                call_count += 1
+                return r
+            elif call_count == 2:
+                r = MagicMock()
+                r.all.return_value = [(10, "sisanje")]
+                call_count += 1
+                return r
+            return result
+
+        session.execute = MagicMock(side_effect=execute_side_effect)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = []
+
+        await cmd_export(mock_update, mock_context)
+
+        call_kwargs = mock_update.message.reply_document.call_args.kwargs
+        doc_io = call_kwargs["document"]
+        content = doc_io.read().decode("utf-8")
+        lines = [l.strip() for l in content.strip().splitlines()]
+        assert lines[0] == "name,telegram_id,phone,day,start_time,end_time,services"
+        assert "Marko" in lines[1]
+        assert "12345" in lines[1]
+        assert "09:00" in lines[1]
+        assert "17:00" in lines[1]
+        assert "sisanje" in lines[1]

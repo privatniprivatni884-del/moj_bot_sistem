@@ -215,19 +215,32 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             await update.message.reply_text("Nema zaposlenih za export.")
             return
 
+        emp_ids = [e.id for e in emps]
+
+        sched_result = await session.execute(
+            select(EmployeeSchedule).where(EmployeeSchedule.employee_id.in_(emp_ids))
+        )
+        all_schedules = sched_result.scalars().all()
+
+        svc_result = await session.execute(
+            select(EmployeeService.employee_id, Service.name)
+            .join(Service, EmployeeService.service_id == Service.id)
+            .where(EmployeeService.employee_id.in_(emp_ids))
+        )
+        svc_rows = svc_result.all()
+
+        sched_by_emp: dict[int, list] = {}
+        for s in all_schedules:
+            sched_by_emp.setdefault(s.employee_id, []).append(s)
+
+        svc_by_emp: dict[int, list[str]] = {}
+        for emp_id, svc_name in svc_rows:
+            svc_by_emp.setdefault(emp_id, []).append(svc_name)
+
         all_rows = []
         for emp in emps:
-            sched = await session.execute(
-                select(EmployeeSchedule).where(EmployeeSchedule.employee_id == emp.id)
-            )
-            schedules = sched.scalars().all()
-
-            svc_result = await session.execute(
-                select(Service.name)
-                .join(EmployeeService)
-                .where(EmployeeService.employee_id == emp.id)
-            )
-            svc_names = [row[0] for row in svc_result.all()]
+            schedules = sched_by_emp.get(emp.id, [])
+            svc_names = svc_by_emp.get(emp.id, [])
 
             if not schedules:
                 all_rows.append(
