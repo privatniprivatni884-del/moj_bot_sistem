@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import inspect
+from sqlalchemy import BigInteger, inspect
 
 from src.models.child import BotAnswer, BotQuestion
-from src.models.father import AiCostLog, AiDecision, AiDecisionLog, AiInsight
+from src.models.father import AiCostLog, AiDecision, AiDecisionLog, AiInsight, BotRegistry
 
 
 @pytest.mark.parametrize("model", [AiInsight, AiDecision, AiCostLog, AiDecisionLog])
@@ -51,3 +51,8 @@ def test_bot_question_columns():
     assert "question" in cols
     assert "status" in cols
     assert "owner_id" in cols
+
+
+def test_bot_registry_owner_telegram_id_is_bigint():
+    col = inspect(BotRegistry).columns["owner_telegram_id"]
+    assert isinstance(col.type, BigInteger)
