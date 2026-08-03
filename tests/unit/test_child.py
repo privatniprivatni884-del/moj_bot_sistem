@@ -492,6 +492,36 @@ class TestOnStartup:
         mock_logger.warning.assert_called_once()
 
 
+class TestSetupDb:
+    async def test_setup_db_alters_import_logs_columns(self):
+        from src.bot.child.startup import _setup_db
+
+        cfg = MagicMock()
+        cfg.database.db_schema = "public"
+
+        mock_conn = AsyncMock()
+        mock_conn.run_sync = AsyncMock()
+        mock_conn.execute = AsyncMock(side_effect=Exception("exists"))
+        mock_engine = MagicMock()
+        mock_engine.begin.return_value.__aenter__.return_value = mock_conn
+        mock_engine.begin.return_value.__aexit__ = AsyncMock()
+
+        mock_sm = MagicMock()
+        with (
+            patch("src.database.get_engine", return_value=mock_engine),
+            patch("src.database.init_schema", AsyncMock()),
+            patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
+        ):
+            sm = await _setup_db(cfg)
+
+        assert sm is mock_sm
+        mock_conn.execute.assert_awaited()
+        stmts = [c.args[0].text for c in mock_conn.execute.await_args_list]
+        assert any("imported_promotions" in s for s in stmts)
+        assert any("imported_promotion_ids" in s for s in stmts)
+        assert any("imported_service_ids" in s for s in stmts)
+
+
 class TestOnShutdown:
     @pytest.fixture(autouse=True)
     def cleanup_tasks(self):

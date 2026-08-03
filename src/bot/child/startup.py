@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
+from sqlalchemy import text as sa_text
 from telegram.ext import Application
 
 import src.bot.child as _child
@@ -20,6 +21,20 @@ async def _setup_db(cfg):
     async with engine.begin() as conn:
         child_tables = [t for t in Base.metadata.tables.values() if not t.schema]
         await conn.run_sync(Base.metadata.create_all, tables=child_tables)
+        for col, coltype in (
+            ("imported_promotions", "INTEGER"),
+            ("imported_promotion_ids", "TEXT"),
+            ("imported_service_ids", "TEXT"),
+        ):
+            try:
+                await conn.execute(
+                    sa_text(
+                        f"ALTER TABLE import_logs ADD COLUMN {col} {coltype} DEFAULT "
+                        + ("'0'" if coltype == "INTEGER" else "''")
+                    )
+                )
+            except Exception:
+                pass
 
     return _child.get_sessionmaker(cfg.database)
 
