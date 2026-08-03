@@ -68,6 +68,92 @@ def _validate_time(val: str, field: str, row_idx: int) -> list[ImportError]:
     return errors
 
 
+def validate_service_rows(
+    rows: list[dict[str, Any]],
+    existing: list[Service],
+) -> tuple[list[dict[str, Any]], list[ImportError]]:
+    existing_lower = {s.name.strip().lower() for s in existing}
+    all_errors: list[ImportError] = []
+    valid_rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for idx, row in enumerate(rows):
+        row_num = idx + 1
+        errors: list[ImportError] = []
+
+        name = (row.get("name") or "").strip()
+        if not name:
+            errors.append(
+                {
+                    "row": row_num,
+                    "field": "name",
+                    "value": row.get("name", ""),
+                    "message": "Naziv je obavezan.",
+                    "hint": "Unesi naziv usluge.",
+                }
+            )
+        elif name.lower() in seen:
+            errors.append(
+                {
+                    "row": row_num,
+                    "field": "name",
+                    "value": name,
+                    "message": f"Usluga '{name}' se ponavlja u fajlu.",
+                }
+            )
+        elif name.lower() in existing_lower:
+            errors.append(
+                {
+                    "row": row_num,
+                    "field": "name",
+                    "value": name,
+                    "message": f"Usluga '{name}' vec postoji u ponudi.",
+                }
+            )
+
+        try:
+            dur = int((row.get("duration_minutes") or "").strip())
+            if dur <= 0:
+                raise ValueError
+        except ValueError:
+            dur = 0
+            errors.append(
+                {
+                    "row": row_num,
+                    "field": "duration_minutes",
+                    "value": row.get("duration_minutes", ""),
+                    "message": "Trajanje mora biti ceo broj > 0.",
+                    "hint": "Primer: 30, 45, 60.",
+                }
+            )
+
+        try:
+            price = float((row.get("price") or "").replace(",", "."))
+            if price < 0:
+                raise ValueError
+        except ValueError:
+            price = -1.0
+            errors.append(
+                {
+                    "row": row_num,
+                    "field": "price",
+                    "value": row.get("price", ""),
+                    "message": "Cena mora biti broj >= 0.",
+                    "hint": "Primer: 15 ili 15,50.",
+                }
+            )
+
+        if errors:
+            all_errors.extend(errors)
+        else:
+            seen.add(name.lower())
+            valid_rows.append(
+                {"name": name, "duration_minutes": dur, "price": round(price, 2)}
+            )
+
+    return valid_rows, all_errors
+
+
 def validate_import_rows(
     rows: list[dict[str, Any]],
     known_services: list[Service],

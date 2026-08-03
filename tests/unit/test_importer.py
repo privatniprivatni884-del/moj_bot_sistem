@@ -25,6 +25,7 @@ from src.services.importer import (
     import_promotion_rows,
     import_rows,
     import_rows_async,
+    import_service_rows,
     merge_employee_rows,
     normalize_employee_rows,
     parse_csv,
@@ -32,9 +33,11 @@ from src.services.importer import (
     undo_import,
     undo_import_async,
     undo_import_promotions,
+    undo_import_services,
     validate_import_rows,
     validate_promotion_rows,
     validate_rows,
+    validate_service_rows,
 )
 
 
@@ -814,3 +817,80 @@ class TestImportPromotionRows:
         n = undo_import_promotions(session, log)
         assert n == 2
         assert session.delete.call_count >= 2
+
+
+class TestValidateServiceRows:
+    def test_valid_row(self):
+        rows = [{"name": "Farbanje", "duration_minutes": "60", "price": "25,50"}]
+        valid, errors = validate_service_rows(rows, [])
+        assert errors == []
+        assert valid[0]["name"] == "Farbanje"
+        assert valid[0]["duration_minutes"] == 60
+        assert valid[0]["price"] == 25.5
+
+    def test_missing_name(self):
+        rows = [{"name": "", "duration_minutes": "60", "price": "25"}]
+        valid, errors = validate_service_rows(rows, [])
+        assert len(errors) == 1
+
+    def test_duplicate_in_file(self):
+        rows = [
+            {"name": "Farbanje", "duration_minutes": "60", "price": "25"},
+            {"name": "Farbanje", "duration_minutes": "30", "price": "15"},
+        ]
+        valid, errors = validate_service_rows(rows, [])
+        assert len(errors) == 1
+
+    def test_exists_in_db(self):
+        existing = [MagicMock()]
+        existing[0].name = "Farbanje"
+        rows = [{"name": "farbanje", "duration_minutes": "60", "price": "25"}]
+        valid, errors = validate_service_rows(rows, existing)
+        assert len(errors) == 1
+
+    def test_invalid_duration(self):
+        rows = [{"name": "A", "duration_minutes": "abc", "price": "25"}]
+        valid, errors = validate_service_rows(rows, [])
+        assert len(errors) == 1
+
+    def test_invalid_price(self):
+        rows = [{"name": "A", "duration_minutes": "30", "price": "abc"}]
+        valid, errors = validate_service_rows(rows, [])
+        assert len(errors) == 1
+
+
+class TestImportServiceRows:
+    def test_imports_services(self, session, owner):
+        rows = [
+            {"name": "Farbanje", "duration_minutes": 60, "price": 25.5},
+            {"name": "Pedikir", "duration_minutes": 45, "price": 20.0},
+        ]
+        log = import_service_rows(session, rows, owner.id, filename="services.csv")
+        assert log.imported_services == 2
+        ids = json.loads(log.imported_service_ids)
+        assert len(ids) == 2
+        stored = (
+            session.execute(select(Service).where(Service.owner_id == owner.id))
+            .scalars()
+            .all()
+        )
+        assert len(stored) == 2
+        assert {s.name for s in stored} == {"Farbanje", "Pedikir"}
+
+    def test_undo_deletes_services(self):
+        log = MagicMock()
+        log.imported_service_ids = "[10, 11]"
+        log.reverted_at = None
+        session = MagicMock()
+        n = undo_import_services(session, log)
+        assert n == 2
+        assert session.delete.call_count == 2
+
+    def test_undo_skips_already_reverted(self):
+        log = MagicMock()
+        log.imported_service_ids = "[10, 11]"
+        log.reverted_at = object()
+        session = MagicMock()
+        n = undo_import_services(session, log)
+        assert n == 0
+        session.delete.assert_not_called()
