@@ -22,6 +22,8 @@ from src.models.child import (
 )
 from src.services.importer import (
     export_employees,
+    export_promotions,
+    export_services,
     import_promotion_rows,
     import_rows,
     import_rows_async,
@@ -478,6 +480,68 @@ class TestExport:
     def test_export_empty_no_employees(self, session, owner):
         result = export_employees(session, owner.id, fmt="csv")
         assert result.strip() == ""
+
+
+class TestExportPromotions:
+    @pytest.mark.asyncio
+    async def test_export_promotions_csv(self):
+        promo = MagicMock()
+        promo.id = 1
+        promo.title = "Letnja"
+        promo.start_date = date(2026, 8, 1)
+        promo.end_date = date(2026, 8, 31)
+        promo.discount_type = "percent"
+        promo.discount_value = 10.0
+        session = MagicMock()
+
+        async def fake_execute(q):
+            if "promotion_services" in str(q):
+                r = MagicMock()
+                r.all.return_value = [(1, "Šišanje")]
+                return r
+            r = MagicMock()
+            r.scalars.return_value.all.return_value = [promo]
+            return r
+
+        session.execute = AsyncMock(side_effect=fake_execute)
+        out = await export_promotions(session, 1)
+        assert "Letnja" in out
+        assert "procenat" in out
+        assert "Šišanje" in out
+
+    @pytest.mark.asyncio
+    async def test_export_promotions_empty(self):
+        session = MagicMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        out = await export_promotions(session, 1)
+        assert out == ""
+
+
+class TestExportServices:
+    @pytest.mark.asyncio
+    async def test_export_services_csv(self):
+        svc = MagicMock()
+        svc.name = "Farbanje"
+        svc.duration_minutes = 60
+        svc.price = 25.5
+        session = MagicMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [svc]
+        session.execute = AsyncMock(return_value=result)
+        out = await export_services(session, 1)
+        assert "Farbanje" in out
+        assert "60" in out
+
+    @pytest.mark.asyncio
+    async def test_export_services_empty(self):
+        session = MagicMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        out = await export_services(session, 1)
+        assert out == ""
 
 
 class TestMergeEmployeeRowsExtended:

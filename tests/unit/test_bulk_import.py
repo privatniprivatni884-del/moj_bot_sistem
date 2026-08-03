@@ -73,6 +73,22 @@ class TestCmdExport:
         assert "Samo vlasnik" in args
 
 
+class TestImportTemplates:
+    def test_promotion_template_has_header_and_example(self):
+        from src.handlers.bulk_import.templates import build_promotion_template_csv
+
+        out = build_promotion_template_csv()
+        assert "title,start_date,end_date,discount_type,discount_value,services" in out
+        assert "PRIMER" in out
+
+    def test_service_template_has_header_and_example(self):
+        from src.handlers.bulk_import.templates import build_service_template_csv
+
+        out = build_service_template_csv()
+        assert "name,duration_minutes,price" in out
+        assert "PRIMER" in out
+
+
 class TestCmdTemplate:
     @patch("src.handlers.bulk_import.load_config")
     async def test_template_csv_sends_file(self, mock_load, mock_update, mock_context, mock_cfg):

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from src.services.importer.execute import (
     export_employees,
+    export_promotions,
+    export_services,
     import_promotion_rows,
     import_rows,
     import_rows_async,
@@ -22,6 +24,8 @@ from src.services.importer.validate import (
 
 __all__ = [
     "export_employees",
+    "export_promotions",
+    "export_services",
     "import_promotion_rows",
     "import_rows",
     "import_rows_async",

@@ -27,6 +27,12 @@ except ImportError:
 
 ImportError = dict[str, Any]
 
+DISCOUNT_TYPE_TO_SR = {
+    "percent": "procenat",
+    "amount": "iznos",
+    "fixed_price": "cena",
+}
+
 
 def merge_employee_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     merged: dict[str, dict[str, Any]] = {}
@@ -288,6 +294,56 @@ def export_employees(session: Session, owner_id: int, fmt: str = "csv") -> str:
                 ]
             )
 
+    return output.getvalue()
+
+
+async def export_promotions(session: AsyncSession, owner_id: int) -> str:
+    promos = (
+        await session.execute(select(Promotion).where(Promotion.owner_id == owner_id))
+    ).scalars().all()
+    if not promos:
+        return ""
+    promo_ids = [p.id for p in promos]
+    svc_rows = (
+        await session.execute(
+            select(PromotionService.promotion_id, Service.name)
+            .join(Service, PromotionService.service_id == Service.id)
+            .where(PromotionService.promotion_id.in_(promo_ids))
+        )
+    ).all()
+    svc_by_promo: dict[int, list[str]] = {}
+    for pid, sname in svc_rows:
+        svc_by_promo.setdefault(pid, []).append(sname)
+    output = StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["title", "start_date", "end_date", "discount_type", "discount_value", "services"])
+    for p in promos:
+        writer.writerow(
+            [
+                p.title,
+                p.start_date.strftime("%d.%m.%Y"),
+                p.end_date.strftime("%d.%m.%Y"),
+                DISCOUNT_TYPE_TO_SR.get(p.discount_type, p.discount_type),
+                str(p.discount_value),
+                ",".join(svc_by_promo.get(p.id, [])),
+            ]
+        )
+    return output.getvalue()
+
+
+async def export_services(session: AsyncSession, owner_id: int) -> str:
+    svcs = (
+        await session.execute(
+            select(Service).where(Service.owner_id == owner_id, Service.is_active)
+        )
+    ).scalars().all()
+    if not svcs:
+        return ""
+    output = StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["name", "duration_minutes", "price"])
+    for s in svcs:
+        writer.writerow([s.name, s.duration_minutes, str(s.price)])
     return output.getvalue()
 
 

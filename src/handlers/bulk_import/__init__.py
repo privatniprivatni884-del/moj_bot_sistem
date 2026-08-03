@@ -19,6 +19,8 @@ from src.handlers.bulk_import.core import (
 from src.handlers.bulk_import.templates import _send_template_csv, _send_template_json
 from src.models.child import Employee, EmployeeSchedule, EmployeeService, ImportLog, Service
 from src.services.importer import (
+    export_promotions,
+    export_services,
     import_rows_async,  # noqa: F401
     normalize_employee_rows,
     parse_csv,
@@ -176,7 +178,8 @@ async def cmd_template_csv(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if not user or user.id != _get_owner_id(context):
         await update.message.reply_text("Samo vlasnik moze da koristi ovu komandu.")
         return
-    await _send_template_csv(update.message, context)
+    import_type = context.user_data.get("_import_type", "employees")
+    await _send_template_csv(update.message, context, import_type=import_type)
 
 
 async def cmd_template_json(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -194,8 +197,14 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
 
     fmt = "csv"
-    if context.args and context.args[0].lower() in ("json", "csv"):
-        fmt = context.args[0].lower()
+    etype = "employees"
+    if context.args:
+        if context.args[0].lower() in ("json", "csv"):
+            fmt = context.args[0].lower()
+        else:
+            etype = context.args[0].lower()
+        if len(context.args) > 1 and context.args[1].lower() in ("json", "csv"):
+            fmt = context.args[1].lower()
 
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -205,6 +214,32 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
+        return
+
+    if etype == "promotions":
+        async with sm() as session:
+            content = await export_promotions(session, owner_id)
+        if not content:
+            await update.message.reply_text("Nema promocija za export.")
+            return
+        await update.message.reply_document(
+            document=io.BytesIO(content.encode("utf-8")),
+            filename="export_promotions.csv",
+            caption="Eksportovanih promocija",
+        )
+        return
+
+    if etype == "services":
+        async with sm() as session:
+            content = await export_services(session, owner_id)
+        if not content:
+            await update.message.reply_text("Nema usluga za export.")
+            return
+        await update.message.reply_document(
+            document=io.BytesIO(content.encode("utf-8")),
+            filename="export_services.csv",
+            caption="Eksportovanih usluga",
+        )
         return
 
     async with sm() as session:
