@@ -197,6 +197,14 @@ def undo_import(session: Session, log: ImportLog) -> int:
     if log.reverted_at is not None:
         return 0
 
+    if log.imported_promotion_ids:
+        target = getattr(session, "sync_session", session)
+        return undo_import_promotions(target, log)
+
+    if log.imported_service_ids:
+        target = getattr(session, "sync_session", session)
+        return undo_import_services(target, log)
+
     emp_ids = json.loads(log.imported_employee_ids) if log.imported_employee_ids else []
 
     for eid in emp_ids:

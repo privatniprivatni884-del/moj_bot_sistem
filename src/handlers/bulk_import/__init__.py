@@ -142,6 +142,74 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("Fajl je prazan ili nema validnih redova.")
         return
 
+    etype = context.user_data.get("_import_type", "employees")
+
+    if etype == "promotions":
+        from src.services.importer import validate_promotion_rows
+
+        async with sm() as session:
+            known = (
+                await session.execute(
+                    select(Service).where(Service.owner_id == owner_id, Service.is_active)
+                )
+            ).scalars().all()
+        valid, errors = validate_promotion_rows(rows, known)
+        if errors:
+            err_text = _format_errors(errors)
+            await update.message.reply_text(
+                f"Pronadjeno {len(errors)} greske/a.\n\n{err_text}\n\n"
+                f"Popravi greske i posalji fajl ponovo."
+            )
+            return
+        context.user_data["import_data"] = {
+            "rows": valid,
+            "owner_id": owner_id,
+            "filename": file_name,
+            "format": "csv" if is_csv else "json",
+        }
+        keyboard = [
+            [InlineKeyboardButton("Dodaj", callback_data="import_confirm")],
+            [InlineKeyboardButton("Otkazi", callback_data="import_cancel")],
+        ]
+        await update.message.reply_text(
+            f"Validacija prosla!\n\nPromocija: {len(valid)}\n\nDodaj promocije?",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+        return
+
+    if etype == "services":
+        from src.services.importer import validate_service_rows
+
+        async with sm() as session:
+            existing = (
+                await session.execute(
+                    select(Service).where(Service.owner_id == owner_id, Service.is_active)
+                )
+            ).scalars().all()
+        valid, errors = validate_service_rows(rows, existing)
+        if errors:
+            err_text = _format_errors(errors)
+            await update.message.reply_text(
+                f"Pronadjeno {len(errors)} greske/a.\n\n{err_text}\n\n"
+                f"Popravi greske i posalji fajl ponovo."
+            )
+            return
+        context.user_data["import_data"] = {
+            "rows": valid,
+            "owner_id": owner_id,
+            "filename": file_name,
+            "format": "csv" if is_csv else "json",
+        }
+        keyboard = [
+            [InlineKeyboardButton("Dodaj", callback_data="import_confirm")],
+            [InlineKeyboardButton("Otkazi", callback_data="import_cancel")],
+        ]
+        await update.message.reply_text(
+            f"Validacija prosla!\n\nUsluga: {len(valid)}\n\nDodaj usluge?",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+        return
+
     valid, errors = await validate_rows(rows, owner_id, sm)
 
     if errors:

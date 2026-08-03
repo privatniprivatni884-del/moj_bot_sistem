@@ -1449,3 +1449,193 @@ class TestExportBulkQueryOptimization:
         assert "09:00" in lines[1]
         assert "17:00" in lines[1]
         assert "sisanje" in lines[1]
+
+
+class TestHandleImportFileByType:
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_handle_import_file_promotions_validates_and_confirms(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        doc = MagicMock(spec=Document)
+        doc.file_name = "promo.csv"
+        file = AsyncMock()
+        file.download_as_bytearray.return_value = (
+            b"title,start_date,end_date,discount_type,discount_value,services\n"
+            b"Letnja,01.08.2026,31.08.2026,procenat,10,Sisanje"
+        )
+        doc.get_file = AsyncMock(return_value=file)
+        mock_update.message.document = doc
+        mock_context.user_data["_import_type"] = "promotions"
+
+        svc = MagicMock()
+        svc.name = "Sisanje"
+        session = AsyncMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [svc]
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with patch(
+            "src.services.importer.validate_promotion_rows", return_value=([{}], [])
+        ):
+            from src.handlers.bulk_import import handle_import_file
+
+            await handle_import_file(mock_update, mock_context)
+
+        assert mock_context.user_data["import_data"]["owner_id"] == 1
+        assert mock_context.user_data["import_data"]["format"] == "csv"
+        mock_update.message.reply_text.assert_awaited_once()
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Promocija" in args
+        kb = mock_update.message.reply_text.call_args.kwargs["reply_markup"]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        cbs = [b.callback_data for b in flat]
+        assert "import_confirm" in cbs
+        assert "import_cancel" in cbs
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_handle_import_file_services_validates_and_confirms(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        doc = MagicMock(spec=Document)
+        doc.file_name = "services.csv"
+        file = AsyncMock()
+        file.download_as_bytearray.return_value = b"name,duration_minutes,price\nFarbanje,60,25"
+        doc.get_file = AsyncMock(return_value=file)
+        mock_update.message.document = doc
+        mock_context.user_data["_import_type"] = "services"
+
+        session = AsyncMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with patch("src.services.importer.validate_service_rows", return_value=([{}], [])):
+            from src.handlers.bulk_import import handle_import_file
+
+            await handle_import_file(mock_update, mock_context)
+
+        assert mock_context.user_data["import_data"]["owner_id"] == 1
+        assert mock_context.user_data["import_data"]["format"] == "csv"
+        mock_update.message.reply_text.assert_awaited_once()
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Usluga" in args
+        kb = mock_update.message.reply_text.call_args.kwargs["reply_markup"]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        cbs = [b.callback_data for b in flat]
+        assert "import_confirm" in cbs
+        assert "import_cancel" in cbs
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_handle_import_file_promotions_shows_errors(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        doc = MagicMock(spec=Document)
+        doc.file_name = "promo.csv"
+        file = AsyncMock()
+        file.download_as_bytearray.return_value = (
+            b"title,start_date,end_date,discount_type,discount_value,services\n"
+            b"Letnja,01.08.2026,31.08.2026,procenat,10,Sisanje"
+        )
+        doc.get_file = AsyncMock(return_value=file)
+        mock_update.message.document = doc
+        mock_context.user_data["_import_type"] = "promotions"
+
+        session = AsyncMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with patch(
+            "src.services.importer.validate_promotion_rows",
+            return_value=([], [{"row": 1, "field": "title", "value": "", "message": "Obavezno"}]),
+        ):
+            from src.handlers.bulk_import import handle_import_file
+
+            await handle_import_file(mock_update, mock_context)
+
+        mock_update.message.reply_text.assert_awaited_once()
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Pronadjeno 1 greske" in args
+        assert "import_data" not in mock_context.user_data
+
+
+class TestDoImportByType:
+    @patch("src.handlers.bulk_import.load_config")
+    async def test_do_import_promotions_uses_sync_session(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        query = AsyncMock()
+        mock_context.user_data = {
+            "_import_type": "promotions",
+            "import_data": {"rows": [{"title": "Letnja"}], "owner_id": 1, "filename": "promo.csv"},
+        }
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.commit = AsyncMock()
+        sync = MagicMock()
+        session.sync_session = sync
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        log = MagicMock()
+        log.imported_promotions = 2
+        with patch("src.services.importer.import_promotion_rows", return_value=log) as mock_import:
+            from src.handlers.bulk_import import _do_import
+
+            await _do_import(query, mock_context, mode="merge", strict=True)
+
+        mock_import.assert_called_once_with(sync, [{"title": "Letnja"}], 1, filename="promo.csv")
+        session.commit.assert_awaited_once()
+        query.edit_message_text.assert_awaited_once_with("Promocija dodato: 2")
+        assert "import_data" not in mock_context.user_data
+
+    @patch("src.handlers.bulk_import.load_config")
+    async def test_do_import_services_uses_sync_session(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        query = AsyncMock()
+        mock_context.user_data = {
+            "_import_type": "services",
+            "import_data": {"rows": [{"name": "Farbanje"}], "owner_id": 1, "filename": "svc.csv"},
+        }
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.commit = AsyncMock()
+        sync = MagicMock()
+        session.sync_session = sync
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        log = MagicMock()
+        log.imported_services = 3
+        with patch("src.services.importer.import_service_rows", return_value=log) as mock_import:
+            from src.handlers.bulk_import import _do_import
+
+            await _do_import(query, mock_context, mode="merge", strict=True)
+
+        mock_import.assert_called_once_with(sync, [{"name": "Farbanje"}], 1, filename="svc.csv")
+        session.commit.assert_awaited_once()
+        query.edit_message_text.assert_awaited_once_with("Usluga dodato: 3")
+        assert "import_data" not in mock_context.user_data

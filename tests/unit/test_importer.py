@@ -958,3 +958,51 @@ class TestImportServiceRows:
         n = undo_import_services(session, log)
         assert n == 0
         session.delete.assert_not_called()
+
+
+class TestUndoImportBranching:
+    def test_undo_routes_to_promotions_via_sync_session(self):
+        from src.services.importer.execute import undo_import
+
+        log = MagicMock()
+        log.reverted_at = None
+        log.imported_promotion_ids = "[7]"
+        log.imported_service_ids = ""
+        log.imported_employee_ids = ""
+        session = MagicMock()
+        sync = MagicMock()
+        session.sync_session = sync
+        with patch("src.services.importer.execute.undo_import_promotions", return_value=1) as m:
+            n = undo_import(session, log)
+        assert n == 1
+        m.assert_called_once_with(sync, log)
+
+    def test_undo_routes_to_services_via_sync_session(self):
+        from src.services.importer.execute import undo_import
+
+        log = MagicMock()
+        log.reverted_at = None
+        log.imported_promotion_ids = ""
+        log.imported_service_ids = "[10]"
+        log.imported_employee_ids = ""
+        session = MagicMock()
+        sync = MagicMock()
+        session.sync_session = sync
+        with patch("src.services.importer.execute.undo_import_services", return_value=2) as m:
+            n = undo_import(session, log)
+        assert n == 2
+        m.assert_called_once_with(sync, log)
+
+    def test_undo_promotions_plain_session_falls_back_to_session(self):
+        from src.services.importer.execute import undo_import
+
+        log = MagicMock()
+        log.reverted_at = None
+        log.imported_promotion_ids = "[7]"
+        log.imported_service_ids = ""
+        log.imported_employee_ids = ""
+        session = MagicMock(spec=object)
+        with patch("src.services.importer.execute.undo_import_promotions", return_value=1) as m:
+            n = undo_import(session, log)
+        assert n == 1
+        m.assert_called_once_with(session, log)

@@ -51,6 +51,29 @@ async def _do_import(query, context, mode: str, strict: bool) -> None:
     rows = data["rows"]
     owner_id = data["owner_id"]
     filename = data["filename"]
+    etype = context.user_data.get("_import_type", "employees")
+
+    if etype == "promotions":
+        from src.services.importer import import_promotion_rows
+
+        async with sm() as session:
+            log = import_promotion_rows(session.sync_session, rows, owner_id, filename=filename)
+            await session.commit()
+        msg = f"Promocija dodato: {log.imported_promotions}"
+        await query.edit_message_text(msg)
+        context.user_data.pop("import_data", None)
+        return
+
+    if etype == "services":
+        from src.services.importer import import_service_rows
+
+        async with sm() as session:
+            log = import_service_rows(session.sync_session, rows, owner_id, filename=filename)
+            await session.commit()
+        msg = f"Usluga dodato: {log.imported_services}"
+        await query.edit_message_text(msg)
+        context.user_data.pop("import_data", None)
+        return
 
     from src.handlers.bulk_import import import_rows_async
 
