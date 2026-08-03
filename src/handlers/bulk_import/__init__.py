@@ -128,10 +128,12 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("Greska pri preuzimanju fajla. Pokusaj ponovo.")
         return
 
+    etype = context.user_data.get("_import_type", "employees")
+
     try:
         if is_csv:
             raw = parse_csv(content)
-            rows = normalize_employee_rows(raw)
+            rows = normalize_employee_rows(raw) if etype == "employees" else raw
         else:
             rows = parse_json(content)
     except ValueError as e:
@@ -141,8 +143,6 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if not rows:
         await update.message.reply_text("Fajl je prazan ili nema validnih redova.")
         return
-
-    etype = context.user_data.get("_import_type", "employees")
 
     if etype == "promotions":
         from src.services.importer import validate_promotion_rows

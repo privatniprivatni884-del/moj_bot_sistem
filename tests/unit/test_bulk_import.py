@@ -1576,6 +1576,47 @@ class TestHandleImportFileByType:
         assert "Pronadjeno 1 greske" in args
         assert "import_data" not in mock_context.user_data
 
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_handle_import_file_promotions_uses_real_validator(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        doc = MagicMock(spec=Document)
+        doc.file_name = "promo.csv"
+        file = AsyncMock()
+        file.download_as_bytearray.return_value = (
+            b"title,start_date,end_date,discount_type,discount_value,services\n"
+            b"Letnja,01.08.2027,31.08.2027,procenat,10,Sisanje"
+        )
+        doc.get_file = AsyncMock(return_value=file)
+        mock_update.message.document = doc
+        mock_context.user_data["_import_type"] = "promotions"
+
+        svc = MagicMock()
+        svc.name = "Sisanje"
+        session = AsyncMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [svc]
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.bulk_import import handle_import_file
+
+        await handle_import_file(mock_update, mock_context)
+
+        rows = mock_context.user_data["import_data"]["rows"]
+        assert len(rows) == 1
+        assert rows[0]["title"] == "Letnja"
+        assert rows[0]["discount_type"] == "percent"
+        assert rows[0]["services"] == ["Sisanje"]
+        mock_update.message.reply_text.assert_awaited_once()
+        args = mock_update.message.reply_text.call_args[0][0]
+        assert "Promocija: 1" in args
+
 
 class TestDoImportByType:
     @patch("src.handlers.bulk_import.load_config")
