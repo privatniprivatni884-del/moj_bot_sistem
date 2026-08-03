@@ -8,9 +8,11 @@ from telegram.ext import CallbackQueryHandler, CommandHandler
 
 from src.handlers.promotion import (
     cmd_promotion,
+    cmd_remove_promotion,
     handle_promo_callback,
     promotion_callback_handler,
     promotion_handler,
+    remove_promotion_handler,
 )
 from src.models.child import Promotion, PromotionService
 
@@ -66,7 +68,7 @@ def _mock_service_session(services=None, owner_id=1):
 
 class TestCmdPromotion:
     @patch("src.handlers.promotion.load_config")
-    async def test_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_remove_promotion_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = 999
         await cmd_promotion(mock_update, mock_context)
@@ -462,8 +464,146 @@ class TestGetPromoPriceForService:
         assert res is None
 
 
+class TestRemovePromotion:
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_update.effective_user.id = 999
+        await cmd_remove_promotion(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once()
+        assert "Samo vlasnik" in mock_update.message.reply_text.call_args[0][0]
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_remove_promotion(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greska: baza nije dostupna.")
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_owner_not_found_in_db(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        with patch(
+            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=None
+        ):
+            await cmd_remove_promotion(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greska: vlasnik nije pronadjen."
+        )
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_without_id_lists_promotions(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        promo = MagicMock()
+        promo.id = 1
+        promo.title = "Letnja"
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [promo]
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = []
+        with patch(
+            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+        ):
+            await cmd_remove_promotion(mock_update, mock_context)
+        text = mock_update.message.reply_text.call_args[0][0]
+        assert "Letnja" in text
+        assert "#1" in text
+        assert "/obrisi_promociju 1" in text
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_without_id_no_promotions(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = []
+        with patch(
+            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+        ):
+            await cmd_remove_promotion(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Nema promocija.")
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_invalid_id_replies_error(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        mock_context.args = ["abc"]
+        with patch(
+            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+        ):
+            await cmd_remove_promotion(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("ID mora biti broj.")
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_not_found_replies_error(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        promo = MagicMock()
+        promo.id = 42
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = ["42"]
+        with patch(
+            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+        ):
+            await cmd_remove_promotion(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Promocija #42 nije pronadjena."
+        )
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_remove_promotion_with_id_deletes_promotion_and_services(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        promo = MagicMock()
+        promo.id = 42
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = promo
+        session.execute = AsyncMock(return_value=result)
+        session.delete = AsyncMock()
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = ["42"]
+        with patch(
+            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+        ):
+            await cmd_remove_promotion(mock_update, mock_context)
+        session.delete.assert_called_once_with(promo)
+        session.commit.assert_awaited_once()
+        mock_update.message.reply_text.assert_awaited_once_with("Promocija #42 obrisana.")
+
+
 class TestHandlerTypes:
     def test_handler_types(self):
         assert isinstance(promotion_handler, CommandHandler)
         assert "promocija" in promotion_handler.commands
         assert isinstance(promotion_callback_handler, CallbackQueryHandler)
+        assert isinstance(remove_promotion_handler, CommandHandler)
+        assert "obrisi_promociju" in remove_promotion_handler.commands

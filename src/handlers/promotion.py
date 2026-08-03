@@ -81,6 +81,71 @@ def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     return cfg.bot.owner_id
 
 
+async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:
+    async with sm() as session:
+        result = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
+        owner = result.scalar_one_or_none()
+        return owner.id if owner else None
+
+
+async def cmd_remove_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user or user.id != _get_owner_id(context):
+        await update.message.reply_text("Samo vlasnik moze da koristi ovu komandu.")
+        return
+
+    sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Greska: baza nije dostupna.")
+        return
+
+    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    if not owner_id:
+        await update.message.reply_text("Greska: vlasnik nije pronadjen.")
+        return
+
+    if not context.args:
+        async with sm() as session:
+            result = await session.execute(
+                select(Promotion).where(Promotion.owner_id == owner_id).order_by(Promotion.start_date)
+            )
+            promos = result.scalars().all()
+        if not promos:
+            await update.message.reply_text("Nema promocija.")
+            return
+        lines = ["Promocije:", ""]
+        for p in promos:
+            lines.append(
+                f"#{p.id} — {p.title}\n"
+                f"   {p.start_date.strftime('%d.%m.%Y')} — {p.end_date.strftime('%d.%m.%Y')}\n"
+                f"   /obrisi_promociju {p.id}"
+            )
+        await update.message.reply_text("\n".join(lines))
+        return
+
+    try:
+        promo_id = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("ID mora biti broj.")
+        return
+
+    async with sm() as session:
+        result = await session.execute(
+            select(Promotion).where(Promotion.id == promo_id, Promotion.owner_id == owner_id)
+        )
+        promo = result.scalar_one_or_none()
+        if not promo:
+            await update.message.reply_text(f"Promocija #{promo_id} nije pronadjena.")
+            return
+        await session.execute(
+            PromotionService.__table__.delete().where(PromotionService.promotion_id == promo.id)
+        )
+        await session.delete(promo)
+        await session.commit()
+
+    await update.message.reply_text(f"Promocija #{promo_id} obrisana.")
+
+
 def _promo_state(context: ContextTypes.DEFAULT_TYPE) -> dict:
     return context.user_data.setdefault("promo", {})
 
@@ -306,3 +371,4 @@ async def _handle_promo_value_message(update: Update, context: ContextTypes.DEFA
 
 promotion_handler = CommandHandler("promocija", cmd_promotion)
 promotion_callback_handler = CallbackQueryHandler(handle_promo_callback, pattern=r"^promo_")
+remove_promotion_handler = CommandHandler("obrisi_promociju", cmd_remove_promotion)

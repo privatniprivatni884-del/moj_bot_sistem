@@ -75,7 +75,11 @@ from src.handlers.online_payment import (
     handle_online_payment_toggle,
     handle_payment_choice,
 )
-from src.handlers.promotion import promotion_callback_handler, promotion_handler
+from src.handlers.promotion import (
+    promotion_callback_handler,
+    promotion_handler,
+    remove_promotion_handler,
+)
 from src.handlers.report import daily_report_handler
 from src.handlers.schedule_override import (
     delete_override_handler,
@@ -150,6 +154,7 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(notify_clients_handler)
     app.add_handler(promotion_handler)
     app.add_handler(promotion_callback_handler)
+    app.add_handler(remove_promotion_handler)
     app.add_handler(non_working_day_handler)
     app.add_handler(CallbackQueryHandler(route_calendar_callback, pattern=r"^cal:"))
     app.add_handler(non_working_period_handler)
