@@ -80,6 +80,26 @@ def _create_child_tables(db_path):
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
         );
+        CREATE TABLE import_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            filename VARCHAR(500) NOT NULL DEFAULT '',
+            format VARCHAR(10) NOT NULL DEFAULT 'csv',
+            mode VARCHAR(20) NOT NULL DEFAULT 'merge',
+            strict_mode BOOLEAN NOT NULL DEFAULT 1,
+            status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            total_rows INTEGER NOT NULL DEFAULT 0,
+            imported_employees INTEGER NOT NULL DEFAULT 0,
+            imported_schedules INTEGER NOT NULL DEFAULT 0,
+            imported_services INTEGER NOT NULL DEFAULT 0,
+            imported_employee_ids TEXT NOT NULL DEFAULT '',
+            imported_schedule_ids TEXT NOT NULL DEFAULT '',
+            error_count INTEGER NOT NULL DEFAULT 0,
+            errors_json TEXT NOT NULL DEFAULT '',
+            reverted_at DATETIME,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
     """)
     conn.commit()
     conn.close()
@@ -211,3 +231,19 @@ class TestAlembicMigration:
         conn.close()
 
         assert "total_no_shows" in cols, "client_history should have total_no_shows column"
+
+    def test_import_logs_has_promotion_columns(self, tmp_db):
+        _create_child_tables(tmp_db)
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "head")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+        cur = conn.execute("PRAGMA table_info(import_logs)")
+        cols = {row[1] for row in cur.fetchall()}
+        conn.close()
+
+        assert "imported_promotions" in cols, "import_logs should have imported_promotions column"
+        assert "imported_promotion_ids" in cols, "import_logs should have imported_promotion_ids"
+        assert "imported_service_ids" in cols, "import_logs should have imported_service_ids"
