@@ -42,14 +42,14 @@ async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
 
     keyboard = [
-        [InlineKeyboardButton("CSV Template", callback_data="import_template_csv")],
-        [InlineKeyboardButton("JSON Template", callback_data="import_template_json")],
-        [InlineKeyboardButton("Uputstvo", callback_data="import_help")],
+        [InlineKeyboardButton("👥 Zaposleni i raspored", callback_data="import_type_employees")],
+        [InlineKeyboardButton("🎯 Promocije", callback_data="import_type_promotions")],
+        [InlineKeyboardButton("💼 Usluge", callback_data="import_type_services")],
+        [InlineKeyboardButton("📖 Uputstvo", callback_data="import_help")],
     ]
     await update.message.reply_text(
-        "Import zaposlenih i rasporeda\n\n"
-        "Posalji mi CSV ili JSON fajl sa podacima.\n"
-        "Ako nemas fajl, klikni dugme ispod da dobijes template.",
+        "📥 Import podataka\n\n"
+        "Izaberi sta zelis da uvezes. Dobicis template koji popunis i posaljes nazad.",
         reply_markup=InlineKeyboardMarkup(keyboard),
     )
 
@@ -57,6 +57,12 @@ async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
+
+    if query.data.startswith("import_type_"):
+        etype = query.data[len("import_type_") :]
+        context.user_data["_import_type"] = etype
+        await _send_template_csv(query.message, context, import_type=etype)
+        return
 
     if query.data == "import_template_csv":
         await _send_template_csv(query.message, context)

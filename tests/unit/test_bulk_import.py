@@ -61,6 +61,18 @@ class TestCmdImport:
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Import" in args
 
+    @patch("src.handlers.bulk_import.load_config")
+    async def test_cmd_import_shows_type_buttons(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        await cmd_import(mock_update, mock_context)
+        args, kwargs = mock_update.message.reply_text.call_args
+        kb = kwargs["reply_markup"]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        cbs = [b.callback_data for b in flat]
+        assert "import_type_employees" in cbs
+        assert "import_type_promotions" in cbs
+        assert "import_type_services" in cbs
+
 
 class TestCmdExport:
     @patch("src.handlers.bulk_import.load_config")
@@ -404,6 +416,23 @@ class TestHandleImportCallback:
         mock_query.answer.assert_awaited_once()
         mock_query.edit_message_text.assert_awaited_once_with("Import otkazan.")
         assert "import_data" not in mock_context.user_data
+
+    @patch("src.handlers.bulk_import.load_config")
+    async def test_import_type_callback_sets_type_and_sends_template(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query = mock_query
+        mock_query.data = "import_type_promotions"
+
+        with patch("src.handlers.bulk_import._send_template_csv", AsyncMock()) as mock_send:
+            from src.handlers.bulk_import import handle_import_callback
+
+            await handle_import_callback(mock_update, mock_context)
+        assert mock_context.user_data["_import_type"] == "promotions"
+        mock_send.assert_awaited_once_with(
+            mock_query.message, mock_context, import_type="promotions"
+        )
 
 
 class TestDoImport:
