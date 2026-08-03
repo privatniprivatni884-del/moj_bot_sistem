@@ -595,6 +595,9 @@ class TestRemovePromotion:
             "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
         ):
             await cmd_remove_promotion(mock_update, mock_context)
+        assert session.execute.await_count == 2
+        delete_stmt = session.execute.await_args_list[1].args[0]
+        assert "promotion_services" in str(delete_stmt)
         session.delete.assert_called_once_with(promo)
         session.commit.assert_awaited_once()
         mock_update.message.reply_text.assert_awaited_once_with("Promocija #42 obrisana.")
