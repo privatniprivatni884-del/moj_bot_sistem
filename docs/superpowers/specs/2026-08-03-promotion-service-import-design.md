@@ -44,10 +44,29 @@ postojećih promocija/usluga (isti format kao template) da se zatvori ciklus.
   - `import_type_promotions` — novi tok.
   - `import_type_services` — novi tok.
   - plus postojeće `import_template_csv/json`, `import_help`.
-- `context.user_data["_import_type"]` (već koristi `_dispatch_document`) dobija vrednost
-  `"employees"` (default) | `"promotions"` | `"services"`.
+- `context.user_data["_import_type"]` (čita ga `_dispatch_document`, default `"employees"`)
+  dobija vrednost `"employees"` | `"promotions"` | `"services"`.
+  **Napomena (otkriveno pri istraživanju): `_import_type` se trenutno NIGDE ne setuje** —
+  dugmad u `/import` meniju ne postoje. Ovo se menja: svako dugme tipa postavlja
+  `_import_type` i ODMAH šalje odgovarajući template (korisnička odluka: „dugme šalje
+  template i postavlja tip").
 - `_dispatch_document` već grana po `_import_type` — dodati grane za `promotions` i
   `services` pored postojećeg `appointments`.
+
+### 1b. CSV parser — generalizacija (otkriveno pri istraživanju)
+
+`src/services/importer/parse.py` `parse_csv` je trenutno čvrsto vezan za šemu zaposlenih
+(hardkodovane kolone `name/telegram_id/phone/day/start_time/end_time/services`). Ne može
+parsirati kolone promocija ni usluga. Rešenje (korisnička odluka: „generički parser +
+per-tip validator"):
+
+- `parse_csv(content) -> list[dict]` postaje GENERIČAN: vraća sirove kolone
+  (`{kolona: vrednost}`) iz `csv.DictReader`, bez mapiranja u šemu.
+- Svaki tip dobija svoj validator koji mapira generičke kolone u svoj model:
+  `validate_employee_rows` (postojeća logika), `validate_promotion_rows`,
+  `validate_service_rows`.
+- Postojeći zaposleni tok se prebacuje na generički parser + svoj validator, uz isti
+  ponašanje (nema regresije).
 
 ### 2. Template promocija (CSV + primer red)
 
@@ -95,6 +114,17 @@ PRIMER Šišanje,30,15
   services (imena zarezom, CSV-quoted).
 - Usluge export: name, duration_minutes, price.
 
+### 5b. `/obrisi_promociju` komanda (otkriveno: ne postoji brisanje promocija)
+
+- `Promotion` model nema komandu za brisanje — postoji samo kreiranje (wizard/import).
+  Dodati `/obrisi_promociju` (kao postojeće `/obrisi_usluga`):
+  - Bez argumenta → lista aktivnih promocija sa ID-evima (inline dugmad ili tekst), vlasnik
+    bira.
+  - Sa ID-em → briše `Promotion` + `PromotionService` redove, potvrda poruka.
+  - Owner-gated (`@require_owner` ili postojeći pattern).
+- Pokriva i ručne greške i zaokružuje „Samo dodaj" import (nema merge/replace).
+- Testovi: non-owner, bez ID-a (lista), sa ID-em (brisanje + kaskada usluga), nepostojeći ID.
+
 ### 6. Arhitektura
 
 - `src/handlers/bulk_import/`:
@@ -126,7 +156,11 @@ PRIMER Šišanje,30,15
 
 ## Napomene
 
-- Postojeći tok zaposlenih NIJE menjan u ponašanju — samo je proširen meni i dispatch.
-- Zarez u `services` ćeliji CSV se piše u navodnicima (`"Šišanje,Farbanje"`) — parser to
-  već podržava (csv modul).
+- Postojeći tok zaposlenih NIJE menjan u ponašanju — samo je proširen meni, dispatch i
+  parser (generički + per-tip validator, bez regresije).
+- Zarez u `services` ćeliji CSV se piše u navodnicima (`"Šišanje,Farbanje"`) — `csv.DictReader`
+  to već podržava; generički parser ga prosleđuje validatoru koji razbija po zarezu.
 - Nema novih Python zavisnosti.
+- `_import_type` se sada eksplicitno postavlja klikom na dugme tipa u `/import` meniju.
+- `/obrisi_promociju` je dodata komanda (nije bila deo prvobitnog obima, dodata iz
+  istraživanja).
