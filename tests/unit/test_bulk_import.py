@@ -89,6 +89,60 @@ class TestImportTemplates:
         assert "PRIMER" in out
 
 
+class TestSendTemplateCsv:
+    @pytest.mark.parametrize(
+        "import_type,expected_fname,expected_header",
+        [
+            (
+                "promotions",
+                "template_promotions.csv",
+                "title,start_date,end_date,discount_type,discount_value,services",
+            ),
+            ("services", "template_services.csv", "name,duration_minutes,price"),
+            ("employees", "template_import.csv", "name,telegram_id,phone,day,start_time,end_time,services"),
+        ],
+    )
+    async def test_sends_correct_template(
+        self, import_type, expected_fname, expected_header
+    ):
+        from src.handlers.bulk_import.templates import _send_template_csv
+
+        message = AsyncMock()
+        await _send_template_csv(message, MagicMock(), import_type=import_type)
+        message.reply_document.assert_awaited_once()
+        call_kwargs = message.reply_document.call_args.kwargs
+        assert call_kwargs["filename"] == expected_fname
+        content = call_kwargs["document"].read().decode("utf-8")
+        assert expected_header in content
+
+    async def test_promotions_template_contains_example_row(self):
+        from src.handlers.bulk_import.templates import _send_template_csv
+
+        message = AsyncMock()
+        await _send_template_csv(message, MagicMock(), import_type="promotions")
+        content = message.reply_document.call_args.kwargs["document"].read().decode("utf-8")
+        assert "PRIMER" in content
+
+    async def test_services_template_contains_example_row(self):
+        from src.handlers.bulk_import.templates import _send_template_csv
+
+        message = AsyncMock()
+        await _send_template_csv(message, MagicMock(), import_type="services")
+        content = message.reply_document.call_args.kwargs["document"].read().decode("utf-8")
+        assert "PRIMER" in content
+
+    async def test_defaults_to_employees_template(self):
+        from src.handlers.bulk_import.templates import _send_template_csv
+
+        message = AsyncMock()
+        await _send_template_csv(message, MagicMock())
+        message.reply_document.assert_awaited_once()
+        call_kwargs = message.reply_document.call_args.kwargs
+        assert call_kwargs["filename"] == "template_import.csv"
+        content = call_kwargs["document"].read().decode("utf-8")
+        assert "name,telegram_id,phone,day,start_time,end_time,services" in content
+
+
 class TestCmdTemplate:
     @patch("src.handlers.bulk_import.load_config")
     async def test_template_csv_sends_file(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -876,6 +930,97 @@ class TestCmdExportExtended:
         mock_update.message.reply_document.assert_awaited_once()
         call_kwargs = mock_update.message.reply_document.call_args.kwargs
         assert call_kwargs["filename"] == "export_employees.json"
+
+
+class TestCmdExportPromotionsServices:
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    @patch("src.handlers.bulk_import.export_promotions")
+    async def test_export_promotions_csv(
+        self, mock_export, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        mock_export.return_value = (
+            "title,start_date,end_date,discount_type,discount_value,services\n"
+            "PRIMER,01.08.2026,31.08.2026,procenat,10,Sisanje"
+        )
+        session = AsyncMock()
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = ["promotions"]
+
+        await cmd_export(mock_update, mock_context)
+        mock_export.assert_awaited_once_with(session, 1)
+        mock_update.message.reply_document.assert_awaited_once()
+        call_kwargs = mock_update.message.reply_document.call_args.kwargs
+        assert call_kwargs["filename"] == "export_promotions.csv"
+        content = call_kwargs["document"].read().decode("utf-8")
+        assert "title,start_date,end_date,discount_type,discount_value,services" in content
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    @patch("src.handlers.bulk_import.export_promotions")
+    async def test_export_promotions_empty(
+        self, mock_export, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        mock_export.return_value = ""
+        session = AsyncMock()
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = ["promotions"]
+
+        await cmd_export(mock_update, mock_context)
+        mock_export.assert_awaited_once_with(session, 1)
+        mock_update.message.reply_text.assert_awaited_once_with("Nema promocija za export.")
+        mock_update.message.reply_document.assert_not_called()
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    @patch("src.handlers.bulk_import.export_services")
+    async def test_export_services_csv(
+        self, mock_export, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        mock_export.return_value = "name,duration_minutes,price\nSisanje,30,15"
+        session = AsyncMock()
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = ["services"]
+
+        await cmd_export(mock_update, mock_context)
+        mock_export.assert_awaited_once_with(session, 1)
+        mock_update.message.reply_document.assert_awaited_once()
+        call_kwargs = mock_update.message.reply_document.call_args.kwargs
+        assert call_kwargs["filename"] == "export_services.csv"
+        content = call_kwargs["document"].read().decode("utf-8")
+        assert "name,duration_minutes,price" in content
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    @patch("src.handlers.bulk_import.export_services")
+    async def test_export_services_empty(
+        self, mock_export, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        mock_export.return_value = ""
+        session = AsyncMock()
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.args = ["services"]
+
+        await cmd_export(mock_update, mock_context)
+        mock_export.assert_awaited_once_with(session, 1)
+        mock_update.message.reply_text.assert_awaited_once_with("Nema usluga za export.")
+        mock_update.message.reply_document.assert_not_called()
 
 
 class TestCmdImportLogExtended:
