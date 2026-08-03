@@ -4,7 +4,7 @@ import builtins
 import importlib
 import json
 import sys
-from datetime import time
+from datetime import date, time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -22,6 +22,7 @@ from src.models.child import (
 )
 from src.services.importer import (
     export_employees,
+    import_promotion_rows,
     import_rows,
     import_rows_async,
     merge_employee_rows,
@@ -30,7 +31,9 @@ from src.services.importer import (
     parse_json,
     undo_import,
     undo_import_async,
+    undo_import_promotions,
     validate_import_rows,
+    validate_promotion_rows,
     validate_rows,
 )
 
@@ -680,3 +683,134 @@ class TestModuleFallback:
         assert mod.AsyncSession is None
         assert mod.async_sessionmaker is None
         self._restore_module(target)
+
+
+def _svc(name):
+    s = MagicMock()
+    s.name = name
+    return s
+
+
+class TestValidatePromotionRows:
+    def test_valid_row(self):
+        rows = [
+            {
+                "title": "Letnja akcija",
+                "start_date": "01.08.2026",
+                "end_date": "31.08.2026",
+                "discount_type": "procenat",
+                "discount_value": "10",
+                "services": "Šišanje, Farbanje",
+            }
+        ]
+        valid, errors = validate_promotion_rows(
+            rows, [_svc("Šišanje"), _svc("Farbanje")], today=date(2026, 7, 1)
+        )
+        assert errors == []
+        assert len(valid) == 1
+        assert valid[0]["discount_type"] == "percent"
+        assert valid[0]["discount_value"] == 10.0
+        assert valid[0]["start_date"] == date(2026, 8, 1)
+        assert valid[0]["services"] == ["Šišanje", "Farbanje"]
+
+    def test_english_discount_type_accepted(self):
+        rows = [
+            {
+                "title": "A",
+                "start_date": "2026-08-01",
+                "end_date": "2026-08-31",
+                "discount_type": "FIXED_PRICE",
+                "discount_value": "12",
+                "services": "Šišanje",
+            }
+        ]
+        valid, errors = validate_promotion_rows(
+            rows, [_svc("Šišanje")], today=date(2026, 7, 1)
+        )
+        assert errors == []
+        assert valid[0]["discount_type"] == "fixed_price"
+
+    def test_unknown_service_rejects(self):
+        rows = [
+            {
+                "title": "A",
+                "start_date": "01.08.2026",
+                "end_date": "31.08.2026",
+                "discount_type": "procenat",
+                "discount_value": "10",
+                "services": "Nepostojeća",
+            }
+        ]
+        valid, errors = validate_promotion_rows(
+            rows, [_svc("Šišanje")], today=date(2026, 7, 1)
+        )
+        assert len(errors) == 1
+        assert "Nepostojeća" in errors[0]["message"]
+
+    def test_invalid_discount_type(self):
+        rows = [
+            {
+                "title": "A",
+                "start_date": "01.08.2026",
+                "end_date": "31.08.2026",
+                "discount_type": "besplatno",
+                "discount_value": "10",
+                "services": "Šišanje",
+            }
+        ]
+        valid, errors = validate_promotion_rows(
+            rows, [_svc("Šišanje")], today=date(2026, 7, 1)
+        )
+        assert len(errors) == 1
+
+    def test_past_start_date_rejected(self):
+        rows = [
+            {
+                "title": "A",
+                "start_date": "01.01.2020",
+                "end_date": "31.01.2020",
+                "discount_type": "procenat",
+                "discount_value": "10",
+                "services": "Šišanje",
+            }
+        ]
+        valid, errors = validate_promotion_rows(
+            rows, [_svc("Šišanje")], today=date(2026, 7, 1)
+        )
+        assert len(errors) == 1
+
+
+class TestImportPromotionRows:
+    def test_imports_promotions_and_services(self):
+        from src.models.child import Promotion, PromotionService
+
+        owner = MagicMock()
+        owner.id = 1
+        svc = MagicMock()
+        svc.id = 10
+        svc.name = "Šišanje"
+        session = MagicMock()
+        session.execute.return_value.scalars.return_value.all.return_value = [svc]
+        rows = [
+            {
+                "title": "Letnja",
+                "start_date": date(2026, 8, 1),
+                "end_date": date(2026, 8, 31),
+                "discount_type": "percent",
+                "discount_value": 10.0,
+                "services": ["Šišanje"],
+            }
+        ]
+        log = import_promotion_rows(session, rows, owner.id, filename="promo.csv")
+        added = [a for a in session.add.call_args_list]
+        assert any(isinstance(a[0][0], Promotion) for a in added)
+        assert any(isinstance(a[0][0], PromotionService) for a in added)
+        assert log.imported_promotions == 1
+
+    def test_undo_deletes_promotions(self):
+        log = MagicMock()
+        log.imported_promotion_ids = "[7, 8]"
+        session = MagicMock()
+        n = undo_import_promotions(session, log)
+        assert n == 2
+        assert session.delete.call_count >= 2

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from datetime import date as _date
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -16,6 +18,29 @@ except ImportError:
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 ImportError = dict[str, Any]
+
+DISCOUNT_TYPES = {
+    "procenat": "percent",
+    "iznos": "amount",
+    "cena": "fixed_price",
+    "percent": "percent",
+    "amount": "amount",
+    "fixed_price": "fixed_price",
+}
+
+
+def _parse_date_any(val: str) -> _date | None:
+    val = (val or "").strip()
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(val, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _normalize_discount_type(val: str) -> str | None:
+    return DISCOUNT_TYPES.get((val or "").strip().lower())
 
 
 def _validate_time(val: str, field: str, row_idx: int) -> list[ImportError]:
@@ -156,3 +181,77 @@ async def validate_rows(
         )
         known = result.scalars().all()
     return validate_import_rows(rows, known)
+
+
+def validate_promotion_rows(
+    rows: list[dict[str, Any]],
+    known_services: list[Service],
+    today: _date | None = None,
+) -> tuple[list[dict[str, Any]], list[ImportError]]:
+    today = today or _date.today()
+    known_set = {s.name.strip().lower() for s in known_services}
+    all_errors: list[ImportError] = []
+    valid_rows: list[dict[str, Any]] = []
+
+    for idx, row in enumerate(rows):
+        row_num = idx + 1
+        errors: list[ImportError] = []
+
+        title = (row.get("title") or "").strip()
+        if not title:
+            errors.append({"row": row_num, "field": "title", "value": row.get("title", ""),
+                           "message": "Naslov je obavezan.", "hint": "Unesi naslov promocije."})
+
+        start = _parse_date_any(row.get("start_date", ""))
+        if start is None:
+            errors.append({"row": row_num, "field": "start_date", "value": row.get("start_date", ""),
+                           "message": "Neispravan datum početka.", "hint": "Format DD.MM.YYYY ili YYYY-MM-DD."})
+        elif start < today:
+            errors.append({"row": row_num, "field": "start_date", "value": row.get("start_date", ""),
+                           "message": "Početak promocije ne može biti u prošlosti."})
+
+        end = _parse_date_any(row.get("end_date", ""))
+        if end is None:
+            errors.append({"row": row_num, "field": "end_date", "value": row.get("end_date", ""),
+                           "message": "Neispravan datum kraja.", "hint": "Format DD.MM.YYYY ili YYYY-MM-DD."})
+        elif start is not None and end < start:
+            errors.append({"row": row_num, "field": "end_date", "value": row.get("end_date", ""),
+                           "message": "Kraj mora biti posle početka.", "hint": f"start={start}, end={end} — zameni vrednosti."})
+
+        d_type = _normalize_discount_type(row.get("discount_type", ""))
+        if d_type is None:
+            errors.append({"row": row_num, "field": "discount_type", "value": row.get("discount_type", ""),
+                           "message": "Nepoznat tip umanjenja.", "hint": "Dozvoljeno: procenat, iznos, cena (ili percent, amount, fixed_price)."})
+
+        try:
+            d_value = float((row.get("discount_value") or "").replace(",", "."))
+        except ValueError:
+            d_value = -1.0
+        if d_value < 0 or (d_type == "percent" and d_value > 100):
+            errors.append({"row": row_num, "field": "discount_value", "value": row.get("discount_value", ""),
+                           "message": "Neispravna vrednost umanjenja.", "hint": "Broj >= 0; za procenat 0-100."})
+
+        services_str = (row.get("services") or "").strip()
+        services = [s.strip() for s in services_str.split(",") if s.strip()] if services_str else []
+        if not services:
+            errors.append({"row": row_num, "field": "services", "value": services_str,
+                           "message": "Navedi bar jednu uslugu.", "hint": "Usluge razdvoji zarezom."})
+        for s in services:
+            if s.lower() not in known_set:
+                errors.append({"row": row_num, "field": "services", "value": s,
+                               "message": f"Usluga '{s}' ne postoji u ponudi.",
+                               "hint": "Proveri ponudu usluga."})
+
+        if errors:
+            all_errors.extend(errors)
+        else:
+            valid_rows.append({
+                "title": title,
+                "start_date": start,
+                "end_date": end,
+                "discount_type": d_type,
+                "discount_value": round(d_value, 2),
+                "services": services,
+            })
+
+    return valid_rows, all_errors
