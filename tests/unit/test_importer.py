@@ -25,6 +25,7 @@ from src.services.importer import (
     import_rows,
     import_rows_async,
     merge_employee_rows,
+    normalize_employee_rows,
     parse_csv,
     parse_json,
     undo_import,
@@ -137,19 +138,42 @@ JSON_MISSING_NAME = json.dumps(
 
 
 class TestParseCSV:
-    def test_parse_valid_csv(self):
+    def test_parse_valid_csv_generic(self):
         rows = parse_csv(CSV_VALID)
         assert len(rows) == 3
         assert rows[0]["name"] == "Marko"
-        assert rows[0]["day"] == 0
-        assert rows[0]["start_time"] == "09:00"
-        assert rows[0]["services"] == ["šišanje"]
-        assert rows[1]["name"] == "Marko"
-        assert rows[1]["day"] == 1
+        # generican parser: services ostaje string, day ostaje string
+        assert rows[0]["services"] == "šišanje"
+        assert rows[0]["day"] == "0"
 
     def test_parse_csv_empty(self):
         rows = parse_csv("name,telegram_id,phone,day,start_time,end_time,services")
         assert rows == []
+
+
+class TestNormalizeEmployeeRows:
+    def test_normalizes_employee_schema(self):
+        raw = [
+            {
+                "name": "Marko",
+                "telegram_id": "",
+                "phone": "",
+                "day": "0",
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "services": "šišanje,farbanje",
+            }
+        ]
+        rows = normalize_employee_rows(raw)
+        assert rows[0]["name"] == "Marko"
+        assert rows[0]["day"] == 0
+        assert rows[0]["services"] == ["šišanje", "farbanje"]
+
+    def test_normalizes_empty_services_to_list(self):
+        raw = [{"name": "Jelena", "services": "", "day": ""}]
+        rows = normalize_employee_rows(raw)
+        assert rows[0]["services"] == []
+        assert rows[0]["day"] == ""
 
 
 class TestParseJSON:
@@ -212,37 +236,37 @@ class TestMergeEmployeeRows:
 
 class TestValidateImportRows:
     def test_valid_rows_pass(self, session, services):
-        rows = parse_csv(CSV_VALID)
+        rows = normalize_employee_rows(parse_csv(CSV_VALID))
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) == 0
         assert len(valid) == 3
 
     def test_missing_name(self, session, services):
-        rows = parse_csv(CSV_MISSING_NAME)
+        rows = normalize_employee_rows(parse_csv(CSV_MISSING_NAME))
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) >= 1
         assert any("Ime je obavezno" in e["message"] for e in errors)
 
     def test_invalid_day(self, session, services):
-        rows = parse_csv(CSV_INVALID_DAY)
+        rows = normalize_employee_rows(parse_csv(CSV_INVALID_DAY))
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) >= 1
         assert any("0-6" in e["message"] for e in errors)
 
     def test_invalid_time(self, session, services):
-        rows = parse_csv(CSV_INVALID_TIME)
+        rows = normalize_employee_rows(parse_csv(CSV_INVALID_TIME))
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) >= 1
         assert any("HH:MM" in e["message"] for e in errors)
 
     def test_end_before_start(self, session, services):
-        rows = parse_csv(CSV_END_BEFORE_START)
+        rows = normalize_employee_rows(parse_csv(CSV_END_BEFORE_START))
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) >= 1
         assert any("posle" in e["message"] for e in errors)
 
     def test_invalid_telegram_id(self, session, services):
-        rows = parse_csv(CSV_INVALID_TG_ID)
+        rows = normalize_employee_rows(parse_csv(CSV_INVALID_TG_ID))
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) >= 1
         assert any("broj" in e["message"] for e in errors)
@@ -531,7 +555,7 @@ class TestValidateImportRowsExtended:
 Marko,,,abc,09:00,17:00,šišanje"""
 
     def test_day_not_int(self, session, services):
-        rows = parse_csv(self.CSV_DAY_NOT_INT)
+        rows = normalize_employee_rows(parse_csv(self.CSV_DAY_NOT_INT))
         valid, errors = validate_import_rows(rows, services)
         assert len(errors) >= 1
         assert any("broj" in e["message"] for e in errors)

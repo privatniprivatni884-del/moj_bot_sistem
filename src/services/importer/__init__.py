@@ -8,7 +8,7 @@ from src.services.importer.execute import (
     undo_import,
     undo_import_async,
 )
-from src.services.importer.parse import parse_csv, parse_json
+from src.services.importer.parse import normalize_employee_rows, parse_csv, parse_json
 from src.services.importer.validate import validate_import_rows, validate_rows
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "import_rows",
     "import_rows_async",
     "merge_employee_rows",
+    "normalize_employee_rows",
     "parse_csv",
     "parse_json",
     "undo_import",

@@ -11,21 +11,44 @@ def parse_csv(content: str) -> list[dict[str, Any]]:
     rows = []
     for row in reader:
         cleaned = {k.strip(): v.strip() if v else "" for k, v in row.items() if k is not None}
-        day_str = cleaned.get("day", "").strip()
-        services_str = cleaned.get("services", "").strip()
-        parsed = {
-            "name": cleaned.get("name", "").strip(),
-            "telegram_id": cleaned.get("telegram_id", "").strip() or None,
-            "phone": cleaned.get("phone", "").strip(),
-            "day": int(day_str) if day_str.isdigit() else day_str,
-            "start_time": cleaned.get("start_time", "").strip(),
-            "end_time": cleaned.get("end_time", "").strip(),
-            "services": [s.strip() for s in services_str.split(",") if s.strip()]
-            if services_str
-            else [],
-        }
-        rows.append(parsed)
+        rows.append(cleaned)
     return rows
+
+
+def normalize_employee_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    normalized = []
+    for row in rows:
+        day_val = row.get("day")
+        if isinstance(day_val, str):
+            day_str = day_val.strip()
+        elif isinstance(day_val, int):
+            day_str = day_val
+        else:
+            day_str = ""
+        services_val = row.get("services") or ""
+        if isinstance(services_val, str):
+            services_str = services_val.strip()
+            services = (
+                [s.strip() for s in services_str.split(",") if s.strip()]
+                if services_str
+                else []
+            )
+        elif isinstance(services_val, list):
+            services = [s.strip() if isinstance(s, str) else s for s in services_val]
+        else:
+            services = []
+        normalized.append(
+            {
+                "name": (row.get("name") or "").strip(),
+                "telegram_id": (row.get("telegram_id") or "").strip() or None,
+                "phone": (row.get("phone") or "").strip(),
+                "day": int(day_str) if isinstance(day_str, str) and day_str.isdigit() else day_str,
+                "start_time": (row.get("start_time") or "").strip(),
+                "end_time": (row.get("end_time") or "").strip(),
+                "services": services,
+            }
+        )
+    return normalized
 
 
 def parse_json(content: str) -> list[dict[str, Any]]:

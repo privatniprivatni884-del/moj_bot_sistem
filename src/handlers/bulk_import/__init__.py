@@ -20,6 +20,7 @@ from src.handlers.bulk_import.templates import _send_template_csv, _send_templat
 from src.models.child import Employee, EmployeeSchedule, EmployeeService, ImportLog, Service
 from src.services.importer import (
     import_rows_async,  # noqa: F401
+    normalize_employee_rows,
     parse_csv,
     parse_json,
     undo_import_async,
@@ -121,7 +122,8 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     try:
         if is_csv:
-            rows = parse_csv(content)
+            raw = parse_csv(content)
+            rows = normalize_employee_rows(raw)
         else:
             rows = parse_json(content)
     except ValueError as e:
