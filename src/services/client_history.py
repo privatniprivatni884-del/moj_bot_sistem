@@ -118,7 +118,7 @@ async def update_client_history(
         )
         ch = result.scalar_one_or_none()
 
-    now = now_aware()
+    now = now_aware().replace(tzinfo=None)
 
     if ch:
         ch.total_visits += 1

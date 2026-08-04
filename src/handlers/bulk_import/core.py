@@ -57,7 +57,7 @@ async def _do_import(query, context, mode: str, strict: bool) -> None:
         from src.services.importer import import_promotion_rows
 
         async with sm() as session:
-            log = import_promotion_rows(session.sync_session, rows, owner_id, filename=filename)
+            log = await session.run_sync(import_promotion_rows, rows, owner_id, filename=filename)
             await session.commit()
         msg = f"Promocija dodato: {log.imported_promotions}"
         await query.edit_message_text(msg)
@@ -68,7 +68,7 @@ async def _do_import(query, context, mode: str, strict: bool) -> None:
         from src.services.importer import import_service_rows
 
         async with sm() as session:
-            log = import_service_rows(session.sync_session, rows, owner_id, filename=filename)
+            log = await session.run_sync(import_service_rows, rows, owner_id, filename=filename)
             await session.commit()
         msg = f"Usluga dodato: {log.imported_services}"
         await query.edit_message_text(msg)

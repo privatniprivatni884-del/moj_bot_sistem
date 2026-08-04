@@ -62,7 +62,9 @@ class TestCmdImport:
         assert "Import" in args
 
     @patch("src.handlers.bulk_import.load_config")
-    async def test_cmd_import_shows_type_buttons(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_cmd_import_shows_type_buttons(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
         mock_load.return_value = mock_cfg
         await cmd_import(mock_update, mock_context)
         args, kwargs = mock_update.message.reply_text.call_args
@@ -111,12 +113,14 @@ class TestSendTemplateCsv:
                 "title,start_date,end_date,discount_type,discount_value,services",
             ),
             ("services", "template_services.csv", "name,duration_minutes,price"),
-            ("employees", "template_import.csv", "name,telegram_id,phone,day,start_time,end_time,services"),
+            (
+                "employees",
+                "template_import.csv",
+                "name,telegram_id,phone,day,start_time,end_time,services",
+            ),
         ],
     )
-    async def test_sends_correct_template(
-        self, import_type, expected_fname, expected_header
-    ):
+    async def test_sends_correct_template(self, import_type, expected_fname, expected_header):
         from src.handlers.bulk_import.templates import _send_template_csv
 
         message = AsyncMock()
@@ -1480,9 +1484,7 @@ class TestHandleImportFileByType:
         sm.return_value.__aenter__.return_value = session
         mock_context.bot_data["_sessionmaker"] = sm
 
-        with patch(
-            "src.services.importer.validate_promotion_rows", return_value=([{}], [])
-        ):
+        with patch("src.services.importer.validate_promotion_rows", return_value=([{}], [])):
             from src.handlers.bulk_import import handle_import_file
 
             await handle_import_file(mock_update, mock_context)
@@ -1633,19 +1635,20 @@ class TestDoImportByType:
         session = AsyncMock()
         session.__aenter__.return_value = session
         session.commit = AsyncMock()
-        sync = MagicMock()
-        session.sync_session = sync
+        log = MagicMock()
+        log.imported_promotions = 2
+        session.run_sync = AsyncMock(return_value=log)
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
-        log = MagicMock()
-        log.imported_promotions = 2
         with patch("src.services.importer.import_promotion_rows", return_value=log) as mock_import:
             from src.handlers.bulk_import import _do_import
 
             await _do_import(query, mock_context, mode="merge", strict=True)
 
-        mock_import.assert_called_once_with(sync, [{"title": "Letnja"}], 1, filename="promo.csv")
+        session.run_sync.assert_awaited_once_with(
+            mock_import, [{"title": "Letnja"}], 1, filename="promo.csv"
+        )
         session.commit.assert_awaited_once()
         query.edit_message_text.assert_awaited_once_with("Promocija dodato: 2")
         assert "import_data" not in mock_context.user_data
@@ -1664,19 +1667,20 @@ class TestDoImportByType:
         session = AsyncMock()
         session.__aenter__.return_value = session
         session.commit = AsyncMock()
-        sync = MagicMock()
-        session.sync_session = sync
+        log = MagicMock()
+        log.imported_services = 3
+        session.run_sync = AsyncMock(return_value=log)
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
-        log = MagicMock()
-        log.imported_services = 3
         with patch("src.services.importer.import_service_rows", return_value=log) as mock_import:
             from src.handlers.bulk_import import _do_import
 
             await _do_import(query, mock_context, mode="merge", strict=True)
 
-        mock_import.assert_called_once_with(sync, [{"name": "Farbanje"}], 1, filename="svc.csv")
+        session.run_sync.assert_awaited_once_with(
+            mock_import, [{"name": "Farbanje"}], 1, filename="svc.csv"
+        )
         session.commit.assert_awaited_once()
         query.edit_message_text.assert_awaited_once_with("Usluga dodato: 3")
         assert "import_data" not in mock_context.user_data

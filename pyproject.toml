@@ -43,6 +43,9 @@ ignore = ["E501"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+markers = [
+    "e2e: E2E smoke test koji zahteva pravu bazu (Postgres)",
+]
 
 [dependency-groups]
 dev = [
