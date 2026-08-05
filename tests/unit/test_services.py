@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from telegram import Message, Update, User
 
-from src.handlers.services import cmd_add_service, cmd_remove_service
+from src.handlers.services import cmd_add_service, cmd_list_services, cmd_remove_service
 from src.models.child import UnmetDemand
 
 
@@ -247,3 +247,79 @@ class TestCmdRemoveService:
 
         await cmd_remove_service(update, context)
         update.message.reply_text.assert_awaited_once_with("Usluga nije pronađena.")
+
+
+class TestCmdListServices:
+    async def test_rejects_non_owner(self):
+        update, context = _make_update(user_id=999, text="/lista_usluga", args=[])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_list_services(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
+    async def test_no_db(self):
+        update, context = _make_update(user_id=5718409587, text="/lista_usluga", args=[])
+        context.bot_data["_sessionmaker"] = None
+        await cmd_list_services(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
+
+    async def test_owner_not_found(self):
+        owner_r = MagicMock()
+        owner_r.scalar_one_or_none.return_value = None
+        cm1, _ = _make_session(owner_r)
+        sm = MagicMock()
+        sm.side_effect = [cm1]
+        update, context = _make_update(user_id=5718409587, text="/lista_usluga", args=[])
+        context.bot_data["_sessionmaker"] = sm
+        await cmd_list_services(update, context)
+        update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen u bazi."
+        )
+
+    async def test_shows_empty_message(self):
+        owner_r = _make_owner_result(1)
+        svcs_r = MagicMock()
+        svcs_r.scalars.return_value.all.return_value = []
+
+        cm1, _ = _make_session(owner_r)
+        cm2, _ = _make_session(svcs_r)
+
+        sm = MagicMock()
+        sm.side_effect = [cm1, cm2]
+
+        update, context = _make_update(user_id=5718409587, text="/lista_usluga", args=[])
+        context.bot_data["_sessionmaker"] = sm
+
+        await cmd_list_services(update, context)
+        update.message.reply_text.assert_awaited_once_with("Nema aktivnih usluga.")
+
+    async def test_lists_services(self):
+        owner_r = _make_owner_result(1)
+
+        svc = MagicMock()
+        svc.id = 3
+        svc.name = "Šišanje"
+        svc.duration_minutes = 30
+        svc.price = 15.0
+        svcs_r = MagicMock()
+        svcs_r.scalars.return_value.all.return_value = [svc]
+
+        cm1, _ = _make_session(owner_r)
+        cm2, _ = _make_session(svcs_r)
+
+        sm = MagicMock()
+        sm.side_effect = [cm1, cm2]
+
+        update, context = _make_update(user_id=5718409587, text="/lista_usluga", args=[])
+        context.bot_data["_sessionmaker"] = sm
+
+        await cmd_list_services(update, context)
+        msg = update.message.reply_text.call_args[0][0]
+        assert "Aktivne usluge" in msg
+        assert "Šišanje" in msg
+        assert "ID: 3" in msg
+        assert "30 min" in msg
+        assert "15.00" in msg

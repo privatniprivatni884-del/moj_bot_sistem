@@ -115,6 +115,40 @@ async def _run_smoke() -> tuple[list[tuple[str, bool]], int, int]:
         svc = r.scalar_one_or_none()
         check("usluga TestE2E u DB", svc is not None and svc.price == 25.0)
 
+    # --- /lista_usluga ---
+    from src.handlers.services import cmd_list_services
+
+    upd = _make_update(text="/lista_usluga")
+    ctx = _make_context(bot_data)
+    await cmd_list_services(upd, ctx)
+    txt = upd.message.reply_text.call_args[0][0] if upd.message.reply_text.call_args else ""
+    check("lista_usluga prikazuje TestE2E", "TestE2E" in txt and "Aktivne usluge" in txt, txt[:60])
+
+    # --- /radni_dan pokrece kalendar ---
+    from src.handlers.schedule_override import cmd_working_day
+
+    upd = _make_update(text="/radni_dan")
+    ctx = _make_context(bot_data)
+    ctx.args = []
+    await cmd_working_day(upd, ctx)
+    check("radni_dan pokrece kalendar", ctx.user_data.get("calendar_action") == "working_day")
+
+    # --- /neradni_period pokrece range kalendar ---
+    from src.handlers.schedule_override import cmd_non_working_period
+
+    upd = _make_update(text="/neradni_period")
+    ctx = _make_context(bot_data)
+    ctx.args = []
+    await cmd_non_working_period(upd, ctx)
+    cal_state = (ctx.user_data.get("calendar") or {}).get(ctx.user_data.get("calendar_token"))
+    check(
+        "neradni_period range kalendar",
+        ctx.user_data.get("calendar_action") == "non_working_period"
+        and cal_state is not None
+        and cal_state["mode"] == "range"
+        and cal_state["max_days"] == 2,
+    )
+
     # --- /import meni ---
     from src.handlers.bulk_import import cmd_import
 

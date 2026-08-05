@@ -223,6 +223,7 @@ class TestOwnerMenuTexts:
         context = MagicMock()
         await show_owner_services_menu(update_msg, context)
         text = update_msg.message.reply_text.call_args[0][0]
+        assert "/lista_usluga" in text
         assert "/dodaj_usluga" in text
         assert "/obrisi_usluga" in text
 

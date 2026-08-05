@@ -7,6 +7,10 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.handlers.schedule_override import (
+    _handle_override_detail,
+    _handle_override_text_list,
+    _handle_period_pick,
+    _handle_working_day_pick,
     cmd_delete_override,
     cmd_list_overrides,
     cmd_modify_day,
@@ -14,6 +18,7 @@ from src.handlers.schedule_override import (
     cmd_non_working_period,
     cmd_working_day,
     delete_override_handler,
+    handle_schedule_time_input,
     list_overrides_handler,
     modify_day_handler,
     non_working_day_handler,
@@ -228,14 +233,16 @@ class TestListOverrides:
             await cmd_list_overrides(update, self.ctx_no_ov)
         update.message.reply_text.assert_awaited_once_with("Nema definisanih izuzetaka rasporeda.")
 
-    async def test_shows_overrides(self):
+    async def test_shows_overrides_calendar(self):
         update = _make_update()
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg_ov), patch("src.decorators.owner_check.load_config", return_value=self.cfg_ov):
             await cmd_list_overrides(update, self.ctx_ov)
-        text = update.message.reply_text.call_args[0][0]
-        assert "15.08.2026" in text
-        assert "NE RADI" in text
-        assert "praznik" in text
+        args, kwargs = update.message.reply_text.call_args
+        assert "izaberite dan" in args[0]
+        kb = kwargs["reply_markup"]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        assert any("🔴" in b.text and "15" in b.text for b in flat)
+        assert any("📋 Tekst lista" in b.text for b in flat)
 
 
 class TestDeleteOverride:
@@ -614,9 +621,10 @@ class TestListOverridesBranching:
         _, ctx = _make_context(session)
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_list_overrides(update, ctx)
-        text = update.message.reply_text.call_args[0][0]
-        assert "08:00" in text
-        assert "13:00" in text
+        args, kwargs = update.message.reply_text.call_args
+        kb = kwargs["reply_markup"]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        assert any("🟢" in b.text and "15" in b.text for b in flat)
 
 
 class TestParseDate:
@@ -659,3 +667,250 @@ class TestGetOwnerDbId:
         sm = MagicMock(return_value=session)
         owner_id = await _get_owner_db_id(sm, 123)
         assert owner_id is None
+
+
+class TestNonWorkingPeriodCalendarFlow:
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        self.session = _make_session(None)
+        self.cfg, self.ctx = _make_context(self.session)
+        self.ctx.user_data = {}
+
+    async def test_opens_range_calendar_without_args(self):
+        update = _make_update()
+        self.ctx.args = []
+        with patch(
+            "src.handlers.schedule_override.start_calendar",
+            new_callable=AsyncMock,
+            create=True,
+        ) as start_mock, patch(
+            "src.handlers.schedule_override.load_config", return_value=self.cfg
+        ), patch(
+            "src.decorators.owner_check.load_config", return_value=self.cfg
+        ):
+            await cmd_non_working_period(update, self.ctx)
+        start_mock.assert_awaited_once()
+        kwargs = start_mock.call_args.kwargs
+        assert kwargs["mode"] == "range"
+        assert kwargs["min_days"] == 2
+        assert kwargs["max_days"] == 2
+        assert self.ctx.user_data["calendar_action"] == "non_working_period"
+
+    async def test_handle_period_pick_creates_overrides(self):
+        update = MagicMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.effective_user.id = 1
+        self.ctx.user_data = {
+            "calendar_action": "non_working_period",
+            "calendar_result": [date(2026, 8, 15), date(2026, 8, 17)],
+        }
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            await _handle_period_pick(update, self.ctx)
+        assert self.session.add.call_count >= 3
+        text = update.callback_query.edit_message_text.call_args[0][0]
+        assert "15.08.2026" in text
+        assert "17.08.2026" in text
+
+    async def test_handle_period_pick_cancelled(self):
+        update = MagicMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.effective_user.id = 1
+        self.ctx.user_data = {"calendar_result": None}
+        await _handle_period_pick(update, self.ctx)
+        update.callback_query.edit_message_text.assert_awaited_once_with("Otkazano.")
+
+    async def test_handle_period_pick_no_db(self):
+        update = MagicMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.effective_user.id = 1
+        self.ctx.user_data = {
+            "calendar_result": [date(2026, 8, 15), date(2026, 8, 17)]
+        }
+        self.ctx.bot_data.pop("_sessionmaker", None)
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            await _handle_period_pick(update, self.ctx)
+        update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Greška: baza nije dostupna."
+        )
+
+
+class TestWorkingDayCalendarFlow:
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        self.session = _make_session(None)
+        self.cfg, self.ctx = _make_context(self.session)
+        self.ctx.user_data = {}
+
+    async def test_opens_calendar_without_args(self):
+        update = _make_update()
+        self.ctx.args = []
+        with patch(
+            "src.handlers.schedule_override.start_calendar",
+            new_callable=AsyncMock,
+            create=True,
+        ) as start_mock, patch(
+            "src.handlers.schedule_override.load_config", return_value=self.cfg
+        ), patch(
+            "src.decorators.owner_check.load_config", return_value=self.cfg
+        ):
+            await cmd_working_day(update, self.ctx)
+        start_mock.assert_awaited_once()
+        kwargs = start_mock.call_args.kwargs
+        assert kwargs["mode"] == "single"
+        assert kwargs["min_days"] == 1
+        assert self.ctx.user_data["calendar_action"] == "working_day"
+
+    async def test_handle_working_day_pick_sets_time_prompt(self):
+        update = MagicMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.effective_user.id = 1
+        self.ctx.user_data = {
+            "calendar_action": "working_day",
+            "calendar_result": [date(2026, 8, 15)],
+        }
+        await _handle_working_day_pick(update, self.ctx)
+        text = update.callback_query.edit_message_text.call_args[0][0]
+        assert "15.08.2026" in text
+        assert "10:00 15:00" in text
+        assert self.ctx.user_data["_wd_pending_date"] == date(2026, 8, 15)
+        assert self.ctx.user_data["_await_schedule_input"] == "working_day_time"
+
+    async def test_handle_working_day_pick_cancelled(self):
+        update = MagicMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.effective_user.id = 1
+        self.ctx.user_data = {"calendar_result": None}
+        await _handle_working_day_pick(update, self.ctx)
+        update.callback_query.edit_message_text.assert_awaited_once_with("Otkazano.")
+
+    async def test_schedule_time_input_creates_working_day(self):
+        update = _make_update()
+        update.message.text = "10:00 15:00"
+        self.ctx.user_data = {
+            "_await_schedule_input": "working_day_time",
+            "_wd_pending_date": date(2026, 8, 15),
+        }
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            result = await handle_schedule_time_input(update, self.ctx)
+        assert result is True
+        self.session.add.assert_called_once()
+        text = update.message.reply_text.call_args[0][0]
+        assert "radni dan" in text
+        assert "_await_schedule_input" not in self.ctx.user_data
+
+    async def test_schedule_time_input_invalid_format(self):
+        update = _make_update()
+        update.message.text = "10:00"
+        self.ctx.user_data = {
+            "_await_schedule_input": "working_day_time",
+            "_wd_pending_date": date(2026, 8, 15),
+        }
+        result = await handle_schedule_time_input(update, self.ctx)
+        assert result is True
+        text = update.message.reply_text.call_args[0][0]
+        assert "Neispravan format vremena" in text
+
+    async def test_schedule_time_input_start_after_end(self):
+        update = _make_update()
+        update.message.text = "15:00 10:00"
+        self.ctx.user_data = {
+            "_await_schedule_input": "working_day_time",
+            "_wd_pending_date": date(2026, 8, 15),
+        }
+        result = await handle_schedule_time_input(update, self.ctx)
+        assert result is True
+        update.message.reply_text.assert_awaited_once_with("Početak mora biti pre kraja.")
+
+    async def test_schedule_time_input_inactive_returns_false(self):
+        update = _make_update()
+        update.message.text = "10:00 15:00"
+        self.ctx.user_data = {}
+        result = await handle_schedule_time_input(update, self.ctx)
+        assert result is False
+
+    async def test_schedule_time_input_no_db(self):
+        update = _make_update()
+        update.message.text = "10:00 15:00"
+        self.ctx.user_data = {
+            "_await_schedule_input": "working_day_time",
+            "_wd_pending_date": date(2026, 8, 15),
+        }
+        self.ctx.bot_data.pop("_sessionmaker", None)
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            result = await handle_schedule_time_input(update, self.ctx)
+        assert result is True
+        update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
+
+
+class TestListOverridesViewActions:
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        self.cfg, self.ctx = _make_context(_make_session(None))
+        self.ctx.user_data = {"calview_token": "tok"}
+
+    def _make_update(self):
+        update = MagicMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.callback_query.answer = AsyncMock()
+        update.effective_user.id = 123
+        return update
+
+    async def test_detail_closed_day(self):
+        mock_ov = MagicMock()
+        mock_ov.override_date = date(2026, 8, 15)
+        mock_ov.is_closed = True
+        mock_ov.reason = "praznik"
+        session = _make_session([mock_ov])
+        _, ctx = _make_context(session)
+        ctx.user_data = {"calview_token": "tok"}
+        update = self._make_update()
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            await _handle_override_detail(update, ctx, "2026-08-15")
+        text = update.callback_query.edit_message_text.call_args[0][0]
+        assert "NE RADI" in text
+        assert "praznik" in text
+        flat = [
+            b for row in update.callback_query.edit_message_text.call_args[1]["reply_markup"].inline_keyboard for b in row
+        ]
+        assert any("Nazad" in b.text for b in flat)
+
+    async def test_detail_open_day(self):
+        mock_ov = MagicMock()
+        mock_ov.override_date = date(2026, 8, 15)
+        mock_ov.is_closed = False
+        mock_ov.start_time = MagicMock()
+        mock_ov.start_time.strftime.return_value = "08:00"
+        mock_ov.end_time = MagicMock()
+        mock_ov.end_time.strftime.return_value = "13:00"
+        session = _make_session([mock_ov])
+        _, ctx = _make_context(session)
+        ctx.user_data = {"calview_token": "tok"}
+        update = self._make_update()
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            await _handle_override_detail(update, ctx, "2026-08-15")
+        text = update.callback_query.edit_message_text.call_args[0][0]
+        assert "08:00" in text
+        assert "13:00" in text
+
+    async def test_detail_no_override(self):
+        update = self._make_update()
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            await _handle_override_detail(update, self.ctx, "2026-08-20")
+        text = update.callback_query.edit_message_text.call_args[0][0]
+        assert "Nema izuzetka" in text
+
+    async def test_text_list_shows_overrides(self):
+        mock_ov = MagicMock()
+        mock_ov.override_date = date(2026, 8, 15)
+        mock_ov.is_closed = True
+        mock_ov.reason = "praznik"
+        session = _make_session([mock_ov])
+        _, ctx = _make_context(session)
+        ctx.user_data = {"calview_token": "tok"}
+        update = self._make_update()
+        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
+            await _handle_override_text_list(update, ctx)
+        text = update.callback_query.edit_message_text.call_args[0][0]
+        assert "15.08.2026" in text
+        assert "NE RADI" in text
+        assert "praznik" in text

@@ -25,7 +25,7 @@ def _month_title(year: int, month: int) -> str:
 
 
 def _build_month_view(
-    year: int, month: int, selected: set[date]
+    year: int, month: int, selected: set[date], marks: dict[date, str] | None = None
 ) -> tuple[list[list[InlineKeyboardButton]], str]:
     cal = calendar.Calendar(firstweekday=0)  # ponedeljak prvi
     rows: list[list[InlineKeyboardButton]] = [
@@ -48,7 +48,10 @@ def _build_month_view(
                 row.append(InlineKeyboardButton(" ", callback_data="cal:noop"))
                 continue
             d = date(year, month, day_num)
-            mark = "✅ " if d in selected else ""
+            if marks and d in marks:
+                mark = f"{marks[d]} "
+            else:
+                mark = "✅ " if d in selected else ""
             row.append(
                 InlineKeyboardButton(
                     f"{mark}{day_num}", callback_data=f"cal:T:day:{d.isoformat()}"
@@ -182,10 +185,136 @@ async def route_calendar_callback(update: Update, context: ContextTypes.DEFAULT_
         from src.handlers.schedule_override import _handle_calendar_pick
 
         await _handle_calendar_pick(update, context)
+    elif action == "non_working_period":
+        from src.handlers.schedule_override import _handle_period_pick
+
+        await _handle_period_pick(update, context)
+    elif action == "working_day":
+        from src.handlers.schedule_override import _handle_working_day_pick
+
+        await _handle_working_day_pick(update, context)
     elif action == "promo_period":
         from src.handlers.promotion import _pick_promo_period
 
         await _pick_promo_period(update, context)
+
+
+async def start_view_calendar(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    title: str = "Kalendar:",
+    marked: dict[date, str] | None = None,
+) -> None:
+    token = secrets.token_hex(4)
+    today = date.today()
+    state = {
+        "title": title,
+        "marked": marked or {},
+        "year": today.year,
+        "month": today.month,
+        "user_id": update.effective_user.id if update.effective_user else None,
+    }
+    context.user_data["calview"] = {token: state}
+    context.user_data["calview_token"] = token
+    await _render_view_calendar(update, context, state, token)
+
+
+def _replace_view_token(row: list[InlineKeyboardButton], token: str) -> list[InlineKeyboardButton]:
+    return [
+        InlineKeyboardButton(
+            b.text, callback_data=b.callback_data.replace("cal:T:", f"calv:{token}:")
+        )
+        for b in row
+    ]
+
+
+async def _render_view_calendar(update, context, state, token, use_edit: bool = False) -> None:
+    rows, _ = _build_month_view(
+        state["year"], state["month"], set(), marks=state["marked"]
+    )
+    rows = [_replace_view_token(r, token) for r in rows]
+    rows.append(
+        [
+            InlineKeyboardButton("📋 Tekst lista", callback_data=f"calv:{token}:text"),
+            InlineKeyboardButton("❌ Zatvori", callback_data=f"calv:{token}:close"),
+        ]
+    )
+    text = f"{state['title']}\n\n🔴 = neradni dan\n🟢 = radni dan"
+    if use_edit:
+        await update.edit_message_text(text, reply_markup=InlineKeyboardMarkup(rows))
+    else:
+        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def handle_view_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    data = query.data
+    if not data.startswith("calv:"):
+        return False
+
+    parts = data.split(":", 2)
+    if len(parts) != 3:
+        return False
+    _, token, action = parts
+
+    cal_view = (context.user_data.get("calview") or {}).get(token)
+    if not cal_view:
+        await query.answer("Sesija pregleda je istekla.")
+        return False
+    user_id = update.effective_user.id if update.effective_user else None
+    if cal_view["user_id"] != user_id:
+        await query.answer("Nije tvoj pregled.")
+        return False
+
+    await query.answer()
+
+    if action.startswith("nav:"):
+        offset = int(action.split(":")[1])
+        new_month = cal_view["month"] + offset
+        new_year = cal_view["year"]
+        if new_month < 1:
+            new_month = 12
+            new_year -= 1
+        elif new_month > 12:
+            new_month = 1
+            new_year += 1
+        cal_view["year"] = new_year
+        cal_view["month"] = new_month
+        await _render_view_calendar(query, context, cal_view, token, use_edit=True)
+        return False
+
+    if action == "back":
+        await _render_view_calendar(query, context, cal_view, token, use_edit=True)
+        return False
+
+    if action.startswith("day:"):
+        context.user_data["calview_day"] = action.split(":", 1)[1]
+        return True
+
+    if action == "text":
+        context.user_data["calview_text"] = True
+        return True
+
+    if action == "close":
+        context.user_data["calview"].pop(token, None)
+        await query.edit_message_text("Zatvoreno.")
+        return False
+
+    return False
+
+
+async def route_view_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await handle_view_calendar_callback(update, context)
+    day = context.user_data.pop("calview_day", None)
+    show_text = context.user_data.pop("calview_text", None)
+    if day is not None:
+        from src.handlers.schedule_override import _handle_override_detail
+
+        await _handle_override_detail(update, context, day)
+    elif show_text:
+        from src.handlers.schedule_override import _handle_override_text_list
+
+        await _handle_override_text_list(update, context)
 
 
 async def _render_calendar(query, context, cal_state, token) -> None:

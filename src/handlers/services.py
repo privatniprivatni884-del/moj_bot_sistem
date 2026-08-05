@@ -173,5 +173,41 @@ async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text(f"Usluga '{service.name}' je obrisana.")
 
 
+async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user or user.id != _get_owner_id(context):
+        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
+        return
+
+    sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Greška: baza podataka nije dostupna.")
+        return
+
+    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    if not owner_id:
+        await update.message.reply_text("Greška: vlasnik nije pronađen u bazi.")
+        return
+
+    async with sm() as session:
+        result = await session.execute(
+            select(Service)
+            .where(Service.owner_id == owner_id, Service.is_active)
+            .order_by(Service.name)
+        )
+        services = result.scalars().all()
+
+    if not services:
+        await update.message.reply_text("Nema aktivnih usluga.")
+        return
+
+    lines = ["🛠 Aktivne usluge:", ""]
+    for i, s in enumerate(services, start=1):
+        price_s = f" — {s.price:.2f}€" if s.price else ""
+        lines.append(f"{i}. {s.name} (ID: {s.id}) — {s.duration_minutes} min{price_s}")
+    await update.message.reply_text("\n".join(lines))
+
+
 add_service_handler = CommandHandler("dodaj_usluga", cmd_add_service)
 remove_service_handler = CommandHandler("obrisi_usluga", cmd_remove_service)
+list_services_handler = CommandHandler("lista_usluga", cmd_list_services)

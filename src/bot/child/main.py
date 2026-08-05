@@ -25,7 +25,7 @@ from src.handlers.bulk_import import (
     template_json_handler,
     undo_import_handler,
 )
-from src.handlers.calendar import route_calendar_callback
+from src.handlers.calendar import route_calendar_callback, route_view_calendar_callback
 from src.handlers.cancel import cancel_callback_handler, cancel_handler
 from src.handlers.client_commands import (
     client_handler,
@@ -83,13 +83,14 @@ from src.handlers.promotion import (
 from src.handlers.report import daily_report_handler
 from src.handlers.schedule_override import (
     delete_override_handler,
+    handle_schedule_time_input,
     list_overrides_handler,
     modify_day_handler,
     non_working_day_handler,
     non_working_period_handler,
     working_day_handler,
 )
-from src.handlers.services import add_service_handler, remove_service_handler
+from src.handlers.services import add_service_handler, list_services_handler, remove_service_handler
 from src.handlers.unmet_demand import neostvareni_handler, unmet_demand_handler
 
 
@@ -129,8 +130,10 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(CommandHandler("online_placanje", handle_online_payment_toggle))
     app.add_handler(CallbackQueryHandler(handle_payment_choice, pattern=r"^pay:(yes|no)$"))
     app.add_handler(MessageHandler(filters.Text(list(_child.MENU_HANDLERS)), _child.on_menu_text))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_schedule_time_input))
     app.add_handler(guidance_text_handler)
     app.add_handler(add_service_handler)
+    app.add_handler(list_services_handler)
     app.add_handler(remove_service_handler)
     app.add_handler(client_handler)
     app.add_handler(my_clients_handler)
@@ -157,6 +160,7 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(remove_promotion_handler)
     app.add_handler(non_working_day_handler)
     app.add_handler(CallbackQueryHandler(route_calendar_callback, pattern=r"^cal:"))
+    app.add_handler(CallbackQueryHandler(route_view_calendar_callback, pattern=r"^calv:"))
     app.add_handler(non_working_period_handler)
     app.add_handler(working_day_handler)
     app.add_handler(modify_day_handler)

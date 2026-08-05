@@ -231,8 +231,224 @@ async def test_wrong_user_rejected():
     update.callback_query.answer.assert_awaited_with("Nije tvoj kalendar.")
 
 
-async def test_noop_returns_false():
-    state = _make_state(_action="noop")
-    update, context = _make_ctx(state)
-    result = await handle_calendar_callback(update, context)
-    assert result is False
+    async def test_noop_returns_false():
+        state = _make_state(_action="noop")
+        update, context = _make_ctx(state)
+        result = await handle_calendar_callback(update, context)
+        assert result is False
+
+
+class TestRouteCalendarNewActions:
+    async def test_non_working_period_dispatches_to_period_pick(self):
+        from src.handlers import calendar as cal
+        from src.handlers.calendar import route_calendar_callback
+
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {"calendar_action": "non_working_period"}
+        with (
+            patch.object(cal, "handle_calendar_callback", new_callable=AsyncMock) as mock_cal,
+            patch(
+                "src.handlers.schedule_override._handle_period_pick",
+                new_callable=AsyncMock,
+            ) as mock_pick,
+        ):
+            await route_calendar_callback(update, context)
+        mock_cal.assert_awaited_once_with(update, context)
+        mock_pick.assert_awaited_once_with(update, context)
+
+    async def test_working_day_dispatches_to_working_day_pick(self):
+        from src.handlers import calendar as cal
+        from src.handlers.calendar import route_calendar_callback
+
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {"calendar_action": "working_day"}
+        with (
+            patch.object(cal, "handle_calendar_callback", new_callable=AsyncMock) as mock_cal,
+            patch(
+                "src.handlers.schedule_override._handle_working_day_pick",
+                new_callable=AsyncMock,
+            ) as mock_pick,
+        ):
+            await route_calendar_callback(update, context)
+        mock_cal.assert_awaited_once_with(update, context)
+        mock_pick.assert_awaited_once_with(update, context)
+
+
+class TestViewCalendar:
+    def _make_ctx(self, state=None, user_id=1):
+        context = MagicMock()
+        if state is None:
+            state = {
+                "title": "Pregled:",
+                "marked": {date(2026, 8, 15): "🔴"},
+                "year": 2026,
+                "month": 8,
+                "user_id": user_id,
+            }
+        context.user_data = {"calview": {"tok": state}}
+        update = MagicMock()
+        update.callback_query.data = f"calv:tok:{state.get('_action', 'noop')}"
+        update.callback_query.answer = AsyncMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.effective_user.id = user_id
+        return update, context
+
+    def test_build_month_view_marks_days(self):
+        buttons, _ = _build_month_view(
+            2026, 8, set(), marks={date(2026, 8, 15): "🔴"}
+        )
+        flat = [b for row in buttons for b in row]
+        target = next(
+            b for b in flat if b.callback_data == f"cal:T:day:{date(2026, 8, 15).isoformat()}"
+        )
+        assert "🔴" in target.text
+
+    async def test_start_view_calendar_replies_with_markup(self):
+        from src.handlers.calendar import start_view_calendar
+
+        update = MagicMock()
+        update.effective_user.id = 1
+        update.message.reply_text = AsyncMock()
+        context = MagicMock()
+        context.user_data = {}
+        await start_view_calendar(
+            update, context, title="Pregled:", marked={date(2026, 8, 15): "🔴"}
+        )
+        args, kwargs = update.message.reply_text.call_args
+        assert "🔴 = neradni dan" in args[0]
+        kb = kwargs["reply_markup"]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        assert any("📋 Tekst lista" in b.text for b in flat)
+        assert context.user_data["calview_token"]
+
+    async def test_view_nav_next_month(self):
+        from src.handlers.calendar import handle_view_calendar_callback
+
+        state = {
+            "title": "Pregled:",
+            "marked": {},
+            "year": 2026,
+            "month": 8,
+            "user_id": 1,
+            "_action": "nav:1",
+        }
+        update, context = self._make_ctx(state)
+        result = await handle_view_calendar_callback(update, context)
+        assert result is False
+        assert context.user_data["calview"]["tok"]["month"] == 9
+        update.callback_query.edit_message_text.assert_awaited_once()
+
+    async def test_view_back_renders_calendar(self):
+        from src.handlers.calendar import handle_view_calendar_callback
+
+        state = {
+            "title": "Pregled:",
+            "marked": {},
+            "year": 2026,
+            "month": 8,
+            "user_id": 1,
+            "_action": "back",
+        }
+        update, context = self._make_ctx(state)
+        result = await handle_view_calendar_callback(update, context)
+        assert result is False
+        update.callback_query.edit_message_text.assert_awaited_once()
+
+    async def test_view_day_sets_flag(self):
+        from src.handlers.calendar import handle_view_calendar_callback
+
+        state = {
+            "title": "Pregled:",
+            "marked": {},
+            "year": 2026,
+            "month": 8,
+            "user_id": 1,
+            "_action": "day:2026-08-15",
+        }
+        update, context = self._make_ctx(state)
+        result = await handle_view_calendar_callback(update, context)
+        assert result is True
+        assert context.user_data["calview_day"] == "2026-08-15"
+
+    async def test_view_text_sets_flag(self):
+        from src.handlers.calendar import handle_view_calendar_callback
+
+        state = {
+            "title": "Pregled:",
+            "marked": {},
+            "year": 2026,
+            "month": 8,
+            "user_id": 1,
+            "_action": "text",
+        }
+        update, context = self._make_ctx(state)
+        result = await handle_view_calendar_callback(update, context)
+        assert result is True
+        assert context.user_data["calview_text"] is True
+
+    async def test_view_close_clears(self):
+        from src.handlers.calendar import handle_view_calendar_callback
+
+        state = {
+            "title": "Pregled:",
+            "marked": {},
+            "year": 2026,
+            "month": 8,
+            "user_id": 1,
+            "_action": "close",
+        }
+        update, context = self._make_ctx(state)
+        result = await handle_view_calendar_callback(update, context)
+        assert result is False
+        assert "tok" not in context.user_data["calview"]
+        update.callback_query.edit_message_text.assert_awaited_once_with("Zatvoreno.")
+
+    async def test_view_expired_session(self):
+        from src.handlers.calendar import handle_view_calendar_callback
+
+        update = MagicMock()
+        update.callback_query.data = "calv:tok:noop"
+        update.callback_query.answer = AsyncMock()
+        update.effective_user.id = 1
+        context = MagicMock()
+        context.user_data = {"calview": {}}
+        await handle_view_calendar_callback(update, context)
+        update.callback_query.answer.assert_awaited_with("Sesija pregleda je istekla.")
+
+    async def test_route_view_dispatches_day_detail(self):
+        from src.handlers import calendar as cal
+        from src.handlers.calendar import route_view_calendar_callback
+
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {"calview_day": "2026-08-15"}
+        with (
+            patch.object(cal, "handle_view_calendar_callback", new_callable=AsyncMock) as mock_cal,
+            patch(
+                "src.handlers.schedule_override._handle_override_detail",
+                new_callable=AsyncMock,
+            ) as mock_detail,
+        ):
+            await route_view_calendar_callback(update, context)
+        mock_cal.assert_awaited_once_with(update, context)
+        mock_detail.assert_awaited_once_with(update, context, "2026-08-15")
+
+    async def test_route_view_dispatches_text_list(self):
+        from src.handlers import calendar as cal
+        from src.handlers.calendar import route_view_calendar_callback
+
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {"calview_text": True}
+        with (
+            patch.object(cal, "handle_view_calendar_callback", new_callable=AsyncMock) as mock_cal,
+            patch(
+                "src.handlers.schedule_override._handle_override_text_list",
+                new_callable=AsyncMock,
+            ) as mock_list,
+        ):
+            await route_view_calendar_callback(update, context)
+        mock_cal.assert_awaited_once_with(update, context)
+        mock_list.assert_awaited_once_with(update, context)

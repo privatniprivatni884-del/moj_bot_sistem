@@ -210,6 +210,7 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "🛠 Upravljanje uslugama:\n\n"
+        "/lista_usluga — Pregled aktivnih usluga\n"
         "/dodaj_usluga <naziv> <min> <cena> — Dodaj uslugu\n"
         "/obrisi_usluga <id> — Obriši uslugu\n"
         "/neostvareni_zahtevi — Pregled neostvarenih zahteva\n"
