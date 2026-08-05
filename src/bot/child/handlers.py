@@ -7,7 +7,7 @@ from telegram import ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 import src.bot.child as _child
-from src.models.child import Employee
+from src.models.child import Employee, Service
 from src.services.auth import UserScope, resolve_scope
 from src.services.guidance import resolve_role
 from src.services.registry_client import send_event_to_father
@@ -53,10 +53,6 @@ def _store_scope(context: ContextTypes.DEFAULT_TYPE, scope: UserScope) -> None:
 
 
 async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    from sqlalchemy import select
-
-    from src.models.child import Service
-
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     if not sm or not owner_id:
@@ -208,15 +204,36 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
 
 
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(
-        "🛠 Upravljanje uslugama:\n\n"
-        "/lista_usluga — Pregled aktivnih usluga\n"
-        "/dodaj_usluga <naziv> <min> <cena> — Dodaj uslugu\n"
-        "/obrisi_usluga <id> — Obriši uslugu\n"
-        "/neostvareni_zahtevi — Pregled neostvarenih zahteva\n"
-        "/obavesti_klijente <usluga> — Obavesti klijente\n"
-        "/promocija <tekst> — Pošalji promociju"
-    )
+    lines = ["🛠 Upravljanje uslugama:"]
+    services = []
+    bot_data = context.bot_data if isinstance(context.bot_data, dict) else {}
+    sm = bot_data.get("_sessionmaker")
+    owner_id = bot_data.get("_owner_db_id")
+    if sm and owner_id:
+        async with sm() as session:
+            result = await session.execute(
+                select(Service)
+                .where(Service.owner_id == owner_id, Service.is_active)
+                .order_by(Service.name)
+            )
+            services = result.scalars().all()
+    if services:
+        lines.append("")
+        lines.append("📌 Trenutne usluge:")
+        for s in services:
+            price_s = f" — {s.price:.2f}€" if s.price else ""
+            lines.append(f"  • {s.name} (ID: {s.id}) — {s.duration_minutes} min{price_s}")
+    else:
+        lines.append("")
+        lines.append("⚠️ Nema aktivnih usluga.")
+    lines.append("")
+    lines.append("/lista_usluga — Pregled aktivnih usluga")
+    lines.append("/dodaj_usluga <naziv> <min> <cena> — Dodaj uslugu")
+    lines.append("/obrisi_usluga <id> — Obriši uslugu")
+    lines.append("/neostvareni_zahtevi — Pregled neostvarenih zahteva")
+    lines.append("/obavesti_klijente <usluga> — Obavesti klijente")
+    lines.append("/promocija <tekst> — Pošalji promociju")
+    await update.message.reply_text("\n".join(lines))
 
 
 async def show_owner_reports(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

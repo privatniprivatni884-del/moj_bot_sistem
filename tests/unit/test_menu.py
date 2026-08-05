@@ -221,11 +221,36 @@ class TestOwnerMenuTexts:
 
     async def test_services_menu(self, update_msg):
         context = MagicMock()
+        context.bot_data = {}
         await show_owner_services_menu(update_msg, context)
         text = update_msg.message.reply_text.call_args[0][0]
         assert "/lista_usluga" in text
         assert "/dodaj_usluga" in text
         assert "/obrisi_usluga" in text
+        assert "Nema aktivnih usluga" in text
+
+    async def test_services_menu_lists_current_services(self, update_msg):
+        mock_service = MagicMock()
+        mock_service.name = "Šišanje"
+        mock_service.id = 1
+        mock_service.duration_minutes = 30
+        mock_service.price = 15.0
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [mock_service]
+        mock_session = MagicMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_sessionmaker = MagicMock()
+        mock_sessionmaker.return_value.__aenter__.return_value = mock_session
+        context = MagicMock()
+        context.bot_data = {
+            "_sessionmaker": mock_sessionmaker,
+            "_owner_db_id": 1,
+        }
+        await show_owner_services_menu(update_msg, context)
+        text = update_msg.message.reply_text.call_args[0][0]
+        assert "Šišanje" in text
+        assert "ID: 1" in text
+        assert "30 min" in text
 
     async def test_reports_menu(self, update_msg):
         context = MagicMock()
