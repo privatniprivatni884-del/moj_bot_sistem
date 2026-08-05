@@ -7,7 +7,9 @@ from pathlib import Path
 
 import toml
 
+from src.profile_loader import apply_template_to_config
 from src.security import encrypt_token
+from src.templates import load_template
 
 
 def generate_bot_id(template: str) -> str:
@@ -25,16 +27,16 @@ def create_config(
 
     encrypted = encrypt_token(token)
 
+    template_data = load_template(template)
     cfg = {
         "bot": {
             "token_encrypted": encrypted,
             "owner_id": owner_id,
-            "template": template,
-            "timezone": "Europe/Belgrade",
-            "language": "sr",
         },
         "log_level": "INFO",
     }
+    cfg = apply_template_to_config(template_data, cfg)
+    cfg["bot"]["template"] = template
 
     path = config_dir / f"{bot_id}.toml"
     with open(path, "w") as f:

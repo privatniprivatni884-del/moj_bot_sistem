@@ -78,6 +78,61 @@ class TestCreateConfig:
         )
         assert config_dir.exists()
 
+    def test_includes_template_structure(self, tmp_path: Path):
+        _set_key()
+        config_dir = tmp_path / "config"
+        create_config(
+            bot_id="bot4",
+            token="tok",
+            owner_id=1,
+            template="frizer",
+            config_dir=config_dir,
+        )
+        raw = toml.load(config_dir / "bot4.toml")
+        assert len(raw["bot"]["services"]) >= 3
+        assert len(raw["bot"]["schedule"]) >= 3
+
+    def test_includes_template_settings(self, tmp_path: Path):
+        _set_key()
+        config_dir = tmp_path / "config"
+        create_config(
+            bot_id="bot5",
+            token="tok",
+            owner_id=1,
+            template="tetovaza",
+            config_dir=config_dir,
+        )
+        raw = toml.load(config_dir / "bot5.toml")
+        assert raw["bot"]["cancel_deadline_min"] == 480
+        assert raw["bot"]["timezone"] == "Europe/Belgrade"
+        assert raw["bot"]["template"] == "tetovaza"
+
+    def test_keeps_owner_and_token_after_merge(self, tmp_path: Path):
+        _set_key()
+        config_dir = tmp_path / "config"
+        create_config(
+            bot_id="bot6",
+            token="tok",
+            owner_id=7,
+            template="frizer",
+            config_dir=config_dir,
+        )
+        raw = toml.load(config_dir / "bot6.toml")
+        assert raw["bot"]["owner_id"] == 7
+        assert raw["bot"]["token_encrypted"] != "tok"
+
+    def test_invalid_template_raises(self, tmp_path: Path):
+        _set_key()
+        config_dir = tmp_path / "config"
+        with pytest.raises(FileNotFoundError):
+            create_config(
+                bot_id="bot7",
+                token="tok",
+                owner_id=1,
+                template="nepostojeci",
+                config_dir=config_dir,
+            )
+
 
 class TestParseArgs:
     def test_requires_template(self):
