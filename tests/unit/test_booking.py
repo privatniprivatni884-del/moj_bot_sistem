@@ -12,6 +12,8 @@ from src.handlers.booking import (
     _build_confirm_keyboard,
     _build_date_keyboard,
     _generate_ics,
+    _get_active_services,
+    _get_service_by_id,
     booking_callback_handler,
     handle_booking_callback,
     show_services_for_booking,
@@ -79,6 +81,71 @@ class TestShowServices:
         mock_update_msg.message.reply_text.assert_awaited_once_with(
             "Trenutno nema dostupnih usluga."
         )
+
+    @patch("src.handlers.booking.load_config")
+    async def test_lists_db_services_when_available(
+        self, mock_load, mock_update_msg, mock_context, mock_cfg
+    ):
+        db_service = SimpleNamespace(
+            name="Novo Šišanje", duration_minutes=40, price=20.0, buffer_minutes=0, id=99
+        )
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [db_service]
+        mock_result.scalar_one_or_none.return_value = SimpleNamespace(id=1)
+        mock_session = MagicMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_sessionmaker = MagicMock()
+        mock_sessionmaker.return_value.__aenter__.return_value = mock_session
+        mock_context.bot_data["_sessionmaker"] = mock_sessionmaker
+        mock_load.return_value = mock_cfg
+        await show_services_for_booking(mock_update_msg, mock_context)
+        _, kwargs = mock_update_msg.message.reply_text.call_args
+        buttons = [
+            b for row in kwargs["reply_markup"].inline_keyboard for b in row
+        ]
+        assert any("Novo Šišanje" in b.text for b in buttons)
+
+
+class TestGetActiveServices:
+    async def test_falls_back_to_cfg_without_db(self, mock_cfg):
+        services = await _get_active_services(None, mock_cfg)
+        assert services == mock_cfg.bot.services
+
+    async def test_uses_db_services_when_present(self, mock_cfg):
+        db_service = SimpleNamespace(
+            name="Iz Baze", duration_minutes=30, price=10.0, buffer_minutes=0, id=7
+        )
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [db_service]
+        mock_result.scalar_one_or_none.return_value = SimpleNamespace(id=1)
+        mock_session = MagicMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_sessionmaker = MagicMock()
+        mock_sessionmaker.return_value.__aenter__.return_value = mock_session
+        services = await _get_active_services(mock_sessionmaker, mock_cfg)
+        assert services == [db_service]
+
+    async def test_falls_back_when_db_empty(self, mock_cfg):
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = []
+        mock_result.scalar_one_or_none.return_value = SimpleNamespace(id=1)
+        mock_session = MagicMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_sessionmaker = MagicMock()
+        mock_sessionmaker.return_value.__aenter__.return_value = mock_session
+        services = await _get_active_services(mock_sessionmaker, mock_cfg)
+        assert services == mock_cfg.bot.services
+
+    async def test_get_service_by_id_filters_active(self):
+        db_service = SimpleNamespace(id=7)
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = db_service
+        mock_session = MagicMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        found = await _get_service_by_id(mock_session, 1, 7)
+        assert found is db_service
+        stmt = mock_session.execute.call_args[0][0]
+        assert "services.is_active" in str(stmt)
 
 
 class TestHandleBookingCallback:

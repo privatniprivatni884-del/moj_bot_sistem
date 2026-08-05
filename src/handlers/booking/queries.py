@@ -188,3 +188,33 @@ async def _get_service(session: AsyncSession, owner_id: int, name: str) -> Servi
         select(Service).where(Service.owner_id == owner_id, Service.name == name)
     )
     return result.scalar_one_or_none()
+
+
+async def _get_service_by_id(
+    session: AsyncSession, owner_id: int, service_id: int
+) -> Service | None:
+    result = await session.execute(
+        select(Service).where(
+            Service.owner_id == owner_id,
+            Service.id == service_id,
+            Service.is_active,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def _get_active_services(sm, cfg) -> list[Service]:
+    if not sm:
+        return list(cfg.bot.services)
+    async with sm() as session:
+        owner = await session.execute(select(Owner).where(Owner.telegram_id == cfg.bot.owner_id))
+        owner_obj = owner.scalar_one_or_none()
+        if not owner_obj:
+            return list(cfg.bot.services)
+        result = await session.execute(
+            select(Service)
+            .where(Service.owner_id == owner_obj.id, Service.is_active)
+            .order_by(Service.name)
+        )
+        services = list(result.scalars().all())
+    return services or list(cfg.bot.services)

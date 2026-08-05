@@ -20,6 +20,7 @@ from src.handlers.booking.keyboards import (  # noqa: F401
 )
 from src.handlers.booking.queries import (  # noqa: F401
     _assign_any_employee,
+    _get_active_services,
     _get_available_slots,
     _get_employee_hours,
     _get_employees_for_service,
@@ -28,6 +29,7 @@ from src.handlers.booking.queries import (  # noqa: F401
     _get_overrides,
     _get_owner,
     _get_service,
+    _get_service_by_id,
 )
 from src.services.client_history import update_client_history  # noqa: F401
 from src.services.feature_request import log_feature_request  # noqa: F401

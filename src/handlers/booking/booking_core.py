@@ -23,7 +23,9 @@ logger = logging.getLogger(__name__)
 
 async def show_services_for_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
-    if not cfg.bot.services:
+    sm = context.bot_data.get("_sessionmaker")
+    services = await _booking._get_active_services(sm, cfg)
+    if not services:
         text = "Trenutno nema dostupnih usluga."
         if update.callback_query:
             await update.callback_query.edit_message_text(text)
@@ -34,10 +36,10 @@ async def show_services_for_booking(update: Update, context: ContextTypes.DEFAUL
     msg = "Izaberite uslugu:"
     if update.callback_query:
         await update.callback_query.edit_message_text(
-            msg, reply_markup=_booking._build_service_keyboard(cfg)
+            msg, reply_markup=_booking._build_service_keyboard(services)
         )
     else:
-        await update.message.reply_text(msg, reply_markup=_booking._build_service_keyboard(cfg))
+        await update.message.reply_text(msg, reply_markup=_booking._build_service_keyboard(services))
 
 
 async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -94,9 +96,14 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
 
     if data.startswith("svc:"):
         idx = int(data.split(":")[1])
-        context.user_data["selected_service"] = cfg.bot.services[idx]
         sm = context.bot_data.get("_sessionmaker")
-        employees = await _booking._get_employees_for_service(sm, cfg, cfg.bot.services[idx])
+        services = await _booking._get_active_services(sm, cfg)
+        if idx >= len(services):
+            await query.edit_message_text("Usluga nije više dostupna.")
+            return
+        service_item = services[idx]
+        context.user_data["selected_service"] = service_item
+        employees = await _booking._get_employees_for_service(sm, cfg, service_item)
         if len(employees) >= 2:
             await query.edit_message_text(
                 "Izaberite zaposlenog:",
@@ -116,7 +123,7 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
             )
             return
         await query.edit_message_text(
-            f"Izabrali ste: {cfg.bot.services[idx].name}\nIzaberite datum:",
+            f"Izabrali ste: {service_item.name}\nIzaberite datum:",
             reply_markup=_booking._build_date_keyboard(
                 days_ahead=cfg.bot.booking_horizon_days,
                 has_employee=has_emp,
@@ -260,7 +267,11 @@ async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await query.edit_message_text("Greška: vlasnik nije pronađen.")
             return
 
-        db_svc = await _booking._get_service(session, owner.id, service_item.name)
+        db_svc = None
+        if getattr(service_item, "id", None) is not None:
+            db_svc = await _booking._get_service_by_id(session, owner.id, service_item.id)
+        if db_svc is None:
+            db_svc = await _booking._get_service(session, owner.id, service_item.name)
         if not db_svc:
             await query.edit_message_text("Greška: usluga nije pronađena.")
             return

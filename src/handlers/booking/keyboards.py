@@ -16,7 +16,7 @@ def _back_data(has_location: bool = False, has_employee: bool = False) -> str:
     return "book_back_services"
 
 
-def _build_service_keyboard(cfg) -> InlineKeyboardMarkup:
+def _build_service_keyboard(services: list) -> InlineKeyboardMarkup:
     buttons = [
         [
             InlineKeyboardButton(
@@ -24,7 +24,7 @@ def _build_service_keyboard(cfg) -> InlineKeyboardMarkup:
                 callback_data=f"svc:{i}",
             )
         ]
-        for i, s in enumerate(cfg.bot.services)
+        for i, s in enumerate(services)
     ]
     buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")])
     return InlineKeyboardMarkup(buttons)
