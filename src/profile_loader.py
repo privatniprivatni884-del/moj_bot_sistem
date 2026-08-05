@@ -59,3 +59,60 @@ def apply_template_to_config(template_data: dict, cfg: dict) -> dict:
             bot_cfg[key] = bot_src[key]
 
     return cfg
+
+
+def _service_key(item: dict) -> str:
+    return str(item.get("name", "")).strip()
+
+
+def _schedule_key(item: dict) -> tuple:
+    return (
+        item.get("day_of_week"),
+        item.get("start_time"),
+        item.get("end_time"),
+    )
+
+
+def merge_template_additive(template_data: dict, cfg: dict) -> dict:
+    """Merge template structure into an existing config without overwriting.
+
+    Services, schedule and locations already present in the config are kept;
+    template entries are appended only when not already there. Scalar settings
+    are filled only when not already set.
+    """
+    bot_src = template_data.get("bot")
+    if not isinstance(bot_src, dict):
+        msg = "Template must contain a [bot] section"
+        raise ValueError(msg)
+
+    bot_cfg = cfg.setdefault("bot", {})
+
+    existing_services = bot_cfg.setdefault("services", [])
+    existing_names = {_service_key(s) for s in existing_services}
+    for svc in bot_src.get("services", []):
+        if _service_key(svc) not in existing_names:
+            existing_services.append(dict(svc))
+            existing_names.add(_service_key(svc))
+
+    existing_schedule = bot_cfg.setdefault("schedule", [])
+    existing_days = {_schedule_key(s) for s in existing_schedule}
+    for day in bot_src.get("schedule", []):
+        if _schedule_key(day) not in existing_days:
+            existing_schedule.append(dict(day))
+            existing_days.add(_schedule_key(day))
+
+    if "locations" in bot_src:
+        existing_locations = bot_cfg.setdefault("locations", {})
+        for item in bot_src["locations"]:
+            if not isinstance(item, dict) or not item.get("name"):
+                msg = "Each template location must have a name"
+                raise ValueError(msg)
+            name = item["name"]
+            if name not in existing_locations:
+                existing_locations[name] = dict(item)
+
+    for key in _MERGEABLE_SCALARS:
+        if key in bot_src and key not in bot_cfg:
+            bot_cfg[key] = bot_src[key]
+
+    return cfg

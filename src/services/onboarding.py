@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config import Config
-from src.models.child import Owner, Schedule, Service
+from src.models.child import Location, Owner, Schedule, Service
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,7 @@ async def sync_config_to_db(cfg: Config, session: AsyncSession) -> Owner | None:
 
     await _sync_services(cfg, session, owner)
     await _sync_schedules(cfg, session, owner)
+    await _sync_locations(cfg, session, owner)
 
     await session.commit()
     await session.refresh(owner)
@@ -74,3 +75,30 @@ async def _sync_schedules(cfg: Config, session: AsyncSession, owner: Owner) -> N
                 end_time=et,
             )
             session.add(schedule)
+
+
+async def sync_locations_to_db(
+    cfg: Config, session: AsyncSession, owner: Owner
+) -> None:
+    for loc_name, loc_data in cfg.bot.locations.items():
+        result = await session.execute(
+            select(Location).where(
+                Location.owner_id == owner.id,
+                Location.name == loc_name,
+            )
+        )
+        existing_loc = result.scalar_one_or_none()
+        if existing_loc:
+            existing_loc.address = loc_data.get("address", "")
+        else:
+            session.add(
+                Location(
+                    owner_id=owner.id,
+                    name=loc_name,
+                    address=loc_data.get("address", ""),
+                )
+            )
+
+
+async def _sync_locations(cfg: Config, session: AsyncSession, owner: Owner) -> None:
+    await sync_locations_to_db(cfg, session, owner)

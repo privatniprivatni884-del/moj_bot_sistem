@@ -11,7 +11,7 @@ from telegram import Update
 
 from src.config import Config
 from src.models.base import Base
-from src.models.child import Schedule, Service
+from src.models.child import Location, Schedule, Service
 from src.services.onboarding import sync_config_to_db
 
 
@@ -20,6 +20,7 @@ def _child_tables():
         "owners",
         "services",
         "schedules",
+        "locations",
         "schedule_overrides",
         "employees",
         "appointments",
@@ -100,6 +101,44 @@ class TestSyncConfigToDb:
             select(Service).where(Service.owner_id == owner.id),
         )
         assert result.scalars().all() == []
+
+    async def test_creates_locations(self, session, sample_config):
+        cfg = Config(
+            bot={
+                **sample_config.bot.model_dump(),
+                "locations": {"Salon": {"name": "Salon", "address": "Knez Mihailova 5"}},
+            }
+        )
+        owner = await sync_config_to_db(cfg, session)
+        result = await session.execute(
+            select(Location).where(Location.owner_id == owner.id),
+        )
+        locations = result.scalars().all()
+        assert len(locations) == 1
+        assert locations[0].name == "Salon"
+        assert locations[0].address == "Knez Mihailova 5"
+
+    async def test_skips_duplicate_locations(self, session, sample_config):
+        cfg = Config(
+            bot={
+                **sample_config.bot.model_dump(),
+                "locations": {"Salon": {"name": "Salon", "address": "A"}},
+            }
+        )
+        owner1 = await sync_config_to_db(cfg, session)
+        cfg2 = Config(
+            bot={
+                **sample_config.bot.model_dump(),
+                "locations": {"Salon": {"name": "Salon", "address": "B"}},
+            }
+        )
+        await sync_config_to_db(cfg2, session)
+        result = await session.execute(
+            select(Location).where(Location.owner_id == owner1.id),
+        )
+        locations = result.scalars().all()
+        assert len(locations) == 1
+        assert locations[0].address == "B"
 
 
 @pytest.fixture

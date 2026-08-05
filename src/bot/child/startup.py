@@ -56,28 +56,7 @@ async def _on_startup(app: Application) -> None:
             "Database synced for bot %s (owner %s)", bot_id, owner.telegram_id if owner else "?"
         )
 
-        from sqlalchemy import select
-
-        from src.models.child import Location as LocationModel
-
-        for loc_name, loc_data in cfg.bot.locations.items():
-            existing = await session.execute(
-                select(LocationModel).where(
-                    LocationModel.owner_id == owner.id,
-                    LocationModel.name == loc_name,
-                )
-            )
-            existing_loc = existing.scalar_one_or_none()
-            if existing_loc:
-                existing_loc.address = loc_data.get("address", "")
-            else:
-                session.add(
-                    LocationModel(
-                        owner_id=owner.id,
-                        name=loc_name,
-                        address=loc_data.get("address", ""),
-                    )
-                )
+        await _child.sync_locations_to_db(cfg, session, owner)
         await session.commit()
 
         from src.services.registry_client import register_with_father
