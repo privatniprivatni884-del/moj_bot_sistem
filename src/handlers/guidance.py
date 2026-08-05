@@ -8,7 +8,14 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config
-from src.models.child import Appointment, Employee, EmployeeSchedule, Owner, Service
+from src.models.child import (
+    Appointment,
+    Employee,
+    EmployeeSchedule,
+    EmployeeService,
+    Owner,
+    Service,
+)
 from src.services.guidance import is_guidance_active, resolve_role
 
 logger = logging.getLogger(__name__)
@@ -28,6 +35,7 @@ HELP_MENUS = {
         "options": [
             ("🗓 Moj raspored", "help:employee:schedule"),
             ("📅 Moji termini", "help:employee:appointments"),
+            ("🛠 Moje usluge", "help:employee:services"),
         ],
     },
     "client": {
@@ -93,9 +101,9 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     if role == "owner":
         await _handle_owner_help_action(query, context, action)
     elif role == "employee":
-        await _handle_employee_help_action(query, context, action)
+        await _handle_employee_help_action(update, context, action)
     elif role == "client":
-        await _handle_client_help_action(query, context, action)
+        await _handle_client_help_action(update, context, action)
 
 
 async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, action: str) -> None:
@@ -172,8 +180,9 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
 
 
 async def _handle_employee_help_action(
-    query, context: ContextTypes.DEFAULT_TYPE, action: str
+    update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
+    query = update.callback_query
     if action == "schedule":
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
@@ -182,7 +191,7 @@ async def _handle_employee_help_action(
         async with sm() as session:
             emp = await session.execute(
                 select(Employee).where(
-                    Employee.telegram_id == query.from_user.id, Employee.is_active
+                    Employee.telegram_id == update.effective_user.id, Employee.is_active
                 )
             )
             emp_obj = emp.scalars().first()
@@ -214,12 +223,15 @@ async def _handle_employee_help_action(
     elif action == "appointments":
         from src.handlers.cancel import show_my_appointments
 
-        await show_my_appointments(query.message, context)
+        await show_my_appointments(update, context)
+    elif action == "services":
+        await show_employee_services(update, context)
 
 
 async def _handle_client_help_action(
-    query, context: ContextTypes.DEFAULT_TYPE, action: str
+    update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
+    query = update.callback_query
     if action == "book":
         await query.edit_message_text("Pošaljite /start da započnete zakazivanje.")
     elif action == "cancel":
@@ -227,7 +239,7 @@ async def _handle_client_help_action(
     elif action == "my_appointments":
         from src.handlers.cancel import show_my_appointments
 
-        await show_my_appointments(query.message, context)
+        await show_my_appointments(update, context)
 
 
 HELP_RATE_LIMIT = 5
@@ -377,3 +389,41 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
             f"{a.start_time.strftime('%H:%M')} — {a.client_name}"
         )
     await update.message.reply_text("\n".join(lines))
+
+
+async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    def _reply(text: str) -> None:
+        if update.callback_query:
+            return update.callback_query.edit_message_text(text)
+        return update.message.reply_text(text)
+
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await _reply("Baza nije dostupna.")
+        return
+    async with sm() as session:
+        emp = await session.execute(
+            select(Employee).where(
+                Employee.telegram_id == update.effective_user.id, Employee.is_active
+            )
+        )
+        emp_obj = emp.scalars().first()
+        if not emp_obj:
+            await _reply("Niste prepoznati kao zaposleni.")
+            return
+        result = await session.execute(
+            select(Service)
+            .join(EmployeeService, EmployeeService.service_id == Service.id)
+            .where(EmployeeService.employee_id == emp_obj.id, Service.is_active)
+            .order_by(Service.name)
+        )
+        services = result.scalars().all()
+    if not services:
+        await _reply(
+            f"Vaše usluge:\n{emp_obj.name} — trenutno nemate definisane usluge."
+        )
+        return
+    lines = [f"Vaše usluge ({emp_obj.name}):"]
+    for s in services:
+        lines.append(f"  • {s.name} — {s.duration_minutes}min")
+    await _reply("\n".join(lines))

@@ -30,6 +30,7 @@ from src.handlers.cancel import show_my_appointments  # noqa: F401
 from src.handlers.guidance import (  # noqa: F401
     show_employee_appointments,
     show_employee_schedule,
+    show_employee_services,
 )
 from src.services.onboarding import sync_config_to_db  # noqa: F401
 

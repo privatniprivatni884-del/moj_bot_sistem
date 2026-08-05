@@ -514,20 +514,21 @@ class TestOwnerHelpActionSettings:
 class TestEmployeeHelpActionSchedule:
     """Cover lines 150-186 — _handle_employee_help_action / schedule."""
 
-    async def test_schedule_no_sessionmaker(self, mock_context):
-        query = AsyncMock()
-        query.from_user = MagicMock()
-        query.from_user.id = 1
+    @pytest.fixture
+    def update(self):
+        u = MagicMock()
+        u.callback_query = AsyncMock()
+        u.effective_user = MagicMock()
+        u.effective_user.id = 456
+        return u
+
+    async def test_schedule_no_sessionmaker(self, update, mock_context):
         from src.handlers.guidance import _handle_employee_help_action
 
-        await _handle_employee_help_action(query, mock_context, "schedule")
-        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.")
+        await _handle_employee_help_action(update, mock_context, "schedule")
+        update.callback_query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.")
 
-    async def test_schedule_employee_not_found(self):
-        query = AsyncMock()
-        query.from_user = MagicMock()
-        query.from_user.id = 1
-
+    async def test_schedule_employee_not_found(self, update):
         session_mock = AsyncMock()
         result_mock = MagicMock()
         result_mock.scalars.return_value.first.return_value = None
@@ -538,14 +539,12 @@ class TestEmployeeHelpActionSchedule:
         ctx.bot_data = {"_sessionmaker": sm}
         from src.handlers.guidance import _handle_employee_help_action
 
-        await _handle_employee_help_action(query, ctx, "schedule")
-        query.edit_message_text.assert_awaited_once_with("Niste prepoznati kao zaposleni.")
+        await _handle_employee_help_action(update, ctx, "schedule")
+        update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Niste prepoznati kao zaposleni."
+        )
 
-    async def test_schedule_no_entries(self):
-        query = AsyncMock()
-        query.from_user = MagicMock()
-        query.from_user.id = 1
-
+    async def test_schedule_no_entries(self, update):
         session_mock = AsyncMock()
         emp_obj = MagicMock()
         emp_obj.name = "Marko"
@@ -560,15 +559,11 @@ class TestEmployeeHelpActionSchedule:
         ctx.bot_data = {"_sessionmaker": sm}
         from src.handlers.guidance import _handle_employee_help_action
 
-        await _handle_employee_help_action(query, ctx, "schedule")
+        await _handle_employee_help_action(update, ctx, "schedule")
         expected = "Raspored za Marko:\nNema definisanog rasporeda — koristi se globalni."
-        query.edit_message_text.assert_awaited_once_with(expected)
+        update.callback_query.edit_message_text.assert_awaited_once_with(expected)
 
-    async def test_schedule_with_entries(self):
-        query = AsyncMock()
-        query.from_user = MagicMock()
-        query.from_user.id = 1
-
+    async def test_schedule_with_entries(self, update):
         session_mock = AsyncMock()
         emp_obj = MagicMock()
         emp_obj.name = "Marko"
@@ -589,9 +584,9 @@ class TestEmployeeHelpActionSchedule:
         ctx.bot_data = {"_sessionmaker": sm}
         from src.handlers.guidance import _handle_employee_help_action
 
-        await _handle_employee_help_action(query, ctx, "schedule")
+        await _handle_employee_help_action(update, ctx, "schedule")
         expected = "Raspored za Marko:\n  pon: 09:00 — 17:00"
-        query.edit_message_text.assert_awaited_once_with(expected)
+        update.callback_query.edit_message_text.assert_awaited_once_with(expected)
 
 
 class TestEmployeeHelpActionAppointments:
@@ -599,12 +594,27 @@ class TestEmployeeHelpActionAppointments:
 
     @patch("src.handlers.cancel.show_my_appointments")
     async def test_appointments_delegates(self, mock_show, mock_context):
-        query = AsyncMock()
-        query.message = MagicMock()
+        update = MagicMock()
+        update.callback_query = AsyncMock()
+        update.effective_user = MagicMock()
+        update.effective_user.id = 456
         from src.handlers.guidance import _handle_employee_help_action
 
-        await _handle_employee_help_action(query, mock_context, "appointments")
-        mock_show.assert_awaited_once_with(query.message, mock_context)
+        await _handle_employee_help_action(update, mock_context, "appointments")
+        mock_show.assert_awaited_once_with(update, mock_context)
+
+
+class TestEmployeeHelpActionServices:
+    @patch("src.handlers.guidance.show_employee_services")
+    async def test_services_delegates(self, mock_show, mock_context):
+        update = MagicMock()
+        update.callback_query = AsyncMock()
+        update.effective_user = MagicMock()
+        update.effective_user.id = 456
+        from src.handlers.guidance import _handle_employee_help_action
+
+        await _handle_employee_help_action(update, mock_context, "services")
+        mock_show.assert_awaited_once_with(update, mock_context)
 
 
 class TestShowEmployeeSchedule:
@@ -743,33 +753,143 @@ class TestShowEmployeeAppointments:
         assert "Marko" in text
 
 
+class TestShowEmployeeServices:
+    @pytest.fixture
+    def update(self):
+        u = MagicMock()
+        u.message.reply_text = AsyncMock()
+        u.effective_user.id = 456
+        u.callback_query = None
+        return u
+
+    async def test_no_sessionmaker(self, update):
+        from src.handlers.guidance import show_employee_services
+
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": None}
+        await show_employee_services(update, context)
+        update.message.reply_text.assert_awaited_once_with("Baza nije dostupna.")
+
+    async def test_not_employee(self, update):
+        from src.handlers.guidance import show_employee_services
+
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = None
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_services(update, context)
+        update.message.reply_text.assert_awaited_once_with("Niste prepoznati kao zaposleni.")
+
+    async def test_no_services(self, update):
+        from src.handlers.guidance import show_employee_services
+
+        emp = MagicMock()
+        emp.id = 1
+        emp.name = "Milena"
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = []
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_services(update, context)
+        text = update.message.reply_text.call_args[0][0]
+        assert "nemate definisane usluge" in text
+
+    async def test_with_services(self, update):
+        from src.handlers.guidance import show_employee_services
+
+        emp = MagicMock()
+        emp.id = 1
+        emp.name = "Milena"
+        svc = MagicMock()
+        svc.name = "Šišanje"
+        svc.duration_minutes = 30
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = [svc]
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_services(update, context)
+        text = update.message.reply_text.call_args[0][0]
+        assert "Šišanje" in text
+        assert "30min" in text
+
+    async def test_callback_path(self):
+        from src.handlers.guidance import show_employee_services
+
+        u = MagicMock()
+        u.callback_query = AsyncMock()
+        u.effective_user.id = 456
+        u.message = None
+
+        emp = MagicMock()
+        emp.id = 1
+        emp.name = "Milena"
+        svc = MagicMock()
+        svc.name = "Šišanje"
+        svc.duration_minutes = 30
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = [svc]
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_services(u, context)
+        u.callback_query.edit_message_text.assert_awaited_once()
+        text = u.callback_query.edit_message_text.call_args[0][0]
+        assert "Šišanje" in text
+
+
 class TestClientHelpAction:
     """Cover lines 196-203 — _handle_client_help_action."""
 
-    async def test_book(self):
-        query = AsyncMock()
+    @pytest.fixture
+    def update(self):
+        u = MagicMock()
+        u.callback_query = AsyncMock()
+        u.effective_user.id = 456
+        return u
+
+    async def test_book(self, update):
         from src.handlers.guidance import _handle_client_help_action
 
-        await _handle_client_help_action(query, MagicMock(), "book")
-        query.edit_message_text.assert_awaited_once_with(
+        await _handle_client_help_action(update, MagicMock(), "book")
+        update.callback_query.edit_message_text.assert_awaited_once_with(
             "Pošaljite /start da započnete zakazivanje."
         )
 
-    async def test_cancel(self):
-        query = AsyncMock()
+    async def test_cancel(self, update):
         from src.handlers.guidance import _handle_client_help_action
 
-        await _handle_client_help_action(query, MagicMock(), "cancel")
-        query.edit_message_text.assert_awaited_once_with("Pošaljite /otkazi da otkažete termin.")
+        await _handle_client_help_action(update, MagicMock(), "cancel")
+        update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Pošaljite /otkazi da otkažete termin."
+        )
 
     @patch("src.handlers.cancel.show_my_appointments")
-    async def test_my_appointments(self, mock_show, mock_context):
-        query = AsyncMock()
-        query.message = MagicMock()
+    async def test_my_appointments(self, mock_show, update, mock_context):
         from src.handlers.guidance import _handle_client_help_action
 
-        await _handle_client_help_action(query, mock_context, "my_appointments")
-        mock_show.assert_awaited_once_with(query.message, mock_context)
+        await _handle_client_help_action(update, mock_context, "my_appointments")
+        mock_show.assert_awaited_once_with(update, mock_context)
 
 
 class TestGuidanceTextHandlerFullCoverage:

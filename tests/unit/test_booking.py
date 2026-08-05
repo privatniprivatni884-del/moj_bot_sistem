@@ -417,6 +417,17 @@ class TestGenerateICS:
         ics = _generate_ics(s, "Šišanje", "")
         assert "LOCATION:" in ics
 
+    def test_client_name_in_summary(self):
+        s = Slot(date(2026, 7, 21), time(10, 0), time(10, 30))
+        ics = _generate_ics(s, "Šišanje", "Knez Mihailova 5", client_name="Marko Petrović")
+        assert "SUMMARY:Šišanje — Marko Petrović" in ics
+
+    def test_no_client_name_keeps_plain_summary(self):
+        s = Slot(date(2026, 7, 21), time(10, 0), time(10, 30))
+        ics = _generate_ics(s, "Šišanje", "Knez Mihailova 5")
+        assert "SUMMARY:Šišanje" in ics
+        assert "SUMMARY:Šišanje — " not in ics
+
 
 class TestDateKeyboard:
     def test_default_horizon(self):
@@ -892,7 +903,10 @@ class TestConfirmBookingNotifications:
         assert set(sent_chats) == {111, 8855637769}
         text = mock_context.bot.send_message.await_args_list[0][1]["text"]
         assert "Novi termin" in text
-        mock_context.bot.send_document.assert_awaited_once()
+        doc_chats = [
+            c[1]["chat_id"] for c in mock_context.bot.send_document.await_args_list
+        ]
+        assert set(doc_chats) == {mock_update_cb.effective_chat.id, 111}
         mock_event.assert_awaited_once()
 
     @patch("src.handlers.booking.load_config")
@@ -1012,9 +1026,11 @@ class TestConfirmBookingNotifications:
         ):
             await _confirm_booking(mock_update_cb, mock_context)
 
-        mock_context.bot.send_document.assert_awaited_once()
-        doc_kwargs = mock_context.bot.send_document.await_args[1]
-        assert doc_kwargs["chat_id"] == mock_update_cb.effective_chat.id
+        doc_chats = [
+            c[1]["chat_id"] for c in mock_context.bot.send_document.await_args_list
+        ]
+        assert doc_chats.count(mock_update_cb.effective_chat.id) == 1
+        assert 111 in doc_chats
 
     @patch("src.handlers.booking.update_client_history")
     @patch("src.handlers.booking.load_config")
@@ -1140,6 +1156,119 @@ class TestSendBookingNotificationsPrice:
         )
         text = query.edit_message_text.await_args[0][0]
         assert "Cena: 15 RSD" in text
+
+
+class TestEmployeeBookingICS:
+    async def test_employee_receives_ics_document(self):
+        from src.handlers.booking.booking_notifications import _send_booking_notifications
+
+        query = AsyncMock()
+        context = MagicMock()
+        context.bot.send_document = AsyncMock()
+        context.bot.send_message = AsyncMock()
+        context.user_data = {"selected_location": ""}
+        cfg = MagicMock()
+        cfg.bot.location = "Knez Mihailova 5"
+        cfg.bot.base_currency = "RSD"
+        cfg.bot.display_currency = "RSD"
+        cfg.bot.currency_rate = None
+        cfg.bot.language = "sr"
+        cfg.bot.owner_id = 999
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
+        svc = SimpleNamespace(name="Šišanje", price=15.0)
+        user = MagicMock()
+        user.full_name = "Test User"
+        emp_obj = MagicMock()
+        emp_obj.name = "Milena"
+        await _send_booking_notifications(
+            query,
+            context,
+            cfg,
+            slot,
+            svc,
+            user,
+            "code123",
+            7,
+            emp_obj,
+            555,
+            MagicMock(),
+            123,
+        )
+        employee_docs = [
+            call for call in context.bot.send_document.await_args_list if call.kwargs["chat_id"] == 555
+        ]
+        assert len(employee_docs) == 1
+        kwargs = employee_docs[0].kwargs
+        assert kwargs["document"].filename == "termin.ics"
+        assert "Vaš zakazani termin" in kwargs["caption"]
+        content = kwargs["document"].input_file_content.decode("utf-8")
+        assert "SUMMARY:Šišanje — Test User" in content
+
+    async def test_owner_does_not_receive_ics_document(self):
+        from src.handlers.booking.booking_notifications import _send_booking_notifications
+
+        query = AsyncMock()
+        context = MagicMock()
+        context.bot.send_document = AsyncMock()
+        context.bot.send_message = AsyncMock()
+        context.user_data = {"selected_location": ""}
+        cfg = MagicMock()
+        cfg.bot.location = "Knez Mihailova 5"
+        cfg.bot.base_currency = "RSD"
+        cfg.bot.display_currency = "RSD"
+        cfg.bot.currency_rate = None
+        cfg.bot.language = "sr"
+        cfg.bot.owner_id = 999
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
+        svc = SimpleNamespace(name="Šišanje", price=15.0)
+        user = MagicMock()
+        user.full_name = "Test User"
+        emp_obj = MagicMock()
+        emp_obj.name = "Milena"
+        await _send_booking_notifications(
+            query,
+            context,
+            cfg,
+            slot,
+            svc,
+            user,
+            "code123",
+            7,
+            emp_obj,
+            555,
+            MagicMock(),
+            123,
+        )
+        owner_docs = [
+            call
+            for call in context.bot.send_document.await_args_list
+            if call.kwargs["chat_id"] == cfg.bot.owner_id
+        ]
+        assert owner_docs == []
+
+    async def test_no_employee_no_extra_ics(self):
+        from src.handlers.booking.booking_notifications import _send_booking_notifications
+
+        query = AsyncMock()
+        context = MagicMock()
+        context.bot.send_document = AsyncMock()
+        context.bot.send_message = AsyncMock()
+        context.user_data = {"selected_location": ""}
+        cfg = MagicMock()
+        cfg.bot.location = "Knez Mihailova 5"
+        cfg.bot.base_currency = "RSD"
+        cfg.bot.display_currency = "RSD"
+        cfg.bot.currency_rate = None
+        cfg.bot.language = "sr"
+        cfg.bot.owner_id = 999
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
+        svc = SimpleNamespace(name="Šišanje", price=15.0)
+        user = MagicMock()
+        user.full_name = "Test User"
+        await _send_booking_notifications(
+            query, context, cfg, slot, svc, user, "code123", None, None, None, MagicMock(), 123
+        )
+        assert len(context.bot.send_document.await_args_list) == 1
 
 
 class TestHandleBookingCallbackBranching:

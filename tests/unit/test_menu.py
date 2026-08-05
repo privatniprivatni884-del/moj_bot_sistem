@@ -45,7 +45,7 @@ class TestKeyboards:
         from src.bot.child import EMPLOYEE_KEYBOARD
 
         texts = _collect_keyboard_texts(EMPLOYEE_KEYBOARD)
-        assert texts == {"🗓 Moj raspored", "📅 Moji termini"}
+        assert texts == {"🗓 Moj raspored", "📅 Moji termini", "🛠 Moje usluge"}
 
     def test_employee_buttons_in_menu_handlers(self):
         from src.bot.child import EMPLOYEE_KEYBOARD
@@ -93,7 +93,10 @@ class TestOnMenuText:
     async def test_routes_zakazi_termin(self, update_context):
         update, context = update_context
         update.message.text = "📅 Zakaži termin"
-        with patch("src.bot.child.show_services_for_booking") as mock:
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.show_services_for_booking") as mock,
+        ):
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
@@ -107,7 +110,10 @@ class TestOnMenuText:
     async def test_routes_usluge(self, update_context):
         update, context = update_context
         update.message.text = "📋 Usluge"
-        with patch("src.bot.child.show_services") as mock:
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.show_services") as mock,
+        ):
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
@@ -152,6 +158,39 @@ class TestOnMenuText:
         with patch("src.bot.child.show_employee_appointments") as mock:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_moje_usluge(self, update_context):
+        update, context = update_context
+        update.message.text = "🛠 Moje usluge"
+        with patch("src.bot.child.show_employee_services") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_employee_booking_blocked(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Zakaži termin"
+        update.message.reply_text = AsyncMock()
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
+            patch("src.bot.child.show_services_for_booking") as mock,
+        ):
+            await on_menu_text(update, context)
+        mock.assert_not_awaited()
+        update.message.reply_text.assert_awaited_once()
+        args = update.message.reply_text.call_args[0][0]
+        assert "zaposleni" in args
+
+    async def test_employee_services_blocked(self, update_context):
+        update, context = update_context
+        update.message.text = "📋 Usluge"
+        update.message.reply_text = AsyncMock()
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
+            patch("src.bot.child.show_services") as mock,
+        ):
+            await on_menu_text(update, context)
+        mock.assert_not_awaited()
+        update.message.reply_text.assert_awaited_once()
 
 
 class TestOwnerAppointments:

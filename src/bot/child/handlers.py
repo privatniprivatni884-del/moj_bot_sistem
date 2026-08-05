@@ -35,6 +35,7 @@ CLIENT_KEYBOARD = ReplyKeyboardMarkup(
 EMPLOYEE_KEYBOARD = ReplyKeyboardMarkup(
     [
         ["🗓 Moj raspored", "📅 Moji termini"],
+        ["🛠 Moje usluge"],
     ],
     resize_keyboard=True,
 )
@@ -158,6 +159,7 @@ MENU_HANDLERS: dict[str, str | None] = {
     "⚙️ Podešavanja": None,
     "🗓 Moj raspored": None,
     "📅 Moji termini": None,
+    "🛠 Moje usluge": None,
 }
 
 
@@ -280,6 +282,15 @@ async def show_owner_settings(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text
+    if text in ("📅 Zakaži termin", "📋 Usluge"):
+        role = await resolve_role(update, context)
+        if role == "employee":
+            await update.message.reply_text(
+                "Prijavljeni ste kao zaposleni — ovde vidite svoj raspored i termine.\n"
+                "Termine za klijente zakazuje vlasnik.",
+                reply_markup=EMPLOYEE_KEYBOARD,
+            )
+            return
     if text == "📅 Zakaži termin":
         await _child.show_services_for_booking(update, context)
     elif text == "❌ Otkaži termin":
@@ -298,3 +309,5 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_employee_schedule(update, context)
     elif text == "📅 Moji termini":
         await _child.show_employee_appointments(update, context)
+    elif text == "🛠 Moje usluge":
+        await _child.show_employee_services(update, context)

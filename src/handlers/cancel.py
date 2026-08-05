@@ -10,7 +10,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.models.child import Appointment
+from src.models.child import Appointment, Employee
 from src.services.feature_request import log_feature_request
 from src.services.registry_client import send_event_to_father
 from src.services.timezone import now_aware
@@ -19,6 +19,36 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger(__name__)
+
+
+async def _notify_employee_cancelled(
+    context: ContextTypes.DEFAULT_TYPE,
+    sm: async_sessionmaker[AsyncSession],
+    apt: Appointment,
+) -> None:
+    if not apt.employee_id:
+        return
+    try:
+        async with sm() as session:
+            result = await session.execute(
+                select(Employee).where(Employee.id == apt.employee_id, Employee.is_active)
+            )
+            emp = result.scalar_one_or_none()
+            if not emp or not emp.telegram_id:
+                return
+            telegram_id = emp.telegram_id
+        client_name = apt.client_name or "nepoznato"
+        await context.bot.send_message(
+            chat_id=telegram_id,
+            text=(
+                f"❌ Otkazan termin:\n"
+                f"{apt.appointment_date.strftime('%d.%m.%Y')} "
+                f"{apt.start_time.strftime('%H:%M')}\n"
+                f"Klijent: {client_name}"
+            ),
+        )
+    except Exception as exc:
+        logger.warning("Failed to notify employee %s about cancellation: %s", apt.employee_id, exc)
 
 
 async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -73,6 +103,8 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
         apt.status = "cancelled"
         await session.commit()
+
+    await _notify_employee_cancelled(context, sm, apt)
 
     await send_event_to_father(
         context.bot_data.get("_bot_id", "config"),
@@ -216,6 +248,8 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
             apt.status = "cancelled"
             await session.commit()
 
+        await _notify_employee_cancelled(context, sm, apt)
+
         await send_event_to_father(
             context.bot_data.get("_bot_id", "config"),
             "appointment_cancelled",
@@ -251,6 +285,7 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
             if scope == "single":
                 apt.status = "cancelled"
                 await session.commit()
+                await _notify_employee_cancelled(context, sm, apt)
                 await send_event_to_father(
                     context.bot_data.get("_bot_id", "config"),
                     "appointment_cancelled",
@@ -285,6 +320,7 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                     .values(is_active=False)
                 )
                 await session.commit()
+                await _notify_employee_cancelled(context, sm, apt)
                 await send_event_to_father(
                     context.bot_data.get("_bot_id", "config"),
                     "appointment_cancelled",

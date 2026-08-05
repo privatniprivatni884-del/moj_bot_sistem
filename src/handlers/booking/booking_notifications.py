@@ -14,7 +14,9 @@ from src.services.scheduler import Slot
 logger = logging.getLogger(__name__)
 
 
-def _generate_ics(slot: Slot, service_name: str, location: str) -> str:
+def _generate_ics(
+    slot: Slot, service_name: str, location: str, client_name: str = ""
+) -> str:
     import zoneinfo
 
     tz = zoneinfo.ZoneInfo("Europe/Belgrade")
@@ -22,6 +24,9 @@ def _generate_ics(slot: Slot, service_name: str, location: str) -> str:
     dt_end = datetime.combine(slot.day, slot.end).replace(tzinfo=tz)
     now_utc = datetime.now(tz).astimezone(timezone.utc)
     uid = secrets.token_hex(16)
+    summary = service_name
+    if client_name:
+        summary = f"{service_name} — {client_name}"
     return (
         "BEGIN:VCALENDAR\r\n"
         "VERSION:2.0\r\n"
@@ -33,7 +38,7 @@ def _generate_ics(slot: Slot, service_name: str, location: str) -> str:
         f"DTSTAMP:{now_utc.strftime('%Y%m%dT%H%M%SZ')}\r\n"
         f"DTSTART:{dt_start.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}\r\n"
         f"DTEND:{dt_end.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}\r\n"
-        f"SUMMARY:{service_name}\r\n"
+        f"SUMMARY:{summary}\r\n"
         f"LOCATION:{location or ''}\r\n"
         "END:VEVENT\r\n"
         "END:VCALENDAR\r\n"
@@ -98,6 +103,15 @@ async def _send_booking_notifications(
     for tg in recipients:
         try:
             await context.bot.send_message(chat_id=tg, text=notif)
+            if tg == emp_telegram_id:
+                emp_ics = _generate_ics(
+                    slot, service_item.name, ics_location, client_name=client_name
+                )
+                await context.bot.send_document(
+                    chat_id=tg,
+                    document=InputFile(emp_ics.encode("utf-8"), filename="termin.ics"),
+                    caption="📅 Vaš zakazani termin. Dodajte u kalendar.",
+                )
         except Exception as exc:
             logger.warning("Failed to notify %s: %s", tg, exc)
 

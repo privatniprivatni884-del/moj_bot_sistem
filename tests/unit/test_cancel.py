@@ -369,3 +369,75 @@ class TestCancelEvent:
         assert payload["appointment_id"] == apt.id
         assert payload["date"] == apt.appointment_date.isoformat()
         assert payload["time"] == apt.start_time.strftime("%H:%M")
+
+
+# ── Employee notification on cancellation ──
+
+
+class TestEmployeeCancelNotify:
+    @patch("src.handlers.cancel.load_config")
+    async def test_cmd_cancel_notifies_employee(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        with patch("src.handlers.cancel._notify_employee_cancelled", new=AsyncMock()) as mock:
+            apt = _make_apt()
+            apt.employee_id = 3
+            sm, _ = _mock_sm(apt)
+            mock_context.args = ["abc123"]
+            mock_context.bot_data["_sessionmaker"] = sm
+            mock_load.return_value = mock_cfg
+            await cmd_cancel(mock_update, mock_context)
+            mock.assert_awaited_once_with(mock_context, sm, apt)
+
+    async def test_notify_sends_message_to_employee(self, mock_context):
+        from src.handlers.cancel import _notify_employee_cancelled
+
+        emp = MagicMock()
+        emp.telegram_id = 999
+        emp.is_active = True
+        r = MagicMock()
+        r.scalar_one_or_none.return_value = emp
+        session = AsyncMock()
+        session.execute.return_value = r
+        cm = AsyncMock()
+        cm.__aenter__.return_value = session
+        sm = MagicMock()
+        sm.return_value = cm
+        apt = _make_apt()
+        apt.employee_id = 3
+        apt.client_name = "Marko"
+        mock_context.bot.send_message = AsyncMock()
+        await _notify_employee_cancelled(mock_context, sm, apt)
+        mock_context.bot.send_message.assert_awaited_once()
+        _, kwargs = mock_context.bot.send_message.call_args
+        assert kwargs["chat_id"] == 999
+        assert "Marko" in kwargs["text"]
+        assert "Otkazan termin" in kwargs["text"]
+
+    async def test_notify_skips_without_employee(self, mock_context):
+        from src.handlers.cancel import _notify_employee_cancelled
+
+        apt = _make_apt()
+        apt.employee_id = None
+        mock_context.bot.send_message = AsyncMock()
+        await _notify_employee_cancelled(mock_context, MagicMock(), apt)
+        mock_context.bot.send_message.assert_not_awaited()
+
+    async def test_notify_skips_without_telegram_id(self, mock_context):
+        from src.handlers.cancel import _notify_employee_cancelled
+
+        emp = MagicMock()
+        emp.telegram_id = None
+        r = MagicMock()
+        r.scalar_one_or_none.return_value = emp
+        session = AsyncMock()
+        session.execute.return_value = r
+        cm = AsyncMock()
+        cm.__aenter__.return_value = session
+        sm = MagicMock()
+        sm.return_value = cm
+        apt = _make_apt()
+        apt.employee_id = 3
+        mock_context.bot.send_message = AsyncMock()
+        await _notify_employee_cancelled(mock_context, sm, apt)
+        mock_context.bot.send_message.assert_not_awaited()
