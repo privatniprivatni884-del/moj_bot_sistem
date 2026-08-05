@@ -12,7 +12,7 @@ from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
 from src.models.child import Owner
-from src.profile_loader import merge_template_additive
+from src.profile_loader import atomic_toml_write, merge_template_additive
 from src.services.onboarding import sync_config_to_db
 from src.templates import list_templates, load_template
 
@@ -63,7 +63,12 @@ async def cmd_profile_load(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
 
     path = _config_path(context.bot_data.get("_bot_id", "config"))
-    raw = toml.load(path)
+    try:
+        raw = toml.load(path)
+    except Exception:
+        logger.exception("Failed to read config %s", path)
+        await update.message.reply_text("Greška: ne mogu da pročitam konfiguraciju.")
+        return
     if "bot" not in raw:
         await update.message.reply_text("Greška: neispravan config.")
         return
@@ -74,8 +79,7 @@ async def cmd_profile_load(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     raw = merge_template_additive(template_data, raw)
     raw["bot"]["template"] = name
-    with open(path, "w") as f:
-        toml.dump(raw, f)
+    atomic_toml_write(path, raw)
 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     added_services = len(cfg.bot.services) - services_before

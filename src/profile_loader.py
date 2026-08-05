@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+import os
+import tempfile
+from pathlib import Path
+
+import toml
+
 _MERGEABLE_SCALARS = (
     "booking_type",
     "buffer_minutes",
@@ -59,6 +65,22 @@ def apply_template_to_config(template_data: dict, cfg: dict) -> dict:
             bot_cfg[key] = bot_src[key]
 
     return cfg
+
+
+def atomic_toml_write(path: Path, raw: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(
+        dir=path.parent, delete=False, mode="w", encoding="utf-8"
+    )
+    try:
+        toml.dump(raw, tmp)
+        tmp.flush()
+        os.replace(tmp.name, path)
+    except Exception:
+        os.unlink(tmp.name)
+        raise
+    finally:
+        tmp.close()
 
 
 def _service_key(item: dict) -> str:

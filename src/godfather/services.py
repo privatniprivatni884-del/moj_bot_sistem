@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from src.database import DatabaseConfig, get_sessionmaker
 from src.models.godfather import FatherRegistry, FeatureRequestLog, SystemReport
+from src.profile_loader import atomic_toml_write
 
 logger = logging.getLogger(__name__)
 
@@ -87,8 +88,7 @@ async def propagate_template(
         except ValueError as e:
             logger.warning("Skipping %s: %s", path, e)
             continue
-        with open(path, "w") as f:
-            toml.dump(raw, f)
+        atomic_toml_write(path, raw)
         updated.append(path.stem)
 
     return {

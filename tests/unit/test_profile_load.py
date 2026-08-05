@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CommandHandler
 
-from src.handlers.profile_load import cmd_profile_load, profile_load_handler
+from src.handlers.profile_load import _config_path, cmd_profile_load, profile_load_handler
 
 
 @pytest.fixture
@@ -97,14 +97,14 @@ class TestCmdProfileLoad:
 
     @patch("src.handlers.profile_load.sync_config_to_db")
     @patch("src.handlers.profile_load.load_config")
-    @patch("src.handlers.profile_load.toml.dump")
+    @patch("src.handlers.profile_load.atomic_toml_write")
     @patch("src.handlers.profile_load.load_template")
     @patch("src.handlers.profile_load._config_path")
     async def test_success_path(
         self,
         mock_path,
         mock_load,
-        mock_dump,
+        mock_write,
         mock_cfg,
         mock_sync,
         mock_update,
@@ -135,7 +135,7 @@ class TestCmdProfileLoad:
         assert "Dodato usluga: 2" in text
         assert "Dodato raspored dana: 2" in text
         mock_sync.assert_awaited_once()
-        mock_dump.assert_called_once()
+        mock_write.assert_called_once()
 
     @patch("src.handlers.profile_load.load_template")
     @patch("src.handlers.profile_load._config_path")
@@ -167,6 +167,65 @@ class TestCmdProfileLoad:
         mock_update.message.reply_text.assert_awaited_once_with(
             "Greška: vlasnik nije pronađen."
         )
+
+
+    @patch("src.handlers.profile_load.load_template")
+    @patch("src.handlers.profile_load.load_config")
+    async def test_config_read_error_replies_to_user(
+        self, mock_cfg, mock_load, mock_update, mock_context
+    ):
+        mock_cfg.return_value.bot.owner_id = 8855637769
+        mock_load.return_value = _make_template()
+        mock_context.bot_data["_sessionmaker"] = _mock_sm_with_owner()
+        with patch(
+            "src.handlers.profile_load.toml.load",
+            side_effect=Exception("corrupt toml"),
+        ), patch(
+            "src.handlers.profile_load._config_path",
+            return_value=Path("config/missing.toml"),
+        ):
+            await cmd_profile_load(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: ne mogu da pročitam konfiguraciju."
+        )
+
+    @patch("src.handlers.profile_load.load_template")
+    @patch("src.handlers.profile_load.load_config")
+    async def test_config_without_bot_section_replies_error(
+        self, mock_cfg, mock_load, mock_update, mock_context
+    ):
+        mock_cfg.return_value.bot.owner_id = 8855637769
+        mock_load.return_value = _make_template()
+        mock_context.bot_data["_sessionmaker"] = _mock_sm_with_owner()
+        with patch(
+            "src.handlers.profile_load.toml.load",
+            return_value={"other": 1},
+        ), patch(
+            "src.handlers.profile_load._config_path",
+            return_value=Path("config/some.toml"),
+        ):
+            await cmd_profile_load(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: neispravan config."
+        )
+
+
+class TestConfigPath:
+    def test_config_path_falls_back_to_default_when_missing(
+        self, tmp_path: Path, monkeypatch
+    ):
+        (tmp_path / "config").mkdir()
+        (tmp_path / "config" / "config.toml").write_text("")
+        monkeypatch.chdir(tmp_path)
+        assert _config_path("nepostojeci-bot") == Path("config/config.toml")
+
+    def test_config_path_uses_bot_specific_file_when_present(
+        self, tmp_path: Path, monkeypatch
+    ):
+        (tmp_path / "config").mkdir()
+        (tmp_path / "config" / "test_bot.toml").write_text("")
+        monkeypatch.chdir(tmp_path)
+        assert _config_path("test_bot") == Path("config/test_bot.toml")
 
 
 def test_handler_type():

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Any, Coroutine
 
 from sqlalchemy import select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config
@@ -393,7 +394,7 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
 
 
 async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    def _reply(text: str) -> None:
+    def _reply(text: str) -> Coroutine[Any, Any, Message | None]:
         if update.callback_query:
             return update.callback_query.edit_message_text(text)
         return update.message.reply_text(text)
@@ -412,6 +413,7 @@ async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_T
         if not emp_obj:
             await _reply("Niste prepoznati kao zaposleni.")
             return
+        emp_name = emp_obj.name
         result = await session.execute(
             select(Service)
             .join(EmployeeService, EmployeeService.service_id == Service.id)
@@ -421,10 +423,10 @@ async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_T
         services = result.scalars().all()
     if not services:
         await _reply(
-            f"Vaše usluge:\n{emp_obj.name} — trenutno nemate definisane usluge."
+            f"Vaše usluge:\n{emp_name} — trenutno nemate definisane usluge."
         )
         return
-    lines = [f"Vaše usluge ({emp_obj.name}):"]
+    lines = [f"Vaše usluge ({emp_name}):"]
     for s in services:
         lines.append(f"  • {s.name} — {s.duration_minutes}min")
     await _reply("\n".join(lines))
