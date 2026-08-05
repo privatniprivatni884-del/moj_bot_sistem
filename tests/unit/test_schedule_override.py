@@ -10,7 +10,9 @@ from src.handlers.schedule_override import (
     _handle_override_detail,
     _handle_override_text_list,
     _handle_period_pick,
+    _handle_period_reason,
     _handle_working_day_pick,
+    _notify_clients_about_period,
     cmd_delete_override,
     cmd_list_overrides,
     cmd_modify_day,
@@ -54,6 +56,8 @@ def _make_context(mock_session):
         "_sessionmaker": _make_sessionmaker(mock_session),
         "_owner_db_id": 1,
     }
+    ctx.bot = MagicMock()
+    ctx.bot.send_message = AsyncMock()
     return cfg, ctx
 
 
@@ -696,7 +700,7 @@ class TestNonWorkingPeriodCalendarFlow:
         assert kwargs["max_days"] == 2
         assert self.ctx.user_data["calendar_action"] == "non_working_period"
 
-    async def test_handle_period_pick_creates_overrides(self):
+    async def test_handle_period_pick_sets_reason_prompt(self):
         update = MagicMock()
         update.callback_query.edit_message_text = AsyncMock()
         update.effective_user.id = 1
@@ -704,12 +708,15 @@ class TestNonWorkingPeriodCalendarFlow:
             "calendar_action": "non_working_period",
             "calendar_result": [date(2026, 8, 15), date(2026, 8, 17)],
         }
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
-            await _handle_period_pick(update, self.ctx)
-        assert self.session.add.call_count >= 3
+        await _handle_period_pick(update, self.ctx)
         text = update.callback_query.edit_message_text.call_args[0][0]
         assert "15.08.2026" in text
         assert "17.08.2026" in text
+        assert self.ctx.user_data["_await_schedule_input"] == "non_working_period_reason"
+        assert self.ctx.user_data["_np_pending"] == {
+            "start": date(2026, 8, 15),
+            "end": date(2026, 8, 17),
+        }
 
     async def test_handle_period_pick_cancelled(self):
         update = MagicMock()
@@ -719,19 +726,125 @@ class TestNonWorkingPeriodCalendarFlow:
         await _handle_period_pick(update, self.ctx)
         update.callback_query.edit_message_text.assert_awaited_once_with("Otkazano.")
 
-    async def test_handle_period_pick_no_db(self):
-        update = MagicMock()
-        update.callback_query.edit_message_text = AsyncMock()
-        update.effective_user.id = 1
-        self.ctx.user_data = {
-            "calendar_result": [date(2026, 8, 15), date(2026, 8, 17)]
+
+class TestNonWorkingPeriodReason:
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        self.session = _make_session(None)
+        self.cfg, self.ctx = _make_context(self.session)
+        self.ctx.user_data = {}
+
+    def _pending(self):
+        return {
+            "_np_pending": {"start": date(2026, 8, 15), "end": date(2026, 8, 17)},
+            "_await_schedule_input": "non_working_period_reason",
         }
+
+    async def test_creates_period_and_notifies_clients(self):
+        update = MagicMock()
+        update.message.text = "kolektivni odmor"
+        update.message.reply_text = AsyncMock()
+        client = MagicMock()
+        client.client_telegram_id = 111
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [client]
+        mock_result.scalar_one_or_none.return_value = None
+        self.session.execute = AsyncMock(return_value=mock_result)
+        self.ctx.user_data = self._pending()
+        result = await _handle_period_reason(update, self.ctx)
+        assert result is True
+        assert self.session.add.call_count >= 3
+        assert self.ctx.bot.send_message.await_count == 1
+        text = update.message.reply_text.call_args[0][0]
+        assert "15.08.2026" in text
+        assert "17.08.2026" in text
+        assert "kolektivni odmor" in text
+        assert "Obavešteno 1" in text
+        assert "_await_schedule_input" not in self.ctx.user_data
+        assert "_np_pending" not in self.ctx.user_data
+
+    async def test_dash_means_no_reason(self):
+        update = MagicMock()
+        update.message.text = "-"
+        update.message.reply_text = AsyncMock()
+        self.ctx.user_data = self._pending()
+        result = await _handle_period_reason(update, self.ctx)
+        assert result is True
+        text = update.message.reply_text.call_args[0][0]
+        assert "Razlog:" not in text
+
+    async def test_no_db(self):
+        update = MagicMock()
+        update.message.text = "odmor"
+        update.message.reply_text = AsyncMock()
+        self.ctx.user_data = self._pending()
         self.ctx.bot_data.pop("_sessionmaker", None)
-        with patch("src.handlers.schedule_override.load_config", return_value=self.cfg):
-            await _handle_period_pick(update, self.ctx)
-        update.callback_query.edit_message_text.assert_awaited_once_with(
-            "Greška: baza nije dostupna."
+        result = await _handle_period_reason(update, self.ctx)
+        assert result is True
+        update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
+
+    async def test_inactive_returns_false(self):
+        update = MagicMock()
+        update.message.text = "odmor"
+        update.message.reply_text = AsyncMock()
+        self.ctx.user_data = {}
+        result = await _handle_period_reason(update, self.ctx)
+        assert result is False
+
+    async def test_dispatcher_forwards_reason_mode(self):
+        update = MagicMock()
+        update.message.text = "odmor"
+        update.message.reply_text = AsyncMock()
+        self.ctx.user_data = self._pending()
+        result = await handle_schedule_time_input(update, self.ctx)
+        assert result is True
+        text = update.message.reply_text.call_args[0][0]
+        assert "označeno kao neradno" in text
+
+
+class TestNotifyClientsAboutPeriod:
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        self.session = _make_session(None)
+        self.cfg, self.ctx = _make_context(self.session)
+
+    async def test_collects_clients_and_sends(self):
+        client = MagicMock()
+        client.client_telegram_id = 111
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [client]
+        self.session.execute = AsyncMock(return_value=mock_result)
+        result = await _notify_clients_about_period(
+            _make_sessionmaker(self.session),
+            1,
+            date(2026, 8, 15),
+            date(2026, 8, 17),
+            "odmor",
+            self.ctx,
         )
+        assert result == 1
+        assert self.ctx.bot.send_message.await_count == 1
+        sent_text = self.ctx.bot.send_message.call_args.kwargs["text"]
+        assert "15.08.2026" in sent_text
+        assert "17.08.2026" in sent_text
+        assert "odmor" in sent_text
+
+    async def test_send_error_does_not_break(self):
+        client = MagicMock()
+        client.client_telegram_id = 111
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [client]
+        self.session.execute = AsyncMock(return_value=mock_result)
+        self.ctx.bot.send_message = AsyncMock(side_effect=Exception("boom"))
+        result = await _notify_clients_about_period(
+            _make_sessionmaker(self.session),
+            1,
+            date(2026, 8, 15),
+            date(2026, 8, 17),
+            "",
+            self.ctx,
+        )
+        assert result == 0
 
 
 class TestWorkingDayCalendarFlow:

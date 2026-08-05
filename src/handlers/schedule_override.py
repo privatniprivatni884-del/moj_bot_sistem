@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 from src.config import load_config
 from src.decorators import require_owner
 from src.handlers.calendar import start_calendar, start_view_calendar
-from src.models.child import Owner, ScheduleOverride
+from src.models.child import Appointment, ClientHistory, Owner, ScheduleOverride
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -48,6 +48,40 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
         result = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
         owner = result.scalar_one_or_none()
         return owner.id if owner else None
+
+
+async def _notify_clients_about_period(
+    sm: async_sessionmaker[AsyncSession],
+    owner_id: int,
+    start_date: date,
+    end_date: date,
+    reason: str,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> int:
+    notified = 0
+    period_str = f"{start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}"
+    reason_text = f" ({reason})" if reason else ""
+    message = (
+        f"📢 Obaveštenje: salon neće raditi od {period_str}{reason_text}.\n"
+        "Planirajte svoje termine unapred. Za zakazivanje: /start"
+    )
+    client_ids: set[int] = set()
+    async with sm() as session:
+        for model in (Appointment, ClientHistory):
+            result = await session.execute(
+                select(model.client_telegram_id)
+                .where(model.owner_id == owner_id)
+                .where(model.client_telegram_id.isnot(None))
+                .distinct()
+            )
+            client_ids.update(result.scalars().all())
+    for cid in client_ids:
+        try:
+            await context.bot.send_message(chat_id=cid, text=message)
+            notified += 1
+        except Exception as e:
+            logger.warning("Failed to notify client %s: %s", cid, e)
+    return notified
 
 
 @require_owner
@@ -233,9 +267,15 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
             return
     reason = " ".join(context.args[2:]) if len(context.args) > 2 else ""
     count = await _apply_period(sm, owner_id, start_date, end_date, reason)
-    await update.message.reply_text(
-        f"📅 {count} dana ({start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}) označeno kao neradno."
+    notified = await _notify_clients_about_period(
+        sm, owner_id, start_date, end_date, reason, context
     )
+    msg = f"📅 {count} dana ({start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}) označeno kao neradno."
+    if reason:
+        msg += f"\nRazlog: {reason}"
+    if notified:
+        msg += f"\n\nObavešteno {notified} klijenata."
+    await update.message.reply_text(msg)
 
 
 async def _handle_period_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -248,20 +288,11 @@ async def _handle_period_pick(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.edit_message_text("Otkazano.")
         return
     start_date, end_date = result[0], result[-1]
-    sm = context.bot_data.get("_sessionmaker")
-    owner_id = context.bot_data.get("_owner_db_id")
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    if not sm:
-        await query.edit_message_text("Greška: baza nije dostupna.")
-        return
-    if not owner_id:
-        owner_id = await _get_owner_db_id(sm, cfg.bot.owner_id)
-        if not owner_id:
-            await query.edit_message_text("Greška: vlasnik nije pronađen.")
-            return
-    count = await _apply_period(sm, owner_id, start_date, end_date, "")
+    context.user_data["_np_pending"] = {"start": start_date, "end": end_date}
+    context.user_data["_await_schedule_input"] = "non_working_period_reason"
     await query.edit_message_text(
-        f"📅 {count} dana ({start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}) označeno kao neradno."
+        f"📅 Period: {start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}\n\n"
+        "Unesite razlog (npr. kolektivni odmor) ili '-' za bez razloga."
     )
 
 
@@ -364,8 +395,15 @@ async def _handle_working_day_pick(update: Update, context: ContextTypes.DEFAULT
 
 
 async def handle_schedule_time_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    if context.user_data.get("_await_schedule_input") != "working_day_time":
-        return False
+    mode = context.user_data.get("_await_schedule_input")
+    if mode == "working_day_time":
+        return await _handle_working_day_time(update, context)
+    if mode == "non_working_period_reason":
+        return await _handle_period_reason(update, context)
+    return False
+
+
+async def _handle_working_day_time(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     d = context.user_data.get("_wd_pending_date")
     if not d:
         context.user_data.pop("_await_schedule_input", None)
@@ -399,6 +437,40 @@ async def handle_schedule_time_input(update: Update, context: ContextTypes.DEFAU
     await update.message.reply_text(
         f"📅 {d.strftime('%d.%m.%Y')} označen kao radni dan ({start_t.strftime('%H:%M')} — {end_t.strftime('%H:%M')})."
     )
+    return True
+
+
+async def _handle_period_reason(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    pending = context.user_data.get("_np_pending")
+    if not pending:
+        context.user_data.pop("_await_schedule_input", None)
+        return False
+    raw = (update.message.text or "").strip()
+    reason = "" if raw == "-" else raw[:200]
+    sm = context.bot_data.get("_sessionmaker")
+    owner_id = context.bot_data.get("_owner_db_id")
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    if not sm:
+        await update.message.reply_text("Greška: baza nije dostupna.")
+        return True
+    if not owner_id:
+        owner_id = await _get_owner_db_id(sm, cfg.bot.owner_id)
+        if not owner_id:
+            await update.message.reply_text("Greška: vlasnik nije pronađen.")
+            return True
+    start_date, end_date = pending["start"], pending["end"]
+    count = await _apply_period(sm, owner_id, start_date, end_date, reason)
+    notified = await _notify_clients_about_period(
+        sm, owner_id, start_date, end_date, reason, context
+    )
+    context.user_data.pop("_await_schedule_input", None)
+    context.user_data.pop("_np_pending", None)
+    msg = f"📅 {count} dana ({start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}) označeno kao neradno."
+    if reason:
+        msg += f"\nRazlog: {reason}"
+    if notified:
+        msg += f"\n\nObavešteno {notified} klijenata."
+    await update.message.reply_text(msg)
     return True
 
 
