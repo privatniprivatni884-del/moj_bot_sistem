@@ -118,11 +118,21 @@
 - **`/neradni_period`** — kad se pozove bez argumenata, otvoriti kalendar u `mode="range"` (dva izbora: od/do) (danas: traži `<od> <do>`, greška ako nema argumenata)
 - **`/raspored_override`** — kad se pozove bez argumenata, otvoriti kalendar za izbor datuma (danas: samo lista izuzetaka)
 - Napomena: `/neradni_dan` već ima kalendar (primer za slediti) — `context.user_data["calendar_action"]` + `_handle_calendar_pick`
-**Status:** [ ] Otvoreno
-**Potrebno:**
-- [ ] `mode="range"` podrška u `src/handlers/calendar.py` (trenutno samo `single`)
-- [ ] Flow posle izbora datuma u `/radni_dan` (upit za od/do vreme)
-- [ ] Testovi za svaki novi kalendar tok (svaka radnja mora imati test)
+**Status:** [x] Završeno (komit `0defeca`, 2026-08-05) — kalendar u sve tri komande + `/lista_usluga`
+**Potrebno:** ~~(završeno)~~
+
+### 14. Konsolidacija obrade klijent poruka: ClientCrew / fallback / Supervisor
+**Zabeleženo:** 2026-08-05
+**Problem:** Dve stvari dupliraju (i jedna je mrtva) ideju "prikupljanje poruka + čuvanje pitanja/zahteva + LLM odgovor":
+- **`src/father/client_crew.py`** — `analyze_and_save()` (scope filter + LLM → klasifikacija, odgovor, `save_decision`/`save_question`) se **nikad ne poziva**; u `_crew_loop` (`src/bot/father.py:116-123`) se samo instancira i loguje "ready" → mrtav/skeleton kod.
+- **`src/father/routes/fallback.py`** (`POST /api/fallback`) — stvarno obrađuje klijent poruke: business kontekst, KB lookup, LLM odgovor, `_log_question`, `_save_to_knowledge_base`, `_log_cost`. To je pravi tok.
+- **`src/father/supervisor_crew.py`** — dnevna analiza (24h) generiše preporuke LLM-om ali sa **generičkim promptom** koji ne čita nijednu poruku/pitanje/odluku iz baze → kontura.
+
+**Potrebno odlučiti/urađeno:**
+- [ ] Izabrati: obrisati mrtvi `ClientCrew` (fallback je dovoljan) ili ga povezati sa fallback handler-om u jedinstveni tok
+- [ ] Dati `SupervisorCrew._generate_recommendations` stvarni kontekst (učitati pitanja, odluke, feature request-e iz baze pre LLM poziva)
+- [ ] Razmotriti da li `ClientCrew` treba LLM uopšte — "prikupljanje i čuvanje poruka" ne zahteva LLM; LLM služi za razumevanje/odgovaranje
+- [ ] Testovi za novo stanje
 
 
 ---
