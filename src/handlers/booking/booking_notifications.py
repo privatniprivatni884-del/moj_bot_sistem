@@ -61,7 +61,7 @@ async def _send_booking_notifications(
         f"Usluga: {service_item.name}",
         f"Datum: {slot.day.strftime('%d.%m.%Y')}",
         f"Vreme: {slot.start.strftime('%H:%M')} - {slot.end.strftime('%H:%M')}",
-        f"Cena: {price}€",
+        f"Cena: {price} RSD",
         "",
         f"Šifra za otkazivanje: {code}",
     ]

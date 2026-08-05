@@ -183,12 +183,12 @@ async def generate_daily_report(
         f"  • Dolazaka: {completed}",
         f"  • Nedolazaka: {no_shows}",
         f"  • Novih klijenata: {new_clients_today}",
-        f"  • Ukupna potrošnja: {total_spent:.2f}€",
+        f"  • Ukupna potrošnja: {total_spent:.2f} RSD",
         "",
         "👤 Klijenti (top 10):",
     ]
     for c in clients:
-        lines.append(f"  • {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f}€)")
+        lines.append(f"  • {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f} RSD)")
 
     if unmet > 0 or features > 0:
         lines.extend(

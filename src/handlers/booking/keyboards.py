@@ -20,7 +20,7 @@ def _build_service_keyboard(services: list) -> InlineKeyboardMarkup:
     buttons = [
         [
             InlineKeyboardButton(
-                f"{s.name} — {s.duration_minutes}min" + (f" ({s.price}€)" if s.price else ""),
+                f"{s.name} — {s.duration_minutes}min" + (f" ({s.price} RSD)" if s.price else ""),
                 callback_data=f"svc:{i}",
             )
         ]

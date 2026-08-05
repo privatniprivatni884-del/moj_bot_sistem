@@ -246,7 +246,7 @@ class TestHandleBookingCallback:
         await handle_booking_callback(mock_update_cb, mock_context)
         assert mock_context.user_data["promo_price"] == 13.5
         args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
-        assert "Cena: 13.5€" in args
+        assert "Cena: 13.5 RSD" in args
         assert "Promo cena" in args
 
     @patch("src.handlers.booking.load_config")
@@ -261,7 +261,7 @@ class TestHandleBookingCallback:
         await handle_booking_callback(mock_update_cb, mock_context)
         assert mock_context.user_data["promo_price"] is None
         args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
-        assert "Cena: 15.0€" in args
+        assert "Cena: 15.0 RSD" in args
         assert "Promo cena" not in args
 
     @patch("src.handlers.booking._confirm_booking")
@@ -1108,7 +1108,7 @@ class TestSendBookingNotificationsPrice:
             query, context, cfg, slot, svc, user, "code123", None, None, None, None, 123, paid_price=13.5
         )
         text = query.edit_message_text.await_args[0][0]
-        assert "Cena: 13.5€" in text
+        assert "Cena: 13.5 RSD" in text
 
     async def test_confirmation_defaults_to_service_price(self):
         from src.handlers.booking.booking_notifications import _send_booking_notifications
@@ -1127,7 +1127,7 @@ class TestSendBookingNotificationsPrice:
             query, context, cfg, slot, svc, user, "code123", None, None, None, None, 123
         )
         text = query.edit_message_text.await_args[0][0]
-        assert "Cena: 15.0€" in text
+        assert "Cena: 15.0 RSD" in text
 
 
 class TestHandleBookingCallbackBranching:

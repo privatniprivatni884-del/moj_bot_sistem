@@ -250,7 +250,7 @@ class TestShowServices:
         text = update.message.reply_text.call_args[0][0]
         assert "Šišanje" in text
         assert "Brijanje" in text
-        assert "15.0€" in text
+        assert "15.0 RSD" in text
 
 
 class TestShowOwnerAppointments:

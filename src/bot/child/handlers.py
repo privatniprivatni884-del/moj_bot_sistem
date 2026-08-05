@@ -143,7 +143,7 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     lines = ["Dostupne usluge:"]
     for s in cfg.bot.services:
         lines.append(
-            f"• {s.name} — {s.duration_minutes}min" + (f" ({s.price}€)" if s.price else "")
+            f"• {s.name} — {s.duration_minutes}min" + (f" ({s.price} RSD)" if s.price else "")
         )
     await update.message.reply_text("\n".join(lines))
 
@@ -221,7 +221,7 @@ async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT
         lines.append("")
         lines.append("📌 Trenutne usluge:")
         for s in services:
-            price_s = f" — {s.price:.2f}€" if s.price else ""
+            price_s = f" — {s.price:.2f} RSD" if s.price else ""
             lines.append(f"  • {s.name} (ID: {s.id}) — {s.duration_minutes} min{price_s}")
     else:
         lines.append("")

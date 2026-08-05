@@ -72,7 +72,7 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
         }
     )
     await update.message.reply_text(
-        f"Dodato: {name} ({dur_str}min, {price_str}€)\nPošaljite sledeću uslugu ili *gotovo*."
+        f"Dodato: {name} ({dur_str}min, {price_str} RSD)\nPošaljite sledeću uslugu ili *gotovo*."
     )
     return True
 

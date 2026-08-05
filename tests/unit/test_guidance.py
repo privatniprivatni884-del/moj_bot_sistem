@@ -408,7 +408,7 @@ class TestOwnerHelpActionServices:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")
-        expected = "Vaše usluge:\n1. Šišanje — 30min (15€)\n2. Brijanje — 15min"
+        expected = "Vaše usluge:\n1. Šišanje — 30min (15 RSD)\n2. Brijanje — 15min"
         query.edit_message_text.assert_awaited_once_with(expected)
 
 

@@ -16,10 +16,10 @@ async def _show_confirmation(query, context) -> None:
         f"Usluga: {service.name}",
         f"Datum: {slot.day.strftime('%d.%m.%Y')}",
         f"Vreme: {slot.start.strftime('%H:%M')} - {slot.end.strftime('%H:%M')}",
-        f"Cena: {price}€",
+        f"Cena: {price} RSD",
     ]
     if promo_price is not None and promo_price != service.price:
-        lines.append(f"🔥 Promo cena (ušteda {round(service.price - promo_price, 2)}€)")
+        lines.append(f"🔥 Promo cena (ušteda {round(service.price - promo_price, 2)} RSD)")
     if loc_name:
         lines.append(f"Lokacija: {loc_name}")
     from src.handlers.booking.keyboards import _build_confirm_keyboard

@@ -203,7 +203,7 @@ async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     lines = ["🛠 Aktivne usluge:", ""]
     for i, s in enumerate(services, start=1):
-        price_s = f" — {s.price:.2f}€" if s.price else ""
+        price_s = f" — {s.price:.2f} RSD" if s.price else ""
         lines.append(f"{i}. {s.name} (ID: {s.id}) — {s.duration_minutes} min{price_s}")
     await update.message.reply_text("\n".join(lines))
 

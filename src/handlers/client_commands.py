@@ -74,7 +74,7 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         f"📞 Telefon: {ch.client_phone or '/'}",
         "",
         f"🔄 Poseta: {ch.total_visits}",
-        f"💰 Ukupno potrošeno: {ch.total_spent:.2f}€",
+        f"💰 Ukupno potrošeno: {ch.total_spent:.2f} RSD",
         f"📅 Prva poseta: {ch.first_visit.strftime('%d.%m.%Y') if ch.first_visit else '/'}",
         f"📅 Poslednja poseta: {ch.last_visit.strftime('%d.%m.%Y %H:%M') if ch.last_visit else '/'}",
     ]
@@ -111,7 +111,7 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     lines = ["📋 Moji klijenti:", ""]
     for c in clients:
-        line = f"• {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f}€)"
+        line = f"• {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f} RSD)"
         lines.append(line)
 
     await update.message.reply_text("\n".join(lines))
@@ -211,7 +211,7 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     lines = [f"📋 Rezultati pretrage za '{search_term}':", ""]
     for c in clients:
         tg = f" (@{c.client_telegram_id})" if c.client_telegram_id else ""
-        lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({c.total_spent:.2f}€)")
+        lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({c.total_spent:.2f} RSD)")
     await update.message.reply_text("\n".join(lines))
 
 
