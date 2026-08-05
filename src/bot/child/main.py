@@ -75,6 +75,7 @@ from src.handlers.online_payment import (
     handle_online_payment_toggle,
     handle_payment_choice,
 )
+from src.handlers.profile_completeness import profile_completeness_handler
 from src.handlers.promotion import (
     promotion_callback_handler,
     promotion_handler,
@@ -154,6 +155,7 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(CommandHandler("pomoc", cmd_help))
     app.add_handler(help_callback_handler)
     app.add_handler(setup_handler)
+    app.add_handler(profile_completeness_handler)
     app.add_handler(notify_clients_handler)
     app.add_handler(promotion_handler)
     app.add_handler(promotion_callback_handler)
