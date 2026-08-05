@@ -111,9 +111,17 @@ async def _run_smoke() -> tuple[list[tuple[str, bool]], int, int]:
     async with bot_data["_sessionmaker"]() as session:
         from sqlalchemy import select
 
+        from src.services.currency import convert_to_base
+
+        # cmd_add_service čuva cenu u base valuti — poredi preko convert_to_base
+        cfg = load_config(BOT_ID)
+        expected_price = await convert_to_base(25.0, cfg)
         r = await session.execute(select(Service).where(Service.name == "TestE2E"))
         svc = r.scalar_one_or_none()
-        check("usluga TestE2E u DB", svc is not None and svc.price == 25.0)
+        check(
+            "usluga TestE2E u DB",
+            svc is not None and abs(svc.price - expected_price) < 0.001,
+        )
 
     # --- /lista_usluga ---
     from src.handlers.services import cmd_list_services
