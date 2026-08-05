@@ -3,7 +3,7 @@ from __future__ import annotations
 import calendar
 import logging
 import secrets
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -22,6 +22,14 @@ _MONTHS_SR = [
 
 def _month_title(year: int, month: int) -> str:
     return f"{_MONTHS_SR[month - 1]} {year}"
+
+
+def _expanded_selected(cal_state: dict) -> set[date]:
+    selected = sorted(cal_state["selected"])
+    if cal_state.get("mode") == "range" and len(selected) >= 2:
+        start, end = selected[0], selected[-1]
+        return {start + timedelta(days=i) for i in range((end - start).days + 1)}
+    return set(selected)
 
 
 def _build_month_view(
@@ -318,11 +326,12 @@ async def route_view_calendar_callback(update: Update, context: ContextTypes.DEF
 
 
 async def _render_calendar(query, context, cal_state, token) -> None:
+    expanded = _expanded_selected(cal_state)
     rows, _ = _build_month_view(
-        cal_state["year"], cal_state["month"], set(cal_state["selected"])
+        cal_state["year"], cal_state["month"], expanded
     )
     rows = [_replace_token(r, token) for r in rows]
-    count = len(cal_state["selected"])
+    count = len(expanded)
     footer = f"✅ Primeni ({count})"
     rows.append([InlineKeyboardButton(footer, callback_data=f"cal:{token}:done")])
     rows.append([InlineKeyboardButton("❌ Otkazi", callback_data=f"cal:{token}:cancel")])

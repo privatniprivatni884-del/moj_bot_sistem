@@ -1,7 +1,12 @@
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from src.handlers.calendar import _build_month_view, handle_calendar_callback
+from src.handlers.calendar import (
+    _build_month_view,
+    _expanded_selected,
+    _render_calendar,
+    handle_calendar_callback,
+)
 
 
 def test_build_month_view_has_navigation_and_days():
@@ -131,6 +136,51 @@ def _make_ctx(state, user_id=1):
     update.callback_query.edit_message_text = AsyncMock()
     update.effective_user.id = user_id
     return update, context
+
+
+def test_expanded_selected_single_mode_returns_clicked_days():
+    state = _make_state(selected=[date(2026, 8, 15), date(2026, 8, 17)])
+    assert _expanded_selected(state) == {date(2026, 8, 15), date(2026, 8, 17)}
+
+
+def test_expanded_selected_range_fills_gap():
+    state = _make_state(
+        mode="range", selected=[date(2026, 8, 15), date(2026, 8, 17)]
+    )
+    assert _expanded_selected(state) == {
+        date(2026, 8, 15),
+        date(2026, 8, 16),
+        date(2026, 8, 17),
+    }
+
+
+def test_expanded_selected_range_single_day_no_expansion():
+    state = _make_state(mode="range", selected=[date(2026, 8, 15)])
+    assert _expanded_selected(state) == {date(2026, 8, 15)}
+
+
+async def test_render_range_marks_intermediate_days():
+    state = _make_state(
+        mode="range",
+        min_days=2,
+        max_days=2,
+        selected=[date(2026, 8, 15), date(2026, 8, 17)],
+    )
+    update, context = _make_ctx(state)
+    await _render_calendar(update.callback_query, context, state, "tok")
+    flat = [
+        b
+        for row in update.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ].inline_keyboard
+        for b in row
+    ]
+    target = next(
+        b for b in flat if b.callback_data == f"cal:tok:day:{date(2026, 8, 16).isoformat()}"
+    )
+    assert "✅" in target.text
+    text = update.callback_query.edit_message_text.call_args[0][0]
+    assert "Izabrano: 3 dan(a)" in text
 
 
 async def test_nav_next_month_renders():
