@@ -27,7 +27,7 @@ async def get_template_list() -> list[dict]:
                     "schedule_days": len(bot.get("schedule", [])),
                     "timezone": bot.get("timezone", ""),
                     "language": bot.get("language", ""),
-                    "cancel_deadline_minutes": bot.get("cancel_deadline_minutes", 0),
+                    "cancel_deadline_min": bot.get("cancel_deadline_min", 0),
                     "booking_horizon_days": bot.get("booking_horizon_days", 0),
                 }
             )

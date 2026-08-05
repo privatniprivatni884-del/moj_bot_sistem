@@ -2,7 +2,7 @@
 template = "depilacija"
 timezone = "Europe/Belgrade"
 language = "sr"
-cancel_deadline_minutes = 120
+cancel_deadline_min = 120
 booking_horizon_days = 30
 
 [[bot.services]]

@@ -103,7 +103,7 @@ def format_template_detail(data: dict) -> str:
         f"\U0001f310 Timezone: {bot.get('timezone', 'N/A')}\n"
         f"\U0001f5e3 Jezik: {bot.get('language', 'N/A')}\n"
         f"\U0001f4c5 Booking horizon: {bot.get('booking_horizon_days', 0)} dana\n"
-        f"\u274c Cancel deadline: {bot.get('cancel_deadline_minutes', 0)} min\n"
+        f"\u274c Cancel deadline: {bot.get('cancel_deadline_min', 0)} min\n"
         f"\U0001f527 Servisa: {len(bot.get('services', []))}"
     )
 

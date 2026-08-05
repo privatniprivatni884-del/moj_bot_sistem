@@ -2,7 +2,7 @@
 template = "piercing"
 timezone = "Europe/Belgrade"
 language = "sr"
-cancel_deadline_minutes = 240
+cancel_deadline_min = 240
 booking_horizon_days = 30
 
 [[bot.services]]

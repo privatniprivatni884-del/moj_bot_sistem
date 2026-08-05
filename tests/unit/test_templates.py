@@ -64,6 +64,19 @@ def test_load_template_returns_valid_toml(name):
         assert "end_time" in day
 
 
+def test_every_template_uses_cancel_deadline_min():
+    for name in list_templates():
+        data = load_template(name)
+        bot = data["bot"]
+        assert "cancel_deadline_min" in bot, f"{name} missing cancel_deadline_min"
+        assert isinstance(bot["cancel_deadline_min"], int), (
+            f"{name} cancel_deadline_min must be int"
+        )
+        assert "cancel_deadline_minutes" not in bot, (
+            f"{name} still uses old cancel_deadline_minutes key"
+        )
+
+
 def test_load_template_file_not_found():
     with pytest.raises(FileNotFoundError, match="Template 'nonexistent' not found"):
         load_template("nonexistent")

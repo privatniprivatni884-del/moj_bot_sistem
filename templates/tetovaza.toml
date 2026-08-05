@@ -2,7 +2,7 @@
 template = "tetovaza"
 timezone = "Europe/Belgrade"
 language = "sr"
-cancel_deadline_minutes = 480
+cancel_deadline_min = 480
 booking_horizon_days = 90
 
 [[bot.services]]
