@@ -56,9 +56,6 @@ async def _on_startup(app: Application) -> None:
             "Database synced for bot %s (owner %s)", bot_id, owner.telegram_id if owner else "?"
         )
 
-        await _child.sync_locations_to_db(cfg, session, owner)
-        await session.commit()
-
         from src.services.registry_client import register_with_father
 
         await register_with_father(bot_id, cfg.bot, cfg.database)
