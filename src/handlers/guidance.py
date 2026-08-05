@@ -118,10 +118,12 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
         if not services:
             await query.edit_message_text("Nemate definisanih usluga.")
             return
-        lines = [
-            f"{s.id}. {s.name} — {s.duration_minutes}min" + (f" ({s.price} RSD)" if s.price else "")
-            for s in services
-        ]
+        from src.services.currency import format_price
+
+        lines = []
+        for s in services:
+            price_s = f" ({await format_price(s.price, cfg)})" if s.price else ""
+            lines.append(f"{s.id}. {s.name} — {s.duration_minutes}min{price_s}")
         await query.edit_message_text("Vaše usluge:\n" + "\n".join(lines))
     elif action == "employees":
         from src.handlers.employees import cmd_list_employees

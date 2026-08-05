@@ -30,6 +30,10 @@ def mock_context() -> MagicMock:
 def mock_cfg():
     cfg = MagicMock()
     cfg.bot.owner_id = 8855637769
+    cfg.bot.base_currency = "RSD"
+    cfg.bot.display_currency = "RSD"
+    cfg.bot.currency_rate = None
+    cfg.bot.language = "sr"
     return cfg
 
 

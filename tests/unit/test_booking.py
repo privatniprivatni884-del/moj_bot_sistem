@@ -61,6 +61,10 @@ def mock_cfg():
     cfg.bot.booking_horizon_days = 14
     cfg.bot.owner_id = 8855637769
     cfg.bot.location = "Knez Mihailova 5, Beograd"
+    cfg.bot.base_currency = "RSD"
+    cfg.bot.display_currency = "RSD"
+    cfg.bot.currency_rate = None
+    cfg.bot.language = "sr"
     return cfg
 
 
@@ -246,7 +250,7 @@ class TestHandleBookingCallback:
         await handle_booking_callback(mock_update_cb, mock_context)
         assert mock_context.user_data["promo_price"] == 13.5
         args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
-        assert "Cena: 13.5 RSD" in args
+        assert "Cena: 13,50 RSD" in args
         assert "Promo cena" in args
 
     @patch("src.handlers.booking.load_config")
@@ -261,7 +265,7 @@ class TestHandleBookingCallback:
         await handle_booking_callback(mock_update_cb, mock_context)
         assert mock_context.user_data["promo_price"] is None
         args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
-        assert "Cena: 15.0 RSD" in args
+        assert "Cena: 15 RSD" in args
         assert "Promo cena" not in args
 
     @patch("src.handlers.booking._confirm_booking")
@@ -1100,6 +1104,10 @@ class TestSendBookingNotificationsPrice:
         context.user_data = {"selected_location": ""}
         cfg = MagicMock()
         cfg.bot.location = "Knez Mihailova 5"
+        cfg.bot.base_currency = "RSD"
+        cfg.bot.display_currency = "RSD"
+        cfg.bot.currency_rate = None
+        cfg.bot.language = "sr"
         slot = Slot(date.today(), time(10, 0), time(10, 30))
         svc = SimpleNamespace(name="Šišanje", price=15.0)
         user = MagicMock()
@@ -1108,7 +1116,7 @@ class TestSendBookingNotificationsPrice:
             query, context, cfg, slot, svc, user, "code123", None, None, None, None, 123, paid_price=13.5
         )
         text = query.edit_message_text.await_args[0][0]
-        assert "Cena: 13.5 RSD" in text
+        assert "Cena: 13,50 RSD" in text
 
     async def test_confirmation_defaults_to_service_price(self):
         from src.handlers.booking.booking_notifications import _send_booking_notifications
@@ -1119,6 +1127,10 @@ class TestSendBookingNotificationsPrice:
         context.user_data = {"selected_location": ""}
         cfg = MagicMock()
         cfg.bot.location = "Knez Mihailova 5"
+        cfg.bot.base_currency = "RSD"
+        cfg.bot.display_currency = "RSD"
+        cfg.bot.currency_rate = None
+        cfg.bot.language = "sr"
         slot = Slot(date.today(), time(10, 0), time(10, 30))
         svc = SimpleNamespace(name="Šišanje", price=15.0)
         user = MagicMock()
@@ -1127,7 +1139,7 @@ class TestSendBookingNotificationsPrice:
             query, context, cfg, slot, svc, user, "code123", None, None, None, None, 123
         )
         text = query.edit_message_text.await_args[0][0]
-        assert "Cena: 15.0 RSD" in text
+        assert "Cena: 15 RSD" in text
 
 
 class TestHandleBookingCallbackBranching:

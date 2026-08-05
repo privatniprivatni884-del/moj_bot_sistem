@@ -36,6 +36,9 @@ class BotConfig(BaseModel):
     booking_horizon_days: int = 90
     recurring_enabled: bool = False
     log_level: str = "INFO"
+    base_currency: str = "EUR"
+    display_currency: str = "RSD"
+    currency_rate: float | None = None
     services: list[ServiceItem] = []
     schedule: list[ScheduleItem] = []
     locations: dict[str, dict] = {}

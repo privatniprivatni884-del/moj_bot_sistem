@@ -9,6 +9,7 @@ from telegram.ext import ContextTypes
 import src.bot.child as _child
 from src.models.child import Employee, Service
 from src.services.auth import UserScope, resolve_scope
+from src.services.currency import format_price
 from src.services.guidance import resolve_role
 from src.services.registry_client import send_event_to_father
 
@@ -142,9 +143,8 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     lines = ["Dostupne usluge:"]
     for s in cfg.bot.services:
-        lines.append(
-            f"• {s.name} — {s.duration_minutes}min" + (f" ({s.price} RSD)" if s.price else "")
-        )
+        price_s = f" ({await format_price(s.price, cfg)})" if s.price else ""
+        lines.append(f"• {s.name} — {s.duration_minutes}min{price_s}")
     await update.message.reply_text("\n".join(lines))
 
 
@@ -218,10 +218,11 @@ async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT
             )
             services = result.scalars().all()
     if services:
+        cfg = _child.load_config(bot_data.get("_bot_id", "config"))
         lines.append("")
         lines.append("📌 Trenutne usluge:")
         for s in services:
-            price_s = f" — {s.price:.2f} RSD" if s.price else ""
+            price_s = f" — {await format_price(s.price, cfg)}" if s.price else ""
             lines.append(f"  • {s.name} (ID: {s.id}) — {s.duration_minutes} min{price_s}")
     else:
         lines.append("")

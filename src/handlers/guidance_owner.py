@@ -64,11 +64,15 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
     if not dur_str.isdigit() or not price_str.replace(".", "", 1).isdigit():
         await update.message.reply_text("Trajanje mora biti broj (minuti), cena broj.")
         return True
+    from src.services.currency import convert_to_base
+
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    base_price = await convert_to_base(float(price_str), cfg)
     context.user_data["guidance"].data.setdefault("services", []).append(
         {
             "name": name,
             "duration": int(dur_str),
-            "price": float(price_str),
+            "price": base_price,
         }
     )
     await update.message.reply_text(

@@ -244,13 +244,17 @@ class TestShowServices:
         svc2.duration_minutes = 20
         svc2.price = 0.0
         mock_cfg.bot.services = [svc1, svc2]
+        mock_cfg.bot.base_currency = "RSD"
+        mock_cfg.bot.display_currency = "RSD"
+        mock_cfg.bot.currency_rate = None
+        mock_cfg.bot.language = "sr"
         with patch("src.bot.child.load_config", return_value=mock_cfg):
             await show_services(update, context)
         update.message.reply_text.assert_awaited_once()
         text = update.message.reply_text.call_args[0][0]
         assert "Šišanje" in text
         assert "Brijanje" in text
-        assert "15.0 RSD" in text
+        assert "15 RSD" in text
 
 
 class TestShowOwnerAppointments:

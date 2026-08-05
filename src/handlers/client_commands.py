@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from src.config import load_config
 from src.models.child import Appointment, ClientHistory, Owner
+from src.services.currency import format_price
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -68,13 +69,15 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text("Klijent nije pronađen.")
         return
 
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    spent_text = await format_price(ch.total_spent, cfg)
     lines = [
         f"📋 Klijent: {ch.client_name}",
         f"📱 Telegram ID: {ch.client_telegram_id or '/'}",
         f"📞 Telefon: {ch.client_phone or '/'}",
         "",
         f"🔄 Poseta: {ch.total_visits}",
-        f"💰 Ukupno potrošeno: {ch.total_spent:.2f} RSD",
+        f"💰 Ukupno potrošeno: {spent_text}",
         f"📅 Prva poseta: {ch.first_visit.strftime('%d.%m.%Y') if ch.first_visit else '/'}",
         f"📅 Poslednja poseta: {ch.last_visit.strftime('%d.%m.%Y %H:%M') if ch.last_visit else '/'}",
     ]
@@ -110,8 +113,10 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     lines = ["📋 Moji klijenti:", ""]
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
     for c in clients:
-        line = f"• {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f} RSD)"
+        spent_text = await format_price(c.total_spent, cfg)
+        line = f"• {c.client_name} — {c.total_visits} poseta ({spent_text})"
         lines.append(line)
 
     await update.message.reply_text("\n".join(lines))
@@ -209,9 +214,11 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     lines = [f"📋 Rezultati pretrage za '{search_term}':", ""]
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
     for c in clients:
         tg = f" (@{c.client_telegram_id})" if c.client_telegram_id else ""
-        lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({c.total_spent:.2f} RSD)")
+        spent_text = await format_price(c.total_spent, cfg)
+        lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({spent_text})")
     await update.message.reply_text("\n".join(lines))
 
 

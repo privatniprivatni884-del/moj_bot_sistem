@@ -13,6 +13,7 @@ import src.handlers.booking as _booking
 from src.handlers.booking.booking_notifications import _send_booking_notifications
 from src.handlers.booking.booking_utils import _show_confirmation
 from src.models.child import Appointment, Employee
+from src.services.currency import format_price
 from src.services.scheduler import Slot
 
 if TYPE_CHECKING:
@@ -34,12 +35,17 @@ async def show_services_for_booking(update: Update, context: ContextTypes.DEFAUL
         return
 
     msg = "Izaberite uslugu:"
+    price_texts = [
+        await format_price(s.price, cfg) if s.price else "" for s in services
+    ]
     if update.callback_query:
         await update.callback_query.edit_message_text(
-            msg, reply_markup=_booking._build_service_keyboard(services)
+            msg, reply_markup=_booking._build_service_keyboard(services, price_texts)
         )
     else:
-        await update.message.reply_text(msg, reply_markup=_booking._build_service_keyboard(services))
+        await update.message.reply_text(
+            msg, reply_markup=_booking._build_service_keyboard(services, price_texts)
+        )
 
 
 async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

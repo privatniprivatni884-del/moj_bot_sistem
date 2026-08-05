@@ -59,7 +59,7 @@ class TestCmdAddService:
         update, context = _make_update(user_id=5718409587, text="/dodaj_usluga", args=["Test"])
         await cmd_add_service(update, context)
         update.message.reply_text.assert_awaited_once_with(
-            "Koristite: /dodaj_usluga <naziv> <trajanje_min> <cena> [opis]"
+            "Koristite: /dodaj_usluga <naziv> <trajanje_min> <cena_RSD> [opis]"
         )
 
     async def test_rejects_invalid_duration(self):
@@ -322,4 +322,4 @@ class TestCmdListServices:
         assert "Šišanje" in msg
         assert "ID: 3" in msg
         assert "30 min" in msg
-        assert "15.00" in msg
+        assert "15 RSD" in msg

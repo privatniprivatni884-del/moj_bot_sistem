@@ -117,7 +117,7 @@ class TestCmdClient:
         text = update.message.reply_text.call_args[0][0]
         assert "Marko" in text
         assert "5" in text
-        assert "75.00" in text
+        assert "75 RSD" in text
 
     async def test_not_found(self):
         owner_r = _make_owner_result(1)
@@ -188,7 +188,7 @@ class TestCmdMyClients:
         text = update.message.reply_text.call_args[0][0]
         assert "Ana" in text
         assert "Bojan" in text
-        assert "45.00" in text
+        assert "45 RSD" in text
 
     async def test_empty_list(self):
         owner_r = _make_owner_result(1)
@@ -397,7 +397,7 @@ class TestCmdClientSearch:
         text = update.message.reply_text.call_args[0][0]
         assert "Marko" in text
         assert "Marija" in text
-        assert "45.00" in text
+        assert "45 RSD" in text
 
     async def test_no_results(self):
         owner_r = _make_owner_result(1)

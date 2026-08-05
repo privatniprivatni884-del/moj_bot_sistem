@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from src.config import load_config
 from src.decorators import require_owner
 from src.services.reporter import generate_daily_report
 
@@ -24,7 +25,7 @@ async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    result = await generate_daily_report(sm, owner_id)
+    result = await generate_daily_report(sm, owner_id, cfg=load_config(bot_id))
     if isinstance(result, str):
         await update.message.reply_text(result)
         return

@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from src.config import load_config
 from src.models.child import Owner, Service, UnmetDemand
+from src.services.currency import convert_to_base, format_price
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -67,8 +68,9 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     args = context.args
     if len(args) < 3:
+        cfg = load_config(context.bot_data.get("_bot_id", "config"))
         await update.message.reply_text(
-            "Koristite: /dodaj_usluga <naziv> <trajanje_min> <cena> [opis]"
+            f"Koristite: /dodaj_usluga <naziv> <trajanje_min> <cena_{cfg.bot.display_currency}> [opis]"
         )
         return
 
@@ -79,11 +81,14 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await update.message.reply_text("Trajanje mora biti broj (u minutima).")
         return
     try:
-        price = float(args[2])
+        display_price = float(args[2])
     except ValueError:
         await update.message.reply_text("Cena mora biti broj.")
         return
     description = " ".join(args[3:]) if len(args) > 3 else ""
+
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    price = await convert_to_base(display_price, cfg)
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -121,7 +126,10 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     notified = await _auto_notify_interested(sm, owner_id, name, context)
 
     service_id = service.id
-    msg = f"Usluga dodata:\n📌 {name} (ID: {service_id})\n⏱ {duration} min\n💰 {price:.2f}"
+    msg = (
+        f"Usluga dodata:\n📌 {name} (ID: {service_id})\n⏱ {duration} min\n"
+        f"💰 {await format_price(price, cfg)}"
+    )
     if notified:
         msg += f"\n\nObavešteno {notified} klijenata koji su tražili ovu uslugu."
     await update.message.reply_text(msg)
@@ -202,8 +210,9 @@ async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
     lines = ["🛠 Aktivne usluge:", ""]
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
     for i, s in enumerate(services, start=1):
-        price_s = f" — {s.price:.2f} RSD" if s.price else ""
+        price_s = f" — {await format_price(s.price, cfg)}" if s.price else ""
         lines.append(f"{i}. {s.name} (ID: {s.id}) — {s.duration_minutes} min{price_s}")
     await update.message.reply_text("\n".join(lines))
 

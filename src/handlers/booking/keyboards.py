@@ -16,16 +16,14 @@ def _back_data(has_location: bool = False, has_employee: bool = False) -> str:
     return "book_back_services"
 
 
-def _build_service_keyboard(services: list) -> InlineKeyboardMarkup:
-    buttons = [
-        [
-            InlineKeyboardButton(
-                f"{s.name} — {s.duration_minutes}min" + (f" ({s.price} RSD)" if s.price else ""),
-                callback_data=f"svc:{i}",
-            )
-        ]
-        for i, s in enumerate(services)
-    ]
+def _build_service_keyboard(services: list, price_texts: list[str] | None = None) -> InlineKeyboardMarkup:
+    buttons = []
+    for i, s in enumerate(services):
+        label = f"{s.name} — {s.duration_minutes}min"
+        price_s = price_texts[i] if price_texts and i < len(price_texts) else ""
+        if price_s:
+            label += f" ({price_s})"
+        buttons.append([InlineKeyboardButton(label, callback_data=f"svc:{i}")])
     buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")])
     return InlineKeyboardMarkup(buttons)
 

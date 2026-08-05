@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from telegram import InputFile
 
+from src.services.currency import format_price
 from src.services.registry_client import send_event_to_father
 from src.services.scheduler import Slot
 
@@ -55,13 +56,14 @@ async def _send_booking_notifications(
     paid_price: float | None = None,
 ) -> None:
     price = paid_price if paid_price is not None else service_item.price
+    price_text = await format_price(price, cfg)
     lines = [
         "✅ Termin uspešno zakazan!",
         "",
         f"Usluga: {service_item.name}",
         f"Datum: {slot.day.strftime('%d.%m.%Y')}",
         f"Vreme: {slot.start.strftime('%H:%M')} - {slot.end.strftime('%H:%M')}",
-        f"Cena: {price} RSD",
+        f"Cena: {price_text}",
         "",
         f"Šifra za otkazivanje: {code}",
     ]

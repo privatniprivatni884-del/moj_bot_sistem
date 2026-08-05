@@ -59,6 +59,10 @@ def mock_cfg():
     cfg.bot.booking_horizon_days = 14
     cfg.bot.owner_id = 8855637769
     cfg.bot.location = "Knez Mihailova 5, Beograd"
+    cfg.bot.base_currency = "RSD"
+    cfg.bot.display_currency = "RSD"
+    cfg.bot.currency_rate = None
+    cfg.bot.language = "sr"
     return cfg
 
 

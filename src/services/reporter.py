@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 
+from src.config import load_config
 from src.models.child import Appointment, ClientHistory, FeatureRequest, UnmetDemand
 from src.services.timezone import now_aware
 
@@ -50,6 +51,7 @@ async def daily_report_loop(app: Application) -> None:
             result = await generate_daily_report(
                 app.bot_data["_sessionmaker"],
                 app.bot_data.get("_owner_db_id"),
+                cfg=load_config(app.bot_data.get("_bot_id", "config")),
             )
             if isinstance(result, str):
                 await app.bot.send_message(chat_id=owner_id, text=result)
@@ -71,9 +73,16 @@ async def daily_report_loop(app: Application) -> None:
 async def generate_daily_report(
     sm: async_sessionmaker[AsyncSession],
     owner_id: int | None,
+    cfg=None,
 ) -> ReportData | str:
     if not sm:
         return "Dnevni izveštaj: baza nije dostupna."
+
+    if cfg is None:
+        from src.config import load_config
+
+        cfg = load_config("config")
+    from src.services.currency import format_price
 
     today = date.today()
 
@@ -174,6 +183,7 @@ async def generate_daily_report(
             or 0
         )
 
+    spent_text = await format_price(total_spent, cfg)
     lines = [
         f"📊 Dnevni izveštaj — {today.strftime('%d.%m.%Y')}",
         "",
@@ -183,12 +193,13 @@ async def generate_daily_report(
         f"  • Dolazaka: {completed}",
         f"  • Nedolazaka: {no_shows}",
         f"  • Novih klijenata: {new_clients_today}",
-        f"  • Ukupna potrošnja: {total_spent:.2f} RSD",
+        f"  • Ukupna potrošnja: {spent_text}",
         "",
         "👤 Klijenti (top 10):",
     ]
     for c in clients:
-        lines.append(f"  • {c.client_name} — {c.total_visits} poseta ({c.total_spent:.2f} RSD)")
+        spent = await format_price(c.total_spent, cfg)
+        lines.append(f"  • {c.client_name} — {c.total_visits} poseta ({spent})")
 
     if unmet > 0 or features > 0:
         lines.extend(
