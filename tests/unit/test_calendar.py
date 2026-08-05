@@ -105,3 +105,134 @@ class TestRouteCalendarCallback:
         mock_cal.assert_awaited_once_with(update, context)
         mock_pick.assert_not_awaited()
         mock_promo.assert_not_awaited()
+
+
+def _make_state(**over):
+    state = {
+        "mode": "single",
+        "title": "Izaberite datum:",
+        "min_days": 1,
+        "max_days": 31,
+        "year": 2026,
+        "month": 8,
+        "selected": [],
+        "user_id": 1,
+    }
+    state.update(over)
+    return state
+
+
+def _make_ctx(state, user_id=1):
+    context = MagicMock()
+    context.user_data = {"calendar": {"tok": state}, "calendar_result": None}
+    update = MagicMock()
+    update.callback_query.data = f"cal:tok:{state.get('_action', 'noop')}"
+    update.callback_query.answer = AsyncMock()
+    update.callback_query.edit_message_text = AsyncMock()
+    update.effective_user.id = user_id
+    return update, context
+
+
+async def test_nav_next_month_renders():
+    update, context = _make_state_ctx = _make_ctx(_make_state(_action="nav:1"))
+    update, context = _make_state_ctx
+    await handle_calendar_callback(update, context)
+    assert context.user_data["calendar"]["tok"]["month"] == 9
+    update.callback_query.edit_message_text.assert_awaited_once()
+
+
+async def test_nav_previous_month_renders():
+    state = _make_state(month=1, _action="nav:-1")
+    update, context = _make_ctx(state)
+    await handle_calendar_callback(update, context)
+    cal = context.user_data["calendar"]["tok"]
+    assert cal["month"] == 12
+    assert cal["year"] == 2025
+    update.callback_query.edit_message_text.assert_awaited_once()
+
+
+async def test_day_pick_after_today():
+    from datetime import timedelta
+
+    d = date.today() + timedelta(days=2)
+    state = _make_state(_action=f"day:{d.isoformat()}")
+    update, context = _make_ctx(state)
+    await handle_calendar_callback(update, context)
+    assert context.user_data["calendar"]["tok"]["selected"] == [d]
+
+
+async def test_day_pick_past_date_rejected():
+    d = date(2020, 1, 1)
+    state = _make_state(_action=f"day:{d.isoformat()}")
+    update, context = _make_ctx(state)
+    await handle_calendar_callback(update, context)
+    assert context.user_data["calendar"]["tok"]["selected"] == []
+    update.callback_query.answer.assert_awaited_with("Ne možete izabrati datum u prošlosti.")
+
+
+async def test_day_pick_max_days_rejected():
+    from datetime import timedelta
+
+    d = date.today() + timedelta(days=3)
+    state = _make_state(
+        max_days=2,
+        selected=[date.today() + timedelta(days=1), date.today() + timedelta(days=2)],
+        _action=f"day:{d.isoformat()}",
+    )
+    update, context = _make_ctx(state)
+    await handle_calendar_callback(update, context)
+    update.callback_query.answer.assert_awaited_with("Maksimum 2 dana.")
+    assert len(context.user_data["calendar"]["tok"]["selected"]) == 2
+
+
+async def test_day_pick_toggle_removes():
+    from datetime import timedelta
+
+    d = date.today() + timedelta(days=2)
+    state = _make_state(selected=[d], _action=f"day:{d.isoformat()}")
+    update, context = _make_ctx(state)
+    await handle_calendar_callback(update, context)
+    assert context.user_data["calendar"]["tok"]["selected"] == []
+
+
+async def test_done_requires_min_days():
+    state = _make_state(min_days=3, selected=[date(2026, 8, 15)], _action="done")
+    update, context = _make_ctx(state)
+    await handle_calendar_callback(update, context)
+    update.callback_query.answer.assert_awaited_with("Izaberite bar 3 dan(a).")
+    assert (
+        "calendar_result" not in context.user_data or context.user_data["calendar_result"] is None
+    )
+
+
+async def test_cancel_clears_calendar():
+    state = _make_state(_action="cancel")
+    update, context = _make_ctx(state)
+    await handle_calendar_callback(update, context)
+    assert "tok" not in context.user_data["calendar"]
+    assert context.user_data["calendar_result"] is None
+
+
+async def test_expired_session():
+    update = MagicMock()
+    update.callback_query.data = "cal:tok:noop"
+    update.callback_query.answer = AsyncMock()
+    update.effective_user.id = 1
+    context = MagicMock()
+    context.user_data = {"calendar": {}}
+    await handle_calendar_callback(update, context)
+    update.callback_query.answer.assert_awaited_with("Sesija kalendara je istekla.")
+
+
+async def test_wrong_user_rejected():
+    state = _make_state(_action="noop")
+    update, context = _make_ctx(state, user_id=999)
+    await handle_calendar_callback(update, context)
+    update.callback_query.answer.assert_awaited_with("Nije tvoj kalendar.")
+
+
+async def test_noop_returns_false():
+    state = _make_state(_action="noop")
+    update, context = _make_ctx(state)
+    result = await handle_calendar_callback(update, context)
+    assert result is False

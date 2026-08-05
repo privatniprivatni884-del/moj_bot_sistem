@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from telegram import Update
-from telegram.ext import MessageHandler
+from telegram.ext import CommandHandler, MessageHandler
 
 from src.handlers.unmet_demand import handle_unmet_demand, unmet_demand_handler
 from src.models.child import UnmetDemand
@@ -145,3 +145,85 @@ class TestHandleUnmetDemand:
 
     def test_handler_type(self):
         assert isinstance(unmet_demand_handler, MessageHandler)
+
+
+class TestNeostvareniCmd:
+    @pytest.fixture
+    def mock_update(self) -> MagicMock:
+        update = MagicMock(spec=Update)
+        update.message = AsyncMock()
+        update.effective_user = MagicMock()
+        update.effective_user.id = 456
+        return update
+
+    @pytest.fixture
+    def mock_context(self) -> MagicMock:
+        ctx = MagicMock()
+        ctx.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None}
+        ctx.user_data = {}
+        return ctx
+
+    @patch("src.decorators.owner_check.load_config")
+    async def test_no_sessionmaker(self, mock_load, mock_update, mock_context, mock_cfg):
+        from src.handlers.unmet_demand import _neostvareni_cmd
+
+        mock_load.return_value = mock_cfg
+        await _neostvareni_cmd(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Greška: sesija nije dostupna.")
+
+    @patch("src.decorators.owner_check.load_config")
+    async def test_no_demands(self, mock_load, mock_update, mock_context, mock_cfg):
+        from src.handlers.unmet_demand import _neostvareni_cmd
+
+        mock_load.return_value = mock_cfg
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        await _neostvareni_cmd(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Nema neostvarenih zahteva.")
+
+    @patch("src.decorators.owner_check.load_config")
+    async def test_shows_demands(self, mock_load, mock_update, mock_context, mock_cfg):
+        from src.handlers.unmet_demand import _neostvareni_cmd
+
+        mock_load.return_value = mock_cfg
+        d1 = MagicMock()
+        d1.client_message = "Zelim da zakazem za troje"
+        d2 = MagicMock()
+        d2.client_message = "Da li prihvatate kartice?"
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [d1, d2]
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        mock_context.bot_data["_sessionmaker"] = sm
+        await _neostvareni_cmd(mock_update, mock_context)
+        txt = mock_update.message.reply_text.call_args[0][0]
+        assert "Poslednji neostvareni zahtevi" in txt
+        assert "Zelim da zakazem za troje" in txt
+        assert "Da li prihvatate kartice" in txt
+
+    def test_rejects_non_owner(self, mock_update, mock_context):
+        from src.handlers.unmet_demand import _neostvareni_cmd
+
+        mock_update.effective_user.id = 123
+        mock_update.message.reply_text = AsyncMock()
+        import asyncio
+
+        asyncio.run(_neostvareni_cmd(mock_update, mock_context))
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
+    def test_handler_type(self):
+        from src.handlers.unmet_demand import neostvareni_handler
+
+        assert isinstance(neostvareni_handler, CommandHandler)
+        assert neostvareni_handler.commands == frozenset({"neostvareni_zahtevi"})

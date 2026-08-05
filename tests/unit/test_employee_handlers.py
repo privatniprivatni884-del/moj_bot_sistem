@@ -589,3 +589,192 @@ class TestLinkEmployeeServices:
         assert added.service_id == 10
         session.commit.assert_awaited_once()
         mock_update.callback_query.edit_message_text.assert_awaited()
+
+
+class TestCmdAddEmployeeService:
+    @pytest.fixture
+    def mock_update(self) -> MagicMock:
+        update = MagicMock()
+        update.message = AsyncMock()
+        update.effective_user = MagicMock()
+        update.effective_user.id = 8855637769
+        return update
+
+    @pytest.fixture
+    def mock_context(self) -> MagicMock:
+        ctx = MagicMock()
+        ctx.args = []
+        ctx.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None}
+        ctx.user_data = {}
+        return ctx
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_rejects_non_owner(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_update.effective_user.id = 999
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Samo vlasnik može da koristi ovu komandu."
+        )
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_requires_two_args(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["1"]
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Koristite: /dodaj_uslugu_zaposlenom <id_zaposlenog> <id_usluge>"
+        )
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_invalid_ids(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["abc", "def"]
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("ID-evi moraju biti brojevi.")
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_no_sessionmaker(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["1", "10"]
+        mock_context.bot_data["_sessionmaker"] = None
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_owner_not_found(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["1", "10"]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = None
+        session.execute = AsyncMock(return_value=owner_mock)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Greška: vlasnik nije pronađen u bazi."
+        )
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_employee_not_found(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["1", "10"]
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_mock = MagicMock()
+        emp_mock.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Zaposleni sa ID 1 nije pronađen.")
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_service_not_found(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["1", "10"]
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_mock = MagicMock()
+        emp_mock.scalar_one_or_none.return_value = MagicMock()
+        emp_mock.scalar_one_or_none.return_value.id = 1
+        emp_mock.scalar_one_or_none.return_value.name = "Marko"
+        svc_mock = MagicMock()
+        svc_mock.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock, svc_mock])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with("Usluga sa ID 10 nije pronađena.")
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_already_linked(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["1", "10"]
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_mock = MagicMock()
+        emp_mock.scalar_one_or_none.return_value = MagicMock()
+        emp_mock.scalar_one_or_none.return_value.id = 1
+        emp_mock.scalar_one_or_none.return_value.name = "Marko"
+        svc_mock = MagicMock()
+        svc_mock.scalar_one_or_none.return_value = MagicMock()
+        svc_mock.scalar_one_or_none.return_value.id = 10
+        svc_mock.scalar_one_or_none.return_value.name = "Šišanje"
+        existing_mock = MagicMock()
+        existing_mock.scalar_one_or_none.return_value = MagicMock()
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock, svc_mock, existing_mock])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_add_employee_service(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Zaposleni 'Marko' već pruža uslugu 'Šišanje'."
+        )
+        session.commit.assert_not_awaited()
+
+    @patch("src.handlers.employee_services._get_owner_id")
+    async def test_adds_service_to_employee(self, mock_owner, mock_update, mock_context):
+        from src.handlers.employee_services import cmd_add_employee_service
+
+        mock_owner.return_value = 8855637769
+        mock_context.args = ["1", "10"]
+        owner_mock = MagicMock()
+        owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
+        emp_mock = MagicMock()
+        emp_mock.scalar_one_or_none.return_value = MagicMock()
+        emp_mock.scalar_one_or_none.return_value.id = 1
+        emp_mock.scalar_one_or_none.return_value.name = "Marko"
+        svc_mock = MagicMock()
+        svc_mock.scalar_one_or_none.return_value = MagicMock()
+        svc_mock.scalar_one_or_none.return_value.id = 10
+        svc_mock.scalar_one_or_none.return_value.name = "Šišanje"
+        existing_mock = MagicMock()
+        existing_mock.scalar_one_or_none.return_value = None
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(side_effect=[owner_mock, emp_mock, svc_mock, existing_mock])
+        session.add = MagicMock()
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await cmd_add_employee_service(mock_update, mock_context)
+        session.add.assert_called_once()
+        added = session.add.call_args[0][0]
+        assert added.employee_id == 1
+        assert added.service_id == 10
+        session.commit.assert_awaited_once()
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Usluga 'Šišanje' je dodata zaposlenom 'Marko'."
+        )
+
+    def test_handler_registered(self):
+        from src.handlers.employee_services import cmd_add_employee_service_handler
+
+        assert isinstance(cmd_add_employee_service_handler, CommandHandler)
+        assert cmd_add_employee_service_handler.commands == frozenset({"dodaj_uslugu_zaposlenom"})

@@ -111,7 +111,9 @@ class TestGetScope:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch(
                 "src.handlers.guidance._append_promotions_text",
-                new=AsyncMock(return_value="Dobrodošli! Izaberite opciju:\n\n📢 AKTIVNE PROMOCIJE:"),
+                new=AsyncMock(
+                    return_value="Dobrodošli! Izaberite opciju:\n\n📢 AKTIVNE PROMOCIJE:"
+                ),
             ) as mock_append,
         ):
             await start(update, context)
@@ -200,6 +202,17 @@ class TestGetScope:
         assert "Izaberite opciju" in args[0]
         assert kwargs["reply_markup"] is CLIENT_KEYBOARD
         assert any("invite" in r.getMessage().lower() for r in caplog.records)
+
+
+class TestHealth:
+    async def test_replies_ok(self):
+        from src.bot.child.handlers import health
+
+        update = MagicMock()
+        update.message.reply_text = AsyncMock()
+        context = MagicMock()
+        await health(update, context)
+        update.message.reply_text.assert_awaited_once_with("OK")
 
 
 class TestShowServices:

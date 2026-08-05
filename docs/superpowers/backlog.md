@@ -111,6 +111,20 @@
 - [ ] Restartovati godfather i verifikovati `Application started` + vlasničke komande
 - **Napomena:** Father bot ne koristi Telegram token (čisto web API, port 8001) — nije potrebna promena.
 
+### 13. Kalendar u /radni_dan, /neradni_period i /raspored_override
+**Zabeleženo:** 2026-08-05
+**Opis:** Uključiti postojeći kalendar picker (`src/handlers/calendar.py`, `start_calendar`) u sledeće komande u `src/handlers/schedule_override.py`, da se datum bira klikom umesto ručnog unosa:
+- **`/radni_dan`** — kad se pozove bez argumenata, otvoriti kalendar za izbor datuma; zatim upit za vreme (od/do) (danas: traži `<datum> <od> <do>`, greška ako nema argumenata)
+- **`/neradni_period`** — kad se pozove bez argumenata, otvoriti kalendar u `mode="range"` (dva izbora: od/do) (danas: traži `<od> <do>`, greška ako nema argumenata)
+- **`/raspored_override`** — kad se pozove bez argumenata, otvoriti kalendar za izbor datuma (danas: samo lista izuzetaka)
+- Napomena: `/neradni_dan` već ima kalendar (primer za slediti) — `context.user_data["calendar_action"]` + `_handle_calendar_pick`
+**Status:** [ ] Otvoreno
+**Potrebno:**
+- [ ] `mode="range"` podrška u `src/handlers/calendar.py` (trenutno samo `single`)
+- [ ] Flow posle izbora datuma u `/radni_dan` (upit za od/do vreme)
+- [ ] Testovi za svaki novi kalendar tok (svaka radnja mora imati test)
+
+
 ---
 
 ## Napomene
