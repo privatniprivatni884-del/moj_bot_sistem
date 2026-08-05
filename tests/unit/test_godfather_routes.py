@@ -69,6 +69,45 @@ class TestSettingsRoutes:
         data = await resp.json()
         assert "database not configured" in data.get("error", "")
 
+    async def test_propagate_success(self, aiohttp_client, settings_app_with_db):
+        with patch(
+            "src.godfather.routes.settings.propagate_template",
+            AsyncMock(
+                return_value={
+                    "success": True,
+                    "template": "frizer",
+                    "propagated_to": 2,
+                    "bots": ["frizer-1", "frizer-2"],
+                }
+            ),
+        ):
+            client = await aiohttp_client(settings_app_with_db)
+            resp = await client.post(
+                "/api/propagate-template",
+                json={"template": "frizer"},
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 200
+        data = await resp.json()
+        assert data["success"] is True
+        assert data["propagated_to"] == 2
+        assert data["bots"] == ["frizer-1", "frizer-2"]
+
+    async def test_propagate_not_found(self, aiohttp_client, settings_app_with_db):
+        with patch(
+            "src.godfather.routes.settings.propagate_template",
+            AsyncMock(return_value={"success": False, "error": "not found"}),
+        ):
+            client = await aiohttp_client(settings_app_with_db)
+            resp = await client.post(
+                "/api/propagate-template",
+                json={"template": "nepostojeci"},
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 404
+        data = await resp.json()
+        assert "not found" in data.get("error", "")
+
     async def test_list_feature_requests_no_db(self, aiohttp_client, settings_app):
         client = await aiohttp_client(settings_app)
         resp = await client.get(

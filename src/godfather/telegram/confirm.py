@@ -86,7 +86,7 @@ async def cmd_propagiraj_confirm(update, context):
     result = await propagate_template(db_cfg, template_name)
     if result.get("success"):
         await update.message.reply_text(
-            f"\u2705 Template '{template_name}' propagiran na {result['propagated_to']} father-a."
+            f"\u2705 Template '{template_name}' propagiran na {result['propagated_to']} bot-a."
         )
     else:
         await update.message.reply_text(f"\u274c Greska: {result.get('error', 'Nepoznata greska')}")

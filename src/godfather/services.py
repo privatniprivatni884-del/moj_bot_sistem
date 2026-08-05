@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -48,11 +49,13 @@ async def get_template_detail(name: str) -> dict | None:
 async def propagate_template(
     db_cfg: DatabaseConfig,
     template_name: str,
+    config_dir: Path | None = None,
 ) -> dict:
+    from src.profile_loader import merge_template_additive
     from src.templates import load_template
 
     try:
-        load_template(template_name)
+        template_data = load_template(template_name)
     except FileNotFoundError:
         return {"success": False, "error": f"Template '{template_name}' not found"}
 
@@ -66,10 +69,33 @@ async def propagate_template(
         )
         fathers = result.scalars().all()
 
+    import toml
+
+    config_dir = config_dir or Path("config")
+    updated: list[str] = []
+    for path in sorted(config_dir.glob("*.toml")):
+        try:
+            raw = toml.load(path)
+        except Exception as e:
+            logger.warning("Skipping unreadable config %s: %s", path, e)
+            continue
+        bot = raw.get("bot")
+        if not isinstance(bot, dict) or bot.get("template") != template_name:
+            continue
+        try:
+            raw = merge_template_additive(template_data, raw)
+        except ValueError as e:
+            logger.warning("Skipping %s: %s", path, e)
+            continue
+        with open(path, "w") as f:
+            toml.dump(raw, f)
+        updated.append(path.stem)
+
     return {
         "success": True,
         "template": template_name,
-        "propagated_to": len(fathers),
+        "propagated_to": len(updated),
+        "bots": updated,
         "fathers": [f.father_id for f in fathers],
     }
 

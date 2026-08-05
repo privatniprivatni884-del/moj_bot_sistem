@@ -141,7 +141,23 @@ address = "Knez Mihailova 5"
 | godfather formatters | prikazuje `cancel_deadline_min` |
 | child `_on_startup` | `sync_config_to_db` učitava usluge u bazu (postojeći test) |
 
-## 7. Rizici
+## 8. Status realizacije
+
+| Sprint | Status |
+|---|---|
+| 1. Ispravka cancel deadline bug-a | ✅ commit `fdeb8ff` |
+| 2. Prenos strukture profila pri kreiranju bota | ✅ commit `fa52aa1` |
+| 3. /profil komanda u child botu | ✅ commit `75b346d` |
+| 4. Godfather propagate_template šalje strukturu | ✅ commit (sledeći) |
+
+Napomene iz realizacije:
+- `propagate_template` sada primenjuje strukturu šablona na sve lokalne
+  child config-e vezane za taj šablon (aditivno, bez izmene tuđih profila);
+  vraća `propagated_to`, `bots` i `fathers`.
+- Lokacije se sinhronizuju kroz `onboarding.sync_locations_to_db`, pozvan i
+  iz startup-a i iz `sync_config_to_db`.
+
+## 9. Rizici
 
 - Template fajlovi su vlasnički sadržaj (cene) — prenos u config je ok, ali se ne smeju menjati tokeni/owner.
 - `locations` polje: `BotConfig.locations` je `dict`, a template `[[bot.locations]]` je lista — potreban mapiranje (npr. `{name: {...}}`).
