@@ -15,18 +15,47 @@ def mock_update() -> MagicMock:
     update.message = AsyncMock()
     update.effective_user = MagicMock()
     update.effective_user.id = 123
+    update.effective_user.first_name = "Test"
     return update
 
 
 @pytest.fixture
 def mock_context() -> MagicMock:
-    return MagicMock()
+    ctx = MagicMock()
+    ctx.bot_data = {"_bot_id": "test_bot"}
+    ctx.user_data = {}
+    return ctx
+
+
+@pytest.fixture
+def mock_cfg() -> MagicMock:
+    cfg = MagicMock()
+    cfg.bot.token = "test_token"
+    cfg.bot.owner_id = 123
+    return cfg
 
 
 class TestStartHandler:
-    async def test_replies_ziv_sam(self, mock_update, mock_context):
+    @patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner"))
+    @patch("src.bot.child.load_config")
+    async def test_owner_sees_owner_menu(
+        self, mock_load_config, mock_update, mock_context, mock_cfg
+    ):
+        mock_load_config.return_value = mock_cfg
         await start(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("\u017div sam")
+        args, _ = mock_update.message.reply_text.call_args
+        assert "vlasnik" in args[0]
+        assert mock_update.message.reply_text.call_count == 1
+
+    @patch("src.bot.child.load_config")
+    async def test_client_sees_client_menu(
+        self, mock_load_config, mock_update, mock_context, mock_cfg
+    ):
+        mock_cfg.bot.owner_id = 456
+        mock_load_config.return_value = mock_cfg
+        await start(mock_update, mock_context)
+        args, _ = mock_update.message.reply_text.call_args
+        assert args[0] == "Dobrodošli! Izaberite opciju:"
 
     async def test_replies_ok(self, mock_update, mock_context):
         await health(mock_update, mock_context)
@@ -35,23 +64,20 @@ class TestStartHandler:
 
 class TestBuildApp:
     @patch("src.bot.child.load_config")
-    def test_adds_start_handler(self, mock_load_config):
-        mock_cfg = MagicMock()
-        mock_cfg.bot.token = "test_token"
-        mock_cfg.bot.owner_id = 1
+    def test_adds_start_handler(self, mock_load_config, mock_cfg):
         mock_load_config.return_value = mock_cfg
 
         app = build_app("test_bot")
         handlers = app.handlers.get(0, [])
-        handler_names = [cmd for h in handlers if isinstance(h, CommandHandler) for cmd in h.commands]
+        handler_names = [
+            cmd for h in handlers if isinstance(h, CommandHandler) for cmd in h.commands
+        ]
         assert "start" in handler_names
         assert "health" in handler_names
 
     @patch("src.bot.child.load_config")
-    def test_uses_token_from_config(self, mock_load_config):
-        mock_cfg = MagicMock()
+    def test_uses_token_from_config(self, mock_load_config, mock_cfg):
         mock_cfg.bot.token = "secret_token_42"
-        mock_cfg.bot.owner_id = 1
         mock_load_config.return_value = mock_cfg
 
         app = build_app("test_bot")

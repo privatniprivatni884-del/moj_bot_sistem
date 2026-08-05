@@ -1,0 +1,56 @@
+[bot]
+template = "masaza"
+timezone = "Europe/Belgrade"
+language = "sr"
+cancel_deadline_min = 240
+booking_horizon_days = 21
+
+[[bot.services]]
+name = "Klasična masaža (30min)"
+duration_minutes = 30
+price = 20.0
+
+[[bot.services]]
+name = "Klasična masaža (60min)"
+duration_minutes = 60
+price = 35.0
+
+[[bot.services]]
+name = "Sportska masaža"
+duration_minutes = 60
+price = 40.0
+
+[[bot.services]]
+name = "Antistres masaža"
+duration_minutes = 45
+price = 30.0
+
+[[bot.schedule]]
+day_of_week = 1
+start_time = "10:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 2
+start_time = "10:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 3
+start_time = "10:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 4
+start_time = "10:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 5
+start_time = "10:00"
+end_time = "20:00"
+
+[[bot.schedule]]
+day_of_week = 6
+start_time = "10:00"
+end_time = "16:00"

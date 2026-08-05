@@ -299,7 +299,7 @@ Cilj: Python okruženje spremno, AES256 enkripcija radi, create_bot.sh kreira bo
 | 1-2 | Više lokacija | Ja (Dev) | Ja (test_locations.py) | Ti (PO) |
 | 2-3 | Booking horizon | Ja (Dev, + subagent za review) | Ja (test_scheduler.py) | Ti (PO) |
 | 3-4 | Onboarding flow | Ja (Dev, + subagent za security review) | Ja (test_onboarding.py) | Ti (PO) |
-| 4-5 | Online plaćanje (placeholder) | Ja (Dev) | — (placeholder) | Ti (PO) |
+| 4-5 | ~~Online plaćanje (placeholder)~~ | ~~Skipped~~ | ~~—~~ | ~~PO odobrio preskakanje~~ |
 | 5-6 | Izmena termina (opciono) | Ja (Dev, + subagent za review) | Ja (test_booking.py) | Ti (PO) |
 | 6-7 | Ručni test | Ti (QA) | — | Ti — potvrđuješ |
 
@@ -312,6 +312,8 @@ Cilj: Python okruženje spremno, AES256 enkripcija radi, create_bot.sh kreira bo
 | 4-5 | Godfather modeli | Ja (Dev, + subagent za database review) | Ja (test_models.py) | Ti (PO) |
 | 5-6 | Cross-Father analitika | Ja (Dev, + subagent za review) | Ja (test_analytics.py) | Ti (PO) |
 | 6-7 | Ručni test | Ti (QA) | — | Ti — potvrđuješ |
+
+> **Deployment backlog:** Godfather i child bot rade lokalno kao procesi (`python src/bot/godfather.py`). Kasnije opcija: oba bota + baza u jedan docker-compose, ili systemd servisi za produkciju.
 
 ### Sprint 5.2 — Feature propagation + System reports
 | Dan | Aktivnost | Radi | Testove piše | Odobrava |
@@ -601,6 +603,15 @@ JA:
   → Ako je manja stvar: napravim, testiram, pitam da potvrdiš
   → Ako bag: test → popravka → test prolazi → pitam da potvrdiš
 ```
+
+### Backlog (otkriveno tokom razvoja, van plana)
+
+| Stavka | Opis | Prioritet |
+|--------|------|-----------|
+| Vlasnički meni | Povezati postojeće komande na dugmiće u OWNER_KEYBOARD — nedostaju handleri za 📅 Termini, 🛠 Usluge, 📊 Izveštaji, ⚙️ Podešavanja | Srednji |
+| Upravljanje satnicama | Vlasnik dodaje radno vreme kroz meni (ne samo config fajl) | Srednji |
+| Zaposleni + satnice | Kreiranje naloga za zaposlene, podela satnica, prihvatanje | Srednji |
+| Prikaz termina za vlasnika | 📅 Termini dugme — lista svih termina | Nizak |
 
 ### Pravila
 

@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+from datetime import time
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from telegram import Update
+
+from src.config import Config
+from src.models.base import Base
+from src.models.child import Location, Schedule, Service
+from src.services.onboarding import sync_config_to_db
+
+
+def _child_tables():
+    names = {
+        "owners",
+        "services",
+        "schedules",
+        "locations",
+        "schedule_overrides",
+        "employees",
+        "appointments",
+        "client_history",
+        "unmet_demands",
+        "feature_requests",
+        "blacklist",
+    }
+    return [t for n, t in Base.metadata.tables.items() if n in names]
+
+
+@pytest_asyncio.fixture
+async def session():
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    async with engine.begin() as conn:
+        for table in _child_tables():
+            await conn.run_sync(table.create)
+    async with AsyncSession(engine) as s:
+        yield s
+
+
+@pytest.fixture
+def sample_config():
+    return Config(
+        bot={
+            "token_encrypted": "tok",
+            "owner_id": 123,
+            "timezone": "Europe/Belgrade",
+            "language": "sr",
+            "services": [
+                {"name": "Šišanje", "duration_minutes": 30, "price": 15.0},
+                {"name": "Brada", "duration_minutes": 15, "price": 10.0},
+            ],
+            "schedule": [
+                {"day_of_week": 1, "start_time": "09:00", "end_time": "17:00"},
+            ],
+        },
+    )
+
+
+class TestSyncConfigToDb:
+    async def test_creates_owner(self, session, sample_config):
+        owner = await sync_config_to_db(sample_config, session)
+        assert owner is not None
+        assert owner.telegram_id == 123
+        assert owner.timezone == "Europe/Belgrade"
+
+    async def test_creates_services(self, session, sample_config):
+        owner = await sync_config_to_db(sample_config, session)
+        result = await session.execute(
+            select(Service).where(Service.owner_id == owner.id),
+        )
+        services = result.scalars().all()
+        assert len(services) == 2
+        names = {s.name for s in services}
+        assert names == {"Šišanje", "Brada"}
+
+    async def test_creates_schedule(self, session, sample_config):
+        owner = await sync_config_to_db(sample_config, session)
+        result = await session.execute(
+            select(Schedule).where(Schedule.owner_id == owner.id),
+        )
+        schedules = result.scalars().all()
+        assert len(schedules) == 1
+        assert schedules[0].day_of_week == 1
+        assert schedules[0].start_time == time(9, 0)
+        assert schedules[0].end_time == time(17, 0)
+
+    async def test_skips_if_owner_exists(self, session, sample_config):
+        owner1 = await sync_config_to_db(sample_config, session)
+        owner2 = await sync_config_to_db(sample_config, session)
+        assert owner1.id == owner2.id
+
+    async def test_services_empty_by_default(self, session):
+        cfg = Config(bot={"token_encrypted": "tok", "owner_id": 999})
+        owner = await sync_config_to_db(cfg, session)
+        result = await session.execute(
+            select(Service).where(Service.owner_id == owner.id),
+        )
+        assert result.scalars().all() == []
+
+    async def test_creates_locations(self, session, sample_config):
+        cfg = Config(
+            bot={
+                **sample_config.bot.model_dump(),
+                "locations": {"Salon": {"name": "Salon", "address": "Knez Mihailova 5"}},
+            }
+        )
+        owner = await sync_config_to_db(cfg, session)
+        result = await session.execute(
+            select(Location).where(Location.owner_id == owner.id),
+        )
+        locations = result.scalars().all()
+        assert len(locations) == 1
+        assert locations[0].name == "Salon"
+        assert locations[0].address == "Knez Mihailova 5"
+
+    async def test_skips_duplicate_locations(self, session, sample_config):
+        cfg = Config(
+            bot={
+                **sample_config.bot.model_dump(),
+                "locations": {"Salon": {"name": "Salon", "address": "A"}},
+            }
+        )
+        owner1 = await sync_config_to_db(cfg, session)
+        cfg2 = Config(
+            bot={
+                **sample_config.bot.model_dump(),
+                "locations": {"Salon": {"name": "Salon", "address": "B"}},
+            }
+        )
+        await sync_config_to_db(cfg2, session)
+        result = await session.execute(
+            select(Location).where(Location.owner_id == owner1.id),
+        )
+        locations = result.scalars().all()
+        assert len(locations) == 1
+        assert locations[0].address == "B"
+
+
+@pytest.fixture
+def mock_update() -> MagicMock:
+    update = MagicMock(spec=Update)
+    update.message = AsyncMock()
+    update.effective_user = MagicMock()
+    update.effective_user.id = 123
+    return update
+
+
+@pytest.fixture
+def mock_context() -> MagicMock:
+    ctx = MagicMock()
+    ctx.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None, "_owner_db_id": 1}
+    ctx.user_data = {}
+    return ctx
+
+
+class TestMaybeStartOnboarding:
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_starts_wizard_when_no_services(self, mock_wizard, mock_update, mock_context):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = None  # No services
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.bot.child import _maybe_start_onboarding
+
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_awaited_once_with(mock_update, mock_context)
+
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_skips_wizard_when_services_exist(self, mock_wizard, mock_update, mock_context):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = MagicMock()  # Has services
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.bot.child import _maybe_start_onboarding
+
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_not_awaited()
+
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_skips_when_no_sessionmaker(self, mock_wizard, mock_update, mock_context):
+        mock_context.bot_data["_sessionmaker"] = None
+
+        from src.bot.child import _maybe_start_onboarding
+
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_not_awaited()
+
+    @patch("src.handlers.guidance_owner.start_owner_wizard")
+    async def test_skips_when_no_owner_db_id(self, mock_wizard, mock_update, mock_context):
+        mock_context.bot_data["_owner_db_id"] = None
+
+        from src.bot.child import _maybe_start_onboarding
+
+        await _maybe_start_onboarding(mock_update, mock_context)
+
+        mock_wizard.assert_not_awaited()

@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import logging
+from datetime import date
+from typing import TYPE_CHECKING
+
+from sqlalchemy import select
+from telegram import Update
+from telegram.ext import ContextTypes
+
+from src.models.child import Appointment, EmployeeService
+
+from .select import BOT_DATA_PROPOSALS_KEY
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+logger = logging.getLogger(__name__)
+
+
+async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    appt_id = int(query.data.split(":")[1])
+    proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
+    proposal = proposals.get(appt_id)
+    if not proposal:
+        await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
+        return
+
+    sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        return
+
+    async with sm() as session:
+        result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
+        apt = result.scalar_one_or_none()
+        if not apt or apt.status != "confirmed":
+            await query.edit_message_text("Termin više nije dostupan.")
+            proposals.pop(appt_id, None)
+            return
+
+        if apt.appointment_date < date.today():
+            await query.edit_message_text("Nažalost, termin je već prošao.")
+            proposals.pop(appt_id, None)
+            return
+
+        if proposal["changes"].get("service") and proposal["changes"].get("employee"):
+            new_svc_id = proposal["new_service_id"]
+            new_emp_id = proposal["new_employee_id"]
+            emp_svc_result = await session.execute(
+                select(EmployeeService).where(
+                    EmployeeService.employee_id == new_emp_id,
+                    EmployeeService.service_id == new_svc_id,
+                )
+            )
+            all_emp_svc = await session.execute(
+                select(EmployeeService).where(EmployeeService.employee_id == new_emp_id)
+            )
+            if all_emp_svc.scalars().all() and not emp_svc_result.scalar_one_or_none():
+                await query.edit_message_text(
+                    "Izabrani zaposleni ne pruža izabranu uslugu. "
+                    "Molimo kontaktirajte salon za dogovor."
+                )
+                proposals.pop(appt_id, None)
+                return
+
+        if proposal["changes"].get("date"):
+            new_date = proposal["new_date"] or apt.appointment_date
+            from src.handlers.booking import _get_existing_slots
+            from src.handlers.edit import load_config
+
+            cfg = load_config(context.bot_data.get("_bot_id", "config"))
+            existing = await _get_existing_slots(
+                cfg, new_date, context, exclude_appointment_id=appt_id
+            )
+            new_start = proposal["new_start_time"] or apt.start_time
+            new_end = proposal["new_end_time"] or apt.end_time
+            for slot in existing:
+                if slot.start == new_start and slot.end == new_end:
+                    await query.edit_message_text(
+                        "Nažalost, termin je već zauzet. "
+                        "Molimo vas da kontaktirate salon za dogovor oko novog termina."
+                    )
+                    proposals.pop(appt_id, None)
+                    return
+
+        if proposal["changes"].get("date"):
+            apt.appointment_date = proposal["new_date"] or apt.appointment_date
+            apt.start_time = proposal["new_start_time"] or apt.start_time
+            apt.end_time = proposal["new_end_time"] or apt.end_time
+            apt.reminder_sent_24h = False
+            apt.reminder_sent_2h = False
+        if proposal["changes"].get("service") and proposal["new_service_id"]:
+            apt.service_id = proposal["new_service_id"]
+        if proposal["changes"].get("employee") and proposal["new_employee_id"]:
+            apt.employee_id = proposal["new_employee_id"]
+
+        await session.commit()
+
+        await query.edit_message_text("✅ Izmena termina prihvaćena. Vaš termin je ažuriran.")
+
+        try:
+            await context.bot.send_message(
+                chat_id=proposal["owner_telegram_id"],
+                text=f"✅ Klijent je prihvatio izmenu termina #{appt_id}.",
+            )
+        except Exception:
+            logger.exception("Failed to notify owner about accepted edit")
+
+    proposals.pop(appt_id, None)
+
+
+async def client_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    appt_id = int(query.data.split(":")[1])
+    proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
+    proposal = proposals.get(appt_id)
+    if not proposal:
+        await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
+        return
+
+    sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        return
+
+    async with sm() as session:
+        result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
+        apt = result.scalar_one_or_none()
+        if apt and apt.status == "confirmed":
+            apt.status = "cancelled"
+            await session.commit()
+
+        await query.edit_message_text("❌ Vaš termin je otkazan po vašem zahtevu.")
+
+        try:
+            await context.bot.send_message(
+                chat_id=proposal["owner_telegram_id"],
+                text=f"❌ Klijent je otkazao termin #{appt_id} nakon predloga izmene.",
+            )
+        except Exception:
+            logger.exception("Failed to notify owner about rejected edit")
+
+    proposals.pop(appt_id, None)

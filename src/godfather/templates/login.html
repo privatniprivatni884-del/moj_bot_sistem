@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Prijava - Godfather{% endblock %}
+{% block content %}
+<div style="max-width:400px;margin:4rem auto;text-align:center;">
+    <h1 style="margin-bottom:1rem;">&#x2625; Godfather Dashboard</h1>
+    {% if error %}
+    <div style="background:#fed7d7;color:#9b2c2c;padding:0.75rem;border-radius:6px;margin-bottom:1rem;">
+        Pogresna lozinka. Pokusaj ponovo.
+    </div>
+    {% endif %}
+    <div class="card">
+        <form method="post" action="/login">
+            <label style="display:block;margin-bottom:0.5rem;font-size:0.9rem;color:#4a5568;">Unesi lozinku (BOT_MASTER_KEY)</label>
+            <input type="password" name="key" required
+                   style="width:100%;padding:0.75rem;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:1rem;">
+            <button type="submit" class="btn btn-primary" style="width:100%;">Prijavi se</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

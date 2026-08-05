@@ -1,0 +1,61 @@
+[bot]
+template = "sminka"
+timezone = "Europe/Belgrade"
+language = "sr"
+cancel_deadline_min = 240
+booking_horizon_days = 60
+
+[[bot.services]]
+name = "Dnevna šminka"
+duration_minutes = 45
+price = 30.0
+
+[[bot.services]]
+name = "Večernja šminka"
+duration_minutes = 60
+price = 45.0
+
+[[bot.services]]
+name = "Mladenina šminka"
+duration_minutes = 90
+price = 80.0
+
+[[bot.services]]
+name = "Probna šminka"
+duration_minutes = 60
+price = 40.0
+
+[[bot.services]]
+name = "Obrve (oblikovanje)"
+duration_minutes = 20
+price = 15.0
+
+[[bot.schedule]]
+day_of_week = 1
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 2
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 3
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 4
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 5
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 6
+start_time = "10:00"
+end_time = "15:00"

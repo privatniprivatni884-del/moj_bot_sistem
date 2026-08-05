@@ -4,7 +4,21 @@ import os
 from pathlib import Path
 
 import toml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class ServiceItem(BaseModel):
+    name: str
+    duration_minutes: int
+    price: float = 0.0
+    description: str = ""
+    buffer_minutes: int = 0
+
+
+class ScheduleItem(BaseModel):
+    day_of_week: int
+    start_time: str
+    end_time: str
 
 
 class BotConfig(BaseModel):
@@ -20,16 +34,47 @@ class BotConfig(BaseModel):
     reminder_before_2_hours: int = 2
     cancel_deadline_min: int = 120
     booking_horizon_days: int = 90
+    recurring_enabled: bool = False
+    log_level: str = "INFO"
+    base_currency: str = "EUR"
+    display_currency: str = "RSD"
+    currency_rate: float | None = None
+    services: list[ServiceItem] = []
+    schedule: list[ScheduleItem] = []
+    locations: dict[str, dict] = {}
 
     @property
     def token(self) -> str:
         from src.security import decrypt_token
+
         return decrypt_token(self.token_encrypted)
+
+
+class DatabaseConfig(BaseModel):
+    host: str = "127.0.0.1"
+    port: int = 5432
+    user: str = "bot"
+    password: str = ""
+    database: str = "moj_bot_sistem"
+    db_schema: str = "public"
+
+    @property
+    def url(self) -> str:
+        return f"postgresql+asyncpg://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
+
+
+class GodfatherConfig(BaseModel):
+    token_encrypted: str = ""
+    owner_telegram_id: int = 0
+    api_url: str = "http://127.0.0.1:8002"
+    api_key: str = ""
 
 
 class Config(BaseModel):
     bot: BotConfig
+    database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     log_level: str = "INFO"
+    godfather: GodfatherConfig = Field(default_factory=GodfatherConfig)
 
 
 def load_config(bot_id: str) -> Config:
@@ -43,11 +88,22 @@ def load_config(bot_id: str) -> Config:
 
     bot_data = raw.get("bot", {})
     bot_data["token_encrypted"] = os.environ.get(
-        "BOT_TOKEN",
-        bot_data.get("token", ""),
+        "BOT_TOKEN_ENCRYPTED",
+        bot_data.get("token_encrypted") or bot_data.get("token", ""),
+    )
+
+    db_defaults = {"password": os.environ.get("DB_PASSWORD", "")}
+    db_raw = {**db_defaults, **raw.get("database", {})}
+    db_raw.setdefault("db_schema", bot_id.replace("-", "_"))
+
+    godfather_raw = dict(raw.get("godfather", {}))
+    godfather_raw["api_key"] = os.environ.get(
+        "BOT_MASTER_KEY", godfather_raw.get("api_key", "")
     )
 
     return Config(
         bot=BotConfig(**bot_data),
+        database=DatabaseConfig(**db_raw),
         log_level=raw.get("log_level", "INFO"),
+        godfather=GodfatherConfig(**godfather_raw),
     )

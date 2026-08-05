@@ -1,0 +1,56 @@
+[bot]
+template = "kozmeticki_salon"
+timezone = "Europe/Belgrade"
+language = "sr"
+cancel_deadline_min = 120
+booking_horizon_days = 14
+
+[[bot.services]]
+name = "Čišćenje lica"
+duration_minutes = 60
+price = 35.0
+
+[[bot.services]]
+name = "Hidratantni tretman"
+duration_minutes = 45
+price = 30.0
+
+[[bot.services]]
+name = "Mikrodermoabrazija"
+duration_minutes = 60
+price = 45.0
+
+[[bot.services]]
+name = "Hemijski piling"
+duration_minutes = 45
+price = 40.0
+
+[[bot.schedule]]
+day_of_week = 1
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 2
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 3
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 4
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 5
+start_time = "10:00"
+end_time = "18:00"
+
+[[bot.schedule]]
+day_of_week = 6
+start_time = "10:00"
+end_time = "15:00"

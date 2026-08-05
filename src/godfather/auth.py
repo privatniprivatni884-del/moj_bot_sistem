@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import time
+from functools import wraps
+from typing import Any
+
+from aiohttp import web
+
+
+def _get_master_key() -> str:
+    return os.environ.get("BOT_MASTER_KEY", "")
+
+
+def _sign(data: str, key: str) -> str:
+    return hmac.new(key.encode(), data.encode(), hashlib.sha256).hexdigest()
+
+
+def create_session_cookie(response: web.Response, master_key: str) -> None:
+    payload = json.dumps({"t": int(time.time()) + 2592000})
+    sig = _sign(payload, master_key)
+    cookie_val = f"{payload}.{sig}"
+    response.set_cookie(
+        "godfather_sid",
+        cookie_val,
+        max_age=2592000,
+        httponly=True,
+        samesite="Lax",
+        path="/",
+    )
+
+
+def clear_session_cookie(response: web.Response) -> None:
+    response.del_cookie("godfather_sid", path="/")
+
+
+def verify_session_cookie(request: web.Request) -> bool:
+    raw = request.cookies.get("godfather_sid", "")
+    if not raw or "." not in raw:
+        return False
+    payload, sig = raw.rsplit(".", 1)
+    master_key = _get_master_key()
+    expected = _sign(payload, master_key)
+    if not hmac.compare_digest(sig, expected):
+        return False
+    try:
+        data = json.loads(payload)
+        if isinstance(data, dict) and data.get("t", 0) > time.time():
+            return True
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return False
+
+
+def require_auth(f):
+    @wraps(f)
+    async def wrapper(request: web.Request, *args: Any, **kwargs: Any) -> web.Response:
+        api_key = request.headers.get("X-API-Key", "")
+        if not api_key:
+            return web.json_response({"error": "unauthorized"}, status=401)
+        master_key = _get_master_key()
+        if not hmac.compare_digest(api_key, master_key):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        return await f(request, *args, **kwargs)
+
+    return wrapper
+
+
+def require_web_session(f):
+    @wraps(f)
+    async def wrapper(request: web.Request, *args: Any, **kwargs: Any) -> web.Response:
+        if not verify_session_cookie(request):
+            raise web.HTTPFound("/login")
+        return await f(request, *args, **kwargs)
+
+    return wrapper

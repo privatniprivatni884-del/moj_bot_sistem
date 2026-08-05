@@ -1,7 +1,82 @@
-# ruff: noqa: F401
-# TODO: Expose all model classes when SQLAlchemy sprint starts
-
 from src.models.base import Base, TimestampMixin
-from src.models.child import ChildBotSchema
-from src.models.father import FatherBotSchema
-from src.models.godfather import GodfatherSchema
+from src.models.child import (
+    Appointment,
+    Blacklist,
+    ClientHistory,
+    Employee,
+    FeatureRequest,
+    ImportLog,
+    Owner,
+    RecurringRule,
+    Schedule,
+    ScheduleOverride,
+    Service,
+    UnmetDemand,
+)
+from src.models.child import (
+    BotAnswer as ChildBotAnswer,
+)
+from src.models.child import (
+    BotQuestion as ChildBotQuestion,
+)
+from src.models.father import (
+    FATHER_SCHEMA,
+    AiCostLog,
+    AIDecision,
+    AiDecision,
+    AiDecisionLog,
+    AIInsight,
+    AiInsight,
+    AnalyticsAggregate,
+    BotAnswer,
+    BotDeployment,
+    BotQuestion,
+    BotRegistry,
+    DailyReport,
+    ExtensionLog,
+    MonthlyReport,
+)
+from src.models.godfather import (
+    GODFATHER_SCHEMA,
+    FatherRegistry,
+    FeatureRequestLog,
+    SystemReport,
+)
+
+__all__ = [
+    "Base",
+    "TimestampMixin",
+    "Owner",
+    "Service",
+    "Schedule",
+    "ScheduleOverride",
+    "Employee",
+    "Appointment",
+    "ClientHistory",
+    "UnmetDemand",
+    "ImportLog",
+    "FeatureRequest",
+    "Blacklist",
+    "RecurringRule",
+    "AIInsight",
+    "AIDecision",
+    "AiInsight",
+    "AiDecision",
+    "AiCostLog",
+    "AiDecisionLog",
+    "AnalyticsAggregate",
+    "BotAnswer",
+    "BotDeployment",
+    "BotQuestion",
+    "BotRegistry",
+    "ChildBotQuestion",
+    "ChildBotAnswer",
+    "DailyReport",
+    "ExtensionLog",
+    "MonthlyReport",
+    "FATHER_SCHEMA",
+    "FatherRegistry",
+    "SystemReport",
+    "FeatureRequestLog",
+    "GODFATHER_SCHEMA",
+]

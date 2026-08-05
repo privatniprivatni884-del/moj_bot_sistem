@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+
+import aiohttp_jinja2
+import jinja2
+from aiohttp import web
+
+from src.config import DatabaseConfig, load_config
+from src.database import get_engine, init_schema
+from src.godfather.routes import routes
+from src.godfather.telegram.alerts import check_silent_fathers as alerts_check_silent_fathers
+from src.models.godfather import GODFATHER_SCHEMA, Base
+
+logger = logging.getLogger(__name__)
+
+GODFATHER_PORT = 8002
+SILENT_CHECK_INTERVAL = 3600
+
+
+def _load_db_config() -> DatabaseConfig:
+    from src.config import load_config
+
+    default_cfg = load_config("config")
+    return DatabaseConfig(
+        host=default_cfg.database.host,
+        port=default_cfg.database.port,
+        user=default_cfg.database.user,
+        password=default_cfg.database.password,
+        database=default_cfg.database.database,
+        db_schema=GODFATHER_SCHEMA,
+    )
+
+
+def _init_db_sync(app: web.Application) -> None:
+    db_cfg = _load_db_config()
+    engine = get_engine(db_cfg)
+    app["db_cfg"] = db_cfg
+    app["db_engine"] = engine
+
+    cfg = load_config("config")
+    token = cfg.godfather.token_encrypted
+    owner_id = cfg.godfather.owner_telegram_id
+    app["_telegram_token"] = token if token else None
+    app["_owner_id"] = owner_id
+    app["_telegram_bot"] = None
+
+
+async def _init_db(app: web.Application) -> None:
+    engine = app["db_engine"]
+    await init_schema(engine, GODFATHER_SCHEMA)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    logger.info("Godfather Bot DB initialized (schema: %s)", GODFATHER_SCHEMA)
+
+
+async def _check_silent_fathers(app: web.Application) -> None:
+    while True:
+        try:
+            await asyncio.sleep(SILENT_CHECK_INTERVAL)
+            await alerts_check_silent_fathers(app)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Silent father check failed")
+
+
+async def _close_db(app: web.Application) -> None:
+    engine = app.get("db_engine")
+    if engine:
+        await engine.dispose()
+
+
+async def _start_background_tasks(app: web.Application) -> None:
+    tasks = app.get("_bg_tasks", [])
+    tasks.append(asyncio.create_task(_check_silent_fathers(app)))
+    if app.get("_telegram_token"):
+        tasks.append(asyncio.create_task(_telegram_bot_task(app)))
+    from src.crews.godfather.weekly_review import godfather_ai_loop
+
+    tasks.append(asyncio.create_task(godfather_ai_loop(app)))
+
+
+async def _stop_background_tasks(app: web.Application) -> None:
+    tasks: list[asyncio.Task] | None = app.get("_bg_tasks")
+    if tasks:
+        for t in tasks:
+            t.cancel()
+            try:
+                await t
+            except asyncio.CancelledError:
+                pass
+
+
+async def _telegram_bot_task(app: web.Application) -> None:
+    from telegram.error import InvalidToken
+    from telegram.ext import Application as TGApplication
+
+    from src.godfather.telegram import register_handlers
+
+    token = app["_telegram_token"]
+    try:
+        application = TGApplication.builder().token(token).build()
+    except InvalidToken:
+        logger.error("Invalid Telegram token — bot not started")
+        app["_telegram_token"] = None
+        return
+
+    application.bot_data["db_cfg"] = app["db_cfg"]
+    application.bot_data["owner_id"] = app["_owner_id"]
+    register_handlers(application)
+    app["_telegram_bot"] = application.bot
+
+    try:
+        await application.initialize()
+        await application.start()
+        await application.updater.start_polling()
+    except Exception:
+        logger.exception("Failed to start Telegram bot")
+        app["_telegram_token"] = None
+        return
+
+    try:
+        while True:
+            await asyncio.sleep(3600)
+    except asyncio.CancelledError:
+        await application.updater.stop()
+        await application.stop()
+        await application.shutdown()
+
+
+def create_app() -> web.Application:
+    app = web.Application()
+    _init_db_sync(app)
+    app["_bg_tasks"] = []
+    templates_dir = os.path.join(os.path.dirname(__file__), "..", "godfather", "templates")
+    aiohttp_jinja2.setup(
+        app,
+        loader=jinja2.FileSystemLoader(templates_dir),
+    )
+    app.add_routes(routes)
+    app.on_startup.append(_init_db)
+    app.on_startup.append(_start_background_tasks)
+    app.on_cleanup.append(_close_db)
+    app.on_cleanup.append(_stop_background_tasks)
+    return app
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    app = create_app()
+    logger.info("Godfather Bot starting on port %s", GODFATHER_PORT)
+    web.run_app(app, port=GODFATHER_PORT, host="127.0.0.1")
+
+
+if __name__ == "__main__":
+    main()
