@@ -1,5 +1,7 @@
 # Pravila projekta: moj_bot_sistem
 
+Kućni red (dopune, dijagnoza, plan): `docs/KUCNI-RED.md`.
+
 ## Pre pisanja koda
 - **Uvek proveri da li postoji skill koji se primenjuje** pre nego što napišeš bilo koji kod
 - Ako misliš da postoji makar 1% šanse da skill odgovara → učitaj ga
@@ -11,15 +13,31 @@
 - Ovo važi i za: kod, skill-ove, skripte, konfiguraciju, dokumentaciju
 - Ako napravim nešto bez testa → smatra se nedovršenim
 - Ti možeš da me podsetiš na ovo pravilo kad god primetiš da preskačem
+- Ceo suite zelen pre commit-a: `python -m pytest -q`
+- **Pokrivenost ≥ 90%** (`--cov-fail-under=90` u `pyproject.toml`). Nova funkcija ne sme da obori ukupnu pokrivenost.
 
 ## Code review
 - **Obavezan pre svakog merge-a** u `dev` ili `main`
 - Koristi `code-review` skill (dvosna provera: Standards + Spec)
 - Ako ima Critical ili Important nalaza → ne merge-ujem dok se ne popravi
 - Prijavljujem ti samo sažetak: "Review čist" ili "Nađeno X problema, evo detalja"
+- **Health-score gate:** pre merge-a pokreni `scripts/check_house_rules.sh`; score < 80 ili regresija metrika → blokira merge.
 
-## ECC pravila (dopunska)
-Ova pravila su adaptirana iz ECC framework-a i služe kao detaljne smernice:
+## Kvalitet koda (enforcement)
+- **`src/*.py` ne sme preći 400 linija.** Novi fajl preko 400 se ne prima; postojeći se planira za split. (Provera u `scripts/check_house_rules.sh`.)
+- `ruff check src/ tests/` čisto pre commit-a.
+- Bez komentara osim ako se traže; bez emoji-ja osim ako se traže.
+- Korisnički vidljive poruke: srpski.
+
+## Zavisnosti, ops i odluke
+- **Major dep upgrade = odluka vlasnika** (posebno `cryptography`, `pydantic-core`). Patch/minor: mesečni refresh + ceo suite.
+- **Vlasnik odobrava:** promene crontab-a, arhitektonske zahvate, sve što dira pravu bazu, brisanje podataka.
+- Backup: `scripts/backup.sh` (noćni cron, rotacija 14 dana, mesečni restore-verify).
+- **Nivo verifikacije tvrdnji:** razlikuj "potvrđeno" (provereno izvršavanjem: test, komanda, fajl, log) od "procena/preporuka" (zaključak bez provere). **Pretpostavku nikad ne prikazuj kao činjenicu** — pre tvrdnje o config-u/environmentu proveri stvarno stanje (npr. env procesa), ne izvodi zaključke iz parcijalnih dokaza.
+- Ako nisam siguran → **pitam, ne pretpostavljam.**
+
+## ECC pravila (referenca — učitavaju se kroz `opencode.json` instructions)
+Detaljne smernice:
 
 | Pravilo | Lokacija | Kad se primenjuje |
 |---------|----------|-------------------|
@@ -32,8 +50,6 @@ Ova pravila su adaptirana iz ECC framework-a i služe kao detaljne smernice:
 | Python PATTERNS | `.opencode/rules/ecc-python/PATTERNS.md` | Pri pisanju Python koda |
 
 ## ECC agenti (referenca)
-Ovi agenti definišu specijalizovane provere za specifične oblasti:
-
 | Agent | Lokacija | Kad se koristi |
 |-------|----------|----------------|
 | Security Reviewer | `.opencode/agents/ecc-security-reviewer.md` | Posle koda sa user input-om, auth-om, sensitive podacima |

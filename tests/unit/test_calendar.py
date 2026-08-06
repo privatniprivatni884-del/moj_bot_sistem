@@ -477,7 +477,7 @@ class TestViewCalendar:
         with (
             patch.object(cal, "handle_view_calendar_callback", new_callable=AsyncMock) as mock_cal,
             patch(
-                "src.handlers.schedule_override._handle_override_detail",
+                "src.handlers.schedule_overrides._handle_override_detail",
                 new_callable=AsyncMock,
             ) as mock_detail,
         ):
@@ -495,7 +495,7 @@ class TestViewCalendar:
         with (
             patch.object(cal, "handle_view_calendar_callback", new_callable=AsyncMock) as mock_cal,
             patch(
-                "src.handlers.schedule_override._handle_override_text_list",
+                "src.handlers.schedule_overrides._handle_override_text_list",
                 new_callable=AsyncMock,
             ) as mock_list,
         ):

@@ -14,3 +14,4 @@ logs/
 .opencode_backup_*
 TestPlan_za_usluge/
 monitors/*.log
+backups/

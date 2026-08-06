@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# check_house_rules.sh - Kućni red: provere pre commit-a (quick) i pre merge-a (merge)
+#   quick: hygiene (file-size, .env, secreti, coverage floor, ruff) — pre-commit hook
+#   merge: full gate, dodatno proverava health-score >= 80 — pre merge-a
+# Izlazni kod 0 = sve prošlo; 1 = ima kršenja.
+
+set -uo pipefail
+
+MODE="${1:-quick}"
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$DIR"
+
+PASS=0
+FAIL=0
+
+check() {
+    local name="$1" ok="$2" detail="${3:-}"
+    if [ "$ok" = "yes" ]; then
+        echo "  [OK]   $name ${detail:+($detail)}"
+        PASS=$((PASS + 1))
+    else
+        echo "  [FAIL] $name ${detail:+($detail)}"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+echo "=== Kućni red — provere (mod: $MODE) ==="
+
+# 1. Veličina fajlova (src/*.py <= 400 linija)
+BIG_FILES=$(find src -name "*.py" -not -path "*/node_modules/*" -exec wc -l {} + 2>/dev/null | sort -rn | awk '$1 > 400' | grep -c "\.py$" || true)
+BIG_FILES=${BIG_FILES:-0}
+BIG_FILES=$((BIG_FILES + 0))
+if [ "$BIG_FILES" -eq 0 ]; then
+    check "Veličina fajlova (src <= 400 linija)" "yes"
+else
+    BIG_LIST=$(find src -name "*.py" -exec wc -l {} + 2>/dev/null | sort -rn | awk '$1 > 400' | awk '{print $2}' | grep "\.py$" | head -5 | tr '\n' ' ')
+    check "Veličina fajlova (src <= 400 linija)" "no" "$BIG_FILES fajla > 400: $BIG_LIST"
+fi
+
+# 2. .env nije git-trackovan
+if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+    check ".env nije u gitu" "no"
+else
+    check ".env nije u gitu" "yes"
+fi
+
+# 3. Secreti u src/ (striktni pattern)
+if grep -rE "(api[_-]?key|secret|passwd|password|token)\s*=\s*[\"'][^\"']+[\"']|sk-[A-Za-z0-9]{20,}" src --include="*.py" 2>/dev/null | grep -v "config\|load_config\|def \|test_\|# " | head -5 | grep -q .; then
+    check "Secreti u src/" "no"
+else
+    check "Secreti u src/" "yes"
+fi
+
+# 4. Health-score ledger (merge: poslednji skor >= 80; quick: ledger postoji)
+if [ -f docs/health-score.md ] && rg -q "/100" docs/health-score.md 2>/dev/null; then
+    SCORE=$(rg -oP "\d+(?=/100)" docs/health-score.md 2>/dev/null | tail -1)
+    if [ "$MODE" = "merge" ]; then
+        if [ "${SCORE:-0}" -ge 80 ] 2>/dev/null; then
+            check "Health-score ledger (>= 80)" "yes" "score=$SCORE"
+        else
+            check "Health-score ledger (>= 80)" "no" "score=${SCORE:-?} < 80"
+        fi
+    else
+        check "Health-score ledger (postoji)" "yes" "score=$SCORE (quick mod)"
+    fi
+else
+    check "Health-score ledger" "no" "docs/health-score.md ne postoji ili nema skora"
+fi
+
+# 5. Coverage floor (definisan u pyproject.toml)
+if rg -q "cov-fail-under=90" pyproject.toml 2>/dev/null; then
+    check "Coverage floor (>= 90)" "yes" "pyproject.toml"
+else
+    check "Coverage floor (>= 90)" "no" "nedostaje cov-fail-under u pyproject.toml"
+fi
+
+# 6. Ruff čisto
+if command -v ruff >/dev/null 2>&1; then
+    if ruff check src/ tests/ >/dev/null 2>&1; then
+        check "Ruff čist" "yes"
+    else
+        check "Ruff čist" "no"
+    fi
+else
+    check "Ruff čist" "no" "ruff nije instaliran"
+fi
+
+echo ""
+echo "=== Rezultat: PASS=$PASS FAIL=$FAIL ==="
+if [ "$FAIL" -gt 0 ]; then
+    echo ">>> Kućni red ima kršenja. Merge blokiran."
+    exit 1
+fi
+echo ">>> Kućni red zadovoljen."

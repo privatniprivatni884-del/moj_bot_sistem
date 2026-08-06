@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import csv
 import json
 from datetime import datetime, time, timezone
-from io import StringIO
 from typing import Any
 
 from sqlalchemy import select
@@ -14,10 +12,10 @@ from src.models.child import (
     EmployeeSchedule,
     EmployeeService,
     ImportLog,
-    Promotion,
-    PromotionService,
     Service,
 )
+from src.services.importer.promotions import undo_import_promotions
+from src.services.importer.services import undo_import_services
 
 try:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -26,12 +24,6 @@ except ImportError:
     async_sessionmaker = None  # type: ignore[assignment, misc]
 
 ImportError = dict[str, Any]
-
-DISCOUNT_TYPE_TO_SR = {
-    "percent": "procenat",
-    "amount": "iznos",
-    "fixed_price": "cena",
-}
 
 
 def merge_employee_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -223,259 +215,6 @@ def undo_import(session: Session, log: ImportLog) -> int:
     session.flush()
 
     return len(emp_ids)
-
-
-def export_employees(session: Session, owner_id: int, fmt: str = "csv") -> str:
-    emps = session.execute(select(Employee).where(Employee.owner_id == owner_id)).scalars().all()
-
-    if not emps:
-        return ""
-
-    if fmt == "json":
-        result = []
-        for emp in emps:
-            sched = (
-                session.execute(
-                    select(EmployeeSchedule).where(EmployeeSchedule.employee_id == emp.id)
-                )
-                .scalars()
-                .all()
-            )
-            svcs = (
-                session.execute(
-                    select(Service.name)
-                    .join(EmployeeService)
-                    .where(EmployeeService.employee_id == emp.id)
-                )
-                .scalars()
-                .all()
-            )
-
-            result.append(
-                {
-                    "name": emp.name,
-                    "telegram_id": emp.telegram_id,
-                    "phone": emp.phone,
-                    "services": list(svcs),
-                    "schedule": [
-                        {
-                            "day": s.day_of_week,
-                            "start_time": s.start_time.strftime("%H:%M"),
-                            "end_time": s.end_time.strftime("%H:%M"),
-                        }
-                        for s in sorted(sched, key=_day_time_sort_key)
-                    ],
-                }
-            )
-        return json.dumps(result, ensure_ascii=False, indent=2)
-
-    output = StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["name", "telegram_id", "phone", "day", "start_time", "end_time", "services"])
-    for emp in emps:
-        sched = (
-            session.execute(select(EmployeeSchedule).where(EmployeeSchedule.employee_id == emp.id))
-            .scalars()
-            .all()
-        )
-        svcs = (
-            session.execute(
-                select(Service.name)
-                .join(EmployeeService)
-                .where(EmployeeService.employee_id == emp.id)
-            )
-            .scalars()
-            .all()
-        )
-        services_str = ",".join(svcs)
-
-        for s in sorted(sched, key=_day_time_sort_key):
-            writer.writerow(
-                [
-                    emp.name,
-                    emp.telegram_id or "",
-                    emp.phone,
-                    s.day_of_week,
-                    s.start_time.strftime("%H:%M"),
-                    s.end_time.strftime("%H:%M"),
-                    services_str,
-                ]
-            )
-
-    return output.getvalue()
-
-
-async def export_promotions(session: AsyncSession, owner_id: int) -> str:
-    promos = (
-        await session.execute(select(Promotion).where(Promotion.owner_id == owner_id))
-    ).scalars().all()
-    if not promos:
-        return ""
-    promo_ids = [p.id for p in promos]
-    svc_rows = (
-        await session.execute(
-            select(PromotionService.promotion_id, Service.name)
-            .join(Service, PromotionService.service_id == Service.id)
-            .where(PromotionService.promotion_id.in_(promo_ids))
-        )
-    ).all()
-    svc_by_promo: dict[int, list[str]] = {}
-    for pid, sname in svc_rows:
-        svc_by_promo.setdefault(pid, []).append(sname)
-    output = StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["title", "start_date", "end_date", "discount_type", "discount_value", "services"])
-    for p in promos:
-        writer.writerow(
-            [
-                p.title,
-                p.start_date.strftime("%d.%m.%Y"),
-                p.end_date.strftime("%d.%m.%Y"),
-                DISCOUNT_TYPE_TO_SR.get(p.discount_type, p.discount_type),
-                str(p.discount_value),
-                ",".join(svc_by_promo.get(p.id, [])),
-            ]
-        )
-    return output.getvalue()
-
-
-async def export_services(session: AsyncSession, owner_id: int) -> str:
-    svcs = (
-        await session.execute(
-            select(Service).where(Service.owner_id == owner_id, Service.is_active)
-        )
-    ).scalars().all()
-    if not svcs:
-        return ""
-    output = StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["name", "duration_minutes", "price"])
-    for s in svcs:
-        writer.writerow([s.name, s.duration_minutes, str(s.price)])
-    return output.getvalue()
-
-
-def import_promotion_rows(
-    session: Session,
-    rows: list[dict[str, Any]],
-    owner_id: int,
-    filename: str = "",
-) -> ImportLog:
-    log = ImportLog(
-        owner_id=owner_id,
-        filename=filename or f"promotions_import_{len(rows)}_rows",
-        format="csv",
-        mode="add",
-        strict_mode=True,
-        status="completed",
-    )
-    session.add(log)
-    session.flush()
-
-    known = {
-        s.name.strip().lower(): s
-        for s in session.execute(
-            select(Service).where(Service.owner_id == owner_id, Service.is_active)
-        ).scalars().all()
-    }
-
-    promo_ids: list[int] = []
-    for row in rows:
-        promo = Promotion(
-            owner_id=owner_id,
-            title=row["title"],
-            description="",
-            start_date=row["start_date"],
-            end_date=row["end_date"],
-            discount_type=row["discount_type"],
-            discount_value=row["discount_value"],
-            is_active=True,
-        )
-        session.add(promo)
-        session.flush()
-        promo_ids.append(promo.id)
-        for svc_name in row["services"]:
-            svc = known.get(svc_name.strip().lower())
-            if svc:
-                session.add(PromotionService(promotion_id=promo.id, service_id=svc.id))
-
-    log.imported_promotions = len(promo_ids)
-    log.imported_promotion_ids = json.dumps(promo_ids)
-    log.total_rows = len(rows)
-    log.error_count = 0
-    log.errors_json = "[]"
-    session.flush()
-
-    return log
-
-
-def undo_import_promotions(session: Session, log: ImportLog) -> int:
-    ids = json.loads(log.imported_promotion_ids) if log.imported_promotion_ids else []
-    for pid in ids:
-        session.execute(PromotionService.__table__.delete().where(PromotionService.promotion_id == pid))
-        promo = session.get(Promotion, pid)
-        if promo:
-            session.delete(promo)
-    log.reverted_at = datetime.now(timezone.utc)
-    log.status = "rolled_back"
-    session.flush()
-    return len(ids)
-
-
-def import_service_rows(
-    session: Session,
-    rows: list[dict[str, Any]],
-    owner_id: int,
-    filename: str = "",
-) -> ImportLog:
-    log = ImportLog(
-        owner_id=owner_id,
-        filename=filename or f"services_import_{len(rows)}_rows",
-        format="csv",
-        mode="add",
-        strict_mode=True,
-        status="completed",
-    )
-    session.add(log)
-    session.flush()
-
-    service_ids: list[int] = []
-    for row in rows:
-        svc = Service(
-            owner_id=owner_id,
-            name=row["name"],
-            description="",
-            duration_minutes=row["duration_minutes"],
-            price=row["price"],
-            is_active=True,
-        )
-        session.add(svc)
-        session.flush()
-        service_ids.append(svc.id)
-
-    log.imported_services = len(service_ids)
-    log.imported_service_ids = json.dumps(service_ids)
-    log.total_rows = len(rows)
-    log.error_count = 0
-    log.errors_json = "[]"
-    session.flush()
-
-    return log
-
-
-def undo_import_services(session: Session, log: ImportLog) -> int:
-    if log.reverted_at is not None:
-        return 0
-
-    ids = json.loads(log.imported_service_ids) if log.imported_service_ids else []
-    for sid in ids:
-        svc = session.get(Service, sid)
-        if svc:
-            session.delete(svc)
-    log.reverted_at = datetime.now(timezone.utc)
-    log.status = "rolled_back"
-    session.flush()
-    return len(ids)
 
 
 async def import_rows_async(

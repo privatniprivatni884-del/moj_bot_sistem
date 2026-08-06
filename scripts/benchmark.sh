@@ -102,7 +102,7 @@ if [ -f "$PROJECT_DIR/scripts/backup.sh" ]; then
   BACK=$((BACK + 4))
   log "✅ backup.sh postoji (+4)"
 fi
-if crontab -l 2>/dev/null | grep -q "backup.sh.*moj_bot"; then
+if crontab -l 2>/dev/null | grep -q "moj_bot_sistem/scripts/backup"; then
   BACK=$((BACK + 3))
   log "✅ Cron job aktivan (+3)"
 else
@@ -142,7 +142,7 @@ SCORE=$((SCORE + PKG))
 # ---- 9. Security (max 5 poena) ----
 echo "--- 9. Security (/5) ---"
 SEC=5
-if grep -r "api_key\|API_KEY\|secret\|token\|sk-" "$PROJECT_DIR/src" --include="*.py" 2>/dev/null | grep -v ".env\|config\|load_config\|def \|test_\|# " | head -5 | grep -q .; then
+if grep -rE "(api[_-]?key|secret|passwd|password|token)\s*=\s*[\"'][^\"']+[\"']|sk-[A-Za-z0-9]{20,}" "$PROJECT_DIR/src" --include="*.py" 2>/dev/null | grep -v "config\|load_config\|def \|test_\|# " | head -5 | grep -q .; then
   SEC=$((SEC - 3))
   log "⚠️ Potencijalni secreti u kodu → -3"
 fi

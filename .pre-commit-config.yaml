@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: house-rules
+        name: kucni-red (file-size, .env, secreti, ledger, ruff)
+        entry: bash scripts/check_house_rules.sh quick
+        language: system
+        pass_filenames: false
+        always_run: true

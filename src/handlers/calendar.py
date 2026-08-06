@@ -316,11 +316,11 @@ async def route_view_calendar_callback(update: Update, context: ContextTypes.DEF
     day = context.user_data.pop("calview_day", None)
     show_text = context.user_data.pop("calview_text", None)
     if day is not None:
-        from src.handlers.schedule_override import _handle_override_detail
+        from src.handlers.schedule_overrides import _handle_override_detail
 
         await _handle_override_detail(update, context, day)
     elif show_text:
-        from src.handlers.schedule_override import _handle_override_text_list
+        from src.handlers.schedule_overrides import _handle_override_text_list
 
         await _handle_override_text_list(update, context)
 
