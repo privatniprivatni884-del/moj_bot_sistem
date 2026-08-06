@@ -9,3 +9,4 @@ Gate (kućni red): score < 80 ili regresija bilo kog metrika → blokira merge.
 | 2026-08-06 | 85/100 | +7 | Cron backup (3), split schedule_override.py + core + overrides (4). Svi src fajlovi <= 400 linija |
 | 2026-08-06 | 85/100 | 0 | Faza A hibridne komunikacije: BotEvent.processed/event_key, vodostaji, event-driven monitor, child pending queue |
 | 2026-08-06 | 85/100 | 0 | Faza B fallback hardening: auth na /api/fallback, per-bot CB/rate limit, deljeni engine, LLM budžet, reorder handlera |
+| 2026-08-06 | 85/100 | 0 | Load test harness + baseline 1000 botova (fallback 82.8 req/s, event 201 req/s, pool ≤12 konekcija, rate-limit tacno na limitu) |

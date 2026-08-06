@@ -1,0 +1,68 @@
+{
+  "run_id": "2026-08-06-smoke",
+  "mode": "smoke",
+  "git_sha": "a06b4ad",
+  "python": "3.14.6",
+  "seed_secs": 3.4,
+  "schemas_created": 20,
+  "peak_connections": 8,
+  "fallback": {
+    "bots": 20,
+    "reqs_per_bot": 2,
+    "concurrency": 20,
+    "metric": {
+      "requests": 40,
+      "duration_secs": 0.939,
+      "rps": 42.6,
+      "status": {
+        "200": 40
+      },
+      "network_errors": 0,
+      "latency_ms": {
+        "min": 128.9,
+        "mean": 436.6,
+        "p50": 422.9,
+        "p90": 755.4,
+        "p95": 783.0,
+        "p99": 807.8,
+        "max": 819.4
+      }
+    }
+  },
+  "event": {
+    "metric": {
+      "requests": 50,
+      "duration_secs": 0.733,
+      "rps": 68.2,
+      "status": {
+        "200": 50
+      },
+      "network_errors": 0,
+      "latency_ms": {
+        "min": 88.3,
+        "mean": 274.6,
+        "p50": 147.0,
+        "p90": 517.0,
+        "p95": 525.2,
+        "p99": 547.0,
+        "max": 547.7
+      }
+    },
+    "duplicates_sent": 10,
+    "duplicates_recognized": 2,
+    "expected_rows": 40,
+    "rows_in_db": 48,
+    "bots": 20,
+    "events_per_bot": 2,
+    "concurrency": 20
+  },
+  "rate_burst": {
+    "burst": 10,
+    "control": 2,
+    "bot_200": 10,
+    "bot_429": 0,
+    "control_200": 2,
+    "control_429": 0,
+    "isolation_ok": true
+  }
+}
