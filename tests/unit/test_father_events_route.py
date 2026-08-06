@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiohttp.streams import StreamReader
 from aiohttp.test_utils import make_mocked_request
+from sqlalchemy.exc import IntegrityError
 
 from src.father.routes.events import handle_event_push
 
@@ -85,6 +86,28 @@ class TestEventPush:
         body = json.loads(resp.body)
         assert body["duplicate"] is True
         session.add.assert_not_called()
+
+    async def test_integrity_error_on_commit_returns_duplicate(self):
+        session, sm = _mock_session(existing=None)
+        session.commit = AsyncMock(
+            side_effect=IntegrityError("INSERT INTO bot_events", {}, Exception("dup"))
+        )
+        request = _make_post_request(
+            b'{"bot_id": "frizer-e276ed25", "event_type": "appointment_booked", "event_key": "k1"}'
+        )
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch("src.father.routes.events.get_sessionmaker", return_value=sm),
+        ):
+            resp = await handle_event_push(request)
+
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert body["duplicate"] is True
+        session.add.assert_called_once()
+        session.rollback.assert_awaited_once()
+        assert session.commit.await_count == 1
 
     async def test_missing_fields_returns_400(self):
         request = _make_post_request(b'{"bot_id": "frizer-e276ed25"}')

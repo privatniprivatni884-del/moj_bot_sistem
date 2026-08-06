@@ -149,6 +149,104 @@ class TestFatherAppFactory:
             await task
 
 
+class TestInitDb:
+    def _make_engine(self, conn):
+        engine_mock = MagicMock()
+        engine_mock.begin.return_value.__aenter__ = AsyncMock(return_value=conn)
+        engine_mock.begin.return_value.__aexit__ = AsyncMock()
+        return engine_mock
+
+    def _make_conn(self, scalar_values):
+        conn = AsyncMock()
+        conn.scalar = AsyncMock(side_effect=list(scalar_values))
+        return conn
+
+    def _alter_texts(self, conn):
+        return [c.args[0].text for c in conn.execute.call_args_list]
+
+    async def test_init_db_creates_only_father_tables(self):
+        from src.bot.father import _init_db
+        from src.models.father import FATHER_SCHEMA
+
+        conn = self._make_conn([1] * 5)
+        app = {"db_engine": self._make_engine(conn)}
+
+        with patch("src.bot.father.init_schema", return_value=None):
+            await _init_db(app)
+
+        run_call = conn.run_sync.await_args_list[0]
+        tables = run_call.kwargs["tables"]
+        assert tables
+        assert all(t.schema == FATHER_SCHEMA for t in tables)
+        assert run_call.kwargs.get("checkfirst") is True
+
+    async def test_init_db_adds_missing_columns(self):
+        from src.bot.father import _init_db
+
+        conn = self._make_conn([None] * 4 + [1])
+        app = {"db_engine": self._make_engine(conn)}
+
+        with patch("src.bot.father.init_schema", return_value=None):
+            await _init_db(app)
+
+        texts = self._alter_texts(conn)
+        assert sum("ADD COLUMN" in t for t in texts) == 4
+        assert any("last_event_at" in t for t in texts)
+        assert any("processed" in t for t in texts)
+
+    async def test_init_db_skips_existing_columns(self):
+        from src.bot.father import _init_db
+
+        conn = self._make_conn([1] * 5)
+        app = {"db_engine": self._make_engine(conn)}
+
+        with patch("src.bot.father.init_schema", return_value=None):
+            await _init_db(app)
+
+        assert conn.execute.call_count == 0
+
+    async def test_init_db_dedupes_and_adds_constraint_when_missing(self):
+        from src.bot.father import _init_db
+
+        conn = self._make_conn([1] * 4 + [None])
+        app = {"db_engine": self._make_engine(conn)}
+
+        with patch("src.bot.father.init_schema", return_value=None):
+            await _init_db(app)
+
+        texts = self._alter_texts(conn)
+        assert any("DELETE FROM" in t for t in texts)
+        assert any(
+            "ADD CONSTRAINT uq_bot_events_bot_id_event_key UNIQUE" in t for t in texts
+        )
+
+    async def test_init_db_skips_constraint_when_present(self):
+        from src.bot.father import _init_db
+
+        conn = self._make_conn([1] * 5)
+        app = {"db_engine": self._make_engine(conn)}
+
+        with patch("src.bot.father.init_schema", return_value=None):
+            await _init_db(app)
+
+        texts = self._alter_texts(conn)
+        assert not any("ADD CONSTRAINT" in t for t in texts)
+
+    async def test_init_db_raises_when_no_father_tables(self):
+        from src.bot.father import _init_db
+
+        fake_base = MagicMock()
+        fake_base.metadata.sorted_tables = []
+        app = {"db_engine": MagicMock()}
+
+        with (
+            patch("src.bot.father.init_schema", return_value=None),
+            patch("src.bot.father.Base", fake_base),
+        ):
+            with pytest.raises(RuntimeError):
+                await _init_db(app)
+
+
 class TestBotRegistry:
     @pytest.fixture
     def reg_app(self):

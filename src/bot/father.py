@@ -55,25 +55,73 @@ def _init_db_sync(app: web.Application) -> None:
 
 
 async def _init_db(app: web.Application) -> None:
-    from sqlalchemy import text as sa_text
-
     engine = app["db_engine"]
     await init_schema(engine, FATHER_SCHEMA)
+
+    father_tables = [t for t in Base.metadata.sorted_tables if t.schema == FATHER_SCHEMA]
+    if not father_tables:
+        raise RuntimeError("No father schema tables registered in metadata")
+
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(
+            Base.metadata.create_all, tables=father_tables, checkfirst=True
+        )
+
+    async with engine.begin() as conn:
         for table, col, coltype in (
             ("bot_registry", "last_event_at", "TIMESTAMPTZ"),
             ("bot_registry", "last_analyzed_at", "TIMESTAMPTZ"),
             ("bot_events", "event_key", "VARCHAR(64)"),
             ("bot_events", "processed", "BOOLEAN"),
         ):
-            try:
+            column_exists = await conn.scalar(
+                text(
+                    "SELECT 1 FROM information_schema.columns"
+                    " WHERE table_schema = :schema AND table_name = :tbl AND column_name = :col"
+                ),
+                {"schema": FATHER_SCHEMA, "tbl": table, "col": col},
+            )
+            if not column_exists:
                 await conn.execute(
-                    sa_text(f"ALTER TABLE {FATHER_SCHEMA}.{table} ADD COLUMN {col} {coltype}")
+                    text(
+                        f"ALTER TABLE {FATHER_SCHEMA}.{table} ADD COLUMN {col} {coltype}"
+                    )
                 )
-            except Exception:
-                pass
+
+        await _migrate_event_key_unique(conn)
+
     logger.info("Father Bot DB initialized (schema: %s)", FATHER_SCHEMA)
+
+
+async def _migrate_event_key_unique(conn) -> None:
+    constraint_name = "uq_bot_events_bot_id_event_key"
+    exists = await conn.scalar(
+        text(
+            "SELECT 1 FROM pg_constraint c"
+            " JOIN pg_namespace n ON n.oid = c.connamespace"
+            " WHERE n.nspname = :schema AND c.conname = :name"
+        ),
+        {"schema": FATHER_SCHEMA, "name": constraint_name},
+    )
+    if exists:
+        return
+    await conn.execute(
+        text(
+            f"DELETE FROM {FATHER_SCHEMA}.bot_events a"
+            f" USING {FATHER_SCHEMA}.bot_events b"
+            " WHERE a.event_key IS NOT NULL"
+            " AND b.event_key IS NOT NULL"
+            " AND a.bot_id = b.bot_id"
+            " AND a.event_key = b.event_key"
+            " AND a.id > b.id"
+        )
+    )
+    await conn.execute(
+        text(
+            f"ALTER TABLE {FATHER_SCHEMA}.bot_events"
+            f" ADD CONSTRAINT {constraint_name} UNIQUE (bot_id, event_key)"
+        )
+    )
 
 
 async def _check_silent_bots(app: web.Application) -> None:

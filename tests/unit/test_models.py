@@ -413,3 +413,12 @@ class TestBotEvent:
         assert BotEvent.__tablename__ == "bot_events"
         cols = {c.name for c in BotEvent.__table__.columns}
         assert {"bot_id", "event_type", "payload_json", "id"} <= cols
+
+    def test_unique_bot_id_event_key_constraint(self):
+        constraints = BotEvent.__table__.constraints
+        names = {c.name for c in constraints}
+        assert "uq_bot_events_bot_id_event_key" in names
+        constraint = next(
+            c for c in constraints if c.name == "uq_bot_events_bot_id_event_key"
+        )
+        assert {c.name for c in constraint.columns} == {"bot_id", "event_key"}

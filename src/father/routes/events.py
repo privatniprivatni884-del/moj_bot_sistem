@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from aiohttp import web
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from src.database import get_sessionmaker
 from src.father.auth import require_auth
@@ -66,6 +67,10 @@ async def handle_event_push(request: web.Request) -> web.Response:
             .where(BotRegistry.bot_id == bot_id)
             .values(last_event_at=now)
         )
-        await session.commit()
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            return web.json_response({"status": "ok", "duplicate": True})
 
     return web.json_response({"status": "ok"})

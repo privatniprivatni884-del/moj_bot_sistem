@@ -1,6 +1,16 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, Integer, String, Text, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models.base import Base, IdentifiedMixin, TimestampMixin
@@ -201,7 +211,10 @@ class AiDecisionLog(Base, IdentifiedMixin, TimestampMixin):
 
 class BotEvent(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_events"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = (
+        UniqueConstraint("bot_id", "event_key", name="uq_bot_events_bot_id_event_key"),
+        {"schema": FATHER_SCHEMA},
+    )
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     event_type: Mapped[str] = mapped_column(String(50), nullable=False)

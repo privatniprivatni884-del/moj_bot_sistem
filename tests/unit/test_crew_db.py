@@ -11,14 +11,21 @@ from src.models.father import AIDecision, AIInsight, BotQuestion, BotRegistry
 @pytest.fixture
 async def sm():
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
+            original_schemas[t.name] = t.schema
             t.schema = None
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    _sm = async_sessionmaker(engine, expire_on_commit=False)
-    yield _sm
-    await engine.dispose()
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        _sm = async_sessionmaker(engine, expire_on_commit=False)
+        yield _sm
+    finally:
+        await engine.dispose()
+        for t in Base.metadata.tables.values():
+            if t.name in original_schemas:
+                t.schema = original_schemas[t.name]
 
 
 class TestSaveInsight:
