@@ -1,14 +1,25 @@
 from __future__ import annotations
 
 import logging
+import os
 
 import httpx
 from telegram import Update
 from telegram.ext import ContextTypes, MessageHandler, filters
 
+from src.config import load_config
+
 logger = logging.getLogger(__name__)
 
 FATHER_FALLBACK_URL = "http://127.0.0.1:8001/api/fallback"
+
+_UNAVAILABLE_TEXT = (
+    "Trenutno ne mogu da obradim poruku. Probajte malo kasnije ili koristite meni."
+)
+
+
+def _sender_role(user_id: int, owner_id: int) -> str:
+    return "owner" if user_id == owner_id else "client"
 
 
 async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -17,6 +28,23 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
     bot_id = context.bot_data.get("_bot_id", "config")
+    user = update.effective_user
+    if not user:
+        return
+
+    cfg = load_config(bot_id)
+    if user.id == cfg.bot.owner_id:
+        return
+
+    from src.handlers.unmet_demand import log_unmet_demand
+
+    try:
+        await log_unmet_demand(context, user.id, text.strip())
+    except Exception:
+        logger.exception("Failed to log unmet demand (bot_id=%s)", bot_id)
+
+    master_key = os.environ.get("BOT_MASTER_KEY", "")
+    headers = {"X-API-Key": master_key} if master_key else {}
 
     try:
         async with httpx.AsyncClient(timeout=10) as client:
@@ -25,17 +53,24 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 json={
                     "bot_id": bot_id,
                     "text": text,
+                    "sender_id": user.id,
+                    "sender_name": user.full_name or "",
+                    "role": _sender_role(user.id, cfg.bot.owner_id),
                 },
+                headers=headers,
             )
             if resp.status_code != 200:
                 logger.warning("Father returned status %d for %s", resp.status_code, bot_id)
+                await update.message.reply_text(_UNAVAILABLE_TEXT)
                 return
             result = resp.json()
     except httpx.ConnectError:
         logger.warning("Father fallback unreachable (bot_id=%s)", bot_id)
+        await update.message.reply_text(_UNAVAILABLE_TEXT)
         return
     except Exception:
         logger.exception("Father fallback error (bot_id=%s)", bot_id)
+        await update.message.reply_text(_UNAVAILABLE_TEXT)
         return
 
     response_text = result.get("text", "")

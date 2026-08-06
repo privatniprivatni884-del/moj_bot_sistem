@@ -58,19 +58,9 @@ async def _detect_feature_request(text: str) -> tuple[str, str] | None:
     return None
 
 
-async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not update.message or not update.message.text:
-        return
-
-    user = update.effective_user
-    if not user:
-        return
-
+async def log_unmet_demand(context, user_id: int, text: str) -> None:
+    """Log UnmetDemand + detect feature request (shared by fallback handlers)."""
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    if user.id == cfg.bot.owner_id:
-        return
-
-    text = update.message.text.strip()
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         return
@@ -83,12 +73,12 @@ async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         demand = UnmetDemand(
             owner_id=owner.id,
-            client_telegram_id=user.id,
+            client_telegram_id=user_id,
             client_message=text,
         )
         session.add(demand)
         await session.commit()
-        logger.info("Logged UnmetDemand from user %s: %s", user.id, text[:80])
+        logger.info("Logged UnmetDemand from user %s: %s", user_id, text[:80])
 
     detected = await _detect_feature_request(text)
     if detected:
@@ -99,6 +89,25 @@ async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE
             feature_key,
             f"{description} — poruka: {text[:100]}",
         )
+
+
+async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.message.text:
+        return
+
+    user = update.effective_user
+    if not user:
+        return
+
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    if user.id == cfg.bot.owner_id:
+        return
+
+    if not context.bot_data.get("_sessionmaker"):
+        return
+
+    text = update.message.text.strip()
+    await log_unmet_demand(context, user.id, text)
 
     await update.message.reply_text(
         "Izvinite, nisam razumeo. Koristite dugmad iz menija za zakazivanje."

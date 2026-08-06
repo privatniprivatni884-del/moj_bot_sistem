@@ -9,7 +9,6 @@ from aiohttp.test_utils import make_mocked_request
 
 from src.father.routes.fallback import (
     _build_business_context,
-    _circuit_breaker,
     _is_circuit_open,
     _record_failure,
     _record_success,
@@ -23,22 +22,40 @@ def _mock_db_cfg():
     cfg.user = "test_user"
     cfg.password = "test_pass"
     cfg.database = "test_db"
+    cfg.db_schema = "father"
     return cfg
 
 
-def _make_post_request(body: bytes):
+def _make_post_request(body: bytes, authorized: bool = True):
     protocol = MagicMock()
     protocol.transport = MagicMock()
     reader = StreamReader(protocol, 2**16)
     reader.feed_data(body)
     reader.feed_eof()
+    headers = {"Content-Type": "application/json"}
+    if authorized:
+        headers["X-API-Key"] = "valid-key"
     return make_mocked_request(
         method="POST",
         path="/api/fallback",
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         app={"db_cfg": _mock_db_cfg()},
         payload=reader,
     )
+
+
+def _mock_session_wiring(scalar_one_or_none=None, scalars=None):
+    mock_session = AsyncMock()
+    mock_execute = MagicMock()
+    mock_execute.scalar_one_or_none.return_value = scalar_one_or_none
+    mock_execute.scalars.return_value.all.return_value = scalars if scalars is not None else []
+    mock_session.execute.return_value = mock_execute
+    mock_session.commit = AsyncMock()
+    ctx = MagicMock()
+    ctx.__aenter__.return_value = mock_session
+    sm = MagicMock()
+    sm.return_value = ctx
+    return mock_session, sm
 
 
 class TestBuildBusinessContext:
@@ -77,52 +94,54 @@ class TestBuildBusinessContext:
         assert "nije definisano" in ctx
 
 
-class TestCircuitBreaker:
+class TestPerBotCircuitBreaker:
     def test_closed_initially(self):
-        _circuit_breaker["open_since"] = 0
-        _circuit_breaker["failure_count"] = 0
-        assert not _is_circuit_open()
+        assert not _is_circuit_open("bot-a")
 
     def test_opens_after_3_failures(self):
-        _circuit_breaker["open_since"] = 0
-        _circuit_breaker["failure_count"] = 0
-        _record_failure()
-        _record_failure()
-        _record_failure()
-        assert _circuit_breaker["open_since"] > 0
+        _record_failure("bot-a")
+        _record_failure("bot-a")
+        _record_failure("bot-a")
+        assert _is_circuit_open("bot-a")
 
     def test_resets_on_success(self):
-        _circuit_breaker["open_since"] = 0
-        _circuit_breaker["failure_count"] = 2
-        _record_success()
-        assert _circuit_breaker["failure_count"] == 0
+        _record_failure("bot-a")
+        _record_failure("bot-a")
+        _record_success("bot-a")
+        assert not _is_circuit_open("bot-a")
+
+    def test_isolation_between_bots(self):
+        _record_failure("bot-a")
+        _record_failure("bot-a")
+        _record_failure("bot-a")
+        assert _is_circuit_open("bot-a")
+        assert not _is_circuit_open("bot-b")
+        _record_failure("bot-b")
+        assert not _is_circuit_open("bot-b")
 
 
 class TestFallbackEndpoint:
     @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
     @patch(
         "src.father.routes.fallback.chat_completion",
         return_value='{"type": "answer", "text": "Danas je 30. jul 2026."}',
     )
     @patch("src.father.routes.fallback.get_sessionmaker")
-    async def test_returns_answer(self, mock_sm, mock_chat, mock_cb):
-        mock_session = AsyncMock()
-        mock_execute = MagicMock()
-        mock_execute.scalar_one_or_none.return_value = None
-        mock_execute.scalars.return_value.all.return_value = []
-        mock_session.execute.return_value = mock_execute
-        mock_session.commit = AsyncMock()
-        sm = MagicMock()  # sessionmaker
-        ctx = MagicMock()  # context manager from sm()
-        ctx.__aenter__.return_value = mock_session
-        sm.return_value = ctx
+    async def test_returns_answer(self, mock_sm, mock_chat, mock_budget, mock_cb):
+        mock_session, sm = _mock_session_wiring()
         mock_sm.return_value = sm
+        get_engine = MagicMock()
+        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
 
         from src.father.routes.fallback import fallback_handler
 
-        request = _make_post_request(b'{"bot_id": "test-123", "text": "Koji je dan?"}')
-
-        resp = await fallback_handler(request)
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Koji je dan?"}')
+            resp = await fallback_handler(request)
         assert resp.status == 200
         body = json.loads(resp.body)
         assert body["type"] == "answer"
@@ -131,9 +150,9 @@ class TestFallbackEndpoint:
     async def test_circuit_breaker_returns_early(self, mock_cb):
         from src.father.routes.fallback import fallback_handler
 
-        request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
-
-        resp = await fallback_handler(request)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
         assert resp.status == 200
         body = json.loads(resp.body)
         assert body["type"] == "unknown"
@@ -141,7 +160,101 @@ class TestFallbackEndpoint:
     async def test_missing_fields(self):
         from src.father.routes.fallback import fallback_handler
 
-        request = _make_post_request(b'{"bot_id": "test-123"}')
-
-        resp = await fallback_handler(request)
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}):
+            request = _make_post_request(b'{"bot_id": "test-123"}')
+            resp = await fallback_handler(request)
         assert resp.status == 400
+
+    async def test_invalid_bot_id(self):
+        from src.father.routes.fallback import fallback_handler
+
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}):
+            request = _make_post_request(b'{"bot_id": "Bad ID", "text": "x"}')
+            resp = await fallback_handler(request)
+        assert resp.status == 400
+
+    async def test_unauthorized_without_key(self):
+        from src.father.routes.fallback import fallback_handler
+
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "x"}', authorized=False)
+            resp = await fallback_handler(request)
+        assert resp.status == 401
+
+    @patch("src.father.routes.fallback._rate_limiter.allow", return_value=False)
+    async def test_rate_limit_returns_429(self, mock_rate):
+        from src.father.routes.fallback import fallback_handler
+
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        assert resp.status == 429
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=0)
+    @patch("src.father.routes.fallback._client_limiter.allow", return_value=True)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_budget_exhausted_skips_llm(self, mock_sm, mock_client, mock_budget, mock_cb):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+        get_engine = MagicMock()
+        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch("src.father.routes.fallback._ask_llm") as mock_llm,
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        mock_llm.assert_not_called()
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert body["type"] == "unknown"
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback._client_limiter.allow", return_value=False)
+    async def test_client_throttled_skips_llm(self, mock_client, mock_budget, mock_cb):
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch("src.father.routes.fallback._ask_llm") as mock_llm,
+        ):
+            request = _make_post_request(
+                b'{"bot_id": "test-123", "text": "Pitanje", "sender_id": 5}'
+            )
+            resp = await fallback_handler(request)
+        mock_llm.assert_not_called()
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert body["type"] == "unknown"
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_kb_match_answers_without_llm(self, mock_sm, mock_budget, mock_cb):
+        kb = MagicMock()
+        kb.answer = "Odgovor iz KB"
+        mock_session, sm = _mock_session_wiring(scalar_one_or_none=kb)
+        mock_sm.return_value = sm
+        get_engine = MagicMock()
+        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch("src.father.routes.fallback._ask_llm") as mock_llm,
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        mock_llm.assert_not_called()
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert body["type"] == "answer"
+        assert body["text"] == "Odgovor iz KB"

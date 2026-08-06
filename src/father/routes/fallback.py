@@ -3,15 +3,20 @@ from __future__ import annotations
 import json
 import logging
 import time
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 
 from aiohttp import web
 from groq import APIError
 from sqlalchemy import select
+from sqlalchemy import text as sa_text
 
-from src.database import get_sessionmaker
+from src.database import get_engine, get_sessionmaker
+from src.father.auth import require_auth
 from src.father.groq_client import chat_completion
+from src.father.rate_limit import FixedWindowLimiter, PerBotCircuitBreaker
 from src.father.routes import routes
+from src.father.validation import is_valid_bot_id
 from src.models.child import (
     BotQuestion,
     Employee,
@@ -25,33 +30,30 @@ from src.models.father import AiCostLog
 
 logger = logging.getLogger(__name__)
 
-# Simple time-based circuit breaker state
-_circuit_breaker = {"open_since": 0.0, "failure_count": 0}
+FALLBACK_MODEL = "llama-3.3-70b-versatile"
+FALLBACK_RATE_PER_MIN = 60
+FALLBACK_BUDGET_CALLS_PER_DAY = 50
+FALLBACK_CLIENT_CALLS_PER_DAY = 10
+
 _CB_THRESHOLD = 3
 _CB_COOLDOWN = 300  # 5 minutes
 
-
-def _is_circuit_open() -> bool:
-    if _circuit_breaker["open_since"] == 0:
-        return False
-    if time.time() - _circuit_breaker["open_since"] > _CB_COOLDOWN:
-        _circuit_breaker["open_since"] = 0
-        _circuit_breaker["failure_count"] = 0
-        return False
-    return True
+_cb = PerBotCircuitBreaker(threshold=_CB_THRESHOLD, cooldown_secs=_CB_COOLDOWN)
+_rate_limiter = FixedWindowLimiter(limit=FALLBACK_RATE_PER_MIN, window_secs=60)
+_daily_budget = FixedWindowLimiter(limit=FALLBACK_BUDGET_CALLS_PER_DAY, window_secs=86400)
+_client_limiter = FixedWindowLimiter(limit=FALLBACK_CLIENT_CALLS_PER_DAY, window_secs=86400)
 
 
-def _record_failure():
-    _circuit_breaker["failure_count"] += 1
-    if _circuit_breaker["failure_count"] >= _CB_THRESHOLD:
-        _circuit_breaker["open_since"] = time.time()
-        logger.warning(
-            "Groq circuit breaker OPEN after %d failures", _circuit_breaker["failure_count"]
-        )
+def _is_circuit_open(bot_id: str) -> bool:
+    return _cb.is_open(bot_id)
 
 
-def _record_success():
-    _circuit_breaker["failure_count"] = 0
+def _record_failure(bot_id: str) -> None:
+    _cb.record_failure(bot_id)
+
+
+def _record_success(bot_id: str) -> None:
+    _cb.record_success(bot_id)
 
 
 def _build_business_context(services, employees, locations, schedule) -> str:
@@ -123,7 +125,11 @@ async def _log_question(session, owner_id: int, text: str) -> int | None:
 
 
 async def _log_cost(
-    session, model: str, duration_ms: int, success: bool, error_message: str | None = None
+    session,
+    model: str,
+    duration_ms: int,
+    success: bool,
+    error_message: str | None = None,
 ) -> None:
     cl = AiCostLog(
         agent_role="fallback",
@@ -162,22 +168,23 @@ async def _ask_llm(bot_id: str, text: str, context: str) -> dict:
     return result
 
 
-def _get_child_sm(request: web.Request, bot_id: str):
-    from src.config import DatabaseConfig
-
-    schema = bot_id.replace("-", "_")
-    db_cfg = DatabaseConfig(
-        host=request.app["db_cfg"].host,
-        port=request.app["db_cfg"].port,
-        user=request.app["db_cfg"].user,
-        password=request.app["db_cfg"].password,
-        database=request.app["db_cfg"].database,
-        db_schema=schema,
-    )
-    return get_sessionmaker(db_cfg)
+@asynccontextmanager
+async def _child_session(request: web.Request, bot_id: str):
+    father_cfg = request.app["db_cfg"]
+    sm = get_sessionmaker(father_cfg)
+    preparer = get_engine(father_cfg).dialect.identifier_preparer
+    quoted_schema = preparer.quote_schema(bot_id.replace("-", "_"))
+    quoted_father = preparer.quote_schema(father_cfg.db_schema)
+    async with sm() as session:
+        await session.execute(sa_text(f"SET search_path TO {quoted_schema}"))
+        try:
+            yield session
+        finally:
+            await session.execute(sa_text(f"SET search_path TO {quoted_father}"))
 
 
 @routes.post("/api/fallback")
+@require_auth
 async def fallback_handler(request: web.Request) -> web.Response:
     try:
         data = await request.json()
@@ -190,7 +197,17 @@ async def fallback_handler(request: web.Request) -> web.Response:
     if not bot_id or not text:
         return web.json_response({"error": "bot_id and text required"}, status=400)
 
-    if _is_circuit_open():
+    if not is_valid_bot_id(bot_id):
+        return web.json_response({"error": "invalid bot_id"}, status=400)
+
+    sender_id = data.get("sender_id")
+
+    if not _rate_limiter.allow(bot_id):
+        return web.json_response(
+            {"error": "rate limit exceeded for bot"}, status=429
+        )
+
+    if _is_circuit_open(bot_id):
         logger.info("Circuit breaker open — skipping LLM for %s", bot_id)
         return web.json_response(
             {
@@ -199,11 +216,20 @@ async def fallback_handler(request: web.Request) -> web.Response:
             }
         )
 
-    child_sm = _get_child_sm(request, bot_id)
-    father_sm = get_sessionmaker(request.app["db_cfg"])
+    if sender_id is not None and not _client_limiter.allow((bot_id, sender_id)):
+        return web.json_response(
+            {
+                "type": "unknown",
+                "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
+            }
+        )
 
-    async with child_sm() as session:
-        await session.execute(select(1))  # warm connection
+    father_sm = get_sessionmaker(request.app["db_cfg"])
+    budget_left = _daily_budget.remaining(bot_id)
+    call_llm = budget_left > 0
+
+    async with _child_session(request, bot_id) as session:
+        await session.execute(sa_text("SELECT 1"))  # warm connection
 
         services = (await session.execute(select(Service))).scalars().all()
         employees = (
@@ -227,17 +253,27 @@ async def fallback_handler(request: web.Request) -> web.Response:
                 }
             )
 
+        if not call_llm:
+            logger.info("LLM budget exhausted for %s", bot_id)
+            return web.json_response(
+                {
+                    "type": "unknown",
+                    "text": "Nemam te informacije, potrudicu se da ih za vas dobavim!",
+                }
+            )
+
         t0 = time.time()
         try:
             llm_result = await _ask_llm(bot_id, text, context)
             duration_ms = int((time.time() - t0) * 1000)
-            _record_success()
+            _daily_budget.allow(bot_id)
+            _record_success(bot_id)
         except APIError as exc:
             duration_ms = int((time.time() - t0) * 1000)
-            _record_failure()
+            _record_failure(bot_id)
             logger.warning("Groq API error for %s: %s", bot_id, exc)
             async with father_sm() as fs:
-                await _log_cost(fs, "mixtral-8x7b-32768", duration_ms, False, str(exc))
+                await _log_cost(fs, FALLBACK_MODEL, duration_ms, False, str(exc))
                 await fs.commit()
             return web.json_response(
                 {
@@ -261,7 +297,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
     # Log cost in father schema
     async with father_sm() as fs:
-        await _log_cost(fs, "mixtral-8x7b-32768", duration_ms, True)
+        await _log_cost(fs, FALLBACK_MODEL, duration_ms, True)
         await fs.commit()
 
     return web.json_response(

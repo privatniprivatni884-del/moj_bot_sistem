@@ -143,6 +143,7 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(client_search_handler)
     app.add_handler(daily_report_handler)
     app.add_handler(backup_handler)
+    app.add_handler(fallback_handler)
     app.add_handler(unmet_demand_handler)
     app.add_handler(neostvareni_handler)
     app.add_handler(add_employee_handler)
@@ -192,7 +193,6 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(edit_reason_text)
     app.add_handler(client_accept_callback)
     app.add_handler(client_reject_callback)
-    app.add_handler(fallback_handler)
     return app
 
 
