@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -395,7 +397,7 @@ class TestOnStartup:
 
 
 class TestSetupDb:
-    async def test_setup_db_alters_import_logs_columns(self):
+    async def test_setup_db_alters_missing_columns(self):
         from src.bot.child.startup import _setup_db
 
         cfg = MagicMock()
@@ -403,7 +405,8 @@ class TestSetupDb:
 
         mock_conn = AsyncMock()
         mock_conn.run_sync = AsyncMock()
-        mock_conn.execute = AsyncMock(side_effect=Exception("exists"))
+        mock_conn.scalar = AsyncMock(return_value=None)
+        mock_conn.execute = AsyncMock()
         mock_engine = MagicMock()
         mock_engine.begin.return_value.__aenter__.return_value = mock_conn
         mock_engine.begin.return_value.__aexit__ = AsyncMock()
@@ -417,11 +420,38 @@ class TestSetupDb:
             sm = await _setup_db(cfg)
 
         assert sm is mock_sm
-        mock_conn.execute.assert_awaited()
         stmts = [c.args[0].text for c in mock_conn.execute.await_args_list]
         assert any("imported_promotions" in s for s in stmts)
         assert any("imported_promotion_ids" in s for s in stmts)
         assert any("imported_service_ids" in s for s in stmts)
+        assert any("child_bot_questions" in s and "client_telegram_id" in s for s in stmts)
+        assert any("child_bot_questions" in s and "normalized_text" in s for s in stmts)
+        assert any("child_bot_questions" in s and "member_json" in s for s in stmts)
+
+    async def test_setup_db_skips_existing_columns(self):
+        from src.bot.child.startup import _setup_db
+
+        cfg = MagicMock()
+        cfg.database.db_schema = "public"
+
+        mock_conn = AsyncMock()
+        mock_conn.run_sync = AsyncMock()
+        mock_conn.scalar = AsyncMock(return_value=1)
+        mock_conn.execute = AsyncMock()
+        mock_engine = MagicMock()
+        mock_engine.begin.return_value.__aenter__.return_value = mock_conn
+        mock_engine.begin.return_value.__aexit__ = AsyncMock()
+
+        mock_sm = MagicMock()
+        with (
+            patch("src.database.get_engine", return_value=mock_engine),
+            patch("src.database.init_schema", AsyncMock()),
+            patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
+        ):
+            sm = await _setup_db(cfg)
+
+        assert sm is mock_sm
+        mock_conn.execute.assert_not_awaited()
 
 
 class TestOnShutdown:
@@ -790,7 +820,10 @@ async def test_questions_loop_sends_pending():
         else:
             raise asyncio.CancelledError()
 
-    with patch("src.bot.child.startup.asyncio.sleep", controlled_sleep):
+    with (
+        patch("src.bot.child.startup.asyncio.sleep", controlled_sleep),
+        patch("src.services.question_utils.is_quiet_hours", return_value=False),
+    ):
         task = asyncio.create_task(questions_loop(app))
         await asyncio.wait([task])
 
@@ -799,7 +832,7 @@ async def test_questions_loop_sends_pending():
     stmt = mock_session.execute.call_args[0][0]
     params = stmt.compile().params
     assert params.get("owner_id_1") == 1
-    assert params.get("status_1") == "pending"
+    assert set(params.get("status_1")) == {"pending", "asked"}
 
 
 @pytest.mark.asyncio
@@ -825,6 +858,7 @@ async def test_handle_bot_answer():
 
     context = MagicMock()
     context.bot_data = {"_sessionmaker": sm, "_owner_id": 12345, "_owner_db_id": 1}
+    context.user_data = {}
 
     result = await handle_bot_answer(update, context)
 
@@ -832,3 +866,126 @@ async def test_handle_bot_answer():
     session.commit.assert_awaited_once()
     stmt = session.execute.call_args[0][0]
     assert stmt.compile().params.get("owner_id_1") == 1
+
+
+@pytest.mark.asyncio
+async def test_handle_bot_answer_routes_reply_target():
+    from src.bot.child.startup import handle_bot_answer
+
+    update = MagicMock()
+    update.message.text = "Odgovor klijentu"
+    update.message.reply_text = AsyncMock()
+    update.effective_user.id = 12345
+
+    q = MagicMock()
+    q.id = 7
+    q.status = "asked"
+    q.client_telegram_id = 555
+    q.member_json = json.dumps([{"telegram_id": 555, "name": "Klijent"}])
+
+    session = MagicMock()
+    session.__aenter__.return_value = session
+    session.__aexit__ = AsyncMock()
+    session.commit = AsyncMock()
+    session.get = AsyncMock(return_value=q)
+    sm = MagicMock(return_value=session)
+
+    context = MagicMock()
+    context.bot_data = {
+        "_sessionmaker": sm,
+        "_owner_id": 12345,
+        "_owner_db_id": 1,
+        "_bot_id": "test-bot",
+    }
+    context.user_data = {
+        "_reply_target": {
+            "question_id": 7,
+            "mode": "single",
+            "expires_at": datetime.now(timezone.utc) + timedelta(minutes=5),
+        }
+    }
+    context.bot = MagicMock()
+    context.bot.send_message = AsyncMock()
+
+    with patch("src.services.registry_client.send_event_to_father", new=AsyncMock()) as mock_ev:
+        result = await handle_bot_answer(update, context)
+
+    assert result is True
+    context.bot.send_message.assert_awaited_once()
+    assert context.bot.send_message.call_args.kwargs["chat_id"] == 555
+    assert q.status == "answered"
+    session.commit.assert_awaited_once()
+    assert "_reply_target" not in context.user_data
+    mock_ev.assert_awaited_once()
+    reply_kwargs = update.message.reply_text.call_args.kwargs
+    assert "q:kb:7" in str(reply_kwargs["reply_markup"])
+
+
+@pytest.mark.asyncio
+async def test_handle_bot_answer_expired_reply_target_not_routed():
+    from src.bot.child.startup import handle_bot_answer
+
+    update = MagicMock()
+    update.message.text = "Bilo sta"
+    update.message.reply_text = AsyncMock()
+    update.effective_user.id = 12345
+
+    session = MagicMock()
+    session.__aenter__.return_value = session
+    session.__aexit__ = AsyncMock()
+    session.commit = AsyncMock()
+    sm = MagicMock(return_value=session)
+
+    context = MagicMock()
+    context.bot_data = {
+        "_sessionmaker": sm,
+        "_owner_id": 12345,
+        "_owner_db_id": 1,
+        "_bot_id": "test-bot",
+    }
+    context.user_data = {
+        "_reply_target": {
+            "question_id": 7,
+            "mode": "single",
+            "expires_at": datetime.now(timezone.utc) - timedelta(minutes=5),
+        }
+    }
+
+    result = await handle_bot_answer(update, context)
+
+    assert result is False
+    assert "_reply_target" not in context.user_data
+    session.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_handle_bot_answer_skips_escalation_without_target():
+    from src.bot.child.startup import handle_bot_answer
+
+    update = MagicMock()
+    update.message.text = "Ne znam"
+    update.message.reply_text = AsyncMock()
+    update.effective_user.id = 12345
+
+    mock_q = MagicMock()
+    mock_q.id = 1
+    mock_q.source = "escalation"
+
+    session = MagicMock()
+    session.__aenter__.return_value = session
+    session.__aexit__ = AsyncMock()
+    session.commit = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalar_one_or_none.return_value = mock_q
+    session.execute = AsyncMock(return_value=mock_result)
+    sm = MagicMock(return_value=session)
+
+    context = MagicMock()
+    context.bot_data = {"_sessionmaker": sm, "_owner_id": 12345, "_owner_db_id": 1}
+    context.user_data = {}
+
+    result = await handle_bot_answer(update, context)
+
+    assert result is False
+    session.commit.assert_not_awaited()
+    update.message.reply_text.assert_not_awaited()

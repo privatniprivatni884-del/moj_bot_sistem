@@ -282,6 +282,17 @@ class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
     source: Mapped[str] = mapped_column(String(50), default="father")
     asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    client_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    client_name: Mapped[str] = mapped_column(String(255), default="")
+    normalized_text: Mapped[str] = mapped_column(String(500), default="", index=True)
+    context_text: Mapped[str] = mapped_column(Text, default="")
+    member_json: Mapped[str] = mapped_column(Text, default="[]")
+    reply_mode: Mapped[str] = mapped_column(String(20), default="single")
+    reply_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    answered_to_client_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class BotAnswer(Base, IdentifiedMixin, TimestampMixin):

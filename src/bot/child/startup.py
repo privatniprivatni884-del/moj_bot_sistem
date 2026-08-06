@@ -21,20 +21,31 @@ async def _setup_db(cfg):
     async with engine.begin() as conn:
         child_tables = [t for t in Base.metadata.tables.values() if not t.schema]
         await conn.run_sync(Base.metadata.create_all, tables=child_tables)
-        for col, coltype in (
-            ("imported_promotions", "INTEGER"),
-            ("imported_promotion_ids", "TEXT"),
-            ("imported_service_ids", "TEXT"),
+        for table, col, coltype in (
+            ("import_logs", "imported_promotions", "INTEGER"),
+            ("import_logs", "imported_promotion_ids", "TEXT"),
+            ("import_logs", "imported_service_ids", "TEXT"),
+            ("child_bot_questions", "client_telegram_id", "BIGINT"),
+            ("child_bot_questions", "client_name", "VARCHAR(255)"),
+            ("child_bot_questions", "normalized_text", "VARCHAR(500)"),
+            ("child_bot_questions", "context_text", "TEXT"),
+            ("child_bot_questions", "member_json", "TEXT"),
+            ("child_bot_questions", "reply_mode", "VARCHAR(20)"),
+            ("child_bot_questions", "reply_expires_at", "TIMESTAMPTZ"),
+            ("child_bot_questions", "answered_to_client_at", "TIMESTAMPTZ"),
+            ("child_bot_questions", "reminded_at", "TIMESTAMPTZ"),
         ):
-            try:
+            column_exists = await conn.scalar(
+                sa_text(
+                    "SELECT 1 FROM information_schema.columns"
+                    " WHERE table_schema = :schema AND table_name = :tbl AND column_name = :col"
+                ),
+                {"schema": schema, "tbl": table, "col": col},
+            )
+            if not column_exists:
                 await conn.execute(
-                    sa_text(
-                        f"ALTER TABLE import_logs ADD COLUMN {col} {coltype} DEFAULT "
-                        + ("'0'" if coltype == "INTEGER" else "''")
-                    )
+                    sa_text(f"ALTER TABLE {table} ADD COLUMN {col} {coltype}")
                 )
-            except Exception:
-                pass
 
     return _child.get_sessionmaker(cfg.database)
 
@@ -87,12 +98,17 @@ async def _on_startup(app: Application) -> None:
         _child.logger.warning("Database not available — bot running without DB", exc_info=True)
 
 
+REMINDER_AFTER_HOURS = 4
+
+
 async def questions_loop(app) -> None:
     from datetime import datetime, timezone
 
     from sqlalchemy import select
 
+    from src.handlers.questions import _owner_message, owner_markup
     from src.models.child import BotQuestion
+    from src.services.question_utils import is_quiet_hours
 
     while True:
         try:
@@ -108,17 +124,35 @@ async def questions_loop(app) -> None:
                 result = await session.execute(
                     select(BotQuestion).where(
                         BotQuestion.owner_id == owner_db_id,
-                        BotQuestion.status == "pending",
+                        BotQuestion.status.in_(["pending", "asked"]),
                     )
                 )
-                pending = result.scalars().all()
-                for q in pending:
-                    await bot.send_message(
-                        chat_id=owner_id,
-                        text=f"🤖 *Pitanje:*\n{q.question}",
-                    )
-                    q.status = "asked"
-                    q.asked_at = datetime.now(timezone.utc)
+                questions = result.scalars().all()
+                for q in questions:
+                    if q.status == "pending":
+                        if is_quiet_hours():
+                            continue
+                        await bot.send_message(
+                            chat_id=owner_id,
+                            text=_owner_message(q, q.context_text),
+                            reply_markup=owner_markup(q.id),
+                        )
+                        q.status = "asked"
+                        q.asked_at = datetime.now(timezone.utc)
+                    elif q.status == "asked" and q.reminded_at is None and q.asked_at:
+                        elapsed = datetime.now(timezone.utc) - q.asked_at
+                        if (
+                            elapsed.total_seconds() >= REMINDER_AFTER_HOURS * 3600
+                            and not is_quiet_hours()
+                        ):
+                            await bot.send_message(
+                                chat_id=owner_id,
+                                text=(
+                                    f"⏰ *Podsetnik:* klijent još čeka odgovor na pitanje:\n"
+                                    f"{q.question}"
+                                ),
+                            )
+                            q.reminded_at = datetime.now(timezone.utc)
                 await session.commit()
         except asyncio.CancelledError:
             break
@@ -130,18 +164,88 @@ async def handle_bot_answer(update, context) -> bool:
     from datetime import datetime, timezone
 
     from sqlalchemy import select
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+    from src.handlers.questions import _members_of
     from src.models.child import BotAnswer, BotQuestion
+    from src.services.registry_client import send_event_to_father
 
     owner_id = context.bot_data.get("_owner_id")
     owner_db_id = context.bot_data.get("_owner_db_id")
     sm = context.bot_data.get("_sessionmaker")
+    bot_id = context.bot_data.get("_bot_id", "config")
     if not owner_id or not owner_db_id or not sm:
         return False
     if update.effective_user.id != owner_id:
         return False
 
+    now = datetime.now(timezone.utc)
+    reply_target = context.user_data.get("_reply_target")
+
     async with sm() as session:
+        if reply_target:
+            expires_at = reply_target.get("expires_at")
+            if expires_at and expires_at > now:
+                question = await session.get(BotQuestion, reply_target["question_id"])
+                if question and question.status in ("pending", "asked"):
+                    mode = reply_target.get("mode", "single")
+                    members = _members_of(question)
+                    target_ids = (
+                        [m["telegram_id"] for m in members]
+                        if mode == "group"
+                        else ([members[0]["telegram_id"]] if members else [])
+                    )
+                    if not target_ids and question.client_telegram_id:
+                        target_ids = [question.client_telegram_id]
+                    answer_text = update.message.text
+                    for target_id in target_ids:
+                        try:
+                            await context.bot.send_message(
+                                chat_id=target_id,
+                                text=f"*Odgovor vlasnika:*\n{answer_text}",
+                            )
+                        except Exception:
+                            _child.logger.exception(
+                                "Failed to send answer to client %s", target_id
+                            )
+                    answer = BotAnswer(question_id=question.id, answer=answer_text)
+                    session.add(answer)
+                    question.status = "answered"
+                    question.answered_at = now
+                    question.answered_to_client_at = now
+                    question.reply_expires_at = None
+                    await session.commit()
+                    context.user_data.pop("_reply_target", None)
+                    await update.message.reply_text(
+                        "Hvala na odgovoru! ✅",
+                        reply_markup=InlineKeyboardMarkup(
+                            [
+                                [
+                                    InlineKeyboardButton(
+                                        "Neka bot ubuduće sam odgovara",
+                                        callback_data=f"q:kb:{question.id}",
+                                    )
+                                ]
+                            ]
+                        ),
+                    )
+                    try:
+                        await send_event_to_father(
+                            bot_id,
+                            "question_answered",
+                            {
+                                "question_id": question.id,
+                                "answer_text": answer_text,
+                                "mode": mode,
+                                "target_count": len(target_ids),
+                            },
+                        )
+                    except Exception:
+                        _child.logger.exception("Failed to send question_answered event")
+                    return True
+            context.user_data.pop("_reply_target", None)
+            return False
+
         result = await session.execute(
             select(BotQuestion)
             .where(
@@ -152,7 +256,7 @@ async def handle_bot_answer(update, context) -> bool:
             .limit(1)
         )
         q = result.scalar_one_or_none()
-        if not q:
+        if not q or q.source == "escalation":
             return False
 
         answer = BotAnswer(
@@ -161,7 +265,7 @@ async def handle_bot_answer(update, context) -> bool:
         )
         session.add(answer)
         q.status = "answered"
-        q.answered_at = datetime.now(timezone.utc)
+        q.answered_at = now
         await session.commit()
 
     await update.message.reply_text("Hvala na odgovoru! ✅")

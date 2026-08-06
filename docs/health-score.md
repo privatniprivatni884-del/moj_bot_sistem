@@ -11,3 +11,4 @@ Gate (kućni red): score < 80 ili regresija bilo kog metrika → blokira merge.
 | 2026-08-06 | 85/100 | 0 | Faza B fallback hardening: auth na /api/fallback, per-bot CB/rate limit, deljeni engine, LLM budžet, reorder handlera |
 | 2026-08-06 | 85/100 | 0 | Load test harness + baseline 1000 botova (fallback 82.8 req/s, event 201 req/s, pool ≤12 konekcija, rate-limit tacno na limitu) |
 | 2026-08-06 | 85/100 | 0 | Popravke nalaza iz load testa: UNIQUE(bot_id, event_key) + IntegrityError dedup, _init_db tihi failure fix (samo father tabele + guarded ALTER), test_crew_db schema pollution fix |
+| 2026-08-06 | 85/100 | 0 | Faza C Q&A loop: BotQuestion client identity + eskalacija + grupisanje + inline dugmad + reply sesija (10min timeout) + KB caching + quiet hours + podsetnik + overlap fix (jedan odgovor) |

@@ -82,6 +82,7 @@ from src.handlers.promotion import (
     promotion_handler,
     remove_promotion_handler,
 )
+from src.handlers.questions import kb_caching_handler, question_reply_handler
 from src.handlers.report import daily_report_handler
 from src.handlers.schedule_override import (
     delete_override_handler,
@@ -145,6 +146,8 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(backup_handler)
     app.add_handler(fallback_handler)
     app.add_handler(unmet_demand_handler)
+    app.add_handler(question_reply_handler)
+    app.add_handler(kb_caching_handler)
     app.add_handler(neostvareni_handler)
     app.add_handler(add_employee_handler)
     app.add_handler(remove_employee_handler)

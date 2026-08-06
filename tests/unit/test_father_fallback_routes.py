@@ -258,3 +258,64 @@ class TestFallbackEndpoint:
         body = json.loads(resp.body)
         assert body["type"] == "answer"
         assert body["text"] == "Odgovor iz KB"
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "unknown", "text": "Nemam te informacije"}',
+    )
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_unknown_returns_escalate_and_context(self, mock_sm, mock_chat, mock_budget, mock_cb):
+        owner = MagicMock()
+        owner.id = 1
+        mock_session, sm = _mock_session_wiring(scalar_one_or_none=owner)
+        mock_sm.return_value = sm
+        get_engine = MagicMock()
+        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
+            patch("src.father.routes.fallback._log_question") as mock_log,
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        body = json.loads(resp.body)
+        assert body["type"] == "unknown"
+        assert body["escalate"] is True
+        assert body["context"] != ""
+        mock_log.assert_not_awaited()
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "answer", "text": "Cena je 15 EUR."}',
+    )
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_answer_does_not_escalate(self, mock_sm, mock_chat, mock_budget, mock_cb):
+        owner = MagicMock()
+        owner.id = 1
+        mock_session, sm = _mock_session_wiring(scalar_one_or_none=owner)
+        mock_sm.return_value = sm
+        get_engine = MagicMock()
+        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
+            patch("src.father.routes.fallback._log_question") as mock_log,
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Koliko kosta?"}')
+            resp = await fallback_handler(request)
+        body = json.loads(resp.body)
+        assert body["type"] == "answer"
+        assert body["escalate"] is False
+        mock_log.assert_awaited_once()

@@ -109,10 +109,6 @@ async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE
     text = update.message.text.strip()
     await log_unmet_demand(context, user.id, text)
 
-    await update.message.reply_text(
-        "Izvinite, nisam razumeo. Koristite dugmad iz menija za zakazivanje."
-    )
-
 
 unmet_demand_handler = MessageHandler(
     filters.TEXT & ~filters.COMMAND,

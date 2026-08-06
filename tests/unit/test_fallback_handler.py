@@ -159,3 +159,53 @@ class TestHandleFallback:
             await handle_fallback(mock_update, mock_context)
 
         log_mock.assert_awaited_once()
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_escalates_unknown_question(
+        self, mock_client_cls, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(
+            return_value={
+                "type": "unknown",
+                "text": "Nemam te informacije",
+                "escalate": True,
+                "context": "Usluge: Sisanje",
+            }
+        )
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+        mock_load.return_value = mock_cfg
+
+        with patch("src.handlers.questions.escalate_question", new=AsyncMock(return_value=True)):
+            await handle_fallback(mock_update, mock_context)
+
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Prosleđujem vaše pitanje vlasniku, javićemo se. 🙌"
+        )
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_no_escalation_without_escalate_flag(
+        self, mock_client_cls, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(
+            return_value={"type": "unknown", "text": "Trenutno ne mogu da odgovorim."}
+        )
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+        mock_load.return_value = mock_cfg
+
+        with patch("src.handlers.questions.escalate_question", new=AsyncMock()) as mock_esc:
+            await handle_fallback(mock_update, mock_context)
+
+        mock_esc.assert_not_awaited()
+        mock_update.message.reply_text.assert_awaited_once_with("Trenutno ne mogu da odgovorim.")

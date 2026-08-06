@@ -74,6 +74,22 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
     response_text = result.get("text", "")
+    answer_type = result.get("type", "answer")
+
+    if answer_type in ("unknown", "out_of_domain") and result.get("escalate", False):
+        from src.handlers.questions import escalate_question
+
+        try:
+            escalated = await escalate_question(context, user, text.strip(), result)
+        except Exception:
+            logger.exception("Failed to escalate question (bot_id=%s)", bot_id)
+            escalated = False
+        if escalated:
+            await update.message.reply_text(
+                "Prosleđujem vaše pitanje vlasniku, javićemo se. 🙌"
+            )
+            return
+
     if response_text:
         await update.message.reply_text(response_text)
 

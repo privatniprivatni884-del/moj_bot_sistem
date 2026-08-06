@@ -62,7 +62,7 @@ class TestHandleUnmetDemand:
         mock_update.message.reply_text.assert_not_called()
 
     @patch("src.handlers.unmet_demand.load_config")
-    async def test_logs_and_replies(self, mock_load, mock_update, mock_context, mock_cfg):
+    async def test_logs_without_reply(self, mock_load, mock_update, mock_context, mock_cfg):
         owner_mock = MagicMock()
         owner_mock.id = 1
         sm, session = _mock_sm(owner_mock)
@@ -75,7 +75,7 @@ class TestHandleUnmetDemand:
         assert added.client_message == "Zdravo, kako se zakazuje termin?"
         assert added.client_telegram_id == 123
         session.commit.assert_awaited_once()
-        mock_update.message.reply_text.assert_awaited_once()
+        mock_update.message.reply_text.assert_not_called()
 
     @patch("src.handlers.unmet_demand.load_config")
     async def test_detects_group_booking_feature(
@@ -110,7 +110,7 @@ class TestHandleUnmetDemand:
         session2.add.assert_called_once()
         added_feature = session2.add.call_args[0][0]
         assert added_feature.request_type == "group_booking"
-        mock_update.message.reply_text.assert_awaited_once()
+        mock_update.message.reply_text.assert_not_called()
 
     @patch("src.handlers.unmet_demand.load_config")
     async def test_detects_online_payment_feature(

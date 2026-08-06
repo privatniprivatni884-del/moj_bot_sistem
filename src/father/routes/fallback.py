@@ -284,9 +284,10 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
         answer_type = llm_result.get("type", "unknown")
         answer_text = llm_result.get("text", "Nemam te informacije...")
+        escalate = answer_type in ("unknown", "out_of_domain")
 
-        # Log to child_bot_questions
-        if owner:
+        # Log to child_bot_questions (answered only — child logs pending escalations)
+        if owner and answer_type == "answer":
             await _log_question(session, owner.id, text)
 
         # Cache successful answers in KB
@@ -304,5 +305,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
         {
             "type": answer_type,
             "text": answer_text,
+            "escalate": escalate,
+            "context": context if escalate else "",
         }
     )
