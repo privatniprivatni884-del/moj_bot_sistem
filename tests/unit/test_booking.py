@@ -912,6 +912,46 @@ class TestConfirmBookingNotifications:
     @patch("src.handlers.booking.load_config")
     @patch("src.handlers.booking._get_owner")
     @patch("src.handlers.booking._get_service")
+    async def test_booked_event_includes_client_identity(
+        self, mock_get_svc, mock_get_owner, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        from src.handlers.booking import _confirm_booking
+
+        mock_update_cb.callback_query.data = "book_confirm"
+        mock_context.user_data["selected_slot"] = Slot(date.today(), time(10, 0), time(10, 30))
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_context.user_data["selected_employee_id"] = 5
+        mock_context.bot.send_document = AsyncMock()
+        mock_context.bot.send_message = AsyncMock()
+        mock_cfg.bot.owner_id = 8855637769
+        mock_load.return_value = mock_cfg
+
+        owner, svc, emp, session = _make_confirm_session(
+            emp_telegram_id=111, owner_telegram_id=8855637769
+        )
+        mock_get_owner.return_value = owner
+        mock_get_svc.return_value = svc
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        with (
+            patch(
+                "src.handlers.booking.booking_notifications.send_event_to_father",
+                new=AsyncMock(return_value=True),
+            ) as mock_event,
+            patch("src.handlers.booking.booking_core.select"),
+        ):
+            await _confirm_booking(mock_update_cb, mock_context)
+
+        mock_event.assert_awaited_once()
+        payload = mock_event.await_args[0][2]
+        assert payload["client_telegram_id"] == 123
+        assert payload["client_name"] == "Test User"
+        assert payload["service"] == "Šišanje"
+
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_owner")
+    @patch("src.handlers.booking._get_service")
     async def test_deduplicates_when_owner_is_employee(
         self, mock_get_svc, mock_get_owner, mock_load, mock_update_cb, mock_context, mock_cfg
     ):

@@ -73,6 +73,8 @@ def _make_apt(
     apt.appointment_date = date.today() + timedelta(days=days_ahead)
     apt.start_time = time(hour, 0)
     apt.recurring_rule_id = recurring_rule_id
+    apt.client_telegram_id = 123
+    apt.client_name = "Test Klijent"
     return apt
 
 
@@ -306,6 +308,10 @@ class TestCancelEvent:
             assert "recurring_rule_id" not in payload
         return payload
 
+    def _assert_client_identity(self, payload):
+        assert payload["client_telegram_id"] == 123
+        assert payload["client_name"] == "Test Klijent"
+
     @patch("src.handlers.cancel.load_config")
     @patch("src.handlers.cancel.send_event_to_father")
     async def test_cmd_cancel_emits_event(
@@ -321,6 +327,7 @@ class TestCancelEvent:
         assert payload["appointment_id"] == apt.id
         assert payload["date"] == apt.appointment_date.isoformat()
         assert payload["time"] == apt.start_time.strftime("%H:%M")
+        self._assert_client_identity(payload)
 
     @patch("src.handlers.cancel.load_config")
     @patch("src.handlers.cancel.send_event_to_father")
@@ -337,6 +344,7 @@ class TestCancelEvent:
         assert payload["appointment_id"] == apt.id
         assert payload["date"] == apt.appointment_date.isoformat()
         assert payload["time"] == apt.start_time.strftime("%H:%M")
+        self._assert_client_identity(payload)
 
     @patch("src.handlers.cancel.load_config")
     @patch("src.handlers.cancel.send_event_to_father")
@@ -353,6 +361,7 @@ class TestCancelEvent:
         assert payload["appointment_id"] == apt.id
         assert payload["date"] == apt.appointment_date.isoformat()
         assert payload["time"] == apt.start_time.strftime("%H:%M")
+        self._assert_client_identity(payload)
 
     @patch("src.handlers.cancel.load_config")
     @patch("src.handlers.cancel.send_event_to_father")
@@ -369,6 +378,7 @@ class TestCancelEvent:
         assert payload["appointment_id"] == apt.id
         assert payload["date"] == apt.appointment_date.isoformat()
         assert payload["time"] == apt.start_time.strftime("%H:%M")
+        self._assert_client_identity(payload)
 
 
 # ── Employee notification on cancellation ──

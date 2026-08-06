@@ -113,6 +113,8 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             "appointment_id": apt.id,
             "date": apt.appointment_date.isoformat(),
             "time": apt.start_time.strftime("%H:%M"),
+            "client_telegram_id": apt.client_telegram_id,
+            "client_name": apt.client_name,
         },
     )
 
@@ -257,6 +259,8 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                 "appointment_id": apt.id,
                 "date": apt.appointment_date.isoformat(),
                 "time": apt.start_time.strftime("%H:%M"),
+                "client_telegram_id": apt.client_telegram_id,
+                "client_name": apt.client_name,
             },
         )
 
@@ -293,6 +297,8 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                         "appointment_id": apt.id,
                         "date": apt.appointment_date.isoformat(),
                         "time": apt.start_time.strftime("%H:%M"),
+                        "client_telegram_id": apt.client_telegram_id,
+                        "client_name": apt.client_name,
                     },
                 )
                 await query.edit_message_text(
@@ -329,6 +335,8 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                         "date": apt.appointment_date.isoformat(),
                         "time": apt.start_time.strftime("%H:%M"),
                         "recurring_rule_id": apt.recurring_rule_id,
+                        "client_telegram_id": apt.client_telegram_id,
+                        "client_name": apt.client_name,
                     },
                 )
                 await query.edit_message_text("Svi budući termini u ovoj seriji su otkazani.")

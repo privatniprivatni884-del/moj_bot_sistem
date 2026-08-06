@@ -124,5 +124,10 @@ async def _send_booking_notifications(
             "time": slot.start.strftime("%H:%M"),
             "employee_name": emp_obj.name if isinstance(emp_id, int) and emp_obj else None,
             "client_name": client_name,
+            "client_telegram_id": (
+                appointment.client_telegram_id
+                if appointment is not None
+                else (user.id if user else None)
+            ),
         },
     )
