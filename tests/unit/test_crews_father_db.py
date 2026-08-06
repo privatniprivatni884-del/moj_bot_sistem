@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -7,13 +8,19 @@ import pytest
 from src.config import DatabaseConfig
 from src.crews.father.db import (
     _safe_json,
+    get_bots_with_pending_events,
+    get_client_candidates,
     get_clients_with_changes,
+    get_owner_data,
     get_owners_with_changes,
     get_pending_decisions,
     log_decision_event,
+    mark_events_processed,
     save_decision,
     save_escalation,
     save_insight,
+    should_analyze,
+    update_analyzed_at,
 )
 from src.crews.models import EscalationRequest, MentorInsight
 
@@ -263,3 +270,166 @@ def test_safe_json_dict_input():
 
 def test_safe_json_none_input():
     assert _safe_json(None) == {}
+
+
+class TestPendingEventHelpers:
+    @pytest.mark.asyncio
+    async def test_get_bots_with_pending_events(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.all.return_value = [
+            ("frizer-e276ed25",),
+            ("salon-b2",),
+        ]
+        sm = MagicMock(return_value=session)
+
+        with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+            result = await get_bots_with_pending_events(db_cfg)
+
+        assert result == ["frizer-e276ed25", "salon-b2"]
+
+    @pytest.mark.asyncio
+    async def test_get_owner_data_single_bot(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.first.return_value = (1, 12345, "Salon", "Europe/Belgrade", 3, 2)
+        session.execute.return_value = result
+        sm = MagicMock(return_value=session)
+
+        engine = MagicMock()
+        engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+
+        with (
+            patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+            patch("src.crews.father.db.get_engine", return_value=engine),
+        ):
+            owner = await get_owner_data(db_cfg, "frizer-e276ed25")
+
+        assert owner["bot_id"] == "frizer-e276ed25"
+        assert owner["business_name"] == "Salon"
+        assert owner["service_count"] == 3
+        assert "frizer_e276ed25.owners" in str(session.execute.call_args[0][0])
+
+    @pytest.mark.asyncio
+    async def test_get_owner_data_none_when_missing(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.first.return_value = None
+        session.execute.return_value = result
+        sm = MagicMock(return_value=session)
+
+        engine = MagicMock()
+        engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+
+        with (
+            patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+            patch("src.crews.father.db.get_engine", return_value=engine),
+        ):
+            owner = await get_owner_data(db_cfg, "frizer-e276ed25")
+
+        assert owner is None
+
+    @pytest.mark.asyncio
+    async def test_get_client_candidates_single_bot(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.all.return_value = [("John", 3, 1)]
+        sm = MagicMock(return_value=session)
+
+        engine = MagicMock()
+        engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+
+        with (
+            patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+            patch("src.crews.father.db.get_engine", return_value=engine),
+        ):
+            candidates = await get_client_candidates(db_cfg, "frizer-e276ed25")
+
+        assert candidates[0]["client_name"] == "John"
+        assert candidates[0]["cancellations"] == 3
+        assert candidates[0]["no_shows"] == 1
+        assert "frizer_e276ed25.appointments" in str(session.execute.call_args[0][0])
+
+    @pytest.mark.asyncio
+    async def test_mark_events_processed(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock()
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+
+        with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+            await mark_events_processed(db_cfg, "frizer-e276ed25")
+
+        session.execute.assert_awaited_once()
+        session.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_update_analyzed_at(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock()
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+
+        with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+            await update_analyzed_at(db_cfg, "frizer-e276ed25")
+
+        session.execute.assert_awaited_once()
+        session.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_should_analyze_true_when_never_analyzed(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.scalar_one_or_none.return_value = None
+        sm = MagicMock(return_value=session)
+
+        with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+            result = await should_analyze(db_cfg, "frizer-e276ed25")
+
+        assert result is True
+
+    @pytest.mark.asyncio
+    async def test_should_analyze_false_when_recent(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.scalar_one_or_none.return_value = datetime.now(
+            timezone.utc
+        )
+        sm = MagicMock(return_value=session)
+
+        with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+            result = await should_analyze(db_cfg, "frizer-e276ed25", window_minutes=15)
+
+        assert result is False
+
+    @pytest.mark.asyncio
+    async def test_should_analyze_true_when_stale(self):
+        db_cfg = MagicMock(spec=DatabaseConfig)
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.scalar_one_or_none.return_value = datetime.now(
+            timezone.utc
+        ) - timedelta(hours=1)
+        sm = MagicMock(return_value=session)
+
+        with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+            result = await should_analyze(db_cfg, "frizer-e276ed25", window_minutes=15)
+
+        assert result is True

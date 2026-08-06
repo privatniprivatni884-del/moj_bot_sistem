@@ -55,10 +55,24 @@ def _init_db_sync(app: web.Application) -> None:
 
 
 async def _init_db(app: web.Application) -> None:
+    from sqlalchemy import text as sa_text
+
     engine = app["db_engine"]
     await init_schema(engine, FATHER_SCHEMA)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        for table, col, coltype in (
+            ("bot_registry", "last_event_at", "TIMESTAMPTZ"),
+            ("bot_registry", "last_analyzed_at", "TIMESTAMPTZ"),
+            ("bot_events", "event_key", "VARCHAR(64)"),
+            ("bot_events", "processed", "BOOLEAN"),
+        ):
+            try:
+                await conn.execute(
+                    sa_text(f"ALTER TABLE {FATHER_SCHEMA}.{table} ADD COLUMN {col} {coltype}")
+                )
+            except Exception:
+                pass
     logger.info("Father Bot DB initialized (schema: %s)", FATHER_SCHEMA)
 
 
@@ -160,15 +174,22 @@ FEATURE_REQUEST_PULL_INTERVAL = 3600
 async def _collect_feature_requests(
     bot_registrations: list,
     sm: async_sessionmaker[AsyncSession],
+    preparer=None,
 ) -> list[dict]:
+    from src.father.validation import is_valid_bot_id
+
     collected = []
     for bot in bot_registrations:
         if not bot.is_active:
             continue
+        if not is_valid_bot_id(bot.bot_id):
+            logger.warning("Skipping invalid bot_id during feature pull: %r", bot.bot_id)
+            continue
         try:
             schema = bot.bot_id.replace("-", "_")
+            quoted = preparer.quote_schema(schema) if preparer else schema
             async with sm() as session:
-                await session.execute(text(f"SET search_path TO {schema}"))
+                await session.execute(text(f"SET search_path TO {quoted}"))
                 result = await session.execute(
                     text("SELECT * FROM feature_requests WHERE is_sent_to_father = FALSE")
                 )
@@ -207,7 +228,11 @@ async def _feature_request_pull_loop(app: web.Application) -> None:
                 )
                 bots = result.scalars().all()
 
-            requests = await _collect_feature_requests(bots, sm)
+            requests = await _collect_feature_requests(
+                bots,
+                sm,
+                preparer=get_engine(db_cfg).dialect.identifier_preparer,
+            )
             async with sm() as session:
                 for req in requests:
                     await upsert_feature_request(

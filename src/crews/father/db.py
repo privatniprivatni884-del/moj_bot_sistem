@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy import text as sa_text
 
 from src.config import DatabaseConfig
 from src.crews.models import ClientInsight, EscalationRequest, MentorInsight
 from src.database import get_engine, get_sessionmaker
-from src.models.father import AiDecision, AiDecisionLog, AiInsight, BotRegistry
+from src.models.father import AiDecision, AiDecisionLog, AiInsight, BotEvent, BotRegistry
 
 
 async def save_insight(
@@ -92,6 +93,121 @@ async def _active_child_bots(db_cfg: DatabaseConfig) -> list[tuple[str, str]]:
             select(BotRegistry.bot_id).where(BotRegistry.is_active.is_(True))
         )
         return [(bot_id, bot_id.replace("-", "_")) for (bot_id,) in result.all()]
+
+
+async def get_bots_with_pending_events(db_cfg: DatabaseConfig, limit: int = 50) -> list[str]:
+    """Bots that have unprocessed events — drives hybrid change detection."""
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(BotEvent.bot_id)
+            .join(BotRegistry, BotRegistry.bot_id == BotEvent.bot_id)
+            .where(BotEvent.processed.is_(False), BotRegistry.is_active.is_(True))
+            .group_by(BotEvent.bot_id)
+            .order_by(func.max(BotEvent.created_at).asc())
+            .limit(limit)
+        )
+        return [row[0] for row in result.all()]
+
+
+async def get_owner_data(db_cfg: DatabaseConfig, bot_id: str) -> dict | None:
+    """Owner data for a single bot schema (no full scan)."""
+    sm = get_sessionmaker(db_cfg)
+    preparer = get_engine(db_cfg).dialect.identifier_preparer
+    q = preparer.quote_schema(bot_id.replace("-", "_"))
+    async with sm() as session:
+        result = await session.execute(
+            sa_text(f"""
+                SELECT o.id, o.telegram_id, o.business_name, o.timezone,
+                       COUNT(s.id) as service_count,
+                       COUNT(e.id) as employee_count
+                FROM {q}.owners o
+                LEFT JOIN {q}.services s ON s.owner_id = o.id
+                LEFT JOIN {q}.employees e ON e.owner_id = o.id
+                WHERE o.is_active = TRUE
+                GROUP BY o.id
+                ORDER BY o.id
+                LIMIT 1
+            """)
+        )
+        row = result.first()
+    if not row:
+        return None
+    return {
+        "bot_id": bot_id,
+        "id": row[0],
+        "telegram_id": row[1],
+        "business_name": row[2],
+        "timezone": row[3],
+        "service_count": row[4],
+        "employee_count": row[5],
+    }
+
+
+async def get_client_candidates(
+    db_cfg: DatabaseConfig, bot_id: str, limit: int = 20
+) -> list[dict]:
+    """Client activity candidates for a single bot schema (no full scan)."""
+    sm = get_sessionmaker(db_cfg)
+    preparer = get_engine(db_cfg).dialect.identifier_preparer
+    q = preparer.quote_schema(bot_id.replace("-", "_"))
+    async with sm() as session:
+        result = await session.execute(
+            sa_text(f"""
+                SELECT
+                    a.client_name,
+                    COUNT(*) FILTER (WHERE a.status = 'cancelled') as cancellations,
+                    COUNT(*) FILTER (WHERE a.status = 'no_show') as no_shows
+                FROM {q}.appointments a
+                WHERE a.created_at > NOW() - INTERVAL '7 days'
+                GROUP BY a.client_name
+                ORDER BY cancellations DESC
+                LIMIT {int(limit)}
+            """)
+        )
+        rows = result.all()
+    return [
+        {
+            "bot_id": bot_id,
+            "client_name": r[0],
+            "cancellations": r[1],
+            "no_shows": r[2],
+        }
+        for r in rows
+    ]
+
+
+async def mark_events_processed(db_cfg: DatabaseConfig, bot_id: str) -> None:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        await session.execute(
+            update(BotEvent)
+            .where(BotEvent.bot_id == bot_id, BotEvent.processed.is_(False))
+            .values(processed=True)
+        )
+        await session.commit()
+
+
+async def update_analyzed_at(db_cfg: DatabaseConfig, bot_id: str) -> None:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        await session.execute(
+            update(BotRegistry)
+            .where(BotRegistry.bot_id == bot_id)
+            .values(last_analyzed_at=datetime.now(timezone.utc))
+        )
+        await session.commit()
+
+
+async def should_analyze(db_cfg: DatabaseConfig, bot_id: str, window_minutes: int = 15) -> bool:
+    sm = get_sessionmaker(db_cfg)
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+    async with sm() as session:
+        result = await session.execute(
+            select(BotRegistry.last_analyzed_at).where(BotRegistry.bot_id == bot_id)
+        )
+        last = result.scalar_one_or_none()
+    return last is None or last < cutoff
 
 
 async def get_owners_with_changes(db_cfg: DatabaseConfig) -> list[dict]:

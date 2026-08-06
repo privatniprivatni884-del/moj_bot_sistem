@@ -60,6 +60,10 @@ async def _on_startup(app: Application) -> None:
 
         await register_with_father(bot_id, cfg.bot, cfg.database)
 
+        from src.services.registry_client import event_flush_loop, init_event_queue
+
+        init_event_queue(sm)
+
         from src.services.client_history import no_show_loop
         from src.services.reminders import reminder_loop
         from src.services.reporter import daily_report_loop
@@ -76,6 +80,9 @@ async def _on_startup(app: Application) -> None:
         task4 = asyncio.create_task(questions_loop(app))
         _REMINDER_TASKS.append(task4)
         _child.logger.info("Questions loop task started")
+        task5 = asyncio.create_task(event_flush_loop(app))
+        _REMINDER_TASKS.append(task5)
+        _child.logger.info("Event flush loop task started")
     except Exception:
         _child.logger.warning("Database not available — bot running without DB", exc_info=True)
 

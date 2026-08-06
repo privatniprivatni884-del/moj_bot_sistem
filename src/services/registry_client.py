@@ -1,15 +1,53 @@
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import json
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 
 import aiohttp
+from sqlalchemy import select
 
 from src.config import BotConfig, DatabaseConfig
 
 logger = logging.getLogger(__name__)
 
 FATHER_API_URL = "http://127.0.0.1:8001"
+
+_pending_sm = None
+
+EVENT_FLUSH_INTERVAL = 30
+EVENT_FLUSH_BATCH = 100
+EVENT_MAX_BACKOFF = 900
+
+
+def _utcnow_naive():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def init_event_queue(sm) -> None:
+    global _pending_sm
+    _pending_sm = sm
+
+
+def _make_event_key(bot_id: str, event_type: str, payload: dict | None) -> str:
+    raw = json.dumps(
+        {"bot_id": bot_id, "event_type": event_type, "payload": payload or {}},
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    )
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def _load_payload(raw: str) -> dict:
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
 
 async def _father_headers() -> dict[str, str]:
@@ -135,10 +173,11 @@ async def send_analytics_to_father(
         return False
 
 
-async def send_event_to_father(
+async def _post_event(
     bot_id: str,
     event_type: str,
-    payload: dict | None = None,
+    payload: dict | None,
+    event_key: str,
 ) -> bool:
     master_key = os.environ.get("BOT_MASTER_KEY", "")
     if not master_key:
@@ -152,6 +191,7 @@ async def send_event_to_father(
                     "bot_id": bot_id,
                     "event_type": event_type,
                     "payload": payload or {},
+                    "event_key": event_key,
                 },
                 headers=await _father_headers(),
                 timeout=aiohttp.ClientTimeout(total=10),
@@ -160,3 +200,83 @@ async def send_event_to_father(
     except Exception:
         logger.warning("Father not available, skipping event push")
         return False
+
+
+async def _flush_pending(sm) -> None:
+    from src.models.child import PendingEvent
+
+    async with sm() as session:
+        result = await session.execute(
+            select(PendingEvent)
+            .where(
+                PendingEvent.sent.is_(False),
+                PendingEvent.next_attempt_at <= _utcnow_naive(),
+            )
+            .order_by(PendingEvent.created_at.asc())
+            .limit(EVENT_FLUSH_BATCH)
+        )
+        pending = result.scalars().all()
+        for ev in pending:
+            ok = await _post_event(
+                ev.bot_id, ev.event_type, _load_payload(ev.payload_json), ev.event_key
+            )
+            ev.attempts += 1
+            delay = min(30 * (2 ** max(ev.attempts, 1)), EVENT_MAX_BACKOFF)
+            ev.next_attempt_at = _utcnow_naive() + timedelta(seconds=delay)
+            if ok:
+                ev.sent = True
+        await session.commit()
+    return True
+
+
+async def event_flush_loop(app) -> None:
+    while True:
+        try:
+            await asyncio.sleep(EVENT_FLUSH_INTERVAL)
+            sm = app.bot_data.get("_sessionmaker")
+            if sm:
+                await _flush_pending(sm)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Event flush loop failed")
+
+
+async def send_event_to_father(
+    bot_id: str,
+    event_type: str,
+    payload: dict | None = None,
+    event_key: str | None = None,
+) -> bool:
+    key = event_key or _make_event_key(bot_id, event_type, payload)
+    if _pending_sm is None:
+        return await _post_event(bot_id, event_type, payload, key)
+
+    try:
+        from src.models.child import PendingEvent
+
+        async with _pending_sm() as session:
+            existing = await session.execute(
+                select(PendingEvent).where(
+                    PendingEvent.event_key == key, PendingEvent.sent.is_(True)
+                )
+            )
+            if existing.scalar_one_or_none():
+                return True
+            session.add(
+                PendingEvent(
+                    bot_id=bot_id,
+                    event_type=event_type,
+                    payload_json=json.dumps(payload or {}, ensure_ascii=False),
+                    event_key=key,
+                    sent=False,
+                    attempts=0,
+                    next_attempt_at=_utcnow_naive(),
+                )
+            )
+            await session.commit()
+    except Exception:
+        logger.exception("Failed to enqueue event, sending direct")
+        return await _post_event(bot_id, event_type, payload, key)
+
+    return await _flush_pending(_pending_sm)

@@ -1,16 +1,29 @@
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from aiohttp import web
 
 from src.father.auth import require_auth
 from src.services.registry_client import (
+    _flush_pending,
+    _make_event_key,
+    event_flush_loop,
     register_with_father,
     send_analytics_to_father,
     send_event_to_father,
     send_report_to_father,
 )
+
+
+@pytest.fixture(autouse=True)
+def _reset_event_queue():
+    yield
+    import src.services.registry_client as rc
+
+    rc._pending_sm = None
 
 
 class TestAuthDecorator:
@@ -299,3 +312,175 @@ class TestSendAnalyticsToFather:
                 "bot", "monthly", "2026-07-01", "2026-07-31", 50, 2000.0, 25
             )
         assert result is False
+
+
+def _mock_event_session(pending_events=None):
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    existing_result = MagicMock()
+    existing_result.scalar_one_or_none.return_value = None
+    flush_result = MagicMock()
+    flush_result.scalars.return_value.all.return_value = pending_events or []
+    session.execute.side_effect = [existing_result, flush_result]
+    session.add = MagicMock()
+    session.commit = AsyncMock()
+    sm = MagicMock(return_value=session)
+    return session, sm
+
+
+class TestEventQueue:
+    async def test_make_event_key_deterministic(self):
+        key1 = _make_event_key("bot-1", "appointment_booked", {"a": 1})
+        key2 = _make_event_key("bot-1", "appointment_booked", {"a": 1})
+        key3 = _make_event_key("bot-1", "appointment_booked", {"a": 2})
+        assert key1 == key2
+        assert key1 != key3
+        assert len(key1) == 32
+
+    async def test_send_event_enqueues_and_flushes(self):
+        from src.models.child import PendingEvent
+
+        session, sm = _mock_event_session(pending_events=[])
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch("src.services.registry_client._pending_sm", sm),
+            patch(
+                "src.services.registry_client._post_event",
+                new_callable=AsyncMock,
+                return_value=True,
+            ) as post_mock,
+        ):
+            result = await send_event_to_father(
+                "bot-1", "appointment_booked", {"service": "Sisanje"}
+            )
+
+        assert result is True
+        assert session.add.call_count == 1
+        added = session.add.call_args[0][0]
+        assert isinstance(added, PendingEvent)
+        assert added.event_type == "appointment_booked"
+        assert post_mock.await_count == 0
+
+    async def test_send_event_dedupes_sent_key(self):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        existing_result = MagicMock()
+        existing_result.scalar_one_or_none.return_value = MagicMock()
+        session.execute.return_value = existing_result
+        session.add = MagicMock()
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch("src.services.registry_client._pending_sm", sm),
+        ):
+            result = await send_event_to_father(
+                "bot-1", "appointment_booked", {"service": "Sisanje"}
+            )
+
+        assert result is True
+        session.add.assert_not_called()
+
+    async def test_send_event_falls_back_to_direct_on_enqueue_error(self):
+        class BrokenSm:
+            def __call__(self):
+                raise RuntimeError("db down")
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch("src.services.registry_client._pending_sm", BrokenSm()),
+            patch(
+                "src.services.registry_client._post_event",
+                new_callable=AsyncMock,
+                return_value=True,
+            ) as post_mock,
+        ):
+            result = await send_event_to_father("bot-1", "x", {})
+
+        assert result is True
+        post_mock.assert_awaited_once()
+
+    async def test_flush_pending_marks_sent(self):
+        from src.models.child import PendingEvent
+
+        ev = MagicMock(spec=PendingEvent)
+        ev.sent = False
+        ev.attempts = 0
+        ev.bot_id = "bot-1"
+        ev.event_type = "appointment_booked"
+        ev.payload_json = '{"a": 1}'
+        ev.event_key = "key123"
+        ev.created_at = MagicMock()
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        flush_result = MagicMock()
+        flush_result.scalars.return_value.all.return_value = [ev]
+        session.execute.return_value = flush_result
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+
+        with patch(
+            "src.services.registry_client._post_event",
+            new_callable=AsyncMock,
+            return_value=True,
+        ):
+            await _flush_pending(sm)
+
+        assert ev.sent is True
+        assert ev.attempts == 1
+
+    async def test_flush_pending_retries_failed(self):
+        from src.models.child import PendingEvent
+
+        ev = MagicMock(spec=PendingEvent)
+        ev.sent = False
+        ev.attempts = 0
+        ev.bot_id = "bot-1"
+        ev.event_type = "x"
+        ev.payload_json = "{}"
+        ev.event_key = "k"
+        ev.created_at = MagicMock()
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        flush_result = MagicMock()
+        flush_result.scalars.return_value.all.return_value = [ev]
+        session.execute.return_value = flush_result
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+
+        with patch(
+            "src.services.registry_client._post_event",
+            new_callable=AsyncMock,
+            return_value=False,
+        ):
+            await _flush_pending(sm)
+
+        assert ev.sent is False
+        assert ev.attempts == 1
+        assert ev.next_attempt_at is not None
+
+    async def test_event_flush_loop_iterates(self):
+        app = MagicMock()
+        app.bot_data.get.return_value = MagicMock()
+        sleep_count = 0
+
+        async def controlled_sleep(delay):
+            nonlocal sleep_count
+            sleep_count += 1
+            if sleep_count >= 2:
+                raise asyncio.CancelledError()
+
+        with (
+            patch("src.services.registry_client.asyncio.sleep", controlled_sleep),
+            patch(
+                "src.services.registry_client._flush_pending",
+                new_callable=AsyncMock,
+            ) as flush_mock,
+        ):
+            task = asyncio.create_task(event_flush_loop(app))
+            await asyncio.wait([task])
+
+        flush_mock.assert_awaited_once()

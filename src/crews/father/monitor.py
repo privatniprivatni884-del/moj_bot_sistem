@@ -5,9 +5,13 @@ import logging
 
 from src.crews.father.client_crew import analyze_clients
 from src.crews.father.db import (
-    get_clients_with_changes,
-    get_owners_with_changes,
+    get_bots_with_pending_events,
+    get_client_candidates,
+    get_owner_data,
+    mark_events_processed,
     save_insight,
+    should_analyze,
+    update_analyzed_at,
 )
 from src.crews.father.escalation import EscalationManager
 from src.crews.father.owner_crew import analyze_owner
@@ -16,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 CHECK_INTERVAL = 60
 MAX_PER_CYCLE = 10
+ANALYZE_WINDOW_MINUTES = 15
+CLIENT_LIMIT_PER_BOT = 20
 
 
 async def ai_monitor_loop(app) -> None:
@@ -30,26 +36,36 @@ async def ai_monitor_loop(app) -> None:
             if not db_cfg:
                 continue
 
-            owners = await get_owners_with_changes(db_cfg)
-            for owner in owners[:MAX_PER_CYCLE]:
-                insight = await analyze_owner(owner, cost_tracker=cost_tracker)
-                if manager.should_escalate(insight, owner):
-                    from src.crews.models import EscalationRequest
+            bots = await get_bots_with_pending_events(db_cfg)
+            for bot_id in bots[:MAX_PER_CYCLE]:
+                if not await should_analyze(
+                    db_cfg, bot_id, window_minutes=ANALYZE_WINDOW_MINUTES
+                ):
+                    continue
 
-                    req = EscalationRequest(
-                        source_bot_id=str(owner.get("bot_id", "")),
-                        reason=insight.message,
-                        severity=insight.severity,
-                    )
-                    await manager.push(db_cfg, req)
-                elif insight.action != "nothing":
-                    await save_insight(db_cfg, owner.get("bot_id", "unknown"), insight)
+                owner = await get_owner_data(db_cfg, bot_id)
+                if owner:
+                    insight = await analyze_owner(owner, cost_tracker=cost_tracker)
+                    if manager.should_escalate(insight, owner):
+                        from src.crews.models import EscalationRequest
 
-            clients = await get_clients_with_changes(db_cfg)
-            for client in clients[:MAX_PER_CYCLE]:
-                insight = await analyze_clients(client, cost_tracker=cost_tracker)
-                if insight.action != "nothing":
-                    await save_insight(db_cfg, client.get("bot_id", "unknown"), insight)
+                        req = EscalationRequest(
+                            source_bot_id=str(owner.get("bot_id", "")),
+                            reason=insight.message,
+                            severity=insight.severity,
+                        )
+                        await manager.push(db_cfg, req)
+                    elif insight.action != "nothing":
+                        await save_insight(db_cfg, bot_id, insight)
+
+                clients = await get_client_candidates(db_cfg, bot_id)
+                for client in clients[:CLIENT_LIMIT_PER_BOT]:
+                    insight = await analyze_clients(client, cost_tracker=cost_tracker)
+                    if insight.action != "nothing":
+                        await save_insight(db_cfg, bot_id, insight)
+
+                await mark_events_processed(db_cfg, bot_id)
+                await update_analyzed_at(db_cfg, bot_id)
 
         except asyncio.CancelledError:
             break

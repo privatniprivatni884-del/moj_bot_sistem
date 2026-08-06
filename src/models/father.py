@@ -61,6 +61,10 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     template: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[str] = mapped_column(String(20), default="active")
     last_report_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_analyzed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -202,3 +206,5 @@ class BotEvent(Base, IdentifiedMixin, TimestampMixin):
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     event_type: Mapped[str] = mapped_column(String(50), nullable=False)
     payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    event_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    processed: Mapped[bool] = mapped_column(Boolean, default=False)

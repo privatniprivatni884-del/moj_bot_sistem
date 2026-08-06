@@ -302,3 +302,15 @@ class KnowledgeBase(Base, IdentifiedMixin, TimestampMixin):
     keywords: Mapped[str] = mapped_column(Text, default="")
     usage_count: Mapped[int] = mapped_column(Integer, default=0)
     answered: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PendingEvent(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "pending_events"
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    event_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

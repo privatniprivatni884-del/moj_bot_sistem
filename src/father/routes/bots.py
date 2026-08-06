@@ -28,6 +28,11 @@ async def register_bot(request: web.Request) -> web.Response:
     if not bot_id or not token_encrypted or not owner_telegram_id:
         return web.json_response({"error": "missing required fields"}, status=400)
 
+    from src.father.validation import is_valid_bot_id
+
+    if not is_valid_bot_id(bot_id):
+        return web.json_response({"error": "invalid bot_id"}, status=400)
+
     db_cfg = request.app.get("db_cfg")
     if not db_cfg:
         return web.json_response({"error": "database not configured"}, status=500)
