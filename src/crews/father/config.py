@@ -37,3 +37,7 @@ class FakeLLM:
 def father_get_llm() -> FakeLLM:
     model = os.environ.get("FATHER_AI_MODEL", "llama-3.3-70b-versatile")
     return FakeLLM(model=model)
+
+
+def father_ai_enabled() -> bool:
+    return os.environ.get("FATHER_AI_ENABLED", "").lower() == "true"

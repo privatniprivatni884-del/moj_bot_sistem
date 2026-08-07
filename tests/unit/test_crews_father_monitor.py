@@ -1,185 +1,421 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from contextlib import ExitStack
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.crews.father.monitor import ai_monitor_loop
-from src.crews.models import MentorInsight
+from src.crews.father.config import father_ai_enabled
+from src.crews.father.monitor import _notify_owner, ai_monitor_loop
+from src.crews.models import ClientInsight, MentorInsight
+
+
+def test_father_ai_enabled_default_false():
+    assert father_ai_enabled() is False
+
+
+def test_father_ai_enabled_true_when_env_set(monkeypatch):
+    monkeypatch.setenv("FATHER_AI_ENABLED", "true")
+    assert father_ai_enabled() is True
+
+
+async def _run_monitor(app, patch_kwargs):
+    count = 0
+
+    async def controlled_sleep(delay):
+        nonlocal count
+        count += 1
+        if count >= 2:
+            raise asyncio.CancelledError()
+
+    with ExitStack() as stack:
+        for target, kwargs in patch_kwargs.items():
+            stack.enter_context(patch(target, **kwargs))
+        stack.enter_context(
+            patch("src.crews.father.monitor.asyncio.sleep", new=controlled_sleep)
+        )
+        task = asyncio.create_task(ai_monitor_loop(app))
+        await asyncio.wait([task])
+    return count
+
+
+def _session_cm(bot):
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = bot
+    session = MagicMock()
+    session.execute = AsyncMock(return_value=result)
+    cm = AsyncMock()
+    cm.__aenter__.return_value = session
+    cm.__aexit__.return_value = False
+    factory = MagicMock()
+    factory.return_value = cm
+    return factory
 
 
 @pytest.mark.asyncio
 async def test_monitor_loop_runs_analysis():
     app = {"db_cfg": MagicMock()}
-    sleep_count = 0
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {"return_value": []},
+    }
+    count = await _run_monitor(app, patches)
+    assert count >= 1
 
-    async def controlled_sleep(delay):
-        nonlocal sleep_count
-        sleep_count += 1
-        if sleep_count >= 2:
-            raise asyncio.CancelledError()
 
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_uses_llm_when_flag_true():
+    app = {"db_cfg": MagicMock()}
     insight = MentorInsight(action="nothing", message="OK")
+    manager_mock = MagicMock()
+    analyze_owner = AsyncMock(return_value=insight)
+    check_owner_rules = MagicMock(
+        return_value=[{"action": "alert", "severity": "warning", "message": "X"}]
+    )
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": True},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.analyze_owner": {"new": analyze_owner},
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.analyze_clients": {
+            "return_value": MentorInsight(action="nothing", message="OK")
+        },
+        "src.crews.father.monitor.save_insight": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": manager_mock},
+        "src.crews.father.monitor.rules.check_owner_rules": {"new": check_owner_rules},
+    }
+    await _run_monitor(app, patches)
+    analyze_owner.assert_called_once()
+    check_owner_rules.assert_not_called()
 
-    with (
-        patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
-        patch("src.crews.father.monitor.get_bots_with_pending_events", return_value=[]),
-        patch("src.crews.father.monitor.should_analyze", return_value=True),
-        patch("src.crews.father.monitor.analyze_owner", return_value=insight),
-        patch("src.crews.father.monitor.get_client_candidates", return_value=[]),
-        patch("src.crews.father.monitor.analyze_clients"),
-        patch("src.crews.father.monitor.save_insight", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.mark_events_processed", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.update_analyzed_at", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.EscalationManager"),
-    ):
-        task = asyncio.create_task(ai_monitor_loop(app))
-        await asyncio.wait([task])
 
-    assert sleep_count >= 1
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_llm_saves_non_nothing_insights():
+    app = {"db_cfg": MagicMock()}
+    manager_mock = MagicMock()
+    manager_mock.should_escalate.return_value = False
+    save_mock = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": True},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.analyze_owner": {
+            "return_value": MentorInsight(action="ask_owner", message="Pitaj", severity="info")
+        },
+        "src.crews.father.monitor.get_client_candidates": {
+            "return_value": [{"bot_id": "frizer-e276ed25", "client_name": "Marko", "cancellations": 3, "no_shows": 0}]
+        },
+        "src.crews.father.monitor.analyze_clients": {
+            "return_value": ClientInsight(action="alert_client", message="Pazi", client_name="Marko", severity="warning")
+        },
+        "src.crews.father.monitor.save_insight": {"new": save_mock},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": manager_mock},
+    }
+    await _run_monitor(app, patches)
+    assert save_mock.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_monitor_loop_skips_without_db_cfg():
+    app = {"db_cfg": None}
+    get_bots = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {"new": get_bots},
+    }
+    count = await _run_monitor(app, patches)
+    assert count >= 1
+    get_bots.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_uses_heuristic_when_flag_false():
+    app = {"db_cfg": MagicMock()}
+    analyze_owner = AsyncMock()
+    check_owner_rules = MagicMock(
+        return_value=[{"action": "alert", "severity": "warning", "message": "X"}]
+    )
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.analyze_owner": {"new": analyze_owner},
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {
+            "return_value": {"today": 1, "tomorrow": 1}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {"new": check_owner_rules},
+        "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": AsyncMock()},
+        "src.crews.father.monitor._notify_owner": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
+    check_owner_rules.assert_called_once()
+    analyze_owner.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_ai_monitor_loop_escalates_owner():
     app = {"db_cfg": MagicMock()}
-    sleep_count = 0
-
-    async def controlled_sleep(delay):
-        nonlocal sleep_count
-        sleep_count += 1
-        if sleep_count >= 2:
-            raise asyncio.CancelledError()
-
-    insight = MentorInsight(action="escalate", message="test", severity="warning")
     manager_mock = MagicMock()
     manager_mock.push = AsyncMock()
-
-    with (
-        patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
-        patch("src.crews.father.monitor.get_bots_with_pending_events", return_value=["frizer-e276ed25"]),
-        patch("src.crews.father.monitor.should_analyze", return_value=True),
-        patch("src.crews.father.monitor.get_owner_data", return_value={"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}),
-        patch("src.crews.father.monitor.analyze_owner", return_value=insight),
-        patch("src.crews.father.monitor.get_client_candidates", return_value=[]),
-        patch("src.crews.father.monitor.analyze_clients"),
-        patch("src.crews.father.monitor.save_insight", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.mark_events_processed", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.update_analyzed_at", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.EscalationManager", return_value=manager_mock),
-    ):
-        task = asyncio.create_task(ai_monitor_loop(app))
-        await asyncio.wait([task])
-
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {
+            "return_value": {"today": 1, "tomorrow": 1}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {
+            "return_value": [{"action": "escalate", "severity": "critical", "message": "Rizik"}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": AsyncMock()},
+        "src.crews.father.monitor._notify_owner": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": manager_mock},
+    }
+    await _run_monitor(app, patches)
     manager_mock.push.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_ai_monitor_loop_saves_owner_insight():
     app = {"db_cfg": MagicMock()}
-    sleep_count = 0
-
-    async def controlled_sleep(delay):
-        nonlocal sleep_count
-        sleep_count += 1
-        if sleep_count >= 2:
-            raise asyncio.CancelledError()
-
-    insight = MentorInsight(action="ask_owner", message="test", severity="info")
-    manager_mock = MagicMock()
-    manager_mock.should_escalate.return_value = False
     save_mock = AsyncMock()
-
-    with (
-        patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
-        patch("src.crews.father.monitor.get_bots_with_pending_events", return_value=["frizer-e276ed25"]),
-        patch("src.crews.father.monitor.should_analyze", return_value=True),
-        patch("src.crews.father.monitor.get_owner_data", return_value={"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}),
-        patch("src.crews.father.monitor.analyze_owner", return_value=insight),
-        patch("src.crews.father.monitor.get_client_candidates", return_value=[]),
-        patch("src.crews.father.monitor.analyze_clients"),
-        patch("src.crews.father.monitor.save_insight", new=save_mock),
-        patch("src.crews.father.monitor.mark_events_processed", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.update_analyzed_at", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.EscalationManager", return_value=manager_mock),
-    ):
-        task = asyncio.create_task(ai_monitor_loop(app))
-        await asyncio.wait([task])
-
+    notify_mock = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {
+            "return_value": {"today": 1, "tomorrow": 1}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {
+            "return_value": [{"action": "alert", "severity": "warning", "message": "Nemas usluga"}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": save_mock},
+        "src.crews.father.monitor._notify_owner": {"new": notify_mock},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
     save_mock.assert_called_once()
+    notify_mock.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_ai_monitor_loop_analyzes_clients():
     app = {"db_cfg": MagicMock()}
-    sleep_count = 0
-
-    async def controlled_sleep(delay):
-        nonlocal sleep_count
-        sleep_count += 1
-        if sleep_count >= 2:
-            raise asyncio.CancelledError()
-
-    from src.crews.models import ClientInsight
-
-    client_insight = ClientInsight(action="alert_client", message="test", client_name="Marko")
-    manager_mock = MagicMock()
-    manager_mock.should_escalate.return_value = False
     save_mock = AsyncMock()
-
-    with (
-        patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
-        patch("src.crews.father.monitor.get_bots_with_pending_events", return_value=["frizer-e276ed25"]),
-        patch("src.crews.father.monitor.should_analyze", return_value=True),
-        patch("src.crews.father.monitor.get_owner_data", return_value={"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}),
-        patch("src.crews.father.monitor.analyze_owner", return_value=MentorInsight(action="nothing", message="OK")),
-        patch(
-            "src.crews.father.monitor.get_client_candidates",
-            return_value=[{"bot_id": "frizer-e276ed25", "client_name": "Marko", "cancellations": 2, "no_shows": 0}],
-        ),
-        patch("src.crews.father.monitor.analyze_clients", return_value=client_insight),
-        patch("src.crews.father.monitor.save_insight", new=save_mock),
-        patch("src.crews.father.monitor.mark_events_processed", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.update_analyzed_at", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.EscalationManager", return_value=manager_mock),
-    ):
-        task = asyncio.create_task(ai_monitor_loop(app))
-        await asyncio.wait([task])
-
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {"return_value": []},
+        "src.crews.father.monitor.get_client_candidates": {
+            "return_value": [{"bot_id": "frizer-e276ed25", "client_name": "Marko", "cancellations": 3, "no_shows": 0}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {
+            "return_value": [{"action": "alert_client", "severity": "warning", "message": "Cesto otkazuje", "client_name": "Marko"}]
+        },
+        "src.crews.father.monitor.get_upcoming_appointments": {
+            "return_value": {"today": 1, "tomorrow": 1}
+        },
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": save_mock},
+        "src.crews.father.monitor._notify_owner": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
     save_mock.assert_called_once()
+    _, _, insight = save_mock.await_args.args
+    assert isinstance(insight, ClientInsight)
+    assert insight.client_name == "Marko"
+
+
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_booking_level():
+    app = {"db_cfg": MagicMock()}
+    save_mock = AsyncMock()
+    notify_mock = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {"return_value": []},
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {
+            "return_value": {"today": 0, "tomorrow": 3}
+        },
+        "src.crews.father.monitor.rules.check_booking_level": {
+            "return_value": [{"action": "alert", "severity": "warning", "message": "Danas nemas termin"}]
+        },
+        "src.crews.father.monitor.save_insight_dedupe": {"new": save_mock},
+        "src.crews.father.monitor._notify_owner": {"new": notify_mock},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
+    save_mock.assert_called_once()
+    notify_mock.assert_called_once()
 
 
 @pytest.mark.asyncio
 async def test_monitor_loop_skips_throttled_bot():
     app = {"db_cfg": MagicMock()}
-    sleep_count = 0
-
-    async def controlled_sleep(delay):
-        nonlocal sleep_count
-        sleep_count += 1
-        if sleep_count >= 2:
-            raise asyncio.CancelledError()
-
-    manager_mock = MagicMock()
-    manager_mock.push = AsyncMock()
     save_mock = AsyncMock()
     mark_mock = AsyncMock()
-
-    with (
-        patch("src.crews.father.monitor.asyncio.sleep", controlled_sleep),
-        patch("src.crews.father.monitor.get_bots_with_pending_events", return_value=["frizer-e276ed25"]),
-        patch("src.crews.father.monitor.should_analyze", return_value=False),
-        patch("src.crews.father.monitor.get_owner_data", return_value={"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}),
-        patch("src.crews.father.monitor.analyze_owner"),
-        patch("src.crews.father.monitor.get_client_candidates", return_value=[]),
-        patch("src.crews.father.monitor.analyze_clients"),
-        patch("src.crews.father.monitor.save_insight", new=save_mock),
-        patch("src.crews.father.monitor.mark_events_processed", new=mark_mock),
-        patch("src.crews.father.monitor.update_analyzed_at", new_callable=AsyncMock),
-        patch("src.crews.father.monitor.EscalationManager", return_value=manager_mock),
-    ):
-        task = asyncio.create_task(ai_monitor_loop(app))
-        await asyncio.wait([task])
-
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": False},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": save_mock},
+        "src.crews.father.monitor.mark_events_processed": {"new": mark_mock},
+    }
+    await _run_monitor(app, patches)
     save_mock.assert_not_called()
     mark_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_owner_sends_telegram():
+    bot = MagicMock()
+    bot.token_encrypted = "cipher"
+    send = AsyncMock()
+    recent = AsyncMock(return_value=False)
+    with (
+        patch("src.crews.father.monitor.recent_insight_sent", recent),
+        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
+        patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(bot))),
+        patch("src.crews.father.monitor.decrypt_token", return_value="decoded-token"),
+        patch("src.crews.father.monitor.send_telegram", send),
+    ):
+        await _notify_owner(
+            MagicMock(),
+            "frizer-e276ed25",
+            {"action": "alert", "severity": "warning", "message": "Upozorenje"},
+        )
+    send.assert_awaited_once_with("decoded-token", 12345, "Upozorenje")
+    recent.assert_awaited_once_with(ANY, "frizer-e276ed25", "alert", 6)
+
+
+@pytest.mark.asyncio
+async def test_notify_owner_skips_recent_sent():
+    send = AsyncMock()
+    with (
+        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=True)),
+        patch("src.crews.father.monitor.send_telegram", send),
+    ):
+        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "warning", "message": "M"})
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_owner_skips_without_owner():
+    send = AsyncMock()
+    with (
+        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
+        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value=None)),
+        patch("src.crews.father.monitor.send_telegram", send),
+    ):
+        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_owner_skips_without_telegram_id():
+    send = AsyncMock()
+    with (
+        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
+        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": None})),
+        patch("src.crews.father.monitor.send_telegram", send),
+    ):
+        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_owner_skips_without_bot():
+    send = AsyncMock()
+    with (
+        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
+        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
+        patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(None))),
+        patch("src.crews.father.monitor.send_telegram", send),
+    ):
+        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_owner_handles_decrypt_failure():
+    bot = MagicMock()
+    bot.token_encrypted = "cipher"
+    send = AsyncMock()
+    with (
+        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
+        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
+        patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(bot))),
+        patch("src.crews.father.monitor.decrypt_token", side_effect=RuntimeError("boom")),
+        patch("src.crews.father.monitor.send_telegram", send),
+    ):
+        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+    send.assert_not_called()
