@@ -235,7 +235,74 @@ git commit -m "fix: daily report salje father-u i kad slanje vlasniku padne"
 
 ---
 
-## Posle izvršenja (ops, van plana, odobrava vlasnik)
+## Task 3: Restart svih botova (ops, odobrava vlasnik)
 
-- Restart child bota (proces 439342, star od 05.08 — pre faze A, bez `event_flush_loop`/`PendingEvent`). Po pokretanju se kreiraju nove tabele (`pending_events`) i učitava svež kod sa oba fixa.
-- Opciono: WSL DNS hardening (fallback resolver) kao dodatni pojas — ne zamenjuje kod fix.
+> Živi procesi rade sa kodom od 05.08: godfather 390026 (18:42), father 390027 (18:42), child 439342 (22:01). Nijedan današnji/jučerašnji fix nije aktivan u produkciji: heuristički monitor loop nije uključen, father i dalje troši Groq tokene (log pokazuje `429 Too Many Requests — Used 99899/100000`, `OwnerCrew failed` svakih ~70s), child radi pre faze A (bez `pending_events`, bez event flush). Restart je neophodan da se kod primeni.
+
+**Files:**
+- Modify: ništa (ops, bez koda)
+- Test: ručna verifikacija preko logova
+
+- [ ] **Step 1: Potvrda vlasnika**
+
+Traži eksplicitno odobrenje pre restart-a (dira produkcijske procese i pravu bazu).
+
+- [ ] **Step 2: Restart u redu godfather → father → child**
+
+Godfather i father su nezavisni serveri (child se registruje na father). Redosled: godfather, pa father, pa child (child mora imati father da se registruje).
+
+```bash
+cd /home/dju/ai-workspace/development/moj_bot_sistem
+source .venv/bin/activate
+# godfather
+kill 390026; sleep 2; nohup .venv/bin/python -m src.bot.godfather >> /tmp/bot_godfather.log 2>&1 &
+# father
+kill 390027; sleep 2; nohup .venv/bin/python -c 'from src.bot.father import main; main()' >> /tmp/bot_father.log 2>&1 &
+# child (posle kratke pauze da father stane)
+sleep 5; kill 439342; sleep 2; nohup .venv/bin/python -c "from src.bot.child import main; main('frizer-e276ed25')" >> /tmp/bot_child.log 2>&1 &
+```
+
+- [ ] **Step 3: Verifikuj start svih**
+
+```bash
+ps -o pid,lstart,cmd -p $(pgrep -f 'src.bot.godfather|from src.bot.father|from src.bot.child') | grep -v CMD
+tail -5 /tmp/bot_godfather.log /tmp/bot_father.log /tmp/bot_child.log
+```
+
+Expected: sva tri `Application started`/`starting...`; u child logu **moraju** biti sve startup linije uključujući `Event flush loop task started` (novi kod).
+
+- [ ] **Step 4: Verifikuj da father više ne zove LLM**
+
+```bash
+sleep 90; tail -20 /tmp/bot_father.log | grep -cE "OwnerCrew failed|Groq|429"
+```
+
+Expected: `0` (heuristička putanja je aktivna, `FATHER_AI_ENABLED` default false). Ako i dalje vidis `OwnerCrew failed`, log `/tmp/bot_father.log` pripada starom procesu — proveri da je stari proces zaista ubijen.
+
+- [ ] **Step 5: Verifikuj pending_events tabelu**
+
+```bash
+podman exec -e PGUSER=bot -e PGPASSWORD=dev_password_123 moj_bot_sistem_postgres_1 psql -d moj_bot_sistem -tAc "SELECT tablename FROM pg_tables WHERE schemaname='frizer_e276ed25' AND tablename='pending_events';"
+```
+
+Expected: `pending_events` (tabela se kreira pri pokretanju novog koda).
+
+- [ ] **Step 6: Ažuriraj backlog**
+
+U `docs/superpowers/backlog.md` B3 stavku dodaj: restart izvršen [datum], DNS flapping dokumentovan, čekanje na WSL DNS hardening (opciono).
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add docs/superpowers/backlog.md
+git commit -m "docs: backlog B3 restart izvrsen"
+```
+
+---
+
+## Posle izvršenja (opciono, van plana)
+
+- WSL DNS hardening (fallback resolver) kao dodatni pojas — ne zamenjuje kod fix.
+- Groq odluka: tier/model za LLM putanju kad se ponovo uključi (`FATHER_AI_ENABLED`).
+- Godfather token: uneti čist token u `[godfather].token_encrypted`.
+- Systemd za botove + rotacija `/tmp/bot_*.log`.
