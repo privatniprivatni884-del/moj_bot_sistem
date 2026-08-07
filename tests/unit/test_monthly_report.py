@@ -9,9 +9,9 @@ import pytest
 
 from src.config import DatabaseConfig
 from src.models.father import BotRegistry, MonthlyReport
+from src.security import encrypt_token
 from src.services.monthly_report import (
     _format_report,
-    _send_telegram,
     generate_and_send_monthly,
     monthly_report_loop,
 )
@@ -73,7 +73,6 @@ async def test_generate_and_send_aggregates_and_sends():
     )
     bot = MagicMock(spec=BotRegistry)
     bot.bot_id = "test-bot"
-    bot.token_encrypted = "fake:token"
     bot.owner_telegram_id = 12345
 
     first = MagicMock()
@@ -89,13 +88,17 @@ async def test_generate_and_send_aggregates_and_sends():
 
     with (
         patch("src.services.monthly_report.get_sessionmaker", return_value=sm),
-        patch("src.services.monthly_report._send_telegram", return_value=True) as mock_send,
+        patch("src.services.monthly_report.send_telegram", return_value=True) as mock_send,
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "aa" * 32}),
     ):
+        bot.token_encrypted = encrypt_token("real-token-123")
         result = await generate_and_send_monthly(db, bot, 2026, 7)
 
     assert result == "2026-07"
     mock_send.assert_awaited_once()
-    sent_text = mock_send.call_args[0][2]
+    sent_token, sent_owner, sent_text = mock_send.call_args[0]
+    assert sent_token == "real-token-123"
+    assert sent_owner == 12345
     assert "15000" in sent_text
     assert "test-bot" in sent_text
     session.add.assert_called_once()
@@ -112,7 +115,6 @@ async def test_generate_and_send_failed_delivery():
     )
     bot = MagicMock(spec=BotRegistry)
     bot.bot_id = "test-bot"
-    bot.token_encrypted = "fake:token"
     bot.owner_telegram_id = 12345
 
     first = MagicMock()
@@ -128,53 +130,16 @@ async def test_generate_and_send_failed_delivery():
 
     with (
         patch("src.services.monthly_report.get_sessionmaker", return_value=sm),
-        patch("src.services.monthly_report._send_telegram", return_value=False) as mock_send,
+        patch("src.services.monthly_report.send_telegram", return_value=False) as mock_send,
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "aa" * 32}),
     ):
+        bot.token_encrypted = encrypt_token("real-token-123")
         result = await generate_and_send_monthly(db, bot, 2026, 7)
 
     assert result is None
     mock_send.assert_awaited_once()
-
-
-def _make_cs_session(status=200, body="", exc=None):
-    resp_mock = AsyncMock()
-    resp_mock.status = status
-    resp_mock.text = AsyncMock(return_value=body)
-
-    post_cm = AsyncMock()
-    post_cm.__aenter__.return_value = resp_mock
-
-    session_mock = MagicMock()
-    session_mock.post.return_value = post_cm
-    session_mock.__aenter__.return_value = session_mock
-    session_mock.__aexit__ = AsyncMock(return_value=None)
-    return session_mock
-
-
-@patch("src.services.monthly_report.ClientSession")
-async def test_send_telegram_success(mock_cs):
-    mock_cs.return_value = _make_cs_session(status=200)
-    ok = await _send_telegram("token:123", 42, "hello")
-    assert ok is True
-
-
-@patch("src.services.monthly_report.ClientSession")
-async def test_send_telegram_fails_on_non_200(mock_cs):
-    mock_cs.return_value = _make_cs_session(status=403, body="Forbidden")
-    ok = await _send_telegram("token:123", 42, "hello")
-    assert ok is False
-
-
-@patch("src.services.monthly_report.ClientSession")
-async def test_send_telegram_handles_exception(mock_cs):
-    session_mock = MagicMock()
-    session_mock.post.side_effect = RuntimeError("connection error")
-    session_mock.__aenter__.return_value = session_mock
-    session_mock.__aexit__ = AsyncMock(return_value=None)
-    mock_cs.return_value = session_mock
-
-    ok = await _send_telegram("token:123", 42, "hello")
-    assert ok is False
+    sent_token = mock_send.call_args[0][0]
+    assert sent_token == "real-token-123"
 
 
 async def test_monthly_report_loop_skips_without_db_cfg():

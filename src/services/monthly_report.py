@@ -4,16 +4,16 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from aiohttp import ClientSession
 from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.models.father import BotRegistry, DailyReport, MonthlyReport
+from src.security import decrypt_token
+from src.services.telegram_sender import send_telegram
 
 logger = logging.getLogger(__name__)
 
-TELEGRAM_API = "https://api.telegram.org/bot"
 CHECK_INTERVAL = 3600
 
 
@@ -77,25 +77,6 @@ async def _aggregate_and_save(
     return report
 
 
-async def _send_telegram(token: str, owner_id: int, text: str) -> bool:
-    url = f"{TELEGRAM_API}{token}/sendMessage"
-    try:
-        async with ClientSession() as cs:
-            async with cs.post(
-                url,
-                json={"chat_id": owner_id, "text": text, "parse_mode": "Markdown"},
-                timeout=10,
-            ) as resp:
-                if resp.status != 200:
-                    body = await resp.text()
-                    logger.error("Telegram send failed: %s", body)
-                    return False
-                return True
-    except Exception as exc:
-        logger.exception("Telegram API error for owner %s: %s", owner_id, exc)
-        return False
-
-
 async def generate_and_send_monthly(
     db_cfg: DatabaseConfig,
     bot: BotRegistry,
@@ -107,7 +88,9 @@ async def generate_and_send_monthly(
         return None
 
     text = _format_report(report, bot.bot_id)
-    ok = await _send_telegram(bot.token_encrypted, bot.owner_telegram_id, text)
+    ok = await send_telegram(
+        decrypt_token(bot.token_encrypted), bot.owner_telegram_id, text
+    )
     if ok:
         logger.info("Monthly report sent to %s for %s", bot.bot_id, report.month)
         return report.month
