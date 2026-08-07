@@ -6,6 +6,7 @@ available, falling back to the fixed ``currency_rate`` from config.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -58,7 +59,7 @@ async def get_conversion_rate(
     return rate
 
 
-async def _fetch_live_rate(base: str, display: str) -> float | None:
+def _fetch_live_rate_sync(base: str, display: str) -> float | None:
     try:
         req = Request(_LIVE_URL.format(base=base), headers={"User-Agent": "moj-bot-sistem"})
         with urlopen(req, timeout=3) as resp:
@@ -69,6 +70,10 @@ async def _fetch_live_rate(base: str, display: str) -> float | None:
     except Exception as e:
         logger.warning("Live currency rate failed (%s -> %s): %s", base, display, e)
         return None
+
+
+async def _fetch_live_rate(base: str, display: str) -> float | None:
+    return await asyncio.to_thread(_fetch_live_rate_sync, base, display)
 
 
 def _format_number(value: float, language: str) -> str:

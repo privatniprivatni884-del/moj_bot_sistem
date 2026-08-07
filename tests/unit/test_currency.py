@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from src.services.currency import (
+    _fetch_live_rate,
     _format_number,
     convert_from_base,
     convert_to_base,
@@ -103,3 +104,28 @@ class TestFormatPrice:
     async def test_same_currency_uses_symbol(self, mock_fetch):
         cfg = _cfg(base="EUR", display="EUR")
         assert await format_price(15.0, cfg) == "15 €"
+
+
+class TestFetchLiveRate:
+    @patch("src.services.currency.asyncio.to_thread")
+    async def test_delegates_sync_http_to_thread(self, mock_to_thread):
+        mock_to_thread.side_effect = lambda fn, *a, **k: fn(*a, **k)
+        with patch("src.services.currency.urlopen") as mock_urlopen:
+            resp = MagicMock()
+            resp.read.return_value = b'{"rates": {"RSD": 117.5}}'
+            resp.__enter__.return_value = resp
+            mock_urlopen.return_value = resp
+            result = await _fetch_live_rate("EUR", "RSD")
+        assert result == 117.5
+        mock_to_thread.assert_awaited_once()
+        mock_urlopen.assert_called_once()
+
+    @patch("src.services.currency.asyncio.to_thread")
+    async def test_returns_none_on_dns_error(self, mock_to_thread):
+        mock_to_thread.side_effect = lambda fn, *a, **k: fn(*a, **k)
+        with patch(
+            "src.services.currency.urlopen",
+            side_effect=OSError("Temporary failure in name resolution"),
+        ):
+            result = await _fetch_live_rate("EUR", "RSD")
+        assert result is None
