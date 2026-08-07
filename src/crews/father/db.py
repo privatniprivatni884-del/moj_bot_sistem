@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy import text as sa_text
 
 from src.config import DatabaseConfig
@@ -76,6 +76,22 @@ async def save_insight_dedupe(
         session.add(record)
         await session.commit()
         return True
+
+
+async def delete_insight(
+    db_cfg: DatabaseConfig, bot_id: str, insight_type: str, message: str
+) -> None:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        await session.execute(
+            delete(AiInsight).where(
+                AiInsight.bot_id == bot_id,
+                AiInsight.insight_type == insight_type,
+                AiInsight.message == message,
+                AiInsight.dismissed_at.is_(None),
+            )
+        )
+        await session.commit()
 
 
 async def save_insight(

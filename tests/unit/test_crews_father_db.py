@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.config import DatabaseConfig
 from src.crews.father.db import (
     _safe_json,
+    delete_insight,
     get_bots_with_pending_events,
     get_client_candidates,
     get_clients_with_changes,
@@ -206,6 +207,52 @@ async def test_save_insight_dedupe_inserts_on_different_message(
     async with sm() as s:
         rows = (await s.execute(select(AiInsight))).scalars().all()
         assert len(rows) == 2
+
+
+@pytest.mark.asyncio
+async def test_delete_insight_removes_matching_open_row(sm: async_sessionmaker[AsyncSession]):
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    async with sm() as s:
+        s.add(
+            AiInsight(
+                bot_id="test-bot",
+                insight_type="alert",
+                severity="warning",
+                title="alert",
+                message="Nemas usluga",
+            )
+        )
+        await s.commit()
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        await delete_insight(db_cfg, "test-bot", "alert", "Nemas usluga")
+
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 0
+
+
+@pytest.mark.asyncio
+async def test_delete_insight_keeps_non_matching_row(sm: async_sessionmaker[AsyncSession]):
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    async with sm() as s:
+        s.add(
+            AiInsight(
+                bot_id="test-bot",
+                insight_type="alert",
+                severity="warning",
+                title="alert",
+                message="Nemas usluga",
+            )
+        )
+        await s.commit()
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        await delete_insight(db_cfg, "test-bot", "alert", "Nemas zaposlenih")
+
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 1
 
 
 @pytest.mark.asyncio

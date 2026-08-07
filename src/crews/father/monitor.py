@@ -10,6 +10,7 @@ from src.crews.father import rules
 from src.crews.father.client_crew import analyze_clients
 from src.crews.father.config import father_ai_enabled
 from src.crews.father.db import (
+    delete_insight,
     get_bots_with_pending_events,
     get_client_candidates,
     get_owner_data,
@@ -36,11 +37,12 @@ ANALYZE_WINDOW_MINUTES = 15
 CLIENT_LIMIT_PER_BOT = 20
 
 
-async def _notify_owner(db_cfg: DatabaseConfig, bot_id: str, result: dict) -> None:
+async def _notify_owner(
+    db_cfg: DatabaseConfig, bot_id: str, result: dict, owner: dict | None
+) -> bool:
     try:
-        owner = await get_owner_data(db_cfg, bot_id)
         if not owner or not owner.get("telegram_id"):
-            return
+            return False
         sm = get_sessionmaker(db_cfg)
         async with sm() as session:
             bot = (
@@ -49,11 +51,12 @@ async def _notify_owner(db_cfg: DatabaseConfig, bot_id: str, result: dict) -> No
                 )
             ).scalar_one_or_none()
         if not bot:
-            return
+            return False
         token = decrypt_token(bot.token_encrypted)
-        await send_telegram(token, owner["telegram_id"], result["message"])
+        return bool(await send_telegram(token, owner["telegram_id"], result["message"]))
     except Exception:
         logger.exception("Owner notify failed for %s", bot_id)
+        return False
 
 
 async def ai_monitor_loop(app) -> None:
@@ -98,6 +101,7 @@ async def ai_monitor_loop(app) -> None:
                             await save_insight(db_cfg, bot_id, insight)
                 else:
                     owner = await get_owner_data(db_cfg, bot_id)
+                    owner_tz = (owner or {}).get("timezone") or "Europe/Belgrade"
                     if owner:
                         for res in rules.check_owner_rules(owner):
                             if res["action"] == "escalate":
@@ -116,19 +120,33 @@ async def ai_monitor_loop(app) -> None:
                                 inserted = await save_insight_dedupe(
                                     db_cfg, bot_id, insight
                                 )
-                                if inserted:
-                                    await _notify_owner(db_cfg, bot_id, res)
+                                if inserted and not await _notify_owner(
+                                    db_cfg, bot_id, res, owner
+                                ):
+                                    await delete_insight(
+                                        db_cfg, bot_id, res["action"], res["message"]
+                                    )
                     clients = await get_client_candidates(db_cfg, bot_id)
                     for client in clients[:CLIENT_LIMIT_PER_BOT]:
                         for res in rules.check_client_rules(client):
-                            insight = ClientInsight(
-                                action=res["action"],
-                                message=res["message"],
-                                client_name=res["client_name"],
-                                severity=res["severity"],
-                            )
-                            await save_insight_dedupe(db_cfg, bot_id, insight)
-                    upcoming = await get_upcoming_appointments(db_cfg, bot_id)
+                            if res["action"] == "escalate":
+                                req = EscalationRequest(
+                                    source_bot_id=bot_id,
+                                    reason=res["message"],
+                                    severity=res["severity"],
+                                )
+                                await manager.push(db_cfg, req)
+                            else:
+                                insight = ClientInsight(
+                                    action=res["action"],
+                                    message=res["message"],
+                                    client_name=res["client_name"],
+                                    severity=res["severity"],
+                                )
+                                await save_insight_dedupe(db_cfg, bot_id, insight)
+                    upcoming = await get_upcoming_appointments(
+                        db_cfg, bot_id, tz=owner_tz
+                    )
                     for res in rules.check_booking_level(upcoming):
                         insight = MentorInsight(
                             action=res["action"],
@@ -136,8 +154,12 @@ async def ai_monitor_loop(app) -> None:
                             severity=res["severity"],
                         )
                         inserted = await save_insight_dedupe(db_cfg, bot_id, insight)
-                        if inserted:
-                            await _notify_owner(db_cfg, bot_id, res)
+                        if inserted and not await _notify_owner(
+                            db_cfg, bot_id, res, owner
+                        ):
+                            await delete_insight(
+                                db_cfg, bot_id, res["action"], res["message"]
+                            )
 
                 await mark_events_processed(db_cfg, bot_id)
                 await update_analyzed_at(db_cfg, bot_id)

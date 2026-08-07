@@ -342,40 +342,61 @@ async def test_monitor_loop_skips_throttled_bot():
 async def test_notify_owner_sends_telegram():
     bot = MagicMock()
     bot.token_encrypted = "cipher"
-    send = AsyncMock()
+    send = AsyncMock(return_value=True)
     with (
-        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
         patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(bot))),
         patch("src.crews.father.monitor.decrypt_token", return_value="decoded-token"),
         patch("src.crews.father.monitor.send_telegram", send),
     ):
-        await _notify_owner(
+        result = await _notify_owner(
             MagicMock(),
             "frizer-e276ed25",
             {"action": "alert", "severity": "warning", "message": "Upozorenje"},
+            {"telegram_id": 12345},
         )
+    assert result is True
+    send.assert_awaited_once_with("decoded-token", 12345, "Upozorenje")
+
+
+@pytest.mark.asyncio
+async def test_notify_owner_returns_false_when_send_fails():
+    bot = MagicMock()
+    bot.token_encrypted = "cipher"
+    send = AsyncMock(return_value=False)
+    with (
+        patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(bot))),
+        patch("src.crews.father.monitor.decrypt_token", return_value="decoded-token"),
+        patch("src.crews.father.monitor.send_telegram", send),
+    ):
+        result = await _notify_owner(
+            MagicMock(),
+            "frizer-e276ed25",
+            {"action": "alert", "severity": "warning", "message": "Upozorenje"},
+            {"telegram_id": 12345},
+        )
+    assert result is False
     send.assert_awaited_once_with("decoded-token", 12345, "Upozorenje")
 
 
 @pytest.mark.asyncio
 async def test_notify_owner_skips_without_owner():
     send = AsyncMock()
-    with (
-        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value=None)),
-        patch("src.crews.father.monitor.send_telegram", send),
-    ):
-        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+    with patch("src.crews.father.monitor.send_telegram", send):
+        result = await _notify_owner(
+            MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"}, None
+        )
+    assert result is False
     send.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_notify_owner_skips_without_telegram_id():
     send = AsyncMock()
-    with (
-        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": None})),
-        patch("src.crews.father.monitor.send_telegram", send),
-    ):
-        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+    with patch("src.crews.father.monitor.send_telegram", send):
+        result = await _notify_owner(
+            MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"}, {"telegram_id": None}
+        )
+    assert result is False
     send.assert_not_called()
 
 
@@ -383,11 +404,13 @@ async def test_notify_owner_skips_without_telegram_id():
 async def test_notify_owner_skips_without_bot():
     send = AsyncMock()
     with (
-        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
         patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(None))),
         patch("src.crews.father.monitor.send_telegram", send),
     ):
-        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+        result = await _notify_owner(
+            MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"}, {"telegram_id": 12345}
+        )
+    assert result is False
     send.assert_not_called()
 
 
@@ -397,12 +420,14 @@ async def test_notify_owner_handles_decrypt_failure():
     bot.token_encrypted = "cipher"
     send = AsyncMock()
     with (
-        patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
         patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(bot))),
         patch("src.crews.father.monitor.decrypt_token", side_effect=RuntimeError("boom")),
         patch("src.crews.father.monitor.send_telegram", send),
     ):
-        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+        result = await _notify_owner(
+            MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"}, {"telegram_id": 12345}
+        )
+    assert result is False
     send.assert_not_called()
 
 
@@ -534,3 +559,180 @@ async def test_heuristic_notifies_both_distinct_alert_messages(
     async with sm() as s:
         rows = (await s.execute(select(AiInsight))).scalars().all()
         assert len(rows) == 2
+
+
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_escalates_client():
+    app = {"db_cfg": MagicMock()}
+    manager_mock = MagicMock()
+    manager_mock.push = AsyncMock()
+    save_mock = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test", "timezone": "Europe/Belgrade"}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {"return_value": []},
+        "src.crews.father.monitor.get_client_candidates": {
+            "return_value": [{"bot_id": "frizer-e276ed25", "client_name": "Marko", "cancellations": 5, "no_shows": 0}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {
+            "return_value": [{"action": "escalate", "severity": "critical", "message": "Rizik", "client_name": "Marko"}]
+        },
+        "src.crews.father.monitor.get_upcoming_appointments": {
+            "return_value": {"today": 1, "tomorrow": 1}
+        },
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": save_mock},
+        "src.crews.father.monitor._notify_owner": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": manager_mock},
+    }
+    await _run_monitor(app, patches)
+    manager_mock.push.assert_awaited_once()
+    req = manager_mock.push.await_args.args[1]
+    assert req.source_bot_id == "frizer-e276ed25"
+    assert req.reason == "Rizik"
+    assert req.severity == "critical"
+    save_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_client_alert_saved_not_escalated():
+    app = {"db_cfg": MagicMock()}
+    manager_mock = MagicMock()
+    manager_mock.push = AsyncMock()
+    save_mock = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test", "timezone": "Europe/Belgrade"}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {"return_value": []},
+        "src.crews.father.monitor.get_client_candidates": {
+            "return_value": [{"bot_id": "frizer-e276ed25", "client_name": "Marko", "cancellations": 3, "no_shows": 0}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {
+            "return_value": [{"action": "alert_client", "severity": "warning", "message": "Cesto otkazuje", "client_name": "Marko"}]
+        },
+        "src.crews.father.monitor.get_upcoming_appointments": {
+            "return_value": {"today": 1, "tomorrow": 1}
+        },
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": save_mock},
+        "src.crews.father.monitor._notify_owner": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": manager_mock},
+    }
+    await _run_monitor(app, patches)
+    save_mock.assert_awaited_once()
+    manager_mock.push.assert_not_called()
+    _, _, insight = save_mock.await_args.args
+    assert isinstance(insight, ClientInsight)
+    assert insight.action == "alert_client"
+
+
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_passes_owner_timezone():
+    app = {"db_cfg": MagicMock()}
+    appointments = AsyncMock(return_value={"today": 1, "tomorrow": 1})
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test", "timezone": "Europe/Amsterdam"}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {"return_value": []},
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {"new": appointments},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": AsyncMock()},
+        "src.crews.father.monitor._notify_owner": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
+    appointments.assert_awaited_once()
+    assert appointments.await_args.args[1] == "frizer-e276ed25"
+    assert appointments.await_args.kwargs == {"tz": "Europe/Amsterdam"}
+
+
+@pytest.mark.asyncio
+async def test_ai_monitor_loop_defaults_owner_timezone():
+    app = {"db_cfg": MagicMock()}
+    appointments = AsyncMock(return_value={"today": 1, "tomorrow": 1})
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "id": 1, "business_name": "Test"}
+        },
+        "src.crews.father.monitor.rules.check_owner_rules": {"return_value": []},
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {"new": appointments},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.monitor.save_insight_dedupe": {"new": AsyncMock()},
+        "src.crews.father.monitor._notify_owner": {"new": AsyncMock()},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
+    appointments.assert_awaited_once()
+    assert appointments.await_args.kwargs == {"tz": "Europe/Belgrade"}
+
+
+@pytest.mark.asyncio
+async def test_heuristic_deletes_insight_when_telegram_fails(
+    sm: async_sessionmaker[AsyncSession],
+):
+    app = {"db_cfg": MagicMock()}
+    bot = MagicMock()
+    bot.token_encrypted = "cipher"
+    send = AsyncMock(return_value=False)
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "telegram_id": 12345}
+        },
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {"return_value": {}},
+        "src.crews.father.monitor.rules.check_owner_rules": {
+            "return_value": [{"action": "alert", "severity": "warning", "message": "Upozorenje"}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.db.get_sessionmaker": {"return_value": sm},
+        "src.crews.father.monitor.get_sessionmaker": {"return_value": _session_cm(bot)},
+        "src.crews.father.monitor.decrypt_token": {"return_value": "tok"},
+        "src.crews.father.monitor.send_telegram": {"new": send},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
+    send.assert_awaited_once()
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 0

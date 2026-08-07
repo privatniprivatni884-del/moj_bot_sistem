@@ -23,8 +23,8 @@ def check_client_rules(client: dict) -> list[dict]:
     if action == "nothing":
         return []
     messages = {
-        "alert_client": "Klijent cesto otkazuje — razmotri razgovor.",
-        "suggest_reminder": "Klijent cesto ne dolaazi — predlozi podsetnik.",
+        "alert_client": "Klijent često otkazuje — razmotri razgovor.",
+        "suggest_reminder": "Klijent često ne dolazi — predloži podsetnik.",
         "escalate": "Klijent ima ozbiljan obrazac otkazivanja — poslato dalje.",
     }
     return [
@@ -44,7 +44,7 @@ def check_owner_rules(owner: dict) -> list[dict]:
             {
                 "action": "alert",
                 "severity": "warning",
-                "message": "Nemas usluga — dodaj ih preko menija.",
+                "message": "Nemaš usluga — dodaj ih preko menija.",
             }
         )
     if owner.get("employee_count", 0) == 0:
@@ -52,7 +52,7 @@ def check_owner_rules(owner: dict) -> list[dict]:
             {
                 "action": "alert",
                 "severity": "info",
-                "message": "Nemas zaposlenih — dodaj zaposlene.",
+                "message": "Nemaš zaposlenih — dodaj zaposlene.",
             }
         )
     if not owner.get("business_name"):
@@ -60,7 +60,7 @@ def check_owner_rules(owner: dict) -> list[dict]:
             {
                 "action": "alert",
                 "severity": "info",
-                "message": "Postavi ime biznisa u podesavanjima.",
+                "message": "Postavi ime biznisa u podešavanjima.",
             }
         )
     return results
@@ -73,7 +73,7 @@ def check_booking_level(upcoming: dict) -> list[dict]:
             {
                 "action": "alert",
                 "severity": "warning",
-                "message": "Danas nemas nijedan termin.",
+                "message": "Danas nemaš nijedan termin.",
             }
         )
     if upcoming.get("tomorrow", 0) == 0:
@@ -81,7 +81,7 @@ def check_booking_level(upcoming: dict) -> list[dict]:
             {
                 "action": "alert",
                 "severity": "info",
-                "message": "Sutra nemas nijedan termin.",
+                "message": "Sutra nemaš nijedan termin.",
             }
         )
     return results
