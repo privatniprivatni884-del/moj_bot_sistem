@@ -5,6 +5,7 @@ import logging
 
 from sqlalchemy import select
 
+from src.config import DatabaseConfig
 from src.crews.father import rules
 from src.crews.father.client_crew import analyze_clients
 from src.crews.father.config import father_ai_enabled
@@ -25,7 +26,7 @@ from src.crews.models import ClientInsight, EscalationRequest, MentorInsight
 from src.database import get_sessionmaker
 from src.models.father import BotRegistry
 from src.security import decrypt_token
-from src.services.telegram_sender import recent_insight_sent, send_telegram
+from src.services.telegram_sender import send_telegram
 
 logger = logging.getLogger(__name__)
 
@@ -33,14 +34,10 @@ CHECK_INTERVAL = 60
 MAX_PER_CYCLE = 10
 ANALYZE_WINDOW_MINUTES = 15
 CLIENT_LIMIT_PER_BOT = 20
-ANTI_SPAM_HOURS = {"warning": 6, "critical": 24, "info": 24}
 
 
-async def _notify_owner(db_cfg, bot_id: str, result: dict) -> None:
+async def _notify_owner(db_cfg: DatabaseConfig, bot_id: str, result: dict) -> None:
     try:
-        hours = ANTI_SPAM_HOURS.get(result.get("severity", "info"), 24)
-        if await recent_insight_sent(db_cfg, bot_id, result["action"], hours):
-            return
         owner = await get_owner_data(db_cfg, bot_id)
         if not owner or not owner.get("telegram_id"):
             return
@@ -105,7 +102,7 @@ async def ai_monitor_loop(app) -> None:
                         for res in rules.check_owner_rules(owner):
                             if res["action"] == "escalate":
                                 req = EscalationRequest(
-                                    source_bot_id=bot_id,
+                                    source_bot_id=str(owner.get("bot_id", "")),
                                     reason=res["message"],
                                     severity=res["severity"],
                                 )
@@ -116,8 +113,11 @@ async def ai_monitor_loop(app) -> None:
                                     message=res["message"],
                                     severity=res["severity"],
                                 )
-                                await save_insight_dedupe(db_cfg, bot_id, insight)
-                                await _notify_owner(db_cfg, bot_id, res)
+                                inserted = await save_insight_dedupe(
+                                    db_cfg, bot_id, insight
+                                )
+                                if inserted:
+                                    await _notify_owner(db_cfg, bot_id, res)
                     clients = await get_client_candidates(db_cfg, bot_id)
                     for client in clients[:CLIENT_LIMIT_PER_BOT]:
                         for res in rules.check_client_rules(client):
@@ -135,8 +135,9 @@ async def ai_monitor_loop(app) -> None:
                             message=res["message"],
                             severity=res["severity"],
                         )
-                        await save_insight_dedupe(db_cfg, bot_id, insight)
-                        await _notify_owner(db_cfg, bot_id, res)
+                        inserted = await save_insight_dedupe(db_cfg, bot_id, insight)
+                        if inserted:
+                            await _notify_owner(db_cfg, bot_id, res)
 
                 await mark_events_processed(db_cfg, bot_id)
                 await update_analyzed_at(db_cfg, bot_id)

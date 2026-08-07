@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import ExitStack
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -45,6 +45,20 @@ def _session_cm(bot):
     result.scalar_one_or_none.return_value = bot
     session = MagicMock()
     session.execute = AsyncMock(return_value=result)
+    cm = AsyncMock()
+    cm.__aenter__.return_value = session
+    cm.__aexit__.return_value = False
+    factory = MagicMock()
+    factory.return_value = cm
+    return factory
+
+
+def _dedupe_session_cm(existing_row):
+    result = MagicMock()
+    result.scalars.return_value.first.return_value = existing_row
+    session = MagicMock()
+    session.execute = AsyncMock(return_value=result)
+    session.commit = AsyncMock()
     cm = AsyncMock()
     cm.__aenter__.return_value = session
     cm.__aexit__.return_value = False
@@ -340,9 +354,7 @@ async def test_notify_owner_sends_telegram():
     bot = MagicMock()
     bot.token_encrypted = "cipher"
     send = AsyncMock()
-    recent = AsyncMock(return_value=False)
     with (
-        patch("src.crews.father.monitor.recent_insight_sent", recent),
         patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
         patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(bot))),
         patch("src.crews.father.monitor.decrypt_token", return_value="decoded-token"),
@@ -354,25 +366,12 @@ async def test_notify_owner_sends_telegram():
             {"action": "alert", "severity": "warning", "message": "Upozorenje"},
         )
     send.assert_awaited_once_with("decoded-token", 12345, "Upozorenje")
-    recent.assert_awaited_once_with(ANY, "frizer-e276ed25", "alert", 6)
-
-
-@pytest.mark.asyncio
-async def test_notify_owner_skips_recent_sent():
-    send = AsyncMock()
-    with (
-        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=True)),
-        patch("src.crews.father.monitor.send_telegram", send),
-    ):
-        await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "warning", "message": "M"})
-    send.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_notify_owner_skips_without_owner():
     send = AsyncMock()
     with (
-        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
         patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value=None)),
         patch("src.crews.father.monitor.send_telegram", send),
     ):
@@ -384,7 +383,6 @@ async def test_notify_owner_skips_without_owner():
 async def test_notify_owner_skips_without_telegram_id():
     send = AsyncMock()
     with (
-        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
         patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": None})),
         patch("src.crews.father.monitor.send_telegram", send),
     ):
@@ -396,7 +394,6 @@ async def test_notify_owner_skips_without_telegram_id():
 async def test_notify_owner_skips_without_bot():
     send = AsyncMock()
     with (
-        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
         patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
         patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(None))),
         patch("src.crews.father.monitor.send_telegram", send),
@@ -411,11 +408,83 @@ async def test_notify_owner_handles_decrypt_failure():
     bot.token_encrypted = "cipher"
     send = AsyncMock()
     with (
-        patch("src.crews.father.monitor.recent_insight_sent", AsyncMock(return_value=False)),
         patch("src.crews.father.monitor.get_owner_data", AsyncMock(return_value={"telegram_id": 12345})),
         patch("src.crews.father.monitor.get_sessionmaker", MagicMock(return_value=_session_cm(bot))),
         patch("src.crews.father.monitor.decrypt_token", side_effect=RuntimeError("boom")),
         patch("src.crews.father.monitor.send_telegram", send),
     ):
         await _notify_owner(MagicMock(), "frizer-e276ed25", {"action": "alert", "severity": "info", "message": "M"})
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_heuristic_notifies_on_new_insight():
+    app = {"db_cfg": MagicMock()}
+    bot = MagicMock()
+    bot.token_encrypted = "cipher"
+    send = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "telegram_id": 12345}
+        },
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {"return_value": {}},
+        "src.crews.father.monitor.rules.check_owner_rules": {
+            "return_value": [{"action": "alert", "severity": "warning", "message": "Upozorenje"}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.db.get_sessionmaker": {
+            "return_value": _dedupe_session_cm(None)
+        },
+        "src.crews.father.monitor.get_sessionmaker": {"return_value": _session_cm(bot)},
+        "src.crews.father.monitor.decrypt_token": {"return_value": "tok"},
+        "src.crews.father.monitor.send_telegram": {"new": send},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
+    send.assert_awaited_once_with("tok", 12345, "Upozorenje")
+
+
+@pytest.mark.asyncio
+async def test_heuristic_skips_notify_on_existing_open_insight():
+    app = {"db_cfg": MagicMock()}
+    bot = MagicMock()
+    bot.token_encrypted = "cipher"
+    send = AsyncMock()
+    existing = MagicMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "telegram_id": 12345}
+        },
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {"return_value": {}},
+        "src.crews.father.monitor.rules.check_owner_rules": {
+            "return_value": [{"action": "alert", "severity": "warning", "message": "Upozorenje"}]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.db.get_sessionmaker": {
+            "return_value": _dedupe_session_cm(existing)
+        },
+        "src.crews.father.monitor.get_sessionmaker": {"return_value": _session_cm(bot)},
+        "src.crews.father.monitor.decrypt_token": {"return_value": "tok"},
+        "src.crews.father.monitor.send_telegram": {"new": send},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
     send.assert_not_called()
