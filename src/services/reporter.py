@@ -33,6 +33,13 @@ logger = logging.getLogger(__name__)
 REPORT_HOUR = 22  # 22:00
 
 
+async def _send_owner_message(bot, chat_id: int, text: str) -> None:
+    try:
+        await bot.send_message(chat_id=chat_id, text=text)
+    except Exception:
+        logger.exception("Failed to send daily report to owner")
+
+
 async def daily_report_loop(app: Application) -> None:
     while True:
         now = now_aware()
@@ -43,31 +50,38 @@ async def daily_report_loop(app: Application) -> None:
         logger.info("Next daily report at %s (in %d seconds)", target.isoformat(), wait)
         await asyncio.sleep(wait)
 
+        owner_id = app.bot_data.get("_owner_id")
+        if not owner_id:
+            logger.warning("No owner_id set, skipping daily report")
+            continue
+
         try:
-            owner_id = app.bot_data.get("_owner_id")
-            if not owner_id:
-                logger.warning("No owner_id set, skipping daily report")
-                continue
             result = await generate_daily_report(
                 app.bot_data["_sessionmaker"],
                 app.bot_data.get("_owner_db_id"),
                 cfg=load_config(app.bot_data.get("_bot_id", "config")),
             )
-            if isinstance(result, str):
-                await app.bot.send_message(chat_id=owner_id, text=result)
-            else:
-                await app.bot.send_message(chat_id=owner_id, text=result.text)
-                from src.services.registry_client import send_report_to_father
-
-                await send_report_to_father(
-                    app.bot_data.get("_bot_id", "config"),
-                    result.total_appointments,
-                    result.new_clients,
-                    result.revenue,
-                    result.no_shows,
-                )
         except Exception:
             logger.exception("Daily report failed")
+            continue
+
+        if isinstance(result, str):
+            await _send_owner_message(app.bot, owner_id, result)
+            continue
+
+        await _send_owner_message(app.bot, owner_id, result.text)
+        try:
+            from src.services.registry_client import send_report_to_father
+
+            await send_report_to_father(
+                app.bot_data.get("_bot_id", "config"),
+                result.total_appointments,
+                result.new_clients,
+                result.revenue,
+                result.no_shows,
+            )
+        except Exception:
+            logger.exception("Failed to send report to father")
 
 
 async def generate_daily_report(
