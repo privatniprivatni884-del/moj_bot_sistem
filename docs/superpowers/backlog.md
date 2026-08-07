@@ -236,6 +236,9 @@ pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E + ostatak Faze D).
 - **Fix (dva dela):** (a) preći `FakeLLM.generate` na `AsyncGroq` i `await`-ovati u
   `analyze_owner`/`analyze_clients`; (b) odluka o modelu/tieru (dev tier 100k limit ne
   pokriva svakodnevne analize).
+- **Status:** LLM analiza rezervisana preko `FATHER_AI_ENABLED` (default `false`).
+  Heurističke provere rade u međuvremenu (vidi design `2026-08-07-heuristic-monitor-loop-design.md`).
+  Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
 
 **B3. Child — DNS flaping + father ga smatra "tihim" — SREDNJI (ops)**
 - 18× `NetworkError`/16× `ConnectError` (`Temporary failure in name resolution`), 07.08.
