@@ -137,6 +137,124 @@
 
 ---
 
+## Faza D — Hibridna komunikacija (nastavak)
+
+### 7. Client metrics u mesečni izveštaj
+**Opis:** Integrisati per-bot metriku iz `GET /api/client-metrics` (`clients_with_bookings`, `clients_with_cancellations`, `cancellation_rate`) u `MonthlyReport`/_format_report — vlasnik dobija i broj klijenata sa zakazanim i otkazanim uslugama u Telegram izveštaju.
+
+### 8. Dnevni pregled pitanja (deo spec-a Faza D §9.4)
+**Opis:** Dnevni pregled eskaliranih pitanja klijenata (`client_question`/`question_answered` event-i iz Faze C) agregiran po botu, u uniformnom parsabilnom formatu kao `/api/client-metrics`.
+
+### 9. Client_visit metrika (spec Faza D §9.4)
+**Opis:** `client_visit` metrika iz spec-a — broj poseta klijenata po botu, agregacija + izveštaj.
+
+
+---
+
+## Produkcijska spremnost — analiza i priprema za dizajn (2026-08-06)
+
+> Zabeleženo nakon provere stvarnog stanja sistema (ne nagađanja). Sve stavke ispod su
+> verifikovane u kodu/okruženju. Za svaku: **zadatak je da se dizajnira i reši pre
+> širenja na više botova.** Trenutni status: sistem radi za jedan pilot bot.
+
+### Trenutno stanje (potvrđeno)
+- **Radi uživo na ovoj mašini:** father (port 8001), godfather (port 8002), jedan child bot
+  (`frizer-e276ed25`). DB: PostgreSQL 16 u kontejneru, `restart: always`, nightly backup
+  (rotacija 14), restore skripta.
+- **Testovi:** 1698 zelenih, coverage 93.5%, ruff čist, house-rules PASS=6, health-score gate,
+  pre-commit. Load-test baseline 1000 botova (Faza B).
+
+### Nalazi (po prioritetu)
+
+**P1 — blokeri za širenje na više botova:**
+1. **Schema migracije = dva konkurentna mehanizma (najveći rizik).**
+   - Alembic ima 7 migracija, ali su **stale** — npr. `child_bot_questions` migracija
+     (`a1b2c3d4e5f6`) nema 8 kolona koje je Faza C dodala modelu
+     (client_telegram_id, client_name, normalized_text, context_text, member_json,
+     reply_mode, reply_expires_at, answered_to_client_at, reminded_at).
+   - Pravi mehanizam u runtime-u je `create_all` + guarded `ALTER TABLE ADD COLUMN`
+     (`src/bot/child/startup.py:23-47`, `src/bot/father.py:67-91`).
+   - Na **svežem** deploymentu `alembic upgrade head` ne bi napravio te kolone; sistem se
+     trenutno oslanja na self-heal ALTER-om pri startu.
+   - **Zadatak:** jedan izvor istine za šemu + test "sveža instalacija" (prazna DB → migracija → suite zelen).
+
+2. **Father i godfather nisu pod systemd-om.**
+   - Pokrenuti kao manuelni background procesi (`python -m src.bot.godfather`,
+     `python -c from src.bot.father import main`); `systemctl --user is-active` ih ne vidi.
+   - Child ima template `scripts/systemd/child-bot@.service`; father/godfather nemaju.
+   - **Zadatak:** systemd unit-i za sva tri nivoa + restart-on-crash + enable na boot.
+
+3. **Nema CI.**
+   - Postoji samo pre-commit + ručni skriptovi (`scripts/check_house_rules.sh`, `benchmark.sh`).
+   - **Zadatak:** CI koji na push pokreće suite + coverage ≥90 + house-rules gate.
+
+**P2 — pouzdanost u stvarnom okruženju:**
+4. **Monitoring/alerting** — `check_system.sh` je ručni; nema obaveštenja kad father/godfather padnu.
+   Zadatak: uptime alerting + log agregacija.
+5. **TLS/reverse proxy** — sve na `127.0.0.1` (Tailscale pomenut u setup-system.sh); nema
+   nginx/caddy config-a za javni web UI (8002).
+6. **Ops dokumentacija** — runbook, checklist za novi bot na produkciji, procedura restore-a.
+
+**P3 — feature (takođe u backlog-u):**
+7. **Faza E — konsolidacija** (spec §9.5): uklanjanje starog stacka/mrtvog koda (npr. ClientCrew),
+   auth verifikacija na svim rutama uklj. godfather.
+8. **Nedovršena Faza D**: dnevni pregled pitanja, client metrics u mesečni izveštaj,
+   `client_visit` metrika (stavke 7–9 gore).
+
+### Preporučen redosled
+1. P1-1 migracije (jedini tihi rizik — ne primećuje se dok se ne deploy-a na novu mašinu)
+2. P1-2 systemd za sva tri nivoa
+3. P1-3 CI
+pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E + ostatak Faze D).
+
+
+---
+
+## Uživo dijagnoza 2026-08-07 — greške otkrivene praćenjem botova
+
+> Sve stavke su potvrđene iz stvarnih logova i procesa (ne pretpostavke). Videti plan
+> `docs/superpowers/plans/2026-08-07-bot-stabilnost-fixovi.md`.
+
+### Otkrivene greške
+
+**B1. Godfather — weekly review se nikad ne izvrši (SQL tip greška) — KRITIČNO — ✅ URAĐENO (commit `8321f87`)**
+- `src/crews/godfather/db.py:82-83` (`has_weekly_review_run_this_week`): `strftime()` vraća
+  string pa upit postaje `timestamptz >= varchar` → `UndefinedFunctionError`/`ProgrammingError`.
+- Isti latentni bug na `db.py:95` (`get_decisions_for_weekly_review`, `strftime("%Y-%m-%d")`).
+- 43× `Godfather AI loop failed` u logu (05.08. 11:10 → 07.08. 13:44), ~1×/sat. Greška se
+  hvata u petlji, proces ne pada, ali weekly review funkcionalno slomljen.
+- **Fix:** umesto `strftime()` proslediti `datetime` objekat; isto na obe lokacije.
+- **Status:** fiksirano u `8321f87` — obe funkcije koriste `datetime.now(timezone.utc).replace(...)`.
+  Test `test_weekly_review_uses_datetime_not_string` + ceo suite zelen (1699 passed).
+
+**B2. Father — Groq rate limit iscrpljen + sync klijent zamrzava HTTP server — VISOK**
+- 5.867× `RateLimitError 429` (TPD limit 100k tokena/dan potrošen od starta, `Used 99988/100000`).
+- `src/crews/father/config.py:16-35` (`FakeLLM.generate`) koristi sync `Groq` klijent sa
+  retry `time.sleep(58)` u async event loop-u → zamrzava aiohttp server ~1 min po retry-ju.
+- Već postoji `AsyncGroq` u `src/father/groq_client.py:6` — novi kod u `src/crews/father/`
+  ga ne koristi.
+- **Fix (dva dela):** (a) preći `FakeLLM.generate` na `AsyncGroq` i `await`-ovati u
+  `analyze_owner`/`analyze_clients`; (b) odluka o modelu/tieru (dev tier 100k limit ne
+  pokriva svakodnevne analize).
+
+**B3. Child — DNS flaping + father ga smatra "tihim" — SREDNJI (ops)**
+- 18× `NetworkError`/16× `ConnectError` (`Temporary failure in name resolution`), 07.08.
+  06:33–11:10, plus ranije 06.08. 12:29. Obara polling, reminders i daily report.
+- Posledica: father smatra child "tihim" (14× `Silent bot` upozorenje), daily report ne
+  stiže od 05.08. 20:00 UTC.
+- 2× `Conflict` (05.08. i 06.08.) — moguće je postojao drugi instance istog tokena.
+- **Fix (ops, ne kod):** proveriti sistemski DNS/resolver; uveriti se da je samo jedan
+  process po tokenu; restart bota.
+
+### Povezano (otkriveno pri dijagnozi)
+- Child/father/godfather pokrenuti **ručno** (background procesi), NISU pod systemd-om —
+  poklapa se sa postojećom P1-2 stavkom (systemd za sva tri nivoa).
+- `/tmp/bot_*.log` se ne rotiraju (child log je 1.3 GB — 5.2M error linija iz ranije
+  inkarnacije).
+
+
+---
+
 ## Napomene
 
 - **Godfather status je pogrešno prikazan u context.md:** piše samo "PostgreSQL modeli", a zapravo ima kompletan HTTP API sa auth-om, rutama i servisima (~40% gotov).
