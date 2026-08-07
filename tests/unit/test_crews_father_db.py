@@ -14,11 +14,13 @@ from src.crews.father.db import (
     get_owner_data,
     get_owners_with_changes,
     get_pending_decisions,
+    get_upcoming_appointments,
     log_decision_event,
     mark_events_processed,
     save_decision,
     save_escalation,
     save_insight,
+    save_insight_dedupe,
     should_analyze,
     update_analyzed_at,
 )
@@ -55,6 +57,146 @@ async def test_save_escalation():
 
     session.add.assert_called_once()
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_get_upcoming_appointments_returns_counts():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    engine = MagicMock()
+    engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    today = datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc).date()
+    result = MagicMock()
+    result.all.return_value = [(today, 2), (today + timedelta(days=1), 3)]
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.father.db.get_engine", return_value=engine),
+        patch(
+            "src.crews.father.db.now_aware",
+            return_value=datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc),
+        ),
+    ):
+        counts = await get_upcoming_appointments(db_cfg, "frizer-e276ed25")
+
+    assert counts == {"2026-08-07": 2, "2026-08-08": 3}
+    assert "frizer_e276ed25.appointments" in str(session.execute.call_args[0][0])
+
+
+@pytest.mark.asyncio
+async def test_get_upcoming_appointments_defaults_to_zero():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    engine = MagicMock()
+    engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.all.return_value = []
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.father.db.get_engine", return_value=engine),
+        patch(
+            "src.crews.father.db.now_aware",
+            return_value=datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc),
+        ),
+    ):
+        counts = await get_upcoming_appointments(db_cfg, "frizer-e276ed25")
+
+    assert counts == {"2026-08-07": 0, "2026-08-08": 0}
+
+
+@pytest.mark.asyncio
+async def test_get_upcoming_appointments_uses_timezone():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    engine = MagicMock()
+    engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.all.return_value = []
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.father.db.get_engine", return_value=engine),
+        patch(
+            "src.crews.father.db.now_aware",
+            return_value=datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc),
+        ) as mock_now,
+    ):
+        await get_upcoming_appointments(db_cfg, "frizer-e276ed25", tz="Europe/Belgrade")
+
+    mock_now.assert_called_once_with("Europe/Belgrade")
+
+
+@pytest.mark.asyncio
+async def test_save_insight_dedupe_inserts_new_when_none_open():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    insight = MentorInsight(action="ask_owner", message="Test poruka")
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = None
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        inserted = await save_insight_dedupe(db_cfg, "test-bot", insight)
+
+    assert inserted is True
+    session.add.assert_called_once()
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_save_insight_dedupe_refreshes_existing_open():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    insight = MentorInsight(action="ask_owner", message="Test poruka")
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    existing = MagicMock()
+    existing.updated_at = None
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = existing
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        inserted = await save_insight_dedupe(db_cfg, "test-bot", insight)
+
+    assert inserted is False
+    session.add.assert_not_called()
+    assert existing.updated_at is not None
+    session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_save_insight_dedupe_inserts_when_existing_dismissed():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    insight = MentorInsight(action="ask_owner", message="Test poruka")
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = None
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        inserted = await save_insight_dedupe(db_cfg, "test-bot", insight)
+
+    assert inserted is True
+    select_stmt = session.execute.call_args[0][0]
+    sql = str(select_stmt)
+    assert "f_ai_insights" in sql
+    assert "dismissed_at IS NULL" in sql
+    assert "insight_type" in sql
 
 
 @pytest.mark.asyncio

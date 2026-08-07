@@ -10,6 +10,65 @@ from src.config import DatabaseConfig
 from src.crews.models import ClientInsight, EscalationRequest, MentorInsight
 from src.database import get_engine, get_sessionmaker
 from src.models.father import AiDecision, AiDecisionLog, AiInsight, BotEvent, BotRegistry
+from src.services.timezone import now_aware
+
+
+async def get_upcoming_appointments(
+    db_cfg: DatabaseConfig, bot_id: str, days: int = 2, tz: str = "Europe/Belgrade"
+) -> dict:
+    sm = get_sessionmaker(db_cfg)
+    preparer = get_engine(db_cfg).dialect.identifier_preparer
+    q = preparer.quote_schema(bot_id.replace("-", "_"))
+    today = now_aware(tz).date()
+    dates = [today + timedelta(days=i) for i in range(days)]
+    params = {f"d{i}": d for i, d in enumerate(dates)}
+    in_clause = ", ".join(f":d{i}" for i in range(len(dates)))
+    async with sm() as session:
+        result = await session.execute(
+            sa_text(
+                f"""
+                SELECT a.appointment_date, COUNT(*)
+                FROM {q}.appointments a
+                WHERE a.status = 'confirmed'
+                  AND a.appointment_date IN ({in_clause})
+                GROUP BY a.appointment_date
+                """
+            ).bindparams(**params)
+        )
+        rows = dict(result.all())
+    return {str(d): int(rows.get(d, 0)) for d in dates}
+
+
+async def save_insight_dedupe(
+    db_cfg: DatabaseConfig,
+    bot_id: str,
+    insight: MentorInsight | ClientInsight,
+) -> bool:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        existing = await session.execute(
+            select(AiInsight).where(
+                AiInsight.bot_id == bot_id,
+                AiInsight.insight_type == insight.action,
+                AiInsight.dismissed_at.is_(None),
+            )
+        )
+        row = existing.scalar_one_or_none()
+        if row:
+            row.updated_at = datetime.now(timezone.utc)
+            await session.commit()
+            return False
+        record = AiInsight(
+            bot_id=bot_id,
+            insight_type=insight.action,
+            severity=insight.severity,
+            title=insight.action,
+            message=insight.message,
+            action_required=insight.action not in ("nothing",),
+        )
+        session.add(record)
+        await session.commit()
+        return True
 
 
 async def save_insight(
