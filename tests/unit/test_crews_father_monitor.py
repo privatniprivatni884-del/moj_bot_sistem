@@ -5,10 +5,13 @@ from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.crews.father.config import father_ai_enabled
 from src.crews.father.monitor import _notify_owner, ai_monitor_loop
 from src.crews.models import ClientInsight, MentorInsight
+from src.models.father import AiInsight
 
 
 def test_father_ai_enabled_default_false():
@@ -45,20 +48,6 @@ def _session_cm(bot):
     result.scalar_one_or_none.return_value = bot
     session = MagicMock()
     session.execute = AsyncMock(return_value=result)
-    cm = AsyncMock()
-    cm.__aenter__.return_value = session
-    cm.__aexit__.return_value = False
-    factory = MagicMock()
-    factory.return_value = cm
-    return factory
-
-
-def _dedupe_session_cm(existing_row):
-    result = MagicMock()
-    result.scalars.return_value.first.return_value = existing_row
-    session = MagicMock()
-    session.execute = AsyncMock(return_value=result)
-    session.commit = AsyncMock()
     cm = AsyncMock()
     cm.__aenter__.return_value = session
     cm.__aexit__.return_value = False
@@ -418,7 +407,9 @@ async def test_notify_owner_handles_decrypt_failure():
 
 
 @pytest.mark.asyncio
-async def test_heuristic_notifies_on_new_insight():
+async def test_heuristic_notifies_on_new_insight(
+    sm: async_sessionmaker[AsyncSession],
+):
     app = {"db_cfg": MagicMock()}
     bot = MagicMock()
     bot.token_encrypted = "cipher"
@@ -439,9 +430,7 @@ async def test_heuristic_notifies_on_new_insight():
         },
         "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
         "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
-        "src.crews.father.db.get_sessionmaker": {
-            "return_value": _dedupe_session_cm(None)
-        },
+        "src.crews.father.db.get_sessionmaker": {"return_value": sm},
         "src.crews.father.monitor.get_sessionmaker": {"return_value": _session_cm(bot)},
         "src.crews.father.monitor.decrypt_token": {"return_value": "tok"},
         "src.crews.father.monitor.send_telegram": {"new": send},
@@ -451,15 +440,30 @@ async def test_heuristic_notifies_on_new_insight():
     }
     await _run_monitor(app, patches)
     send.assert_awaited_once_with("tok", 12345, "Upozorenje")
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 1
 
 
 @pytest.mark.asyncio
-async def test_heuristic_skips_notify_on_existing_open_insight():
+async def test_heuristic_skips_notify_on_existing_open_insight(
+    sm: async_sessionmaker[AsyncSession],
+):
     app = {"db_cfg": MagicMock()}
     bot = MagicMock()
     bot.token_encrypted = "cipher"
     send = AsyncMock()
-    existing = MagicMock()
+    async with sm() as s:
+        s.add(
+            AiInsight(
+                bot_id="frizer-e276ed25",
+                insight_type="alert",
+                severity="warning",
+                title="alert",
+                message="Upozorenje",
+            )
+        )
+        await s.commit()
     patches = {
         "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
         "src.crews.father.monitor.get_bots_with_pending_events": {
@@ -476,9 +480,7 @@ async def test_heuristic_skips_notify_on_existing_open_insight():
         },
         "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
         "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
-        "src.crews.father.db.get_sessionmaker": {
-            "return_value": _dedupe_session_cm(existing)
-        },
+        "src.crews.father.db.get_sessionmaker": {"return_value": sm},
         "src.crews.father.monitor.get_sessionmaker": {"return_value": _session_cm(bot)},
         "src.crews.father.monitor.decrypt_token": {"return_value": "tok"},
         "src.crews.father.monitor.send_telegram": {"new": send},
@@ -488,3 +490,47 @@ async def test_heuristic_skips_notify_on_existing_open_insight():
     }
     await _run_monitor(app, patches)
     send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_heuristic_notifies_both_distinct_alert_messages(
+    sm: async_sessionmaker[AsyncSession],
+):
+    app = {"db_cfg": MagicMock()}
+    bot = MagicMock()
+    bot.token_encrypted = "cipher"
+    send = AsyncMock()
+    patches = {
+        "src.crews.father.monitor.father_ai_enabled": {"return_value": False},
+        "src.crews.father.monitor.get_bots_with_pending_events": {
+            "return_value": ["frizer-e276ed25"]
+        },
+        "src.crews.father.monitor.should_analyze": {"return_value": True},
+        "src.crews.father.monitor.get_owner_data": {
+            "return_value": {"bot_id": "frizer-e276ed25", "telegram_id": 12345}
+        },
+        "src.crews.father.monitor.get_client_candidates": {"return_value": []},
+        "src.crews.father.monitor.get_upcoming_appointments": {"return_value": {}},
+        "src.crews.father.monitor.rules.check_owner_rules": {
+            "return_value": [
+                {"action": "alert", "severity": "warning", "message": "Nemas usluga"},
+                {"action": "alert", "severity": "warning", "message": "Nemas zaposlenih"},
+            ]
+        },
+        "src.crews.father.monitor.rules.check_client_rules": {"return_value": []},
+        "src.crews.father.monitor.rules.check_booking_level": {"return_value": []},
+        "src.crews.father.db.get_sessionmaker": {"return_value": sm},
+        "src.crews.father.monitor.get_sessionmaker": {"return_value": _session_cm(bot)},
+        "src.crews.father.monitor.decrypt_token": {"return_value": "tok"},
+        "src.crews.father.monitor.send_telegram": {"new": send},
+        "src.crews.father.monitor.mark_events_processed": {"new": AsyncMock()},
+        "src.crews.father.monitor.update_analyzed_at": {"new": AsyncMock()},
+        "src.crews.father.monitor.EscalationManager": {"return_value": MagicMock()},
+    }
+    await _run_monitor(app, patches)
+    assert send.await_count == 2
+    sent_messages = [call.args[2] for call in send.await_args_list]
+    assert set(sent_messages) == {"Nemas usluga", "Nemas zaposlenih"}
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 2

@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
 from src.crews.father.db import (
@@ -25,6 +27,7 @@ from src.crews.father.db import (
     update_analyzed_at,
 )
 from src.crews.models import EscalationRequest, MentorInsight
+from src.models.father import AiInsight
 
 
 @pytest.mark.asyncio
@@ -137,66 +140,100 @@ async def test_get_upcoming_appointments_uses_timezone():
 
 
 @pytest.mark.asyncio
-async def test_save_insight_dedupe_inserts_new_when_none_open():
+async def test_save_insight_dedupe_inserts_when_none_open(sm: async_sessionmaker[AsyncSession]):
     db_cfg = MagicMock(spec=DatabaseConfig)
-    insight = MentorInsight(action="ask_owner", message="Test poruka")
-    session = AsyncMock()
-    session.__aenter__.return_value = session
-    result = MagicMock()
-    result.scalars.return_value.first.return_value = None
-    session.execute.return_value = result
-    sm = MagicMock(return_value=session)
+    insight = MentorInsight(action="alert", message="Nemas usluga", severity="warning")
 
     with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
         inserted = await save_insight_dedupe(db_cfg, "test-bot", insight)
 
     assert inserted is True
-    session.add.assert_called_once()
-    session.commit.assert_awaited_once()
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].message == "Nemas usluga"
 
 
 @pytest.mark.asyncio
-async def test_save_insight_dedupe_refreshes_existing_open():
+async def test_save_insight_dedupe_refreshes_existing_open_same_message(
+    sm: async_sessionmaker[AsyncSession],
+):
     db_cfg = MagicMock(spec=DatabaseConfig)
-    insight = MentorInsight(action="ask_owner", message="Test poruka")
-    session = AsyncMock()
-    session.__aenter__.return_value = session
-    existing = MagicMock()
-    existing.updated_at = None
-    result = MagicMock()
-    result.scalars.return_value.first.return_value = existing
-    session.execute.return_value = result
-    sm = MagicMock(return_value=session)
+    async with sm() as s:
+        s.add(
+            AiInsight(
+                bot_id="test-bot",
+                insight_type="alert",
+                severity="warning",
+                title="alert",
+                message="Nemas usluga",
+            )
+        )
+        await s.commit()
+    insight = MentorInsight(action="alert", message="Nemas usluga", severity="warning")
 
     with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
         inserted = await save_insight_dedupe(db_cfg, "test-bot", insight)
 
     assert inserted is False
-    session.add.assert_not_called()
-    assert existing.updated_at is not None
-    session.commit.assert_awaited_once()
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 1
 
 
 @pytest.mark.asyncio
-async def test_save_insight_dedupe_inserts_when_existing_dismissed():
+async def test_save_insight_dedupe_inserts_on_different_message(
+    sm: async_sessionmaker[AsyncSession],
+):
     db_cfg = MagicMock(spec=DatabaseConfig)
-    insight = MentorInsight(action="ask_owner", message="Test poruka")
-    session = AsyncMock()
-    session.__aenter__.return_value = session
-    result = MagicMock()
-    result.scalars.return_value.first.return_value = None
-    session.execute.return_value = result
-    sm = MagicMock(return_value=session)
+    async with sm() as s:
+        s.add(
+            AiInsight(
+                bot_id="test-bot",
+                insight_type="alert",
+                severity="warning",
+                title="alert",
+                message="Nemas usluga",
+            )
+        )
+        await s.commit()
+    insight = MentorInsight(action="alert", message="Nemas zaposlenih", severity="warning")
 
     with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
         inserted = await save_insight_dedupe(db_cfg, "test-bot", insight)
 
     assert inserted is True
-    select_stmt = session.execute.call_args[0][0]
-    sql = str(select_stmt)
-    assert "f_ai_insights" in sql
-    assert "dismissed_at IS NULL" in sql
-    assert "insight_type" in sql
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 2
+
+
+@pytest.mark.asyncio
+async def test_save_insight_dedupe_inserts_when_existing_dismissed(
+    sm: async_sessionmaker[AsyncSession],
+):
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    async with sm() as s:
+        s.add(
+            AiInsight(
+                bot_id="test-bot",
+                insight_type="alert",
+                severity="warning",
+                title="alert",
+                message="Nemas usluga",
+                dismissed_at=datetime.now(timezone.utc),
+            )
+        )
+        await s.commit()
+    insight = MentorInsight(action="alert", message="Nemas usluga", severity="warning")
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        inserted = await save_insight_dedupe(db_cfg, "test-bot", insight)
+
+    assert inserted is True
+    async with sm() as s:
+        rows = (await s.execute(select(AiInsight))).scalars().all()
+        assert len(rows) == 2
 
 
 @pytest.mark.asyncio

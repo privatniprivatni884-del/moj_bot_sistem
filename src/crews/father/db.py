@@ -55,6 +55,7 @@ async def save_insight_dedupe(
             .where(
                 AiInsight.bot_id == bot_id,
                 AiInsight.insight_type == insight.action,
+                AiInsight.message == insight.message,
                 AiInsight.dismissed_at.is_(None),
             )
             .limit(1)
