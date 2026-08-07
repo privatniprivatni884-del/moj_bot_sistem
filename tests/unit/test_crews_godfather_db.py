@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -83,6 +84,30 @@ async def test_save_cost_log():
 
     session.add.assert_called_once()
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_weekly_review_uses_datetime_not_string():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result_mock = MagicMock()
+    result_mock.scalar_one_or_none.return_value = None
+    session.execute.return_value = result_mock
+    sm = MagicMock(return_value=session)
+
+    with (
+        patch("src.crews.godfather.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.godfather.db.datetime", spec=datetime.datetime) as mock_dt,
+    ):
+        mock_dt.now.return_value.replace.return_value = datetime.datetime(
+            2026, 8, 7, 0, 0, tzinfo=datetime.timezone.utc
+        )
+        result = await has_weekly_review_run_this_week(db_cfg)
+
+    assert result is False
+    assert mock_dt.now.return_value.strftime.call_count == 0
+    assert mock_dt.now.return_value.replace.call_count >= 1
 
 
 @pytest.mark.asyncio

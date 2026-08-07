@@ -73,14 +73,14 @@ async def update_decision_status(
 async def has_weekly_review_run_this_week(db_cfg: DatabaseConfig) -> bool:
     from src.models.father import AiDecisionLog
 
+    week_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
             select(AiDecisionLog)
             .where(
                 AiDecisionLog.event_type == "weekly_review",
-                AiDecisionLog.created_at
-                >= datetime.now(timezone.utc).strftime("%Y-%m-%d 00:00:00+00"),
+                AiDecisionLog.created_at >= week_start,
             )
             .limit(1)
         )
@@ -88,11 +88,12 @@ async def has_weekly_review_run_this_week(db_cfg: DatabaseConfig) -> bool:
 
 
 async def get_decisions_for_weekly_review(db_cfg: DatabaseConfig) -> list[dict]:
+    week_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
             select(AiDecision)
-            .where(AiDecision.created_at >= datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+            .where(AiDecision.created_at >= week_start)
             .order_by(AiDecision.created_at.desc())
             .limit(100)
         )
