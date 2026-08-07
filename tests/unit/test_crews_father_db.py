@@ -82,7 +82,7 @@ async def test_get_upcoming_appointments_returns_counts():
     ):
         counts = await get_upcoming_appointments(db_cfg, "frizer-e276ed25")
 
-    assert counts == {"2026-08-07": 2, "2026-08-08": 3}
+    assert counts == {"today": 2, "tomorrow": 3}
     assert "frizer_e276ed25.appointments" in str(session.execute.call_args[0][0])
 
 
@@ -108,7 +108,7 @@ async def test_get_upcoming_appointments_defaults_to_zero():
     ):
         counts = await get_upcoming_appointments(db_cfg, "frizer-e276ed25")
 
-    assert counts == {"2026-08-07": 0, "2026-08-08": 0}
+    assert counts == {"today": 0, "tomorrow": 0}
 
 
 @pytest.mark.asyncio
@@ -143,7 +143,7 @@ async def test_save_insight_dedupe_inserts_new_when_none_open():
     session = AsyncMock()
     session.__aenter__.return_value = session
     result = MagicMock()
-    result.scalar_one_or_none.return_value = None
+    result.scalars.return_value.first.return_value = None
     session.execute.return_value = result
     sm = MagicMock(return_value=session)
 
@@ -164,7 +164,7 @@ async def test_save_insight_dedupe_refreshes_existing_open():
     existing = MagicMock()
     existing.updated_at = None
     result = MagicMock()
-    result.scalar_one_or_none.return_value = existing
+    result.scalars.return_value.first.return_value = existing
     session.execute.return_value = result
     sm = MagicMock(return_value=session)
 
@@ -184,7 +184,7 @@ async def test_save_insight_dedupe_inserts_when_existing_dismissed():
     session = AsyncMock()
     session.__aenter__.return_value = session
     result = MagicMock()
-    result.scalar_one_or_none.return_value = None
+    result.scalars.return_value.first.return_value = None
     session.execute.return_value = result
     sm = MagicMock(return_value=session)
 

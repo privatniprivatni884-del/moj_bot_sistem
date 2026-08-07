@@ -36,7 +36,11 @@ async def get_upcoming_appointments(
             ).bindparams(**params)
         )
         rows = dict(result.all())
-    return {str(d): int(rows.get(d, 0)) for d in dates}
+    counts = {d: int(rows.get(d, 0)) for d in dates}
+    return {
+        "today": counts.get(today, 0),
+        "tomorrow": counts.get(today + timedelta(days=1), 0),
+    }
 
 
 async def save_insight_dedupe(
@@ -47,13 +51,15 @@ async def save_insight_dedupe(
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         existing = await session.execute(
-            select(AiInsight).where(
+            select(AiInsight)
+            .where(
                 AiInsight.bot_id == bot_id,
                 AiInsight.insight_type == insight.action,
                 AiInsight.dismissed_at.is_(None),
             )
+            .limit(1)
         )
-        row = existing.scalar_one_or_none()
+        row = existing.scalars().first()
         if row:
             row.updated_at = datetime.now(timezone.utc)
             await session.commit()
