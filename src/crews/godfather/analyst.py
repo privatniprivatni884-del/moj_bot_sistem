@@ -24,7 +24,7 @@ async def run_analysis(escalation: dict, cost_tracker=None) -> dict:
         summary=escalation.get("summary", ""),
     )
     try:
-        raw = llm.generate(prompt)
+        raw = await llm.generate(prompt)
         if cost_tracker and llm.last_usage:
             await cost_tracker.log_call(
                 agent_role="analyst",

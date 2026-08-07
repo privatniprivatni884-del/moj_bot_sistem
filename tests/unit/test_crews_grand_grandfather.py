@@ -23,6 +23,7 @@ async def test_weekly_review_returns_review():
         {"decision_type": "safety", "status": "rejected", "summary": "Preagresivna kampanja"},
     ]
     mock_llm = MagicMock()
+    mock_llm.generate = AsyncMock()
     mock_llm.generate.return_value = json.dumps(
         {
             "week_start": "2026-07-28",
@@ -50,6 +51,7 @@ async def test_weekly_review_with_cost_tracker():
     mock_usage.prompt_tokens = 100
     mock_usage.completion_tokens = 50
     mock_llm = MagicMock()
+    mock_llm.generate = AsyncMock()
     mock_llm.generate.return_value = json.dumps(
         {
             "week_start": "2026-07-28",

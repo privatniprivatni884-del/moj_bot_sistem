@@ -40,7 +40,7 @@ async def run_weekly_review(decisions: list[dict], cost_tracker=None) -> WeeklyR
     )
     try:
         llm = godfather_get_llm()
-        raw = llm.generate(prompt)
+        raw = await llm.generate(prompt)
         if cost_tracker and llm.last_usage:
             await cost_tracker.log_call(
                 agent_role="grand_grandfather",

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from src.crews.father.config import estimate_cost, father_get_llm
 
@@ -34,7 +36,8 @@ def test_estimate_cost_zero():
     assert estimate_cost("llama3-70b-8192", 0, 0) == 0.0
 
 
-def test_fake_llm_stores_last_usage():
+@pytest.mark.asyncio
+async def test_fake_llm_stores_last_usage():
     mock_usage = MagicMock()
     mock_usage.prompt_tokens = 50
     mock_usage.completion_tokens = 30
@@ -42,11 +45,11 @@ def test_fake_llm_stores_last_usage():
     mock_completion.choices[0].message.content = '{"ok": true}'
     mock_completion.usage = mock_usage
 
-    with patch("groq.Groq") as mock_groq:
+    with patch("groq.AsyncGroq") as mock_groq:
         mock_client = mock_groq.return_value
-        mock_client.chat.completions.create.return_value = mock_completion
+        mock_client.chat.completions.create = AsyncMock(return_value=mock_completion)
         llm = father_get_llm()
-        result = llm.generate("test prompt")
+        result = await llm.generate("test prompt")
 
     assert result == '{"ok": true}'
     assert llm.last_usage is not None

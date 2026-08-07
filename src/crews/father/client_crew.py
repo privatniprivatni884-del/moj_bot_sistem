@@ -30,7 +30,7 @@ async def analyze_clients(client_data: dict, cost_tracker=None) -> ClientInsight
         no_shows=client_data.get("no_shows", 0),
     )
     try:
-        raw = _llm.generate(prompt)
+        raw = await _llm.generate(prompt)
         if cost_tracker and _llm.last_usage:
             await cost_tracker.log_call(
                 agent_role="client_crew",

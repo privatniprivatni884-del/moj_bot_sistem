@@ -14,18 +14,18 @@ def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
 
 
 class FakeLLM:
-    """Lightweight LLM wrapper (no crewai package due to Python 3.14)."""
+    """Lightweight async LLM wrapper (no crewai package due to Python 3.14)."""
 
     def __init__(self, model: str, api_key: str | None = None):
         self.model = model
         self.api_key = api_key or ""
         self.last_usage = None
 
-    def generate(self, prompt: str) -> str:
-        from groq import Groq
+    async def generate(self, prompt: str) -> str:
+        from groq import AsyncGroq
 
-        client = Groq(api_key=self.api_key or os.environ.get("GROQ_API_KEY", ""))
-        completion = client.chat.completions.create(
+        client = AsyncGroq(api_key=self.api_key or os.environ.get("GROQ_API_KEY", ""))
+        completion = await client.chat.completions.create(
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},

@@ -16,9 +16,11 @@ async def test_analyze_clients_returns_insight():
         "no_shows": 1,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = (
-        '{"action": "alert_client", "message": "Marko ima 2 otkazivanja", '
-        '"client_name": "Marko", "severity": "warning"}'
+    mock_llm.generate = AsyncMock(
+        return_value=(
+            '{"action": "alert_client", "message": "Marko ima 2 otkazivanja", '
+            '"client_name": "Marko", "severity": "warning"}'
+        )
     )
 
     with patch("src.crews.father.client_crew.father_get_llm", return_value=mock_llm):
@@ -37,8 +39,10 @@ async def test_analyze_clients_with_cost_tracker():
         "no_shows": 1,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = (
-        '{"action": "nothing", "message": "Sve OK", "client_name": "Marko", "severity": "info"}'
+    mock_llm.generate = AsyncMock(
+        return_value=(
+            '{"action": "nothing", "message": "Sve OK", "client_name": "Marko", "severity": "info"}'
+        )
     )
     mock_llm.last_usage = MagicMock(prompt_tokens=100, completion_tokens=50)
     mock_llm.model = "llama3-70b-8192"
@@ -69,7 +73,7 @@ async def test_analyze_clients_llm_error():
         "no_shows": 1,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.side_effect = Exception("LLM down")
+    mock_llm.generate = AsyncMock(side_effect=Exception("LLM down"))
 
     with patch("src.crews.father.client_crew.father_get_llm", return_value=mock_llm):
         result = await analyze_clients(client_data)
@@ -84,8 +88,10 @@ async def test_analyze_clients_llm_error():
 async def test_analyze_clients_empty_data():
     client_data = {}
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = (
-        '{"action": "nothing", "message": "Sve OK", "client_name": "", "severity": "info"}'
+    mock_llm.generate = AsyncMock(
+        return_value=(
+            '{"action": "nothing", "message": "Sve OK", "client_name": "", "severity": "info"}'
+        )
     )
 
     with patch("src.crews.father.client_crew.father_get_llm", return_value=mock_llm):

@@ -17,7 +17,7 @@ async def test_analyze_owner_returns_insight():
         "employee_count": 0,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = '{"action": "ask_owner", "message": "Nemate usluga", "target": "owner", "severity": "warning"}'
+    mock_llm.generate = AsyncMock(return_value='{"action": "ask_owner", "message": "Nemate usluga", "target": "owner", "severity": "warning"}')
 
     with patch("src.crews.father.owner_crew.father_get_llm", return_value=mock_llm):
         result = await analyze_owner(owner_data)
@@ -35,7 +35,7 @@ async def test_analyze_owner_empty_services():
         "employee_count": 0,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = '{"action": "alert", "message": "Vlasnik nema usluga", "target": "owner", "severity": "warning"}'
+    mock_llm.generate = AsyncMock(return_value='{"action": "alert", "message": "Vlasnik nema usluga", "target": "owner", "severity": "warning"}')
 
     with patch("src.crews.father.owner_crew.father_get_llm", return_value=mock_llm):
         result = await analyze_owner(owner_data)
@@ -52,8 +52,8 @@ async def test_analyze_owner_with_cost_tracker():
         "employee_count": 3,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = (
-        '{"action": "nothing", "message": "Sve OK", "target": "owner", "severity": "info"}'
+    mock_llm.generate = AsyncMock(
+        return_value='{"action": "nothing", "message": "Sve OK", "target": "owner", "severity": "info"}'
     )
     mock_llm.last_usage = MagicMock(prompt_tokens=100, completion_tokens=50)
     mock_llm.model = "llama3-70b-8192"
@@ -84,7 +84,7 @@ async def test_analyze_owner_llm_error():
         "employee_count": 3,
     }
     mock_llm = MagicMock()
-    mock_llm.generate.side_effect = Exception("LLM down")
+    mock_llm.generate = AsyncMock(side_effect=Exception("LLM down"))
 
     with patch("src.crews.father.owner_crew.father_get_llm", return_value=mock_llm):
         result = await analyze_owner(owner_data)
@@ -98,8 +98,8 @@ async def test_analyze_owner_llm_error():
 async def test_analyze_owner_empty_data():
     owner_data = {}
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = (
-        '{"action": "nothing", "message": "Sve OK", "target": "owner", "severity": "info"}'
+    mock_llm.generate = AsyncMock(
+        return_value='{"action": "nothing", "message": "Sve OK", "target": "owner", "severity": "info"}'
     )
 
     with patch("src.crews.father.owner_crew.father_get_llm", return_value=mock_llm):

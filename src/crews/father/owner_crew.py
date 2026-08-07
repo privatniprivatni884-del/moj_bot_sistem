@@ -30,7 +30,7 @@ async def analyze_owner(owner_data: dict, cost_tracker=None) -> MentorInsight:
         employee_count=owner_data.get("employee_count", 0),
     )
     try:
-        raw = _llm.generate(prompt)
+        raw = await _llm.generate(prompt)
         if cost_tracker and _llm.last_usage:
             await cost_tracker.log_call(
                 agent_role="owner_crew",

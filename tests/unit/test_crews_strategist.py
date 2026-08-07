@@ -18,6 +18,7 @@ async def test_analyze_escalation_returns_decision():
         "risk_level": "warning",
     }
     mock_llm = MagicMock()
+    mock_llm.generate = AsyncMock()
     mock_llm.generate.return_value = json.dumps(
         {
             "decision": "approved",
@@ -48,6 +49,7 @@ async def test_analyze_escalation_with_cost_tracker():
         "risk_level": "info",
     }
     mock_llm = MagicMock()
+    mock_llm.generate = AsyncMock()
     mock_llm.generate.return_value = json.dumps(
         {
             "decision": "approved",
@@ -85,7 +87,7 @@ async def test_analyze_escalation_with_cost_tracker():
 async def test_analyze_escalation_llm_error():
     escalation = {"id": 1, "decision_type": "test", "summary": "Test", "risk_level": "info"}
     mock_llm = MagicMock()
-    mock_llm.generate.side_effect = Exception("LLM down")
+    mock_llm.generate = AsyncMock(side_effect=Exception("LLM down"))
 
     with patch("src.crews.godfather.strategist_crew.godfather_get_llm", return_value=mock_llm):
         result = await analyze_escalation(escalation)
@@ -98,7 +100,7 @@ async def test_analyze_escalation_llm_error():
 async def test_analyze_escalation_invalid_json():
     escalation = {"id": 1, "decision_type": "test", "summary": "Test", "risk_level": "info"}
     mock_llm = MagicMock()
-    mock_llm.generate.return_value = "not json"
+    mock_llm.generate = AsyncMock(return_value="not json")
 
     with patch("src.crews.godfather.strategist_crew.godfather_get_llm", return_value=mock_llm):
         result = await analyze_escalation(escalation)
@@ -110,6 +112,7 @@ async def test_analyze_escalation_invalid_json():
 async def test_analyze_escalation_rejected_decision():
     escalation = {"id": 1, "decision_type": "test", "summary": "Test", "risk_level": "info"}
     mock_llm = MagicMock()
+    mock_llm.generate = AsyncMock()
     mock_llm.generate.return_value = json.dumps(
         {
             "decision": "rejected",

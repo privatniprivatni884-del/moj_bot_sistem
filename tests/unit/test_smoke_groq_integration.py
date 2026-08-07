@@ -7,7 +7,7 @@ code path (prompt formatting, JSON parsing, fallback handling).
 from __future__ import annotations
 
 import json
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -67,7 +67,7 @@ async def test_strategist_prompt_and_parsing():
         )
         with patch("src.crews.godfather.strategist_crew.godfather_get_llm") as mock_get_llm:
             mock_llm = mock_get_llm.return_value
-            mock_llm.generate.return_value = mock_json
+            mock_llm.generate = AsyncMock(return_value=mock_json)
             decision = await analyze_escalation(escalation)
     else:
         decision = await analyze_escalation(escalation)
@@ -95,7 +95,7 @@ async def test_analyst_prompt_and_parsing():
         mock_json = json.dumps({"sentiment": "negative", "risk": "high"})
         with patch("src.crews.godfather.analyst.godfather_get_llm") as mock_get_llm:
             mock_llm = mock_get_llm.return_value
-            mock_llm.generate.return_value = mock_json
+            mock_llm.generate = AsyncMock(return_value=mock_json)
             result = await run_analysis(escalation)
     else:
         result = await run_analysis(escalation)

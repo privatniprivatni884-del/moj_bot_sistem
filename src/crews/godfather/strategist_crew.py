@@ -35,7 +35,7 @@ async def analyze_escalation(escalation: dict, cost_tracker=None) -> StrategistD
         risk_level=escalation.get("risk_level", "info"),
     )
     try:
-        raw = _llm.generate(prompt)
+        raw = await _llm.generate(prompt)
         if cost_tracker and _llm.last_usage:
             await cost_tracker.log_call(
                 agent_role="strategist",
