@@ -7,6 +7,7 @@ import pytest
 from telegram import Message, Update, User
 
 from src.config import DatabaseConfig
+from src.decorators.owner_check import require_owner
 from src.handlers.backup_cmd import cmd_backup
 from src.services.backup import _ensure_backup_dir, backup_schema, create_backup
 
@@ -64,7 +65,7 @@ def _make_update(user_id: int) -> tuple[MagicMock, MagicMock]:
 class TestCmdBackup:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999)
-        await cmd_backup(update, context)
+        await require_owner(cmd_backup)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

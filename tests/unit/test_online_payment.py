@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram import Update
 
+from src.decorators.owner_check import require_owner
 from src.handlers.online_payment import handle_online_payment_toggle
 
 
@@ -99,7 +100,7 @@ class TestOnlinePaymentToggle:
             patch("src.handlers.online_payment.load_config", return_value=mock_cfg),
             patch("src.decorators.owner_check.load_config", return_value=mock_cfg),
         ):
-            await handle_online_payment_toggle(mock_update, mock_context)
+            await require_owner(handle_online_payment_toggle)(mock_update, mock_context)
 
         mock_update.message.reply_text.assert_called_once_with(
             "Samo vlasnik mo\u017ee da koristi ovu komandu."

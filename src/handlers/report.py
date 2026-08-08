@@ -4,7 +4,6 @@ import logging
 from typing import TYPE_CHECKING
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.services.reporter import generate_daily_report
 
 if TYPE_CHECKING:
@@ -16,7 +15,6 @@ from telegram.ext import CommandHandler, ContextTypes
 logger = logging.getLogger(__name__)
 
 
-@require_owner
 async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm: async_sessionmaker | None = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")

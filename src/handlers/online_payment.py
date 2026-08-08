@@ -7,13 +7,11 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Owner
 
 logger = logging.getLogger(__name__)
 
 
-@require_owner
 async def handle_online_payment_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
 

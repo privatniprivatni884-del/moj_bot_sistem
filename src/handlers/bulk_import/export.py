@@ -8,11 +8,9 @@ from sqlalchemy import select
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from src.decorators import require_owner
 from src.models.child import Employee, EmployeeSchedule, EmployeeService, Service
 
 
-@require_owner
 async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     fmt = "csv"
     etype = "employees"

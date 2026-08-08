@@ -8,7 +8,6 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Employee, Location, Owner, Schedule, Service
 from src.services.guidance import end_guidance, start_guidance
 
@@ -269,7 +268,6 @@ async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text("Sve je podešeno! 🎉")
 
 
-@require_owner
 async def cmd_setup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     session = context.user_data.get("guidance")
     if session and session.active:

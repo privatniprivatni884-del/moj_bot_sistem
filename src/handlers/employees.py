@@ -9,7 +9,6 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Employee
 from src.services.registry_client import send_event_to_father
 
@@ -19,7 +18,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@require_owner
 async def cmd_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
@@ -111,7 +109,6 @@ async def cmd_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     await update.message.reply_text(reply)
 
 
-@require_owner
 async def cmd_remove_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if not args:
@@ -142,7 +139,6 @@ async def cmd_remove_employee(update: Update, context: ContextTypes.DEFAULT_TYPE
     await update.message.reply_text(f"Zaposleni {emp.name} je uklonjen.")
 
 
-@require_owner
 async def cmd_list_employees(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:

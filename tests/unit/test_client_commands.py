@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from telegram import Message, Update, User
 
+from src.decorators.owner_check import require_owner
 from src.handlers.client_commands import (
     cmd_client,
     cmd_client_search,
@@ -46,7 +47,7 @@ class TestCmdClient:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999, args=[])
         context.bot_data["_sessionmaker"] = None
-        await cmd_client(update, context)
+        await require_owner(cmd_client)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -73,7 +74,7 @@ class TestCmdClient:
     async def test_non_owner_with_args_rejected(self):
         update, context = _make_update(user_id=999, args=[])
         context.bot_data["_sessionmaker"] = None
-        await cmd_client(update, context)
+        await require_owner(cmd_client)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -141,7 +142,7 @@ class TestCmdMyClients:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999, args=[])
         context.bot_data["_sessionmaker"] = None
-        await cmd_my_clients(update, context)
+        await require_owner(cmd_my_clients)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -212,7 +213,7 @@ class TestCmdMarkArrival:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999, args=["42"])
         context.bot_data["_sessionmaker"] = None
-        await cmd_mark_arrival(update, context)
+        await require_owner(cmd_mark_arrival)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -332,7 +333,7 @@ class TestCmdClientSearch:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999, args=["Marko"])
         context.bot_data["_sessionmaker"] = None
-        await cmd_client_search(update, context)
+        await require_owner(cmd_client_search)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -359,7 +360,7 @@ class TestCmdClientSearch:
     async def test_non_owner_with_args_rejected(self):
         update, context = _make_update(user_id=999, args=["Marko"])
         context.bot_data["_sessionmaker"] = None
-        await cmd_client_search(update, context)
+        await require_owner(cmd_client_search)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

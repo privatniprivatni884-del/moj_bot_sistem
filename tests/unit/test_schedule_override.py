@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.decorators.owner_check import require_owner
 from src.handlers.schedule_override import (
     _handle_period_pick,
     _handle_period_reason,
@@ -83,7 +84,7 @@ class TestNonWorkingDay:
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
-            await cmd_non_working_day(update, self.ctx)
+            await require_owner(cmd_non_working_day)(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -246,7 +247,7 @@ class TestNonWorkingPeriodBranching:
         update = _make_update(owner_id=999)
         self.ctx.args = ["2030-08-15", "2030-08-17"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
-            await cmd_non_working_period(update, self.ctx)
+            await require_owner(cmd_non_working_period)(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -324,7 +325,7 @@ class TestWorkingDayBranching:
         update = _make_update(owner_id=999)
         self.ctx.args = ["2030-08-15", "10:00", "15:00"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
-            await cmd_working_day(update, self.ctx)
+            await require_owner(cmd_working_day)(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

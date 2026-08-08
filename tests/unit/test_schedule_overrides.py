@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.decorators.owner_check import require_owner
 from src.handlers.schedule_overrides import (
     _handle_override_detail,
     _handle_override_text_list,
@@ -117,7 +118,7 @@ class TestDeleteOverride:
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
         with patch("src.handlers.schedule_overrides.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
-            await cmd_delete_override(update, self.ctx)
+            await require_owner(cmd_delete_override)(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -167,7 +168,7 @@ class TestModifyDayBranching:
         update = _make_update(owner_id=999)
         self.ctx.args = ["2030-08-15", "08:00", "13:00"]
         with patch("src.handlers.schedule_overrides.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
-            await cmd_modify_day(update, self.ctx)
+            await require_owner(cmd_modify_day)(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -245,7 +246,7 @@ class TestListOverridesBranching:
     async def test_rejects_non_owner(self):
         update = _make_update(owner_id=999)
         with patch("src.handlers.schedule_overrides.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
-            await cmd_list_overrides(update, self.ctx)
+            await require_owner(cmd_list_overrides)(update, self.ctx)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

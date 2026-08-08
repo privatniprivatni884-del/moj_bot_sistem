@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CommandHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.employees import (
     add_employee_handler,
     cmd_add_employee,
@@ -85,7 +86,7 @@ def _mock_session_with_owner(owner_result=True, first_result=None, scalar_result
 class TestCmdAddEmployee:
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
-        await cmd_add_employee(mock_update, mock_context)
+        await require_owner(cmd_add_employee)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -299,7 +300,7 @@ class TestCmdAddEmployee:
 class TestCmdRemoveEmployee:
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
-        await cmd_remove_employee(mock_update, mock_context)
+        await require_owner(cmd_remove_employee)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -368,7 +369,7 @@ class TestCmdRemoveEmployee:
 class TestCmdListEmployees:
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
-        await cmd_list_employees(mock_update, mock_context)
+        await require_owner(cmd_list_employees)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -455,12 +456,11 @@ class TestLinkEmployeeServices:
         ctx.user_data = {}
         return ctx
 
-    @patch("src.handlers.employee_services.load_config")
-    async def test_rejects_non_owner(self, mock_load, mock_update, mock_context):
+    async def test_rejects_non_owner(self, mock_update, mock_context):
         from src.handlers.employee_services import cmd_link_services
 
         mock_update.effective_user.id = 999
-        await cmd_link_services(mock_update, mock_context)
+        await require_owner(cmd_link_services)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -622,7 +622,7 @@ class TestCmdAddEmployeeService:
 
         mock_owner.return_value.bot.owner_id = 8855637769
         mock_update.effective_user.id = 999
-        await cmd_add_employee_service(mock_update, mock_context)
+        await require_owner(cmd_add_employee_service)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

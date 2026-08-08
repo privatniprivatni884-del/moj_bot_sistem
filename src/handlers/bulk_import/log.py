@@ -4,11 +4,9 @@ from sqlalchemy import select
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from src.decorators import require_owner
 from src.models.child import ImportLog
 
 
-@require_owner
 async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -55,7 +53,6 @@ async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await update.message.reply_text("\n".join(lines))
 
 
-@require_owner
 async def cmd_undo_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         await update.message.reply_text("Koristi: /ponisti_import <id_importa>")

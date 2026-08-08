@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.handlers.calendar import start_calendar
 from src.handlers.schedule_overrides import (
     delete_override_handler,
@@ -68,7 +67,6 @@ async def _notify_clients_about_period(
     return notified
 
 
-@require_owner
 async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         context.user_data["calendar_action"] = "non_working_day"
@@ -171,7 +169,6 @@ async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TY
     await query.edit_message_text(f"📅 {d.strftime('%d.%m.%Y')} označen kao neradni dan.")
 
 
-@require_owner
 async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         context.user_data["calendar_action"] = "non_working_period"
@@ -242,7 +239,6 @@ async def _handle_period_pick(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
 
 
-@require_owner
 async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         context.user_data["calendar_action"] = "working_day"

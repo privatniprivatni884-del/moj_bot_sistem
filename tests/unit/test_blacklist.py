@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CommandHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.blacklist import (
     block_handler,
     cmd_block,
@@ -83,7 +84,7 @@ class TestCmdBlock:
     async def test_not_owner(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_block(mock_update, mock_context)
+        await require_owner(cmd_block)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -160,7 +161,7 @@ class TestCmdUnblock:
     async def test_not_owner(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_unblock(mock_update, mock_context)
+        await require_owner(cmd_unblock)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -220,7 +221,7 @@ class TestCmdListBlocked:
     async def test_not_owner(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_list_blocked(mock_update, mock_context)
+        await require_owner(cmd_list_blocked)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

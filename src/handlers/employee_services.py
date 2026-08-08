@@ -8,7 +8,6 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Employee, EmployeeService, Owner, Service
 
 if TYPE_CHECKING:
@@ -17,7 +16,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@require_owner
 async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) != 2:
@@ -93,7 +91,6 @@ cmd_add_employee_service_handler = CommandHandler(
 )
 
 
-@require_owner
 async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     owner_tg_id = update.effective_user.id
 

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
-from src.decorators import require_owner
 from src.handlers.bulk_import.core import _format_errors, _get_owner_db_id, _get_owner_id
 from src.models.child import ImportAppointmentLog
 from src.services.importer_appointments import (
@@ -24,7 +23,6 @@ if TYPE_CHECKING:
 logger = __import__("logging").getLogger(__name__)
 
 
-@require_owner
 async def cmd_import_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     keyboard = [
         [InlineKeyboardButton("CSV Template", callback_data="import_appointment_template_csv")],
@@ -253,7 +251,6 @@ async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.edit_message_text("Greska pri importu termina. Pokusaj ponovo.")
 
 
-@require_owner
 async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -299,7 +296,6 @@ async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAU
     await update.message.reply_text("\n".join(lines))
 
 
-@require_owner
 async def cmd_undo_appointment_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         await update.message.reply_text("Koristi: /ponisti_import_termina <id_importa>")

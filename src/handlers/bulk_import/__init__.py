@@ -5,7 +5,6 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config  # noqa: F401
-from src.decorators import require_owner
 from src.handlers.bulk_import.core import (
     _do_import,
     _format_errors,
@@ -30,7 +29,6 @@ from src.services.importer import (
 logger = __import__("logging").getLogger(__name__)
 
 
-@require_owner
 async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     keyboard = [
         [InlineKeyboardButton("👥 Zaposleni i raspored", callback_data="import_type_employees")],
@@ -238,13 +236,11 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
 
 
-@require_owner
 async def cmd_template_csv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     import_type = context.user_data.get("_import_type", "employees")
     await _send_template_csv(update.message, context, import_type=import_type)
 
 
-@require_owner
 async def cmd_template_json(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await _send_template_json(update.message, context)
 

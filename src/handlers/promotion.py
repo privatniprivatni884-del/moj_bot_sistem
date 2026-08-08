@@ -9,7 +9,6 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Owner, Promotion, PromotionService, Service
 
 if TYPE_CHECKING:
@@ -84,7 +83,6 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
         return owner.id if owner else None
 
 
-@require_owner
 async def cmd_remove_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -142,7 +140,6 @@ def _promo_state(context: ContextTypes.DEFAULT_TYPE) -> dict:
     return context.user_data.setdefault("promo", {})
 
 
-@require_owner
 async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     if not sm:

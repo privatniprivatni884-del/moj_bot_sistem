@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from telegram import Message, Update, User
 
+from src.decorators.owner_check import require_owner
 from src.handlers.services import cmd_add_service, cmd_list_services, cmd_remove_service
 from src.models.child import UnmetDemand
 
@@ -50,7 +51,7 @@ class TestCmdAddService:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999, text="/dodaj_usluga", args=[])
         context.bot_data["_sessionmaker"] = None
-        await cmd_add_service(update, context)
+        await require_owner(cmd_add_service)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -194,7 +195,7 @@ class TestCmdRemoveService:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999, text="/obrisi_usluga", args=[])
         context.bot_data["_sessionmaker"] = None
-        await cmd_remove_service(update, context)
+        await require_owner(cmd_remove_service)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -253,7 +254,7 @@ class TestCmdListServices:
     async def test_rejects_non_owner(self):
         update, context = _make_update(user_id=999, text="/lista_usluga", args=[])
         context.bot_data["_sessionmaker"] = None
-        await cmd_list_services(update, context)
+        await require_owner(cmd_list_services)(update, context)
         update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

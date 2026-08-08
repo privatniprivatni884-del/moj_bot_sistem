@@ -6,6 +6,7 @@ import pytest
 from telegram import Update
 from telegram.ext import CommandHandler, MessageHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.unmet_demand import handle_unmet_demand, unmet_demand_handler
 from src.models.child import UnmetDemand
 
@@ -217,7 +218,7 @@ class TestNeostvareniCmd:
         mock_update.message.reply_text = AsyncMock()
         import asyncio
 
-        asyncio.run(_neostvareni_cmd(mock_update, mock_context))
+        asyncio.run(require_owner(_neostvareni_cmd)(mock_update, mock_context))
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

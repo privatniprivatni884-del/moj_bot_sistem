@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Owner, Service, UnmetDemand
 from src.services.currency import convert_to_base, format_price
 
@@ -57,7 +56,6 @@ async def _auto_notify_interested(
     return notified
 
 
-@require_owner
 async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 3:
@@ -128,7 +126,6 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await update.message.reply_text(msg)
 
 
-@require_owner
 async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
@@ -170,7 +167,6 @@ async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text(f"Usluga '{service.name}' je obrisana.")
 
 
-@require_owner
 async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:

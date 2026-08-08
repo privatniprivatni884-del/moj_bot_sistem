@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from src.decorators.owner_check import require_owner
 from src.handlers.report import cmd_daily_report
 
 
@@ -39,7 +40,7 @@ async def test_rejects_non_owner():
     context = _make_context()
 
     with patch("src.decorators.owner_check.load_config", return_value=_make_cfg(owner_id=1)):
-        await cmd_daily_report(update, context)
+        await require_owner(cmd_daily_report)(update, context)
 
     update.message.reply_text.assert_awaited_once_with("Samo vlasnik može da koristi ovu komandu.")
 

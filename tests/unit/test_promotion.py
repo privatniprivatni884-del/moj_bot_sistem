@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CallbackQueryHandler, CommandHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.promotion import (
     cmd_promotion,
     cmd_remove_promotion,
@@ -79,7 +80,7 @@ class TestCmdPromotion:
     async def test_remove_promotion_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = 999
-        await cmd_promotion(mock_update, mock_context)
+        await require_owner(cmd_promotion)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         assert "Samo vlasnik" in mock_update.message.reply_text.call_args[0][0]
 
@@ -477,7 +478,7 @@ class TestRemovePromotion:
     async def test_remove_promotion_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = 999
-        await cmd_remove_promotion(mock_update, mock_context)
+        await require_owner(cmd_remove_promotion)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         assert "Samo vlasnik" in mock_update.message.reply_text.call_args[0][0]
 

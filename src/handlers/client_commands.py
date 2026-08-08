@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Appointment, ClientHistory, Owner
 from src.services.currency import format_price
 
@@ -26,7 +25,6 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
         return owner.id if owner else None
 
 
-@require_owner
 async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
@@ -77,7 +75,6 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await update.message.reply_text("\n".join(lines))
 
 
-@require_owner
 async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -111,7 +108,6 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await update.message.reply_text("\n".join(lines))
 
 
-@require_owner
 async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
@@ -161,7 +157,6 @@ async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     )
 
 
-@require_owner
 async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if not args:

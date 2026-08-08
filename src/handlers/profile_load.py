@@ -11,7 +11,6 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Owner
 from src.profile_loader import atomic_toml_write, merge_template_additive
 from src.services.onboarding import sync_config_to_db
@@ -30,7 +29,6 @@ def _config_path(bot_id: str) -> Path:
     return path
 
 
-@require_owner
 async def cmd_profile_load(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         names = ", ".join(list_templates())

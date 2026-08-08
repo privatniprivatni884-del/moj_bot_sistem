@@ -9,7 +9,6 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Owner, UnmetDemand
 from src.services.feature_request import log_feature_request
 
@@ -116,7 +115,6 @@ unmet_demand_handler = MessageHandler(
 )
 
 
-@require_owner
 async def _neostvareni_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message:
         return

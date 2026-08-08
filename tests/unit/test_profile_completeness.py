@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CommandHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.profile_completeness import (
     _build_employee_section,
     _build_owner_section,
@@ -80,7 +81,7 @@ def _mock_session(*results):
 class TestCmdProfileCompleteness:
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
-        await cmd_profile_completeness(mock_update, mock_context)
+        await require_owner(cmd_profile_completeness)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

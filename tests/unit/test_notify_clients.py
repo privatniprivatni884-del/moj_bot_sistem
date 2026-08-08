@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CommandHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.notify_clients import cmd_notify_clients, notify_clients_handler
 from src.models.child import UnmetDemand
 
@@ -77,7 +78,7 @@ class TestCmdNotifyClients:
     async def test_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = 999
-        await cmd_notify_clients(mock_update, mock_context)
+        await require_owner(cmd_notify_clients)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Samo vlasnik" in args

@@ -9,7 +9,6 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import (
     Employee,
     EmployeeSchedule,
@@ -120,7 +119,6 @@ async def _build_employee_section(session: AsyncSession, owner: Owner) -> list[s
     return lines
 
 
-@require_owner
 async def cmd_profile_completeness(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:

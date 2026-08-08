@@ -7,13 +7,11 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Owner, UnmetDemand
 
 logger = logging.getLogger(__name__)
 
 
-@require_owner
 async def cmd_notify_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     if not sm:

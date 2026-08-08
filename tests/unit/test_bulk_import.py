@@ -7,6 +7,7 @@ import pytest
 from telegram import Document, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.bulk_import import (
     cmd_export,
     cmd_import,
@@ -48,7 +49,7 @@ class TestCmdImport:
     async def test_rejects_non_owner(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_import(mock_update, mock_context)
+        await require_owner(cmd_import)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Samo vlasnik" in args
@@ -81,7 +82,7 @@ class TestCmdExport:
     async def test_rejects_non_owner(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_export(mock_update, mock_context)
+        await require_owner(cmd_export)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Samo vlasnik" in args
@@ -208,7 +209,7 @@ class TestCmdImportLog:
     async def test_rejects_non_owner(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_import_log(mock_update, mock_context)
+        await require_owner(cmd_import_log)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Samo vlasnik" in args
@@ -219,7 +220,7 @@ class TestCmdUndoImport:
     async def test_rejects_non_owner(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_undo_import(mock_update, mock_context)
+        await require_owner(cmd_undo_import)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Samo vlasnik" in args
@@ -753,7 +754,7 @@ class TestCmdTemplateExtended:
     ):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_template_csv(mock_update, mock_context)
+        await require_owner(cmd_template_csv)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -764,7 +765,7 @@ class TestCmdTemplateExtended:
     ):
         mock_update.effective_user.id = 999
         mock_load.return_value = mock_cfg
-        await cmd_template_json(mock_update, mock_context)
+        await require_owner(cmd_template_json)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

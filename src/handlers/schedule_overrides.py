@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from sqlalchemy import delete, select
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.handlers.calendar import start_view_calendar
 from src.models.child import ScheduleOverride
 from src.services.schedule_override_core import (
@@ -25,7 +24,6 @@ from telegram.ext import CommandHandler, ContextTypes
 logger = logging.getLogger(__name__)
 
 
-@require_owner
 async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if len(context.args) < 3:
         await update.message.reply_text(
@@ -99,7 +97,6 @@ async def _fetch_overrides(
         return result.scalars().all()
 
 
-@require_owner
 async def cmd_list_overrides(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
@@ -216,7 +213,6 @@ async def _handle_override_text_list(update: Update, context: ContextTypes.DEFAU
     await query.edit_message_text("\n".join(lines), reply_markup=kb)
 
 
-@require_owner
 async def cmd_delete_override(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         await update.message.reply_text("Koristite: /obrisi_izuzetak <datum>")

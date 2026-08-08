@@ -8,7 +8,6 @@ from telegram import Update
 from telegram.ext import ContextTypes, MessageHandler, filters
 
 from src.config import load_config
-from src.decorators import require_owner
 from src.models.child import Employee, EmployeeSchedule, Owner
 
 logger = logging.getLogger(__name__)
@@ -36,7 +35,6 @@ def _parse_time(t: str) -> time | None:
         return None
 
 
-@require_owner
 async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     if not sm:

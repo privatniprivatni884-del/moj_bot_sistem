@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler
 
+from src.decorators.owner_check import require_owner
 from src.handlers.import_appointments import (
     _do_appointment_import,
     cmd_appointment_import_log,
@@ -92,7 +93,7 @@ class TestCmdImportAppointments:
 
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
-        await cmd_import_appointments(mock_update, mock_context)
+        await require_owner(cmd_import_appointments)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -373,7 +374,7 @@ class TestDoAppointmentImport:
 class TestCmdAppointmentImportLog:
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
-        await cmd_appointment_import_log(mock_update, mock_context)
+        await require_owner(cmd_appointment_import_log)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
@@ -434,7 +435,7 @@ class TestCmdAppointmentImportLog:
 class TestCmdUndoAppointmentImport:
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
-        await cmd_undo_appointment_import(mock_update, mock_context)
+        await require_owner(cmd_undo_appointment_import)(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src.decorators.owner_check import require_owner
 from src.handlers.guidance_owner import cmd_setup, start_owner_wizard
 from src.services.guidance import GuidanceSession
 
@@ -459,7 +460,7 @@ class TestCmdSetup:
         mock_load.return_value = mock_cfg
         mock_load_decorator.return_value = mock_cfg
         mock_update.effective_user.id = 999
-        await cmd_setup(mock_update, mock_context)
+        await require_owner(cmd_setup)(mock_update, mock_context)
         assert "guidance" not in mock_context.user_data or not mock_context.user_data.get(
             "guidance"
         )
