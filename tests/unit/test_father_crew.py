@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from src.bot.father import CYCLE_INTERVAL, MAX_PER_CYCLE, SUPERVISOR_INTERVAL
+from src.bot.father import CYCLE_INTERVAL, MAX_PER_CYCLE
 
 
 class TestConstants:
@@ -12,9 +12,6 @@ class TestConstants:
 
     def test_max_per_cycle(self):
         assert MAX_PER_CYCLE == 10
-
-    def test_supervisor_interval(self):
-        assert SUPERVISOR_INTERVAL == 86400
 
 
 class TestCrewLoop:

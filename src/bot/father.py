@@ -30,7 +30,6 @@ FATHER_PORT = 8001
 SILENT_CHECK_INTERVAL = 3600  # every hour
 CYCLE_INTERVAL = 60  # crew loop check interval (seconds)
 MAX_PER_CYCLE = 10  # max LLM calls per cycle
-SUPERVISOR_INTERVAL = 86400  # supervisor runs daily (24h)
 
 
 def _load_db_config() -> DatabaseConfig:
