@@ -137,6 +137,50 @@ class TestFatherAppFactory:
 
             session_mock.execute.assert_called()
 
+    async def test_silent_bot_check_detects_never_reported(self):
+        bot = MagicMock()
+        bot.bot_id = "never-reported"
+        bot.template = "default"
+        bot.last_report_at = None
+
+        scalars_result = MagicMock()
+        scalars_result.all.return_value = [bot]
+
+        execute_result = MagicMock()
+        execute_result.scalars.return_value = scalars_result
+
+        session_mock = AsyncMock()
+        session_mock.execute.return_value = execute_result
+
+        sm_cm = AsyncMock()
+        sm_cm.__aenter__.return_value = session_mock
+
+        sm_mock = MagicMock()
+        sm_mock.return_value = sm_cm
+
+        app_mock = {"db_cfg": MagicMock()}
+
+        from src.bot.father import _check_silent_bots
+
+        with (
+            patch("src.bot.father.get_sessionmaker", return_value=sm_mock),
+            patch("src.bot.father.SILENT_CHECK_INTERVAL", 0.01),
+            patch("src.bot.father.logger.warning") as warning_mock,
+        ):
+            task = asyncio.create_task(_check_silent_bots(app_mock))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            await task
+
+        stmt = session_mock.execute.call_args[0][0]
+        sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+        assert "last_report_at IS NULL" in sql
+        assert "status = 'active'" in sql
+        assert "is_active IS true" in sql
+        assert any(
+            "never-reported" in call.args[1] for call in warning_mock.call_args_list
+        )
+
     async def test_silent_bot_check_skips_without_db(self):
         app_mock: dict = {}
 

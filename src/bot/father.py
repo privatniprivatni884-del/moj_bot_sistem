@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
@@ -138,7 +138,7 @@ async def _check_silent_bots(app: web.Application) -> None:
                     select(BotRegistry).where(
                         BotRegistry.status == "active",
                         BotRegistry.is_active.is_(True),
-                        BotRegistry.last_report_at < cutoff,
+                        or_(BotRegistry.last_report_at.is_(None), BotRegistry.last_report_at < cutoff),
                     )
                 )
                 silent = result.scalars().all()

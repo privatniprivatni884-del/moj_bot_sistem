@@ -860,6 +860,12 @@ async def test_count_silent_bots_matches_cutoff():
         count = await _count_silent_bots(db_cfg, cutoff)
 
     assert count == 1
+    stmt = session.execute.call_args[0][0]
+    sql = str(stmt.compile(compile_kwargs={"literal_binds": True}))
+    assert "status = 'active'" in sql
+    assert "is_active IS true" in sql
+    assert "last_report_at IS NULL" in sql
+    assert "last_report_at < '2026-08-07 12:00:00+00:00'" in sql
 
 
 @pytest.mark.asyncio

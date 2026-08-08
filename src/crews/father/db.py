@@ -321,7 +321,7 @@ async def _count_escalations(db_cfg: DatabaseConfig, since: datetime) -> int:
 
 async def _count_silent_bots(db_cfg: DatabaseConfig, cutoff: datetime) -> int:
     return await _scalar_count(
-        db_cfg, select(func.count()).select_from(BotRegistry).where(BotRegistry.is_active.is_(True), or_(BotRegistry.last_report_at.is_(None), BotRegistry.last_report_at < cutoff))
+        db_cfg, select(func.count()).select_from(BotRegistry).where(BotRegistry.is_active.is_(True), BotRegistry.status == "active", or_(BotRegistry.last_report_at.is_(None), BotRegistry.last_report_at < cutoff))
     )
 
 
