@@ -6,6 +6,7 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTALL_DIR="/opt/moj_bot_sistem"
 BOT_USER="bot"
+PYTHON_BIN="${PYTHON_BIN:-python3.12}"
 
 echo "=== Moj Bot Sistem - System Setup ==="
 
@@ -23,7 +24,7 @@ cp "$REPO_DIR/.env.example" "$INSTALL_DIR/.env"
 
 # 3. Setup venv
 echo "Setting up Python venv..."
-python3 -m venv "$INSTALL_DIR/.venv"
+"$PYTHON_BIN" -m venv "$INSTALL_DIR/.venv"
 "$INSTALL_DIR/.venv/bin/pip" install -e "$INSTALL_DIR" --quiet
 
 # 4. Install systemd service
