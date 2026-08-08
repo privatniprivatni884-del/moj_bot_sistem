@@ -8,6 +8,7 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Blacklist
 
 if TYPE_CHECKING:
@@ -16,17 +17,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int:
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    return cfg.bot.owner_id
-
-
+@require_owner
 async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if len(args) < 1:
         await update.message.reply_text("Koristite: /blokiraj <telegram_id> [razlog]")
@@ -82,12 +74,8 @@ async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(msg)
 
 
+@require_owner
 async def cmd_unblock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if not args:
         await update.message.reply_text("Koristite: /odblokiraj <telegram_id>")
@@ -122,12 +110,8 @@ async def cmd_unblock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await update.message.reply_text(f"Korisnik {target_id} je odblokiran.")
 
 
+@require_owner
 async def cmd_list_blocked(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")

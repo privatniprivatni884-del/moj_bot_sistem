@@ -47,6 +47,14 @@ def _mock_owner_id():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _owner_gate_cfg():
+    cfg = MagicMock()
+    cfg.bot.owner_id = 8855637769
+    with patch("src.decorators.owner_check.load_config", return_value=cfg):
+        yield
+
+
 def _mock_query():
     query = MagicMock()
     query.answer = AsyncMock()
@@ -86,7 +94,7 @@ class TestCmdImportAppointments:
         mock_update.effective_user.id = 999
         await cmd_import_appointments(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
-            "Samo vlasnik moze da koristi ovu komandu."
+            "Samo vlasnik može da koristi ovu komandu."
         )
 
     def test_handler_registered(self):
@@ -367,7 +375,7 @@ class TestCmdAppointmentImportLog:
         mock_update.effective_user.id = 999
         await cmd_appointment_import_log(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
-            "Samo vlasnik moze da koristi ovu komandu."
+            "Samo vlasnik može da koristi ovu komandu."
         )
 
     async def test_no_sessionmaker(self, mock_update, mock_context):
@@ -428,7 +436,7 @@ class TestCmdUndoAppointmentImport:
         mock_update.effective_user.id = 999
         await cmd_undo_appointment_import(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
-            "Samo vlasnik moze da koristi ovu komandu."
+            "Samo vlasnik može da koristi ovu komandu."
         )
 
     async def test_no_args(self, mock_update, mock_context):

@@ -9,6 +9,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Owner, Promotion, PromotionService, Service
 
 if TYPE_CHECKING:
@@ -76,11 +77,6 @@ async def _get_promo_price_for_service(
     return _compute_promo_price(service_price, promo.discount_type, promo.discount_value)
 
 
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    return cfg.bot.owner_id
-
-
 async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:
     async with sm() as session:
         result = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
@@ -88,18 +84,14 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
         return owner.id if owner else None
 
 
+@require_owner
 async def cmd_remove_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik moze da koristi ovu komandu.")
-        return
-
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greska: baza nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
         return
@@ -150,12 +142,8 @@ def _promo_state(context: ContextTypes.DEFAULT_TYPE) -> dict:
     return context.user_data.setdefault("promo", {})
 
 
+@require_owner
 async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza nije dostupna.")

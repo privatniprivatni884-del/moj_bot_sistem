@@ -8,6 +8,7 @@ from telegram import Update
 from telegram.ext import ContextTypes, MessageHandler, filters
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Employee, EmployeeSchedule, Owner
 
 logger = logging.getLogger(__name__)
@@ -25,11 +26,6 @@ DAY_NAMES = {
 DAY_NAMES_REVERSE = {v: k for k, v in DAY_NAMES.items()}
 
 
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    return cfg.bot.owner_id
-
-
 def _parse_time(t: str) -> time | None:
     parts = t.split(":")
     if len(parts) != 2:
@@ -40,12 +36,8 @@ def _parse_time(t: str) -> time | None:
         return None
 
 
+@require_owner
 async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza nije dostupna.")

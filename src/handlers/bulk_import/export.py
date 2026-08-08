@@ -8,16 +8,12 @@ from sqlalchemy import select
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from src.handlers.bulk_import.core import _get_owner_id
+from src.decorators import require_owner
 from src.models.child import Employee, EmployeeSchedule, EmployeeService, Service
 
 
+@require_owner
 async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik moze da koristi ovu komandu.")
-        return
-
     fmt = "csv"
     etype = "employees"
     if context.args:
@@ -35,7 +31,7 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     from src.handlers.bulk_import import _get_owner_db_id
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
         return

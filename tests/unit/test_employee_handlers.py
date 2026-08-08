@@ -42,6 +42,14 @@ def mock_cfg():
     return cfg
 
 
+@pytest.fixture(autouse=True)
+def _owner_gate_cfg():
+    cfg = MagicMock()
+    cfg.bot.owner_id = 8855637769
+    with patch("src.decorators.owner_check.load_config", return_value=cfg):
+        yield
+
+
 def _make_employee(eid: int = 1, name: str = "Marko", tg_id: int | None = 12345) -> MagicMock:
     e = MagicMock(spec=Employee)
     e.id = eid
@@ -608,42 +616,42 @@ class TestCmdAddEmployeeService:
         ctx.user_data = {}
         return ctx
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_rejects_non_owner(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_update.effective_user.id = 999
         await cmd_add_employee_service(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_requires_two_args(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["1"]
         await cmd_add_employee_service(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Koristite: /dodaj_uslugu_zaposlenom <id_zaposlenog> <id_usluge>"
         )
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_invalid_ids(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["abc", "def"]
         await cmd_add_employee_service(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("ID-evi moraju biti brojevi.")
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_no_sessionmaker(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["1", "10"]
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_add_employee_service(mock_update, mock_context)
@@ -651,11 +659,11 @@ class TestCmdAddEmployeeService:
             "Greška: baza podataka nije dostupna."
         )
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_owner_not_found(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["1", "10"]
         session = AsyncMock()
         session.__aenter__.return_value = session
@@ -669,11 +677,11 @@ class TestCmdAddEmployeeService:
             "Greška: vlasnik nije pronađen u bazi."
         )
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_employee_not_found(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["1", "10"]
         owner_mock = MagicMock()
         owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
@@ -687,11 +695,11 @@ class TestCmdAddEmployeeService:
         await cmd_add_employee_service(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Zaposleni sa ID 1 nije pronađen.")
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_service_not_found(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["1", "10"]
         owner_mock = MagicMock()
         owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
@@ -709,11 +717,11 @@ class TestCmdAddEmployeeService:
         await cmd_add_employee_service(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Usluga sa ID 10 nije pronađena.")
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_already_linked(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["1", "10"]
         owner_mock = MagicMock()
         owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)
@@ -738,11 +746,11 @@ class TestCmdAddEmployeeService:
         )
         session.commit.assert_not_awaited()
 
-    @patch("src.handlers.employee_services._get_owner_id")
+    @patch("src.decorators.owner_check.load_config")
     async def test_adds_service_to_employee(self, mock_owner, mock_update, mock_context):
         from src.handlers.employee_services import cmd_add_employee_service
 
-        mock_owner.return_value = 8855637769
+        mock_owner.return_value.bot.owner_id = 8855637769
         mock_context.args = ["1", "10"]
         owner_mock = MagicMock()
         owner_mock.scalar_one_or_none.return_value = MagicMock(id=1)

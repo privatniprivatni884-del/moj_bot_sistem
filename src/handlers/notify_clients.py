@@ -7,22 +7,14 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Owner, UnmetDemand
 
 logger = logging.getLogger(__name__)
 
 
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    return cfg.bot.owner_id
-
-
+@require_owner
 async def cmd_notify_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza nije dostupna.")

@@ -9,6 +9,7 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import (
     Employee,
     EmployeeSchedule,
@@ -26,11 +27,6 @@ logger = logging.getLogger(__name__)
 
 DONE = "✅"
 TODO = "❌"
-
-
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int:
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    return cfg.bot.owner_id
 
 
 async def _count(session: AsyncSession, stmt) -> int:
@@ -124,12 +120,8 @@ async def _build_employee_section(session: AsyncSession, owner: Owner) -> list[s
     return lines
 
 
+@require_owner
 async def cmd_profile_completeness(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")

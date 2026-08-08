@@ -4,16 +4,12 @@ from sqlalchemy import select
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from src.handlers.bulk_import.core import _get_owner_id
+from src.decorators import require_owner
 from src.models.child import ImportLog
 
 
+@require_owner
 async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik moze da koristi ovu komandu.")
-        return
-
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greska: baza nije dostupna.")
@@ -21,7 +17,7 @@ async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     from src.handlers.bulk_import import _get_owner_db_id
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
         return
@@ -59,12 +55,8 @@ async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await update.message.reply_text("\n".join(lines))
 
 
+@require_owner
 async def cmd_undo_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik moze da koristi ovu komandu.")
-        return
-
     if not context.args:
         await update.message.reply_text("Koristi: /ponisti_import <id_importa>")
         return
@@ -82,7 +74,7 @@ async def cmd_undo_import(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     from src.handlers.bulk_import import _get_owner_db_id
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
         return

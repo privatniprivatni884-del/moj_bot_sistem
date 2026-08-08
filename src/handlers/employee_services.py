@@ -8,7 +8,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
 
 from src.config import load_config
-from src.handlers.employees import _get_owner_id
+from src.decorators import require_owner
 from src.models.child import Employee, EmployeeService, Owner, Service
 
 if TYPE_CHECKING:
@@ -17,12 +17,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+@require_owner
 async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if len(args) != 2:
         await update.message.reply_text(
@@ -42,7 +38,7 @@ async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_tg_id = _get_owner_id(context)
+    owner_tg_id = update.effective_user.id
     async with sm() as session:
         owner = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
         owner_obj = owner.scalar_one_or_none()
@@ -97,12 +93,9 @@ cmd_add_employee_service_handler = CommandHandler(
 )
 
 
+@require_owner
 async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    owner_tg_id = load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id
-    if not user or user.id != owner_tg_id:
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
+    owner_tg_id = update.effective_user.id
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:

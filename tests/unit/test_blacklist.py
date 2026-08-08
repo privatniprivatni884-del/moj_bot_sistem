@@ -41,6 +41,14 @@ def mock_cfg():
     return cfg
 
 
+@pytest.fixture(autouse=True)
+def _owner_gate_cfg():
+    cfg = MagicMock()
+    cfg.bot.owner_id = 8855637769
+    with patch("src.decorators.owner_check.load_config", return_value=cfg):
+        yield
+
+
 def _make_blacklist_entry(tg_id: int = 456, reason: str = "") -> MagicMock:
     e = MagicMock(spec=Blacklist)
     e.client_telegram_id = tg_id

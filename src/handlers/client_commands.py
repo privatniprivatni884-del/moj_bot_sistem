@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Appointment, ClientHistory, Owner
 from src.services.currency import format_price
 
@@ -18,10 +19,6 @@ from telegram.ext import CommandHandler, ContextTypes
 logger = logging.getLogger(__name__)
 
 
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int:
-    return load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id
-
-
 async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:
     async with sm() as session:
         result = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
@@ -29,12 +26,8 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
         return owner.id if owner else None
 
 
+@require_owner
 async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if len(args) < 1:
         await update.message.reply_text("Koristite: /klijent <telegram_id>")
@@ -51,7 +44,7 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")
         return
@@ -84,18 +77,14 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await update.message.reply_text("\n".join(lines))
 
 
+@require_owner
 async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")
         return
@@ -122,12 +111,8 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await update.message.reply_text("\n".join(lines))
 
 
+@require_owner
 async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if len(args) < 1:
         await update.message.reply_text("Koristite: /oznaci_dolazak <id_termina>")
@@ -144,7 +129,7 @@ async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")
         return
@@ -176,12 +161,8 @@ async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     )
 
 
+@require_owner
 async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if not args:
         await update.message.reply_text("Koristite: /klijent_pretraga <ime>")
@@ -193,7 +174,7 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")
         return

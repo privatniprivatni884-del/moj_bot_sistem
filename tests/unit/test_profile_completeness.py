@@ -40,6 +40,14 @@ def mock_cfg():
     return cfg
 
 
+@pytest.fixture(autouse=True)
+def _owner_gate_cfg():
+    cfg = MagicMock()
+    cfg.bot.owner_id = 8855637769
+    with patch("src.decorators.owner_check.load_config", return_value=cfg):
+        yield
+
+
 def _make_owner(**kwargs):
     owner = MagicMock()
     owner.telegram_id = 8855637769

@@ -11,6 +11,7 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Owner
 from src.profile_loader import atomic_toml_write, merge_template_additive
 from src.services.onboarding import sync_config_to_db
@@ -29,17 +30,8 @@ def _config_path(bot_id: str) -> Path:
     return path
 
 
-async def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int:
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    return cfg.bot.owner_id
-
-
+@require_owner
 async def cmd_profile_load(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != await _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     if not context.args:
         names = ", ".join(list_templates())
         await update.message.reply_text(

@@ -755,7 +755,7 @@ class TestCmdTemplateExtended:
         mock_load.return_value = mock_cfg
         await cmd_template_csv(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
-            "Samo vlasnik moze da koristi ovu komandu."
+            "Samo vlasnik može da koristi ovu komandu."
         )
 
     @patch("src.handlers.bulk_import.load_config")
@@ -766,7 +766,7 @@ class TestCmdTemplateExtended:
         mock_load.return_value = mock_cfg
         await cmd_template_json(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
-            "Samo vlasnik moze da koristi ovu komandu."
+            "Samo vlasnik može da koristi ovu komandu."
         )
 
 

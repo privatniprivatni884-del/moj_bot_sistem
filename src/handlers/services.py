@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from src.config import load_config
+from src.decorators import require_owner
 from src.models.child import Owner, Service, UnmetDemand
 from src.services.currency import convert_to_base, format_price
 
@@ -16,10 +17,6 @@ from telegram import Update
 from telegram.ext import CommandHandler, ContextTypes
 
 logger = logging.getLogger(__name__)
-
-
-def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int:
-    return load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id
 
 
 async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:
@@ -60,12 +57,8 @@ async def _auto_notify_interested(
     return notified
 
 
+@require_owner
 async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if len(args) < 3:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
@@ -95,7 +88,7 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen u bazi.")
         return
@@ -135,12 +128,8 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await update.message.reply_text(msg)
 
 
+@require_owner
 async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     args = context.args
     if len(args) < 1:
         await update.message.reply_text("Koristite: /obrisi_usluga <id_usluge>")
@@ -157,7 +146,7 @@ async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen u bazi.")
         return
@@ -181,18 +170,14 @@ async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await update.message.reply_text(f"Usluga '{service.name}' je obrisana.")
 
 
+@require_owner
 async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
-        await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
-        return
-
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    owner_id = await _get_owner_db_id(sm, _get_owner_id(context))
+    owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen u bazi.")
         return
