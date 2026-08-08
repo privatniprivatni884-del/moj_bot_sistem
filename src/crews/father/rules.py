@@ -137,7 +137,8 @@ def build_weekly_trends(cur: dict, prev: dict) -> tuple[list[dict], list[dict]]:
                 {
                     "action": "info",
                     "severity": "info",
-                    "message": f"rast termina od {int(delta * 100)}% u odnosu na prethodnu nedelju.",
+                    "message": f"rast termina od {int(delta * 100)}% u odnosu na "
+                    "prethodnu nedelju.",
                 }
             )
     return items, critical

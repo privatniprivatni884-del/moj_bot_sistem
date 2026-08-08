@@ -103,3 +103,19 @@ def test_build_monthly_proposals_empty_feature_requests():
     items, critical = build_monthly_proposals(stats)
     assert isinstance(items, list)
     assert isinstance(critical, list)
+
+
+def test_build_monthly_proposals_negative_revenue_critical():
+    stats = {"month": "2026-08", "total_bots": 1, "total_appointments": 100,
+             "total_revenue": -100.0, "new_clients": 5, "returning_clients": 3}
+    items, critical = build_monthly_proposals(stats)
+    assert len(critical) >= 1
+    assert critical[0]["severity"] == "critical"
+
+
+def test_build_weekly_trends_no_previous_data():
+    items, critical = build_weekly_trends(
+        {"total_appointments": 10}, {"total_appointments": 0}
+    )
+    assert items == []
+    assert critical == []
