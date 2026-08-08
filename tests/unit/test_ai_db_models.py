@@ -4,7 +4,14 @@ import pytest
 from sqlalchemy import BigInteger, inspect
 
 from src.models.child import BotAnswer, BotQuestion
-from src.models.father import AiCostLog, AiDecision, AiDecisionLog, AiInsight, BotRegistry
+from src.models.father import (
+    AiCostLog,
+    AiDecision,
+    AiDecisionLog,
+    AiInsight,
+    BotRegistry,
+    SupervisorReport,
+)
 
 
 @pytest.mark.parametrize("model", [AiInsight, AiDecision, AiCostLog, AiDecisionLog])
@@ -56,3 +63,25 @@ def test_bot_question_columns():
 def test_bot_registry_owner_telegram_id_is_bigint():
     col = inspect(BotRegistry).columns["owner_telegram_id"]
     assert isinstance(col.type, BigInteger)
+
+
+def test_supervisor_report_tablename_and_schema():
+    assert SupervisorReport.__tablename__ == "supervisor_reports"
+    assert SupervisorReport.__table_args__["schema"] == "father"
+
+
+def test_supervisor_report_columns():
+    cols = {c.name for c in inspect(SupervisorReport).columns}
+    assert {
+        "id",
+        "period",
+        "period_start",
+        "period_end",
+        "total_bots",
+        "total_appointments",
+        "total_insights",
+        "total_escalations",
+        "silent_bots",
+        "summary",
+        "details_json",
+    } <= cols

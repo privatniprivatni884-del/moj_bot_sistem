@@ -221,3 +221,19 @@ class BotEvent(Base, IdentifiedMixin, TimestampMixin):
     payload_json: Mapped[str] = mapped_column(Text, default="{}")
     event_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     processed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SupervisorReport(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "supervisor_reports"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    period: Mapped[str] = mapped_column(String(20), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    total_bots: Mapped[int] = mapped_column(Integer, default=0)
+    total_appointments: Mapped[int] = mapped_column(Integer, default=0)
+    total_insights: Mapped[int] = mapped_column(Integer, default=0)
+    total_escalations: Mapped[int] = mapped_column(Integer, default=0)
+    silent_bots: Mapped[int] = mapped_column(Integer, default=0)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    details_json: Mapped[str] = mapped_column(Text, default="{}")
