@@ -1,5 +1,8 @@
 from src.crews.father.rules import (
+    build_daily_items,
+    build_monthly_proposals,
     build_owner_message,
+    build_weekly_trends,
     check_booking_level,
     check_client_rules,
     check_owner_rules,
@@ -61,3 +64,42 @@ def test_check_booking_level_both_empty():
 
 def test_build_owner_message():
     assert "Salon" in build_owner_message("Salon")
+
+
+def test_build_daily_items_healthy():
+    items, critical = build_daily_items(
+        {"total_bots": 1, "total_appointments": 5, "total_insights": 0,
+         "total_escalations": 0, "silent_bots": 0}
+    )
+    assert critical == []
+    assert len(items) >= 1
+    assert "total_bots" in items[0]["message"] or "izveštaj" in items[0]["message"]
+
+
+def test_build_daily_items_silent_bot_critical():
+    items, critical = build_daily_items(
+        {"total_bots": 2, "total_appointments": 0, "total_insights": 0,
+         "total_escalations": 0, "silent_bots": 1}
+    )
+    assert len(critical) >= 1
+    assert critical[0]["severity"] == "critical"
+
+
+def test_build_weekly_trends_growth_and_decline():
+    cur = {"total_appointments": 30}
+    prev = {"total_appointments": 20}
+    items, critical = build_weekly_trends(cur, prev)
+    assert any("rast" in it["message"] for it in items)
+
+    cur2 = {"total_appointments": 10}
+    prev2 = {"total_appointments": 20}
+    items2, critical2 = build_weekly_trends(cur2, prev2)
+    assert len(critical2) >= 1
+
+
+def test_build_monthly_proposals_empty_feature_requests():
+    stats = {"month": "2026-08", "total_bots": 1, "total_appointments": 100,
+             "total_revenue": 0.0, "new_clients": 5, "returning_clients": 3}
+    items, critical = build_monthly_proposals(stats)
+    assert isinstance(items, list)
+    assert isinstance(critical, list)
