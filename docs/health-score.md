@@ -13,3 +13,4 @@ Gate (kućni red): score < 80 ili regresija bilo kog metrika → blokira merge.
 | 2026-08-06 | 85/100 | 0 | Popravke nalaza iz load testa: UNIQUE(bot_id, event_key) + IntegrityError dedup, _init_db tihi failure fix (samo father tabele + guarded ALTER), test_crew_db schema pollution fix |
 | 2026-08-06 | 85/100 | 0 | Faza C Q&A loop: BotQuestion client identity + eskalacija + grupisanje + inline dugmad + reply sesija (10min timeout) + KB caching + quiet hours + podsetnik + overlap fix (jedan odgovor) |
 | 2026-08-06 | 85/100 | 0 | Faza D client metrics: client_telegram_id u appointment_booked/cancelled evente, father agregacija po botu (clients_with_bookings, clients_with_cancellations), GET /api/client-metrics (industry-agnostic JSON) |
+| 2026-08-06 | 85/100 | 0 | Vlasnička dokumentacija (dizajn + komande) + verify_commands.py + testovi (suite 1779 passed, 94% pokrivenost), provera u kućnom redu |

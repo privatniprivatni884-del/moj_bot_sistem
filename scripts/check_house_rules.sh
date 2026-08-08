@@ -86,6 +86,13 @@ else
     check "Ruff čist" "no" "ruff nije instaliran"
 fi
 
+# 7. Dokumentacija komandi usaglašena sa kodom
+if python scripts/verify_commands.py >/dev/null 2>&1; then
+    check "Komande dokumentovane (verify_commands)" "yes"
+else
+    check "Komande dokumentovane (verify_commands)" "no"
+fi
+
 echo ""
 echo "=== Rezultat: PASS=$PASS FAIL=$FAIL ==="
 if [ "$FAIL" -gt 0 ]; then
