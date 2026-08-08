@@ -10,12 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
 from src.crews.father.monitor import ai_monitor_loop
+from src.crews.father.supervisor import supervisor_loop
 from src.database import get_engine, get_sessionmaker, init_schema
 from src.father.client_crew import ClientCrew
 from src.father.crew_db import get_clients_with_changes, get_owners_with_changes
 from src.father.owner_crew import OwnerCrew
 from src.father.routes import routes
-from src.father.supervisor_crew import SupervisorCrew
 from src.models.father import FATHER_SCHEMA, Base, BotRegistry
 from src.services.father_feature_requests import upsert_feature_request
 from src.services.godfather_forwarder import (
@@ -195,27 +195,6 @@ async def _crew_loop(app: web.Application) -> None:
             logger.exception("Crew loop failed")
 
 
-async def _supervisor_loop(app: web.Application) -> None:
-    while True:
-        try:
-            await asyncio.sleep(SUPERVISOR_INTERVAL)
-            db_cfg = app.get("db_cfg")
-            if not db_cfg:
-                continue
-            sm = get_sessionmaker(db_cfg)
-
-            crew = SupervisorCrew(sm, "father")
-            report = await crew.run_daily_analysis()
-            logger.info(
-                "Supervisor daily report: %d recommendations",
-                len(report.recommendations),
-            )
-        except asyncio.CancelledError:
-            break
-        except Exception:
-            logger.exception("Supervisor loop failed")
-
-
 FEATURE_REQUEST_PULL_INTERVAL = 3600
 
 
@@ -334,7 +313,7 @@ async def _start_background_tasks(app: web.Application) -> None:
     tasks = app.get("_bg_tasks", [])
     tasks.append(asyncio.create_task(_check_silent_bots(app)))
     tasks.append(asyncio.create_task(_crew_loop(app)))
-    tasks.append(asyncio.create_task(_supervisor_loop(app)))
+    tasks.append(asyncio.create_task(supervisor_loop(app)))
     tasks.append(asyncio.create_task(monthly_report_loop(app)))
     tasks.append(asyncio.create_task(_feature_request_pull_loop(app)))
     tasks.append(asyncio.create_task(_godfather_forward_loop(app)))
