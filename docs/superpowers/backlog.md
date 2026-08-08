@@ -248,6 +248,9 @@ pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E + ostatak Faze D).
 - 2× `Conflict` (05.08. i 06.08.) — moguće je postojao drugi instance istog tokena.
 - **Fix (ops, ne kod):** proveriti sistemski DNS/resolver; uveriti se da je samo jedan
   process po tokenu; restart bota.
+- **Status:** Sistem migriran na Python 3.12. Supervisor (dnevno/nedeljno/mesečno) aktivan,
+  LLM putanja rezervisana iza `FATHER_AI_ENABLED`. Stari father `_crew_loop` (Groq) i dalje
+  radi — čeka odluku vlasnika (backlog B2).
 
 ### Povezano (otkriveno pri dijagnozi)
 - Child/father/godfather pokrenuti **ručno** (background procesi), NISU pod systemd-om —
