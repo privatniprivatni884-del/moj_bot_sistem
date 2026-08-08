@@ -37,6 +37,18 @@ def test_register_godfather_commands():
     assert "pregled" in names and "dashboard" in names
 
 
+def test_conversation_specs_not_registered_as_plain_handlers():
+    app = FakeApp()
+    register_commands(app, "godfather")
+    names: set[str] = set()
+    for handler, _ in app.handlers:
+        names.update(handler.commands)
+    for cid in ("toggle_father", "propagate", "cancel"):
+        for name in registry.names(cid):
+            assert name not in names, name
+    assert "pregled" in names
+
+
 def test_owner_commands_wrapped():
     app = FakeApp()
     register_commands(app, "child")

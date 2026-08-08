@@ -17,6 +17,7 @@ class CommandSpec:
     category: str = "sistem"
     help: dict[str, str] = field(default_factory=dict)
     hidden: bool = False
+    conversation: bool = False
 
 
 class CommandRegistry:

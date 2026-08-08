@@ -42,3 +42,18 @@ def test_help_text_filters_owner_and_hidden():
 def test_menu_built_per_role():
     menu = registry.build_menu("sr", "client")
     assert isinstance(menu, list)
+
+
+def test_conversation_flag_only_on_conv_commands():
+    by_id_bot = {(s.id, s.bot): s for s in COMMANDS}
+    assert by_id_bot[("toggle_father", "godfather")].conversation is True
+    assert by_id_bot[("propagate", "godfather")].conversation is True
+    assert by_id_bot[("cancel", "godfather")].conversation is True
+    assert by_id_bot[("cancel", "child")].conversation is False
+    assert by_id_bot[("start", "godfather")].conversation is False
+
+
+def test_conversation_spec_names_still_resolve():
+    assert "promeni_rezim" in registry.names("toggle_father")
+    assert "propagiraj" in registry.names("propagate")
+    assert "otkazi" in registry.names("cancel")

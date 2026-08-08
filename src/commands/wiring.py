@@ -17,6 +17,8 @@ def _mk_handler(spec):
 
 def register_commands(application, bot: str) -> None:
     for spec in registry.for_bot(bot):
+        if spec.conversation:
+            continue
         application.add_handler(_mk_handler(spec))
 
 
