@@ -9,7 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
 from src.crews.father.db import (
+    _count_appointments_since,
+    _count_bots,
+    _count_escalations,
+    _count_insights,
+    _count_silent_bots,
     _safe_json,
+    aggregate_daily,
+    aggregate_monthly,
+    aggregate_weekly,
     delete_insight,
     get_bots_with_pending_events,
     get_client_candidates,
@@ -24,11 +32,12 @@ from src.crews.father.db import (
     save_escalation,
     save_insight,
     save_insight_dedupe,
+    save_supervisor_report,
     should_analyze,
     update_analyzed_at,
 )
 from src.crews.models import EscalationRequest, MentorInsight
-from src.models.father import AiInsight
+from src.models.father import AiInsight, SupervisorReport
 
 
 @pytest.mark.asyncio
@@ -659,3 +668,218 @@ class TestPendingEventHelpers:
             result = await should_analyze(db_cfg, "frizer-e276ed25", window_minutes=15)
 
         assert result is True
+
+
+@pytest.mark.asyncio
+async def test_save_supervisor_report_returns_id(sm: async_sessionmaker[AsyncSession]):
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    report = SupervisorReport(
+        period="daily",
+        period_start=datetime(2026, 8, 8, tzinfo=timezone.utc),
+        period_end=datetime(2026, 8, 9, tzinfo=timezone.utc),
+    )
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        result = await save_supervisor_report(db_cfg, report)
+
+    assert isinstance(result, int)
+    assert result == report.id
+    assert report.id is not None
+    async with sm() as s:
+        rows = (await s.execute(select(SupervisorReport))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].id == result
+
+
+@pytest.mark.asyncio
+async def test_aggregate_daily_counts():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    with (
+        patch("src.crews.father.db._count_bots", new=AsyncMock(return_value=2)),
+        patch("src.crews.father.db._count_insights", new=AsyncMock(return_value=1)),
+        patch("src.crews.father.db._count_escalations", new=AsyncMock(return_value=1)),
+        patch("src.crews.father.db._count_silent_bots", new=AsyncMock(return_value=0)),
+        patch("src.crews.father.db._active_child_bots", new=AsyncMock(return_value=[])),
+    ):
+        stats = await aggregate_daily(db_cfg)
+
+    assert stats == {
+        "total_bots": 2,
+        "total_appointments": 0,
+        "total_insights": 1,
+        "total_escalations": 1,
+        "silent_bots": 0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_aggregate_weekly_sums_appointments_across_bots():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    with (
+        patch("src.crews.father.db._count_bots", new=AsyncMock(return_value=5)),
+        patch("src.crews.father.db._count_insights", new=AsyncMock(return_value=3)),
+        patch("src.crews.father.db._count_escalations", new=AsyncMock(return_value=2)),
+        patch("src.crews.father.db._count_silent_bots", new=AsyncMock(return_value=1)),
+        patch("src.crews.father.db._count_appointments_since", new=AsyncMock(return_value=4)),
+        patch(
+            "src.crews.father.db._active_child_bots",
+            new=AsyncMock(
+                return_value=[("frizer-e276ed25", "frizer_e276ed25"), ("salon-b2", "salon_b2")]
+            ),
+        ),
+    ):
+        stats = await aggregate_weekly(db_cfg)
+
+    assert stats == {
+        "total_bots": 5,
+        "total_appointments": 8,
+        "total_insights": 3,
+        "total_escalations": 2,
+        "silent_bots": 1,
+    }
+
+
+@pytest.mark.asyncio
+async def test_aggregate_monthly_sums():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    r1 = MagicMock()
+    r1.total_appointments = 10
+    r1.total_revenue = 100.0
+    r1.new_clients = 3
+    r1.returning_clients = 2
+    r2 = MagicMock()
+    r2.total_appointments = 5
+    r2.total_revenue = 50.0
+    r2.new_clients = 1
+    r2.returning_clients = 0
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [r1, r2]
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        stats = await aggregate_monthly(db_cfg, month="2026-08")
+
+    assert stats == {
+        "month": "2026-08",
+        "total_bots": 2,
+        "total_appointments": 15,
+        "total_revenue": 150.0,
+        "new_clients": 4,
+        "returning_clients": 2,
+    }
+
+
+@pytest.mark.asyncio
+async def test_aggregate_monthly_defaults_to_current_month():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = []
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch(
+            "src.crews.father.db.now_aware",
+            return_value=datetime(2026, 8, 8, 12, 0, tzinfo=timezone.utc),
+        ),
+    ):
+        stats = await aggregate_monthly(db_cfg)
+
+    assert stats["month"] == "2026-08"
+    assert stats["total_bots"] == 0
+
+
+@pytest.mark.asyncio
+async def test_count_bots_counts_active_only():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one.return_value = 3
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        count = await _count_bots(db_cfg)
+
+    assert count == 3
+
+
+@pytest.mark.asyncio
+async def test_count_insights_filters_since():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one.return_value = 4
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+    since = datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        count = await _count_insights(db_cfg, since)
+
+    assert count == 4
+
+
+@pytest.mark.asyncio
+async def test_count_escalations_filters_type_and_since():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one.return_value = 2
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+    since = datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        count = await _count_escalations(db_cfg, since)
+
+    assert count == 2
+
+
+@pytest.mark.asyncio
+async def test_count_silent_bots_matches_cutoff():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one.return_value = 1
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+    cutoff = datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc)
+
+    with patch("src.crews.father.db.get_sessionmaker", return_value=sm):
+        count = await _count_silent_bots(db_cfg, cutoff)
+
+    assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_count_appointments_since_queries_child_schema():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    engine = MagicMock()
+    engine.dialect.identifier_preparer.quote_schema.return_value = "frizer_e276ed25"
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one.return_value = 6
+    session.execute.return_value = result
+    sm = MagicMock(return_value=session)
+    since = datetime(2026, 8, 7, 12, 0, tzinfo=timezone.utc)
+
+    with (
+        patch("src.crews.father.db.get_sessionmaker", return_value=sm),
+        patch("src.crews.father.db.get_engine", return_value=engine),
+    ):
+        count = await _count_appointments_since(db_cfg, "frizer-e276ed25", since)
+
+    assert count == 6
+    assert "frizer_e276ed25.appointments" in str(session.execute.call_args[0][0])
