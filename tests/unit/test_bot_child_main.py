@@ -1,0 +1,33 @@
+from __future__ import annotations
+
+from unittest.mock import MagicMock, patch
+
+from src.bot.child.main import build_app
+
+
+def _mock_cfg() -> MagicMock:
+    cfg = MagicMock()
+    cfg.bot.token = "fake:token"
+    cfg.bot.owner_id = 123
+    cfg.bot.services = []
+    cfg.bot.schedule = []
+    cfg.bot.locations = {}
+    cfg.database = MagicMock()
+    return cfg
+
+
+def _handler_names(app) -> set[str]:
+    names: set[str] = set()
+    for h in app.handlers[0]:
+        if hasattr(h, "commands"):
+            names.update(h.commands)
+    return names
+
+
+def test_child_registers_commands_from_registry():
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+    names = _handler_names(app)
+    assert "dodaj_uslugu" in names
+    assert "pomoc" in names and "help" in names
+    assert "otkazi" in names and "cancel" in names
