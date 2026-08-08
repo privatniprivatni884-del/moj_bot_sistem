@@ -239,6 +239,8 @@ pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E + ostatak Faze D).
 - **Status:** LLM analiza rezervisana preko `FATHER_AI_ENABLED` (default `false`).
   Heurističke provere rade u međuvremenu (vidi design `2026-08-07-heuristic-monitor-loop-design.md`).
   Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
+  Stari `_crew_loop` u `src/bot/father.py` i dalje poziva Groq svakih ~60s bezuslovno —
+  treba ga ugasiti ili prebaciti na flag. Čeka odluku vlasnika o Groq tier-u/modelu.
 
 **B3. Child — DNS flaping + father ga smatra "tihim" — SREDNJI (ops)**
 - 18× `NetworkError`/16× `ConnectError` (`Temporary failure in name resolution`), 07.08.
@@ -248,7 +250,8 @@ pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E + ostatak Faze D).
 - 2× `Conflict` (05.08. i 06.08.) — moguće je postojao drugi instance istog tokena.
 - **Fix (ops, ne kod):** proveriti sistemski DNS/resolver; uveriti se da je samo jedan
   process po tokenu; restart bota.
-- **Status:** Sistem migriran na Python 3.12. Supervisor (dnevno/nedeljno/mesečno) aktivan,
+- **Status: ZATVORENO (08.08.2026).** Restart izvršen na Python 3.12 (Tasks 1-2 migracije
+  merged). Sistem migriran na Python 3.12. Supervisor (dnevno/nedeljno/mesečno) aktivan,
   LLM putanja rezervisana iza `FATHER_AI_ENABLED`. Stari father `_crew_loop` (Groq) i dalje
   radi — čeka odluku vlasnika (backlog B2).
 
