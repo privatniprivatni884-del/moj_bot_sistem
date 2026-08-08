@@ -31,6 +31,8 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
+_HELP_ALL_LABEL = {"sr": "📋 Sve komande", "en": "📋 All commands"}
+
 HELP_MENUS = {
     "owner": {
         "title": "Šta želite da uradite?",
@@ -39,6 +41,7 @@ HELP_MENUS = {
             ("👥 Zaposleni", "help:owner:employees"),
             ("🗓 Termini", "help:owner:appointments"),
             ("⚙️ Podešavanja", "help:owner:settings"),
+            ("📋 Sve komande", "help_all"),
         ],
     },
     "employee": {
@@ -47,6 +50,7 @@ HELP_MENUS = {
             ("🗓 Moj raspored", "help:employee:schedule"),
             ("📅 Moji termini", "help:employee:appointments"),
             ("🛠 Moje usluge", "help:employee:services"),
+            ("📋 Sve komande", "help_all"),
         ],
     },
     "client": {
@@ -55,6 +59,7 @@ HELP_MENUS = {
             ("📅 Zakaži termin", "help:client:book"),
             ("❌ Otkaži termin", "help:client:cancel"),
             ("📋 Moji termini", "help:client:my_appointments"),
+            ("📋 Sve komande", "help_all"),
         ],
     },
 }
@@ -84,7 +89,14 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     title = menu["title"]
     if role == "client":
         title = await _append_promotions_text(context, title, role)
-    buttons = [[InlineKeyboardButton(label, callback_data=cb)] for label, cb in menu["options"]]
+    from src.commands.languages import get_user_language
+
+    lang = get_user_language(context)
+    buttons = []
+    for label, cb in menu["options"]:
+        if cb == "help_all":
+            label = _HELP_ALL_LABEL.get(lang, _HELP_ALL_LABEL["sr"])
+        buttons.append([InlineKeyboardButton(label, callback_data=cb)])
     buttons.append([InlineKeyboardButton("❌ Zatvori", callback_data="help_close")])
     await update.message.reply_text(
         title,
@@ -99,6 +111,15 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if data == "help_close":
         await query.edit_message_text("Pomoć zatvorena.")
+        return
+
+    if data == "help_all":
+        from src.commands.languages import get_user_language
+        from src.commands.spec_data import registry
+
+        role = await resolve_role(update, context)
+        text = registry.help_text(get_user_language(context), is_owner=role == "owner")
+        await query.edit_message_text(text)
         return
 
     parts = data.split(":", 2)

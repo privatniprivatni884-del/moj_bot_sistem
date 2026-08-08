@@ -28,3 +28,7 @@ async def cmd_language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     context.user_data["lang"] = lang
     await update.message.reply_text(f"Jezik promenjen na: {_LANG_NAMES[lang]}.")
+    if isinstance(context.bot_data, dict):
+        from src.bot.child.handlers import send_language_keyboard
+
+        await send_language_keyboard(update, context)

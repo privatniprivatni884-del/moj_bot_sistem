@@ -9,8 +9,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.bot.child import (
-    CLIENT_KEYBOARD,
-    OWNER_KEYBOARD,
     _get_scope,
     _on_shutdown,
     _on_startup,
@@ -60,7 +58,7 @@ class TestGetScope:
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_owner(self, mock_load, start_context):
-        from src.bot.child import OWNER_KEYBOARD
+        from src.commands.registry import registry
 
         update, context = start_context
         update.effective_user.id = 123
@@ -71,11 +69,12 @@ class TestGetScope:
             await start(update, context)
         args, kwargs = update.message.reply_text.call_args
         assert "vlasnik" in args[0]
-        assert kwargs["reply_markup"] is OWNER_KEYBOARD
+        expected = {label for row in registry.build_menu("sr", "owner") for label in row}
+        assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_employee(self, mock_load, start_context):
-        from src.bot.child import EMPLOYEE_KEYBOARD
+        from src.commands.registry import registry
 
         update, context = start_context
         mock_cfg = MagicMock()
@@ -85,11 +84,12 @@ class TestGetScope:
             await start(update, context)
         args, kwargs = update.message.reply_text.call_args
         assert "zaposleni" in args[0]
-        assert kwargs["reply_markup"] is EMPLOYEE_KEYBOARD
+        expected = {label for row in registry.build_menu("sr", "employee") for label in row}
+        assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_client(self, mock_load, start_context):
-        from src.bot.child import CLIENT_KEYBOARD
+        from src.commands.registry import registry
 
         update, context = start_context
         mock_cfg = MagicMock()
@@ -99,11 +99,12 @@ class TestGetScope:
             await start(update, context)
         args, kwargs = update.message.reply_text.call_args
         assert "Izaberite opciju" in args[0]
-        assert kwargs["reply_markup"] is CLIENT_KEYBOARD
+        expected = {label for row in registry.build_menu("sr", "client") for label in row}
+        assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
     async def test_start_client_appends_promotions(self, mock_load, start_context):
-        from src.bot.child import CLIENT_KEYBOARD
+        from src.commands.registry import registry
 
         update, context = start_context
         mock_cfg = MagicMock()
@@ -122,11 +123,12 @@ class TestGetScope:
         mock_append.assert_awaited_once()
         args, kwargs = update.message.reply_text.call_args
         assert "AKTIVNE PROMOCIJE" in args[0]
-        assert kwargs["reply_markup"] is CLIENT_KEYBOARD
+        expected = {label for row in registry.build_menu("sr", "client") for label in row}
+        assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
     async def test_start_activates_employee_invite(self, mock_load, start_context):
-        from src.bot.child import EMPLOYEE_KEYBOARD
+        from src.commands.registry import registry
 
         update, context = start_context
         context.args = ["zaposleni_abc123"]
@@ -162,7 +164,8 @@ class TestGetScope:
         session.commit.assert_awaited_once()
         args, kwargs = update.message.reply_text.call_args
         assert "zaposleni" in args[0]
-        assert kwargs["reply_markup"] is EMPLOYEE_KEYBOARD
+        expected = {label for row in registry.build_menu("sr", "employee") for label in row}
+        assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
         mock_event.assert_awaited_once_with(
             "test_bot",
             "employee_invite_activated",
@@ -689,19 +692,29 @@ class TestMain:
 
 
 class TestKeyboardConsistency:
-    def test_all_owner_buttons_in_menu_handlers(self):
+    def test_all_registry_menu_labels_in_menu_handlers(self):
         from src.bot.child import MENU_HANDLERS
+        from src.commands.registry import registry
 
-        texts = _collect_keyboard_texts(OWNER_KEYBOARD)
-        for t in texts:
-            assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
+        for lang in ("sr", "en"):
+            for role in ("owner", "employee", "client"):
+                for row in registry.build_menu(lang, role):
+                    for label in row:
+                        assert label in MENU_HANDLERS, f"{label} ({lang}/{role}) missing"
 
-    def test_all_client_buttons_in_menu_handlers(self):
+    def test_all_menu_handlers_labels_in_some_keyboard(self):
         from src.bot.child import MENU_HANDLERS
+        from src.commands.registry import registry
 
-        texts = _collect_keyboard_texts(CLIENT_KEYBOARD)
-        for t in texts:
-            assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
+        all_labels = {
+            label
+            for lang in ("sr", "en")
+            for role in ("owner", "employee", "client")
+            for row in registry.build_menu(lang, role)
+            for label in row
+        }
+        for label in MENU_HANDLERS:
+            assert label in all_labels, f"{label} not in any keyboard"
 
 
 class TestDispatchDocument:

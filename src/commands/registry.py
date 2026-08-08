@@ -46,7 +46,10 @@ class CommandRegistry:
         return self._by_id.get(cid) if cid else None
 
     def help_text(self, lang: str, is_owner: bool) -> str:
-        lines = ["Dostupne komande:"]
+        header = {"sr": "Dostupne komande:", "en": "Available commands:"}.get(
+            lang, "Dostupne komande:"
+        )
+        lines = [header]
         for s in self._specs:
             if s.hidden:
                 continue
@@ -64,6 +67,15 @@ class CommandRegistry:
             [MENU_LABELS[lang].get(a, a) for a in row]
             for row in layout
         ]
+
+    def menu_inverse(self) -> dict[str, str]:
+        from src.commands.spec_data import MENU_LABELS
+
+        inv: dict[str, str] = {}
+        for labels in MENU_LABELS.values():
+            for action, label in labels.items():
+                inv.setdefault(label, action)
+        return inv
 
 
 def __getattr__(name: str):

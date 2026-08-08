@@ -54,20 +54,26 @@ class TestKeyboards:
             assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
 
     def test_all_keyboard_buttons_in_menu_handlers(self):
-        owner = _collect_keyboard_texts(OWNER_KEYBOARD)
-        client = _collect_keyboard_texts(CLIENT_KEYBOARD)
-        all_texts = owner | client
-        for t in all_texts:
-            assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
+        from src.commands.registry import registry
+
+        for lang in ("sr", "en"):
+            for role in ("owner", "employee", "client"):
+                for row in registry.build_menu(lang, role):
+                    for label in row:
+                        assert label in MENU_HANDLERS, (
+                            f"{label} ({lang}/{role}) missing from MENU_HANDLERS"
+                        )
 
     def test_all_menu_handlers_have_corresponding_keyboard_button(self):
-        from src.bot.child import EMPLOYEE_KEYBOARD
+        from src.commands.registry import registry
 
-        all_texts = (
-            _collect_keyboard_texts(OWNER_KEYBOARD)
-            | _collect_keyboard_texts(CLIENT_KEYBOARD)
-            | _collect_keyboard_texts(EMPLOYEE_KEYBOARD)
-        )
+        all_texts = {
+            label
+            for lang in ("sr", "en")
+            for role in ("owner", "employee", "client")
+            for row in registry.build_menu(lang, role)
+            for label in row
+        }
         for t in MENU_HANDLERS:
             assert t in all_texts, f"{t} in MENU_HANDLERS but not in any keyboard"
 
@@ -117,10 +123,23 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
-    async def test_routes_termini(self, update_context):
+    async def test_routes_moji_termini_owner(self, update_context):
         update, context = update_context
-        update.message.text = "📋 Termini"
-        with patch("src.bot.child.show_owner_appointments") as mock:
+        update.message.text = "📅 Moji termini"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.show_owner_appointments") as mock,
+        ):
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_moji_termini_employee(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
+            patch("src.bot.child.show_employee_appointments") as mock,
+        ):
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
@@ -152,17 +171,39 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
-    async def test_routes_moji_termini(self, update_context):
-        update, context = update_context
-        update.message.text = "📅 Moji termini"
-        with patch("src.bot.child.show_employee_appointments") as mock:
-            await on_menu_text(update, context)
-        mock.assert_awaited_once_with(update, context)
-
     async def test_routes_moje_usluge(self, update_context):
         update, context = update_context
         update.message.text = "🛠 Moje usluge"
         with patch("src.bot.child.show_employee_services") as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_unknown_menu_text_is_noop(self, update_context):
+        update, context = update_context
+        update.message.text = "Neprepoznat tekst"
+        update.message.reply_text = AsyncMock()
+        with patch("src.bot.child.show_services") as mock:
+            await on_menu_text(update, context)
+        mock.assert_not_awaited()
+        update.message.reply_text.assert_not_called()
+
+    async def test_en_label_routes_booking(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Book appointment"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.show_services_for_booking") as mock,
+        ):
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_en_label_routes_services(self, update_context):
+        update, context = update_context
+        update.message.text = "📋 Services"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.show_services") as mock,
+        ):
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
