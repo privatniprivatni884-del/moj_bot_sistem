@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+from src.bot.child.handlers import health, start
+from src.commands.languages import cmd_language
+from src.commands.registry import CommandSpec
+from src.handlers.backup_cmd import cmd_backup
+from src.handlers.blacklist import cmd_block, cmd_list_blocked, cmd_unblock
+from src.handlers.bulk_import import (
+    cmd_export,
+    cmd_import,
+    cmd_import_log,
+    cmd_template_csv,
+    cmd_template_json,
+    cmd_undo_import,
+)
+from src.handlers.cancel import cmd_cancel
+from src.handlers.client_commands import (
+    cmd_client,
+    cmd_client_search,
+    cmd_mark_arrival,
+    cmd_my_clients,
+)
+from src.handlers.employee_schedule import cmd_employee_schedule
+from src.handlers.employee_services import cmd_add_employee_service, cmd_link_services
+from src.handlers.employees import cmd_add_employee, cmd_list_employees, cmd_remove_employee
+from src.handlers.guidance import cmd_help
+from src.handlers.guidance_owner import cmd_setup
+from src.handlers.import_appointments import (
+    cmd_appointment_import_log,
+    cmd_import_appointments,
+    cmd_undo_appointment_import,
+)
+from src.handlers.notify_clients import cmd_notify_clients
+from src.handlers.online_payment import handle_online_payment_toggle
+from src.handlers.profile_completeness import cmd_profile_completeness
+from src.handlers.profile_load import cmd_profile_load
+from src.handlers.promotion import cmd_promotion, cmd_remove_promotion
+from src.handlers.report import cmd_daily_report
+from src.handlers.schedule_override import (
+    cmd_non_working_day,
+    cmd_non_working_period,
+    cmd_working_day,
+)
+from src.handlers.schedule_overrides import cmd_delete_override, cmd_list_overrides, cmd_modify_day
+from src.handlers.services import cmd_add_service, cmd_list_services, cmd_remove_service
+from src.handlers.unmet_demand import _neostvareni_cmd
+
+CHILD_COMMANDS: list[CommandSpec] = [
+    CommandSpec(id="start", bot="child", handler=start,
+                names={"sr": "start", "en": "start"}, category="sistem"),
+    CommandSpec(id="health", bot="child", handler=health,
+                names={"sr": "health", "en": "health"}, category="sistem"),
+    CommandSpec(id="help", bot="child", handler=cmd_help,
+                names={"sr": "pomoc", "en": "help"}, category="sistem"),
+    CommandSpec(id="cancel", bot="child", handler=cmd_cancel,
+                names={"sr": "otkazi", "en": "cancel"}, category="sistem", hidden=True),
+    CommandSpec(id="language", bot="child", handler=cmd_language,
+                names={"sr": "jezik", "en": "language"}, category="sistem"),
+    CommandSpec(id="online_payment", bot="child", handler=handle_online_payment_toggle,
+                names={"sr": "online_placanje", "en": "online_payment"}, owner_only=True,
+                category="sistem"),
+    CommandSpec(id="setup", bot="child", handler=cmd_setup,
+                names={"sr": "podesavanje", "en": "setup"}, aliases=["setup"],
+                owner_only=True, category="sistem"),
+    CommandSpec(id="backup", bot="child", handler=cmd_backup,
+                names={"sr": "rezervna_kopija", "en": "backup"}, aliases=["backup"],
+                owner_only=True, category="sistem"),
+    CommandSpec(id="add_service", bot="child", handler=cmd_add_service,
+                names={"sr": "dodaj_uslugu", "en": "add_service"},
+                aliases=["dodaj_usluga"], owner_only=True, category="usluge"),
+    CommandSpec(id="list_services", bot="child", handler=cmd_list_services,
+                names={"sr": "lista_usluga", "en": "list_services"}, owner_only=True,
+                category="usluge"),
+    CommandSpec(id="remove_service", bot="child", handler=cmd_remove_service,
+                names={"sr": "obrisi_uslugu", "en": "remove_service"},
+                aliases=["obrisi_usluga"], owner_only=True, category="usluge"),
+    CommandSpec(id="client", bot="child", handler=cmd_client,
+                names={"sr": "klijent", "en": "client"}, category="klijenti"),
+    CommandSpec(id="my_clients", bot="child", handler=cmd_my_clients,
+                names={"sr": "moji_klijenti", "en": "my_clients"}, category="klijenti"),
+    CommandSpec(id="mark_arrival", bot="child", handler=cmd_mark_arrival,
+                names={"sr": "oznaci_dolazak", "en": "mark_arrival"}, category="klijenti"),
+    CommandSpec(id="client_search", bot="child", handler=cmd_client_search,
+                names={"sr": "klijent_pretraga", "en": "client_search"}, category="klijenti"),
+    CommandSpec(id="unmet_requests", bot="child", handler=_neostvareni_cmd,
+                names={"sr": "neostvareni_zahtevi", "en": "unmet_requests"}, category="klijenti"),
+    CommandSpec(id="block", bot="child", handler=cmd_block,
+                names={"sr": "blokiraj", "en": "block"}, owner_only=True, category="blacklist"),
+    CommandSpec(id="unblock", bot="child", handler=cmd_unblock,
+                names={"sr": "odblokiraj", "en": "unblock"}, owner_only=True, category="blacklist"),
+    CommandSpec(id="list_blocked", bot="child", handler=cmd_list_blocked,
+                names={"sr": "lista_blokiranih", "en": "list_blocked"}, owner_only=True,
+                category="blacklist"),
+    CommandSpec(id="add_employee", bot="child", handler=cmd_add_employee,
+                names={"sr": "dodaj_zaposlenog", "en": "add_employee"}, owner_only=True,
+                category="zaposleni"),
+    CommandSpec(id="remove_employee", bot="child", handler=cmd_remove_employee,
+                names={"sr": "ukloni_zaposlenog", "en": "remove_employee"}, owner_only=True,
+                category="zaposleni"),
+    CommandSpec(id="list_employees", bot="child", handler=cmd_list_employees,
+                names={"sr": "lista_zaposlenih", "en": "list_employees"}, owner_only=True,
+                category="zaposleni"),
+    CommandSpec(id="add_employee_service", bot="child", handler=cmd_add_employee_service,
+                names={"sr": "dodaj_uslugu_zaposlenom", "en": "add_employee_service"},
+                owner_only=True, category="zaposleni"),
+    CommandSpec(id="link_services", bot="child", handler=cmd_link_services,
+                names={"sr": "povezi_usluge", "en": "link_services"}, owner_only=True,
+                category="zaposleni"),
+    CommandSpec(id="employee_schedule", bot="child", handler=cmd_employee_schedule,
+                names={"sr": "raspored_zaposlenog", "en": "employee_schedule"}, owner_only=True,
+                category="raspored"),
+    CommandSpec(id="working_day", bot="child", handler=cmd_working_day,
+                names={"sr": "radni_dan", "en": "working_day"}, owner_only=True,
+                category="raspored"),
+    CommandSpec(id="non_working_day", bot="child", handler=cmd_non_working_day,
+                names={"sr": "neradni_dan", "en": "non_working_day"}, owner_only=True,
+                category="raspored"),
+    CommandSpec(id="non_working_period", bot="child", handler=cmd_non_working_period,
+                names={"sr": "neradni_period", "en": "non_working_period"}, owner_only=True,
+                category="raspored"),
+    CommandSpec(id="modify_day", bot="child", handler=cmd_modify_day,
+                names={"sr": "izmeni_dan", "en": "modify_day"}, owner_only=True,
+                category="raspored"),
+    CommandSpec(id="schedule_override", bot="child", handler=cmd_list_overrides,
+                names={"sr": "raspored_override", "en": "schedule_override"}, owner_only=True,
+                category="raspored"),
+    CommandSpec(id="delete_override", bot="child", handler=cmd_delete_override,
+                names={"sr": "obrisi_izuzetak", "en": "delete_override"}, owner_only=True,
+                category="raspored"),
+    CommandSpec(id="promotion", bot="child", handler=cmd_promotion,
+                names={"sr": "promocija", "en": "promotion"}, owner_only=True, category="promo"),
+    CommandSpec(id="remove_promotion", bot="child", handler=cmd_remove_promotion,
+                names={"sr": "obrisi_promociju", "en": "remove_promotion"}, owner_only=True,
+                category="promo"),
+    CommandSpec(id="notify_clients", bot="child", handler=cmd_notify_clients,
+                names={"sr": "obavesti_klijente", "en": "notify_clients"}, owner_only=True,
+                category="promo"),
+    CommandSpec(id="profile", bot="child", handler=cmd_profile_load,
+                names={"sr": "profil", "en": "profile"}, category="profil"),
+    CommandSpec(id="profile_completeness", bot="child", handler=cmd_profile_completeness,
+                names={"sr": "popunjenost_profila", "en": "profile_completeness"},
+                aliases=["popunjenost"], category="profil"),
+    CommandSpec(id="daily_report", bot="child", handler=cmd_daily_report,
+                names={"sr": "dnevni_izvestaj", "en": "daily_report"}, category="izvestaji"),
+    CommandSpec(id="import", bot="child", handler=cmd_import,
+                names={"sr": "uvoz", "en": "import"}, aliases=["import"],
+                owner_only=True, category="uvoz"),
+    CommandSpec(id="export", bot="child", handler=cmd_export,
+                names={"sr": "izvoz", "en": "export"}, aliases=["export"],
+                owner_only=True, category="uvoz"),
+    CommandSpec(id="import_log", bot="child", handler=cmd_import_log,
+                names={"sr": "uvoz_log", "en": "import_log"}, aliases=["import_log"],
+                owner_only=True, category="uvoz"),
+    CommandSpec(id="cancel_import", bot="child", handler=cmd_undo_import,
+                names={"sr": "ponisti_uvoz", "en": "cancel_import"},
+                aliases=["ponisti_import"], owner_only=True, category="uvoz"),
+    CommandSpec(id="template_csv", bot="child", handler=cmd_template_csv,
+                names={"sr": "sablon_csv", "en": "template_csv"}, aliases=["template_csv"],
+                owner_only=True, category="uvoz"),
+    CommandSpec(id="template_json", bot="child", handler=cmd_template_json,
+                names={"sr": "sablon_json", "en": "template_json"}, aliases=["template_json"],
+                owner_only=True, category="uvoz"),
+    CommandSpec(id="import_appointments", bot="child", handler=cmd_import_appointments,
+                names={"sr": "uvoz_termina", "en": "import_appointments"},
+                aliases=["import_termini"], owner_only=True, category="uvoz"),
+    CommandSpec(id="import_appointments_log", bot="child", handler=cmd_appointment_import_log,
+                names={"sr": "uvoz_termina_log", "en": "import_appointments_log"},
+                aliases=["import_termini_log"], owner_only=True, category="uvoz"),
+    CommandSpec(id="cancel_appointments_import", bot="child",
+                handler=cmd_undo_appointment_import,
+                names={"sr": "ponisti_uvoz_termina", "en": "cancel_appointments_import"},
+                aliases=["ponisti_import_termina"], owner_only=True, category="uvoz"),
+]

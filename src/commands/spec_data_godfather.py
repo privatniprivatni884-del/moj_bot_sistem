@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+from src.commands.registry import CommandSpec
+from src.godfather.telegram.confirm import (
+    cmd_cancel,
+    cmd_propagiraj_start,
+    cmd_toggle_father_start,
+)
+from src.godfather.telegram.handlers import (
+    cmd_alert,
+    cmd_analytics,
+    cmd_dashboard,
+    cmd_father,
+    cmd_reports,
+    cmd_start,
+    cmd_template,
+    cmd_templates,
+)
+from src.godfather.telegram.pagination import cmd_fathers, cmd_features
+
+GODFATHER_COMMANDS: list[CommandSpec] = [
+    CommandSpec(id="start", bot="godfather", handler=cmd_start,
+                names={"sr": "start", "en": "start"}, category="sistem",
+                help={"sr": "Pokretanje bota", "en": "Start the bot"}),
+    CommandSpec(id="dashboard", bot="godfather", handler=cmd_dashboard,
+                names={"sr": "pregled", "en": "dashboard"}, category="botovi",
+                help={"sr": "Glavni pregled", "en": "Main overview"}),
+    CommandSpec(id="fathers", bot="godfather", handler=cmd_fathers,
+                names={"sr": "lista_botova", "en": "fathers"}, category="botovi",
+                help={"sr": "Lista child botova", "en": "List child bots"}),
+    CommandSpec(id="father", bot="godfather", handler=cmd_father,
+                names={"sr": "izaberi_bota", "en": "father"}, category="botovi",
+                help={"sr": "Izbor aktivnog bota", "en": "Select active bot"}),
+    CommandSpec(id="reports", bot="godfather", handler=cmd_reports,
+                names={"sr": "izvestaji", "en": "reports"}, category="izvestaji",
+                help={"sr": "Izveštaji", "en": "Reports"}),
+    CommandSpec(id="analytics", bot="godfather", handler=cmd_analytics,
+                names={"sr": "analitika", "en": "analytics"}, category="izvestaji",
+                help={"sr": "Analitika", "en": "Analytics"}),
+    CommandSpec(id="features", bot="godfather", handler=cmd_features,
+                names={"sr": "funkcije", "en": "features"}, category="botovi",
+                help={"sr": "Funkcije botova", "en": "Bot features"}),
+    CommandSpec(id="templates", bot="godfather", handler=cmd_templates,
+                names={"sr": "sabloni", "en": "templates"}, category="sistem",
+                help={"sr": "Lista šablona", "en": "List templates"}),
+    CommandSpec(id="template", bot="godfather", handler=cmd_template,
+                names={"sr": "sablon", "en": "template"}, category="sistem",
+                help={"sr": "Šablon", "en": "Template"}),
+    CommandSpec(id="alert", bot="godfather", handler=cmd_alert,
+                names={"sr": "upozorenje", "en": "alert"}, category="sistem",
+                help={"sr": "Pošalji upozorenje", "en": "Send alert"}),
+    CommandSpec(id="toggle_father", bot="godfather", handler=cmd_toggle_father_start,
+                names={"sr": "promeni_rezim", "en": "toggle_father"},
+                aliases=["toggle_father"], category="sistem",
+                help={"sr": "Promena režima", "en": "Toggle father mode"}),
+    CommandSpec(id="propagate", bot="godfather", handler=cmd_propagiraj_start,
+                names={"sr": "propagiraj", "en": "propagate"},
+                aliases=["propagiraj"], category="sistem",
+                help={"sr": "Propagacija konfiguracije", "en": "Propagate config"}),
+    CommandSpec(id="cancel", bot="godfather", handler=cmd_cancel,
+                names={"sr": "otkazi", "en": "cancel"}, category="sistem",
+                help={"sr": "Otkaži", "en": "Cancel"}, hidden=True),
+]
