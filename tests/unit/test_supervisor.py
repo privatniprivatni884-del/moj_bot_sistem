@@ -79,7 +79,7 @@ async def test_run_period_daily_writes_report_and_saves():
     assert req.severity == "critical"
     assert req.details == {"period": "daily"}
     first_insight = si.await_args_list[0].args[2]
-    assert first_insight.action == "alert"
+    assert first_insight.action == "nothing"
     assert first_insight.message == "Dnevni izveštaj"
 
 

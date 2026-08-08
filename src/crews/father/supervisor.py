@@ -95,9 +95,9 @@ async def _run_period(db_cfg: DatabaseConfig, period: str) -> None:
         )
         await save_escalation(db_cfg, req)
     for item in items:
-        action = item.get("action", "alert")
+        action = item.get("action", "nothing")
         if action not in _INSIGHT_ACTIONS:
-            action = "alert"
+            action = "nothing"
         insight = MentorInsight(
             action=action,
             message=item["message"],
