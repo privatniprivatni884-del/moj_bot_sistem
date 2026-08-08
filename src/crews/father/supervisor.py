@@ -5,7 +5,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.crews.father.config import father_ai_enabled
@@ -14,7 +14,7 @@ from src.crews.father.db import (
     aggregate_monthly,
     aggregate_weekly,
     save_escalation,
-    save_insight,
+    save_insight_dedupe,
     save_supervisor_report,
 )
 from src.crews.father.rules import (
@@ -78,6 +78,18 @@ async def _previous_weekly_totals(db_cfg: DatabaseConfig) -> dict:
     return {"total_appointments": int(row.total_appointments) if row else 0}
 
 
+async def _seed_last_run(db_cfg: DatabaseConfig) -> dict[str, datetime]:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(
+                SupervisorReport.period,
+                func.max(SupervisorReport.created_at).label("last_created"),
+            ).group_by(SupervisorReport.period)
+        )
+        return {period: last_created for period, last_created in result.all()}
+
+
 async def _run_period(db_cfg: DatabaseConfig, period: str) -> None:
     spec = SUPERVISOR_PERIODS[period]
     stats = await spec["aggregate"](db_cfg)
@@ -103,7 +115,7 @@ async def _run_period(db_cfg: DatabaseConfig, period: str) -> None:
             message=item["message"],
             severity=item.get("severity", "info"),
         )
-        await save_insight(db_cfg, SUPERVISOR_BOT_ID, insight)
+        await save_insight_dedupe(db_cfg, SUPERVISOR_BOT_ID, insight)
     period_start = _period_start(period)
     report = SupervisorReport(
         period=period,
@@ -132,7 +144,15 @@ async def _run_crew(db_cfg: DatabaseConfig, period: str, stats: dict) -> None:
 
 
 async def supervisor_loop(app) -> None:
-    last_run: dict[str, datetime] = {}
+    db_cfg = app.get("db_cfg")
+    if db_cfg:
+        try:
+            last_run = await _seed_last_run(db_cfg)
+        except Exception:
+            logger.exception("Supervisor last_run seed failed")
+            last_run = {}
+    else:
+        last_run = {}
     while True:
         try:
             await asyncio.sleep(SUPERVISOR_CHECK_INTERVAL)

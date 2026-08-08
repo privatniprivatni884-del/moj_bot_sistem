@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -11,6 +12,7 @@ from src.crews.father.supervisor import (
     _previous_weekly_totals,
     _run_crew,
     _run_period,
+    _seed_last_run,
     supervisor_loop,
 )
 
@@ -66,7 +68,7 @@ async def test_run_period_daily_writes_report_and_saves():
             AsyncMock(return_value=1),
         ) as ssr,
         patch("src.crews.father.supervisor.save_escalation", AsyncMock()) as se,
-        patch("src.crews.father.supervisor.save_insight", AsyncMock()) as si,
+        patch("src.crews.father.supervisor.save_insight_dedupe", AsyncMock()) as si,
         patch("src.crews.father.supervisor.father_ai_enabled", return_value=False),
     ):
         await _run_period(db_cfg, "daily")
@@ -189,6 +191,30 @@ async def test_run_crew_swallows_import_error():
     assert exc.call_args.args == ("Crew supervisor failed for period %s", "daily")
 
 
+@pytest.mark.asyncio
+async def test_seed_last_run_returns_latest_per_period():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    created = datetime(2026, 8, 1, tzinfo=timezone.utc)
+    rows = [("daily", created), ("weekly", created)]
+
+    with patch(
+        "src.crews.father.supervisor.get_sessionmaker",
+        return_value=_mock_reports_session(rows),
+    ):
+        got = await _seed_last_run(db_cfg)
+
+    assert got == {"daily": created, "weekly": created}
+
+
+def _mock_reports_session(rows):
+    result = MagicMock()
+    result.all.return_value = rows
+    session = AsyncMock()
+    session.execute.return_value = result
+    session.__aenter__.return_value = session
+    return MagicMock(return_value=session)
+
+
 def _fake_sleep_sequence(outcomes):
     seq = list(outcomes)
 
@@ -207,6 +233,10 @@ async def test_supervisor_loop_runs_due_periods():
 
     with (
         patch("src.crews.father.supervisor.asyncio.sleep", fake_sleep),
+        patch(
+            "src.crews.father.supervisor._seed_last_run",
+            AsyncMock(return_value={}),
+        ),
         patch("src.crews.father.supervisor._run_period", AsyncMock()) as rp,
     ):
         await supervisor_loop({"db_cfg": db_cfg})
