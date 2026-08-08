@@ -3,7 +3,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler
+from telegram.ext import CallbackQueryHandler, MessageHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.import_appointments import (
@@ -97,13 +97,6 @@ class TestCmdImportAppointments:
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
-
-    def test_handler_registered(self):
-        from src.handlers.import_appointments import cmd_import_appointments_handler
-
-        assert isinstance(cmd_import_appointments_handler, CommandHandler)
-        assert cmd_import_appointments_handler.commands == {"import_termini"}
-
 
 class TestHandleImportAppointmentCallback:
     async def test_template_csv_sends_document(self, mock_context):
@@ -425,13 +418,6 @@ class TestCmdAppointmentImportLog:
         assert "#5" in txt
         assert "3 termina od 3 redova" in txt
 
-    def test_handler_registered(self):
-        from src.handlers.import_appointments import cmd_appointment_import_log_handler
-
-        assert isinstance(cmd_appointment_import_log_handler, CommandHandler)
-        assert cmd_appointment_import_log_handler.commands == {"import_termini_log"}
-
-
 class TestCmdUndoAppointmentImport:
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
@@ -480,9 +466,3 @@ class TestCmdUndoAppointmentImport:
         mock_update.message.reply_text.assert_awaited_once_with(
             "Import #5 ponisten.\nObrisano 3 termina."
         )
-
-    def test_handler_registered(self):
-        from src.handlers.import_appointments import cmd_undo_appointment_import_handler
-
-        assert isinstance(cmd_undo_appointment_import_handler, CommandHandler)
-        assert cmd_undo_appointment_import_handler.commands == {"ponisti_import_termina"}

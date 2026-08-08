@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from src.config import load_config
 from src.models.child import Appointment, Employee
@@ -342,5 +342,4 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                 await query.edit_message_text("Svi budući termini u ovoj seriji su otkazani.")
 
 
-cancel_handler = CommandHandler("otkazi", cmd_cancel)
 cancel_callback_handler = CallbackQueryHandler(handle_my_apt_callback, pattern=r"^myapt:")

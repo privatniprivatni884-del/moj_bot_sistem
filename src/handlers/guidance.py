@@ -5,7 +5,7 @@ import os
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config
 from src.handlers.guidance_employee_view import (
@@ -340,6 +340,5 @@ async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYP
     )
 
 
-help_handler = CommandHandler("help", cmd_help)
 help_callback_handler = CallbackQueryHandler(handle_help_callback, pattern=r"^help:")
 guidance_text_handler = MessageHandler(filters.TEXT & ~filters.COMMAND, handle_guidance_text)

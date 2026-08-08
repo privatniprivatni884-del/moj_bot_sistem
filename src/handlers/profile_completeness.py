@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import (
@@ -140,6 +140,3 @@ async def cmd_profile_completeness(update: Update, context: ContextTypes.DEFAULT
     lines = ["📋 Popunjenost profila", ""] + owner_lines + emp_lines
     lines.append("Zaposleni koji je povezan preko pozivnog koda: /lista_zaposlenih")
     await update.message.reply_text("\n".join(lines))
-
-
-profile_completeness_handler = CommandHandler("popunjenost", cmd_profile_completeness)

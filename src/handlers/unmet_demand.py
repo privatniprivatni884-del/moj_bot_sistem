@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import ContextTypes, MessageHandler, filters
 
 from src.config import load_config
 from src.models.child import Owner, UnmetDemand
@@ -132,6 +132,3 @@ async def _neostvareni_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         return
     lines = [f"• {d.client_message[:100]}" for d in demands]
     await update.message.reply_text("Poslednji neostvareni zahtevi:\n" + "\n".join(lines))
-
-
-neostvareni_handler = CommandHandler("neostvareni_zahtevi", _neostvareni_cmd)

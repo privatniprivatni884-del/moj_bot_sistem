@@ -3,16 +3,12 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CommandHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.blacklist import (
-    block_handler,
     cmd_block,
     cmd_list_blocked,
     cmd_unblock,
-    list_blocked_handler,
-    unblock_handler,
 )
 from src.models.child import Blacklist
 
@@ -151,10 +147,6 @@ class TestCmdBlock:
         await cmd_block(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
-    def test_handler_type(self):
-        assert isinstance(block_handler, CommandHandler)
-        assert block_handler.commands == {"blokiraj"}
-
 
 class TestCmdUnblock:
     @patch("src.handlers.blacklist.load_config")
@@ -211,10 +203,6 @@ class TestCmdUnblock:
             "Greška: baza podataka nije dostupna."
         )
 
-    def test_handler_type(self):
-        assert isinstance(unblock_handler, CommandHandler)
-        assert unblock_handler.commands == {"odblokiraj"}
-
 
 class TestCmdListBlocked:
     @patch("src.handlers.blacklist.load_config")
@@ -268,7 +256,3 @@ class TestCmdListBlocked:
         mock_context.bot_data["_sessionmaker"] = sm
         await cmd_list_blocked(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
-
-    def test_handler_type(self):
-        assert isinstance(list_blocked_handler, CommandHandler)
-        assert list_blocked_handler.commands == {"lista_blokiranih"}

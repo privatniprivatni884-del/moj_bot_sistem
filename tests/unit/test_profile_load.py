@@ -4,10 +4,9 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CommandHandler
 
 from src.decorators.owner_check import require_owner
-from src.handlers.profile_load import _config_path, cmd_profile_load, profile_load_handler
+from src.handlers.profile_load import _config_path, cmd_profile_load
 
 
 @pytest.fixture
@@ -235,8 +234,3 @@ class TestConfigPath:
         (tmp_path / "config" / "test_bot.toml").write_text("")
         monkeypatch.chdir(tmp_path)
         assert _config_path("test_bot") == Path("config/test_bot.toml")
-
-
-def test_handler_type():
-    assert isinstance(profile_load_handler, CommandHandler)
-    assert profile_load_handler.commands == {"profil"}

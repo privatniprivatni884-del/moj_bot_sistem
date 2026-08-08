@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from telegram import Update
-from telegram.ext import CommandHandler, MessageHandler
+from telegram.ext import MessageHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.unmet_demand import handle_unmet_demand, unmet_demand_handler
@@ -222,9 +222,3 @@ class TestNeostvareniCmd:
         mock_update.message.reply_text.assert_awaited_once_with(
             "Samo vlasnik može da koristi ovu komandu."
         )
-
-    def test_handler_type(self):
-        from src.handlers.unmet_demand import neostvareni_handler
-
-        assert isinstance(neostvareni_handler, CommandHandler)
-        assert neostvareni_handler.commands == frozenset({"neostvareni_zahtevi"})

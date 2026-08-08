@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from src.config import load_config
 from src.models.child import Owner, Promotion, PromotionService, Service
@@ -354,6 +354,4 @@ async def _handle_promo_value_message(update: Update, context: ContextTypes.DEFA
     return True
 
 
-promotion_handler = CommandHandler("promocija", cmd_promotion)
 promotion_callback_handler = CallbackQueryHandler(handle_promo_callback, pattern=r"^promo_")
-remove_promotion_handler = CommandHandler("obrisi_promociju", cmd_remove_promotion)

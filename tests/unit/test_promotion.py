@@ -4,7 +4,7 @@ from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CallbackQueryHandler, CommandHandler
+from telegram.ext import CallbackQueryHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.promotion import (
@@ -12,8 +12,6 @@ from src.handlers.promotion import (
     cmd_remove_promotion,
     handle_promo_callback,
     promotion_callback_handler,
-    promotion_handler,
-    remove_promotion_handler,
 )
 from src.models.child import Promotion, PromotionService
 
@@ -614,8 +612,4 @@ class TestRemovePromotion:
 
 class TestHandlerTypes:
     def test_handler_types(self):
-        assert isinstance(promotion_handler, CommandHandler)
-        assert "promocija" in promotion_handler.commands
         assert isinstance(promotion_callback_handler, CallbackQueryHandler)
-        assert isinstance(remove_promotion_handler, CommandHandler)
-        assert "obrisi_promociju" in remove_promotion_handler.commands

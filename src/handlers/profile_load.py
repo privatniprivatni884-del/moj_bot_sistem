@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import toml
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Owner
@@ -93,6 +93,3 @@ async def cmd_profile_load(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         f"Dodato lokacija: {added_locations}\n\n"
         "Postojeće usluge/raspored nisu menjani."
     )
-
-
-profile_load_handler = CommandHandler("profil", cmd_profile_load)

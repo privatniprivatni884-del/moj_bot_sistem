@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 logger = logging.getLogger(__name__)
 
@@ -196,9 +196,3 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         spent_text = await format_price(c.total_spent, cfg)
         lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({spent_text})")
     await update.message.reply_text("\n".join(lines))
-
-
-client_handler = CommandHandler("klijent", cmd_client)
-my_clients_handler = CommandHandler("moji_klijenti", cmd_my_clients)
-mark_arrival_handler = CommandHandler("oznaci_dolazak", cmd_mark_arrival)
-client_search_handler = CommandHandler("klijent_pretraga", cmd_client_search)

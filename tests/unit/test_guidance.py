@@ -4,13 +4,12 @@ from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CallbackQueryHandler, CommandHandler
+from telegram.ext import CallbackQueryHandler
 
 from src.handlers.guidance import (
     HELP_MENUS,
     cmd_help,
     help_callback_handler,
-    help_handler,
 )
 from src.services.guidance import (
     GuidanceSession,
@@ -125,7 +124,6 @@ class TestHelpHandler:
         assert "client" in HELP_MENUS
 
     def test_handler_registered(self):
-        assert isinstance(help_handler, CommandHandler)
         assert isinstance(help_callback_handler, CallbackQueryHandler)
 
     @patch("src.handlers.guidance.resolve_role")

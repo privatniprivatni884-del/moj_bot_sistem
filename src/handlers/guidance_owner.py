@@ -5,7 +5,7 @@ from datetime import time
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Employee, Location, Owner, Schedule, Service
@@ -274,6 +274,3 @@ async def cmd_setup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         end_guidance(context)
 
     await start_owner_wizard(update, context)
-
-
-setup_handler = CommandHandler("setup", cmd_setup)

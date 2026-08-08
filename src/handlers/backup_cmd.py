@@ -4,7 +4,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from telegram import InputFile, Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.services.backup import create_backup
@@ -31,6 +31,3 @@ async def cmd_backup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             document=InputFile(f, filename=path.name),
             caption=f"Backup kreiran: {path.name}",
         )
-
-
-backup_handler = CommandHandler("backup", cmd_backup)

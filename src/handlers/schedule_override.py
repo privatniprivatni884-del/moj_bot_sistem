@@ -8,11 +8,6 @@ from sqlalchemy import select
 
 from src.config import load_config
 from src.handlers.calendar import start_calendar
-from src.handlers.schedule_overrides import (
-    delete_override_handler,
-    list_overrides_handler,
-    modify_day_handler,
-)
 from src.models.child import Appointment, ClientHistory, ScheduleOverride
 from src.services.schedule_override_core import (
     _apply_period,
@@ -22,13 +17,11 @@ from src.services.schedule_override_core import (
     _set_working_day,
 )
 
-__all__ = ["delete_override_handler", "list_overrides_handler", "modify_day_handler"]
-
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 logger = logging.getLogger(__name__)
 
@@ -382,8 +375,3 @@ async def _handle_period_reason(update: Update, context: ContextTypes.DEFAULT_TY
         msg += f"\n\nObavešteno {notified} klijenata."
     await update.message.reply_text(msg)
     return True
-
-
-non_working_day_handler = CommandHandler("neradni_dan", cmd_non_working_day)
-non_working_period_handler = CommandHandler("neradni_period", cmd_non_working_period)
-working_day_handler = CommandHandler("radni_dan", cmd_working_day)

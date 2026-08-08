@@ -4,16 +4,12 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CommandHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.employees import (
-    add_employee_handler,
     cmd_add_employee,
     cmd_list_employees,
     cmd_remove_employee,
-    list_employees_handler,
-    remove_employee_handler,
 )
 from src.models.child import Employee
 
@@ -422,20 +418,6 @@ class TestCmdListEmployees:
         mock_update.message.reply_text.assert_awaited_once_with("Greška: vlasnik nije pronađen.")
 
 
-class TestHandlerDefinitions:
-    def test_add_employee_handler(self):
-        assert isinstance(add_employee_handler, CommandHandler)
-        assert add_employee_handler.commands == frozenset({"dodaj_zaposlenog"})
-
-    def test_remove_employee_handler(self):
-        assert isinstance(remove_employee_handler, CommandHandler)
-        assert remove_employee_handler.commands == frozenset({"ukloni_zaposlenog"})
-
-    def test_list_employees_handler(self):
-        assert isinstance(list_employees_handler, CommandHandler)
-        assert list_employees_handler.commands == frozenset({"lista_zaposlenih"})
-
-
 class TestLinkEmployeeServices:
     @pytest.fixture
     def mock_update(self) -> MagicMock:
@@ -780,9 +762,3 @@ class TestCmdAddEmployeeService:
         mock_update.message.reply_text.assert_awaited_once_with(
             "Usluga 'Šišanje' je dodata zaposlenom 'Marko'."
         )
-
-    def test_handler_registered(self):
-        from src.handlers.employee_services import cmd_add_employee_service_handler
-
-        assert isinstance(cmd_add_employee_service_handler, CommandHandler)
-        assert cmd_add_employee_service_handler.commands == frozenset({"dodaj_uslugu_zaposlenom"})

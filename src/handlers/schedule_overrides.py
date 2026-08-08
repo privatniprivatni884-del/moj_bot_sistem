@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 logger = logging.getLogger(__name__)
 
@@ -241,8 +241,3 @@ async def cmd_delete_override(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         await session.commit()
     await update.message.reply_text(f"Izuzetak za {d.strftime('%d.%m.%Y')} obrisan.")
-
-
-modify_day_handler = CommandHandler("izmeni_dan", cmd_modify_day)
-list_overrides_handler = CommandHandler("raspored_override", cmd_list_overrides)
-delete_override_handler = CommandHandler("obrisi_izuzetak", cmd_delete_override)

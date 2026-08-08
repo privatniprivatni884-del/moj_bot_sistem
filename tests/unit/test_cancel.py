@@ -6,11 +6,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from telegram import InlineKeyboardMarkup
-from telegram.ext import CallbackQueryHandler, CommandHandler
+from telegram.ext import CallbackQueryHandler
 
 from src.handlers.cancel import (
     cancel_callback_handler,
-    cancel_handler,
     cmd_cancel,
     handle_my_apt_callback,
     show_my_appointments,
@@ -168,10 +167,6 @@ class TestCmdCancel:
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "otkazan" in args
-
-    def test_handler_type(self):
-        assert isinstance(cancel_handler, CommandHandler)
-        assert cancel_handler.commands == {"otkazi"}
 
 
 # ── ❌ Otkaži termin (Telegram ID) ──

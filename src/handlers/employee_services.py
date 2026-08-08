@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from src.config import load_config
 from src.models.child import Employee, EmployeeService, Owner, Service
@@ -84,11 +84,6 @@ async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT
         await session.commit()
 
     await update.message.reply_text(f"Usluga '{svc.name}' je dodata zaposlenom '{emp.name}'.")
-
-
-cmd_add_employee_service_handler = CommandHandler(
-    "dodaj_uslugu_zaposlenom", cmd_add_employee_service
-)
 
 
 async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -257,7 +252,6 @@ async def handle_employee_service_callback(
         await session.close()
 
 
-cmd_link_services_handler = CommandHandler("povezi_usluge", cmd_link_services)
 employee_service_callback_handler = CallbackQueryHandler(
     handle_employee_service_callback, pattern=r"^esvc:"
 )

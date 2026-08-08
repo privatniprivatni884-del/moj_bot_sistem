@@ -4,7 +4,7 @@ import logging
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Owner, UnmetDemand
@@ -63,6 +63,3 @@ async def cmd_notify_clients(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text(
             f"Obavešteno {notified} klijenata o usluzi: {service_name}."
         )
-
-
-notify_clients_handler = CommandHandler("obavesti_klijente", cmd_notify_clients)

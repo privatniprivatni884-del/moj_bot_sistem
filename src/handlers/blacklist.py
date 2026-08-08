@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Blacklist
@@ -140,8 +140,3 @@ async def cmd_list_blocked(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         reason = f" — {e.reason}" if e.reason else ""
         lines.append(f"• {e.client_telegram_id}{reason}")
     await update.message.reply_text("\n".join(lines))
-
-
-block_handler = CommandHandler("blokiraj", cmd_block)
-unblock_handler = CommandHandler("odblokiraj", cmd_unblock)
-list_blocked_handler = CommandHandler("lista_blokiranih", cmd_list_blocked)

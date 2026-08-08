@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from telegram import Document, Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler
+from telegram.ext import CallbackQueryHandler, MessageHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.bulk_import import (
@@ -229,22 +229,10 @@ class TestCmdUndoImport:
 class TestHandlerDefinitions:
     def test_import_handler_type(self):
         from src.handlers.bulk_import import (
-            export_handler,
             import_callback_handler,
             import_file_handler,
-            import_handler,
-            import_log_handler,
-            template_csv_handler,
-            template_json_handler,
-            undo_import_handler,
         )
 
-        assert isinstance(import_handler, CommandHandler)
-        assert isinstance(export_handler, CommandHandler)
-        assert isinstance(template_csv_handler, CommandHandler)
-        assert isinstance(template_json_handler, CommandHandler)
-        assert isinstance(import_log_handler, CommandHandler)
-        assert isinstance(undo_import_handler, CommandHandler)
         assert isinstance(import_file_handler, MessageHandler)
         assert isinstance(import_callback_handler, CallbackQueryHandler)
 

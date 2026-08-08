@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 from src.config import load_config  # noqa: F401
 from src.handlers.bulk_import.core import (
@@ -11,8 +11,13 @@ from src.handlers.bulk_import.core import (
     _get_owner_db_id,
     _get_owner_id,
 )
-from src.handlers.bulk_import.export import cmd_export
-from src.handlers.bulk_import.log import cmd_import_log, cmd_undo_import
+from src.handlers.bulk_import.export import cmd_export as cmd_export
+from src.handlers.bulk_import.log import (
+    cmd_import_log as cmd_import_log,
+)
+from src.handlers.bulk_import.log import (
+    cmd_undo_import as cmd_undo_import,
+)
 from src.handlers.bulk_import.templates import _send_template_csv, _send_template_json
 from src.models.child import Service
 from src.services.importer import (
@@ -245,11 +250,5 @@ async def cmd_template_json(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await _send_template_json(update.message, context)
 
 
-import_handler = CommandHandler("import", cmd_import)
 import_callback_handler = CallbackQueryHandler(handle_import_callback, pattern=r"^import_")
 import_file_handler = MessageHandler(filters.Document.ALL, handle_import_file)
-export_handler = CommandHandler("export", cmd_export)
-template_csv_handler = CommandHandler("template_csv", cmd_template_csv)
-template_json_handler = CommandHandler("template_json", cmd_template_json)
-import_log_handler = CommandHandler("import_log", cmd_import_log)
-undo_import_handler = CommandHandler("ponisti_import", cmd_undo_import)

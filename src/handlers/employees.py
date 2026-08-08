@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Employee
@@ -172,8 +172,3 @@ async def cmd_list_employees(update: Update, context: ContextTypes.DEFAULT_TYPE)
         tg = f" @{e.telegram_id}" if e.telegram_id else ""
         lines.append(f"• #{e.id} {e.name}{tg}")
     await update.message.reply_text("\n".join(lines))
-
-
-add_employee_handler = CommandHandler("dodaj_zaposlenog", cmd_add_employee)
-remove_employee_handler = CommandHandler("ukloni_zaposlenog", cmd_remove_employee)
-list_employees_handler = CommandHandler("lista_zaposlenih", cmd_list_employees)

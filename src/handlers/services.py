@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +198,4 @@ async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await update.message.reply_text("\n".join(lines))
 
 
-add_service_handler = CommandHandler("dodaj_usluga", cmd_add_service)
-remove_service_handler = CommandHandler("obrisi_usluga", cmd_remove_service)
-list_services_handler = CommandHandler("lista_usluga", cmd_list_services)
+

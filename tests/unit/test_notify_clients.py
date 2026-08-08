@@ -3,10 +3,9 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CommandHandler
 
 from src.decorators.owner_check import require_owner
-from src.handlers.notify_clients import cmd_notify_clients, notify_clients_handler
+from src.handlers.notify_clients import cmd_notify_clients
 from src.models.child import UnmetDemand
 
 
@@ -120,6 +119,3 @@ class TestCmdNotifyClients:
         await cmd_notify_clients(mock_update, mock_context)
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Nema klijenata" in args
-
-    def test_handler_type(self):
-        assert isinstance(notify_clients_handler, CommandHandler)

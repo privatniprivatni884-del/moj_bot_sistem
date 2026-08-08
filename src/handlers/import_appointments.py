@@ -5,7 +5,7 @@ import json
 from typing import TYPE_CHECKING
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 from src.handlers.bulk_import.core import _format_errors, _get_owner_db_id, _get_owner_id
 from src.models.child import ImportAppointmentLog
@@ -319,13 +319,6 @@ async def cmd_undo_appointment_import(update: Update, context: ContextTypes.DEFA
         await update.message.reply_text(f"Import #{log_id} ponisten.\nObrisano {count} termina.")
 
 
-cmd_import_appointments_handler = CommandHandler("import_termini", cmd_import_appointments)
-cmd_appointment_import_log_handler = CommandHandler(
-    "import_termini_log", cmd_appointment_import_log
-)
-cmd_undo_appointment_import_handler = CommandHandler(
-    "ponisti_import_termina", cmd_undo_appointment_import
-)
 handle_import_appointment_callback_handler = CallbackQueryHandler(
     handle_import_appointment_callback, pattern=r"^import_appointment_"
 )

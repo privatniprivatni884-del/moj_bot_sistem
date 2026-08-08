@@ -15,13 +15,7 @@ from src.handlers.schedule_override import (
     cmd_non_working_day,
     cmd_non_working_period,
     cmd_working_day,
-    delete_override_handler,
     handle_schedule_time_input,
-    list_overrides_handler,
-    modify_day_handler,
-    non_working_day_handler,
-    non_working_period_handler,
-    working_day_handler,
 )
 
 
@@ -63,16 +57,6 @@ def _make_update(owner_id: int = 123):
     update.message.text = ""
     update.message.reply_text = AsyncMock()
     return update
-
-
-class TestHandlersDefined:
-    def test_all_handlers_exported(self):
-        assert "neradni_dan" in non_working_day_handler.commands
-        assert "neradni_period" in non_working_period_handler.commands
-        assert "radni_dan" in working_day_handler.commands
-        assert "izmeni_dan" in modify_day_handler.commands
-        assert "raspored_override" in list_overrides_handler.commands
-        assert "obrisi_izuzetak" in delete_override_handler.commands
 
 
 class TestNonWorkingDay:

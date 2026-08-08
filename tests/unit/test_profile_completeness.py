@@ -3,14 +3,12 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import CommandHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.profile_completeness import (
     _build_employee_section,
     _build_owner_section,
     cmd_profile_completeness,
-    profile_completeness_handler,
 )
 
 
@@ -206,8 +204,3 @@ class TestBuildEmployeeSection:
         assert "❌ Telefon" in text
         assert "❌ Raspored (0 dana)" in text
         assert "❌ Usluge (0)" in text
-
-
-def test_handler_type():
-    assert isinstance(profile_completeness_handler, CommandHandler)
-    assert profile_completeness_handler.commands == {"popunjenost"}

@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from telegram import Update
-from telegram.ext import CommandHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,3 @@ async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         result.revenue,
         result.no_shows,
     )
-
-
-daily_report_handler = CommandHandler("dnevni_izvestaj", cmd_daily_report)
