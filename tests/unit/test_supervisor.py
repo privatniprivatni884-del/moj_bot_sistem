@@ -255,3 +255,22 @@ async def test_supervisor_loop_skips_without_db_cfg():
         await supervisor_loop({})
 
     rp.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_supervisor_loop_seeded_periods_not_rerun():
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    now = datetime.now(timezone.utc)
+    fake_sleep = _fake_sleep_sequence([None, None, asyncio.CancelledError()])
+
+    with (
+        patch("src.crews.father.supervisor.asyncio.sleep", fake_sleep),
+        patch(
+            "src.crews.father.supervisor._seed_last_run",
+            AsyncMock(return_value={"daily": now, "weekly": now, "monthly": now}),
+        ),
+        patch("src.crews.father.supervisor._run_period", AsyncMock()) as rp,
+    ):
+        await supervisor_loop({"db_cfg": db_cfg})
+
+    rp.assert_not_called()
