@@ -9,6 +9,7 @@ from src.bot.child.handlers import (  # noqa: F401
     _get_scope,
     _maybe_start_onboarding,
     _store_scope,
+    handle_owner_submenu_callback,
     health,
     on_menu_text,
     show_owner_appointments,

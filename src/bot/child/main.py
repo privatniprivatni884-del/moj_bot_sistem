@@ -72,6 +72,11 @@ def build_app(bot_id: str) -> Application:
     register_unknown_command(app)
     app.add_handler(cancel_callback_handler)
     app.add_handler(booking_callback_handler)
+    app.add_handler(
+        CallbackQueryHandler(
+            _child.handle_owner_submenu_callback, pattern=r"^sub:"
+        )
+    )
     app.add_handler(CallbackQueryHandler(handle_payment_choice, pattern=r"^pay:(yes|no)$"))
     menu_labels = list({label for labels in MENU_LABELS.values() for label in labels.values()})
     app.add_handler(MessageHandler(filters.Text(menu_labels), _child.on_menu_text))

@@ -33,7 +33,7 @@ def test_menu_inverse_maps_all_labels():
     assert inv[MENU_LABELS["sr"]["services"]] == "services"
     assert inv[MENU_LABELS["en"]["services"]] == "services"
     assert inv[MENU_LABELS["sr"]["book"]] == "book"
-    assert inv[MENU_LABELS["en"]["settings"]] == "settings"
+    assert inv[MENU_LABELS["en"]["podesavanja"]] == "podesavanja"
 
 
 def test_menu_inverse_covers_every_menu_label():
@@ -48,8 +48,8 @@ def test_build_menu_localized_per_language():
     en = registry.build_menu("en", "owner")
     sr_labels = {label for row in sr for label in row}
     en_labels = {label for row in en for label in row}
-    assert MENU_LABELS["sr"]["book"] in sr_labels
-    assert MENU_LABELS["en"]["book"] in en_labels
+    assert MENU_LABELS["sr"]["termini"] in sr_labels
+    assert MENU_LABELS["en"]["termini"] in en_labels
     assert sr_labels != en_labels
 
 
@@ -58,8 +58,8 @@ def test_build_menu_follows_role_layout():
     client = registry.build_menu("sr", "client")
     owner_labels = {label for row in owner for label in row}
     client_labels = {label for row in client for label in row}
-    assert MENU_LABELS["sr"]["reports"] in owner_labels
-    assert MENU_LABELS["sr"]["reports"] not in client_labels
+    assert MENU_LABELS["sr"]["izvestaji"] in owner_labels
+    assert MENU_LABELS["sr"]["izvestaji"] not in client_labels
 
 
 async def test_cmd_language_sets_user_lang():
@@ -101,7 +101,7 @@ async def test_send_language_keyboard_uses_registry_menu():
     expected = {btn.text for row in build_role_keyboard("en", "owner").keyboard for btn in row}
     actual = {btn.text for row in kwargs[1]["reply_markup"].keyboard for btn in row}
     assert actual == expected
-    assert MENU_LABELS["en"]["reports"] in actual
+    assert MENU_LABELS["en"]["izvestaji"] in actual
 
 
 async def test_help_menu_includes_all_commands_option():

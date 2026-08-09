@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import select
-from telegram import ReplyKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 import src.bot.child as _child
@@ -172,10 +172,6 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
 
     from src.models.child import Appointment
 
-    user = update.effective_user
-    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
-    if not user or user.id != cfg.bot.owner_id:
-        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
@@ -204,6 +200,70 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
             ]
         )
         await update.message.reply_text(text, reply_markup=kb)
+
+
+_OWNER_SUBMENU_TITLE = {
+    "termini": "📅 Termini",
+    "usluge": "🛠 Usluge",
+    "izvestaji": "📊 Izveštaji",
+    "podesavanja": "⚙️ Podešavanja",
+}
+
+_OWNER_SECTION_BUTTONS = [
+    [("👤 Zaposleni", "sub:zaposleni"), ("🗓 Raspored", "sub:raspored")],
+    [("📥 Uvoz/Izvoz", "sub:uvoz"), ("🚫 Blokade", "sub:blokade"), ("⚙️ Sistemsko", "sub:sistemsko")],
+]
+
+
+def _owner_categories(section: str) -> list[str]:
+    mapping = {
+        "termini": ["klijenti"],
+        "usluge": ["usluge", "promo"],
+        "izvestaji": ["izvestaji", "profil"],
+        "zaposleni": ["zaposleni"],
+        "raspored": ["raspored"],
+        "uvoz": ["uvoz"],
+        "blokade": ["blacklist"],
+        "sistemsko": ["sistem", "profil"],
+    }
+    return mapping.get(section, [])
+
+
+def _owner_commands_text(categories: list[str]) -> str:
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    lines = []
+    for spec in CHILD_COMMANDS:
+        if not spec.owner_only:
+            continue
+        if spec.category not in categories:
+            continue
+        name = spec.names.get("sr")
+        desc = (spec.help.get("sr") or "").split("\n")[0]
+        lines.append(f"/{name} — {desc}" if desc else f"/{name}")
+    return "\n".join(lines)
+
+
+async def _show_owner_section(update, context, section: str) -> None:
+    categories = _owner_categories(section)
+    text = _owner_commands_text(categories)
+    title = _OWNER_SUBMENU_TITLE.get(section, section)
+    if text:
+        await update.message.reply_text(f"{title}:\n\n{text}")
+    else:
+        await update.message.reply_text("Nema komandi u ovoj sekciji.")
+
+
+async def handle_owner_submenu_callback(update, context):
+    query = update.callback_query
+    await query.answer()
+    section = query.data.split(":", 1)[1]
+    text = _owner_commands_text(_owner_categories(section))
+    title = _OWNER_SUBMENU_TITLE.get(section, section)
+    if text:
+        await query.edit_message_text(f"{title}:\n\n{text}")
+    else:
+        await query.edit_message_text("Nema komandi u ovoj sekciji.")
 
 
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -241,12 +301,7 @@ async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT
 
 
 async def show_owner_reports(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(
-        "📊 Izveštaji:\n\n"
-        "/dnevni_izvestaj — Današnji izveštaj\n"
-        "/statistika — Statistika\n"
-        "/moji_klijenti — Lista klijenata\n"
-    )
+    await _show_owner_section(update, context, "izvestaji")
 
 
 async def show_owner_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -308,12 +363,28 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             await _child.show_employee_appointments(update, context)
         else:
             await _child.show_owner_appointments(update, context)
-    elif action == "owner_services":
-        await _child.show_owner_services_menu(update, context)
-    elif action == "reports":
-        await _child.show_owner_reports(update, context)
-    elif action == "settings":
-        await _child.show_owner_settings(update, context)
+    elif action == "termini":
+        role = await resolve_role(update, context)
+        if role == "owner":
+            kb = InlineKeyboardMarkup([
+                [InlineKeyboardButton("📅 Predstojeći termini", callback_data="sub:termini")],
+                [InlineKeyboardButton("📅 Kalendar termina", callback_data="calv_appt:open")],
+            ])
+            await update.message.reply_text("📅 Termini:", reply_markup=kb)
+        else:
+            await _child.show_owner_appointments(update, context)
+    elif action == "usluge":
+        await _show_owner_section(update, context, "usluge")
+    elif action == "izvestaji":
+        await _show_owner_section(update, context, "izvestaji")
+    elif action == "podesavanja":
+        kb = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton(label, callback_data=cb) for label, cb in row]
+                for row in _OWNER_SECTION_BUTTONS
+            ]
+        )
+        await update.message.reply_text("⚙️ Podešavanja:", reply_markup=kb)
     elif action == "my_schedule":
         await _child.show_employee_schedule(update, context)
     elif action == "my_services":
