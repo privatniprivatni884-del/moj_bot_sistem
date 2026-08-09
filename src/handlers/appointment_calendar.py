@@ -25,7 +25,11 @@ async def start_appointment_calendar(
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     if not sm or not owner_id:
-        await update.message.reply_text("Greška: baza nije dostupna.")
+        query = getattr(update, "callback_query", None)
+        if query is not None:
+            await query.edit_message_text("Greška: baza nije dostupna.")
+        else:
+            await update.message.reply_text("Greška: baza nije dostupna.")
         return
     today = date.today()
     async with sm() as session:

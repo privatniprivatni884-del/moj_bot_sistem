@@ -138,8 +138,23 @@ async def test_start_appointment_calendar_mark_priority():
     assert context.user_data["calview"][token]["view_type"] == "appointments"
 
 
-async def test_start_appointment_calendar_no_db():
+async def test_start_appointment_calendar_no_db_callback_shape():
+    update = _make_update_callback()
+    context = MagicMock()
+    context.user_data = {}
+    context.bot_data = {"_sessionmaker": None, "_owner_db_id": 1}
+
+    await start_appointment_calendar(update, context)
+
+    update.callback_query.edit_message_text.assert_awaited_once_with(
+        "Greška: baza nije dostupna."
+    )
+
+
+async def test_start_appointment_calendar_no_db_message_shape():
     update = MagicMock()
+    update.callback_query = None
+    update.message = MagicMock()
     update.message.reply_text = AsyncMock()
     context = MagicMock()
     context.user_data = {}
