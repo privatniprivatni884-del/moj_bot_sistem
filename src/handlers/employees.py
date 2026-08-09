@@ -9,6 +9,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.config import load_config
+from src.handlers.errors import format_error
 from src.models.child import Employee
 from src.services.registry_client import send_event_to_father
 
@@ -22,9 +23,11 @@ async def cmd_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     args = context.args
     if len(args) < 1:
         await update.message.reply_text(
-            "Koristite: /dodaj_zaposlenog <ime> [telegram_id]\n\n"
-            "Telegram ID je broj koji zaposleni može da vam pošalje.\n"
-            "On ga dobija tako što napiše /start ovom botu, a vi zatim pošaljete njegov ID."
+            format_error(
+                "Neispravan format.",
+                "/dodaj_zaposlenog <ime> [telegram_id]",
+                "/dodaj_zaposlenog Ana",
+            )
         )
         return
 

@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 
 from src.config import load_config
 from src.handlers.calendar import start_view_calendar
+from src.handlers.errors import format_error
 from src.models.child import ScheduleOverride
 from src.services.schedule_override_core import (
     _get_owner_db_id,
@@ -27,7 +28,11 @@ logger = logging.getLogger(__name__)
 async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if len(context.args) < 3:
         await update.message.reply_text(
-            "Koristite: /izmeni_dan <datum> <od> <do> (npr. 2026-08-15 08:00 13:00)"
+            format_error(
+                "Neispravan format.",
+                "/izmeni_dan <datum> <od> <do> (npr. 2026-08-15 08:00 13:00)",
+                "/izmeni_dan 2026-08-15 08:00 13:00",
+            )
         )
         return
     d = _parse_date(context.args[0])

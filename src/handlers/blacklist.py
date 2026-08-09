@@ -8,6 +8,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.config import load_config
+from src.handlers.errors import format_error
 from src.models.child import Blacklist
 
 if TYPE_CHECKING:
@@ -19,14 +20,24 @@ logger = logging.getLogger(__name__)
 async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
-        await update.message.reply_text("Koristite: /blokiraj <telegram_id> [razlog]")
+        await update.message.reply_text(
+            format_error(
+                "Neispravan format.",
+                "/blokiraj <telegram_id> [razlog]",
+                "/blokiraj 123456789",
+            )
+        )
         return
 
     try:
         target_id = int(args[0])
     except ValueError:
         await update.message.reply_text(
-            "Neispravan ID. Koristite: /blokiraj <telegram_id> [razlog]"
+            format_error(
+                "Neispravan ID.",
+                "/blokiraj <telegram_id> [razlog]",
+                "/blokiraj 123456789",
+            )
         )
         return
 

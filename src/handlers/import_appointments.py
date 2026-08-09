@@ -8,6 +8,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 from src.handlers.bulk_import.core import _format_errors, _get_owner_db_id, _get_owner_id
+from src.handlers.errors import format_error
 from src.models.child import ImportAppointmentLog
 from src.services.importer_appointments import (
     import_appointments,
@@ -298,7 +299,13 @@ async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAU
 
 async def cmd_undo_appointment_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
-        await update.message.reply_text("Koristi: /ponisti_import_termina <id_importa>")
+        await update.message.reply_text(
+            format_error(
+                "Neispravan format.",
+                "/ponisti_import_termina <id_importa>",
+                "/ponisti_import_termina 5",
+            )
+        )
         return
 
     try:
