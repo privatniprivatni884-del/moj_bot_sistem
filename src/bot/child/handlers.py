@@ -15,31 +15,6 @@ from src.services.registry_client import send_event_to_father
 
 logger = logging.getLogger(__name__)
 
-OWNER_KEYBOARD = ReplyKeyboardMarkup(
-    [
-        ["📅 Zakaži termin", "❌ Otkaži termin"],
-        ["📋 Termini", "🛠 Usluge"],
-        ["📊 Izveštaji", "⚙️ Podešavanja"],
-    ],
-    resize_keyboard=True,
-)
-
-CLIENT_KEYBOARD = ReplyKeyboardMarkup(
-    [
-        ["📋 Usluge", "📅 Zakaži termin"],
-        ["❌ Otkaži termin"],
-    ],
-    resize_keyboard=True,
-)
-
-EMPLOYEE_KEYBOARD = ReplyKeyboardMarkup(
-    [
-        ["🗓 Moj raspored", "📅 Moji termini"],
-        ["🛠 Moje usluge"],
-    ],
-    resize_keyboard=True,
-)
-
 SCOPE_KEY: str = "user_scope"
 
 

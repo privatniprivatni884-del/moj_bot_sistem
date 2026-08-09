@@ -3,12 +3,9 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram import ReplyKeyboardMarkup
 
 from src.bot.child import (
-    CLIENT_KEYBOARD,
     MENU_HANDLERS,
-    OWNER_KEYBOARD,
     on_menu_text,
     show_owner_appointments,
     show_owner_reports,
@@ -17,42 +14,7 @@ from src.bot.child import (
 )
 
 
-def _collect_keyboard_texts(kb: ReplyKeyboardMarkup) -> set[str]:
-    return {btn.text for row in kb.keyboard for btn in row}
-
-
-OWNER_BUTTONS = {
-    "📅 Zakaži termin",
-    "❌ Otkaži termin",
-    "📋 Termini",
-    "🛠 Usluge",
-    "📊 Izveštaji",
-    "⚙️ Podešavanja",
-}
-CLIENT_BUTTONS = {"📋 Usluge", "📅 Zakaži termin", "❌ Otkaži termin"}
-
-
 class TestKeyboards:
-    def test_owner_keyboard_has_expected_buttons(self):
-        texts = _collect_keyboard_texts(OWNER_KEYBOARD)
-        assert texts == OWNER_BUTTONS
-
-    def test_client_keyboard_has_expected_buttons(self):
-        texts = _collect_keyboard_texts(CLIENT_KEYBOARD)
-        assert texts == CLIENT_BUTTONS
-
-    def test_employee_keyboard_has_expected_buttons(self):
-        from src.bot.child import EMPLOYEE_KEYBOARD
-
-        texts = _collect_keyboard_texts(EMPLOYEE_KEYBOARD)
-        assert texts == {"🗓 Moj raspored", "📅 Moji termini", "🛠 Moje usluge"}
-
-    def test_employee_buttons_in_menu_handlers(self):
-        from src.bot.child import EMPLOYEE_KEYBOARD
-
-        for t in _collect_keyboard_texts(EMPLOYEE_KEYBOARD):
-            assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
-
     def test_all_keyboard_buttons_in_menu_handlers(self):
         from src.commands.registry import registry
 
@@ -76,11 +38,6 @@ class TestKeyboards:
         }
         for t in MENU_HANDLERS:
             assert t in all_texts, f"{t} in MENU_HANDLERS but not in any keyboard"
-
-    def test_owner_has_more_buttons_than_client(self):
-        owner = _collect_keyboard_texts(OWNER_KEYBOARD)
-        client = _collect_keyboard_texts(CLIENT_KEYBOARD)
-        assert len(owner) > len(client)
 
     def test_no_placeholder_function(self):
         import src.bot.child as child_mod

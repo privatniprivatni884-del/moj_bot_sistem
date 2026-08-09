@@ -180,7 +180,7 @@ class TestGetScope:
     async def test_start_unknown_invite_code_logs_warning(self, mock_load, start_context, caplog):
         import logging
 
-        from src.bot.child import CLIENT_KEYBOARD
+        from src.commands.registry import registry
 
         update, context = start_context
         context.args = ["zaposleni_nepoznat"]
@@ -205,7 +205,8 @@ class TestGetScope:
 
         args, kwargs = update.message.reply_text.call_args
         assert "Izaberite opciju" in args[0]
-        assert kwargs["reply_markup"] is CLIENT_KEYBOARD
+        expected = {label for row in registry.build_menu("sr", "client") for label in row}
+        assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
         assert any("invite" in r.getMessage().lower() for r in caplog.records)
 
 
@@ -768,7 +769,7 @@ class TestOwnerAppointmentsBackButton:
 
     @pytest.mark.skip(reason="Back button not implemented in show_owner_appointments")
     async def test_shows_back_instruction_after_appointments(self, update_context):
-        from src.bot.child import OWNER_KEYBOARD, show_owner_appointments
+        from src.bot.child import show_owner_appointments
 
         update, context = update_context
         with (
@@ -796,7 +797,7 @@ class TestOwnerAppointmentsBackButton:
             if "povratak" in c[0][0] or "nazad" in c[0][0] or "glavni meni" in c[0][0]
         ]
         assert len(back_calls) == 1
-        assert back_calls[0][1].get("reply_markup") is OWNER_KEYBOARD
+        assert back_calls[0][1].get("reply_markup") is not None
 
 
 @pytest.mark.asyncio
