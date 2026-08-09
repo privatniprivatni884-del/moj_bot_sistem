@@ -3,7 +3,6 @@ from __future__ import annotations
 from src.bot.child.handlers import health, start
 from src.commands.languages import cmd_language
 from src.commands.registry import CommandSpec
-from src.handlers.backup_cmd import cmd_backup
 from src.handlers.blacklist import cmd_block, cmd_list_blocked, cmd_unblock
 from src.handlers.bulk_import import (
     cmd_export,
@@ -61,9 +60,6 @@ CHILD_COMMANDS: list[CommandSpec] = [
                 category="sistem"),
     CommandSpec(id="setup", bot="child", handler=cmd_setup,
                 names={"sr": "podesavanje", "en": "setup"}, aliases=["setup"],
-                owner_only=True, category="sistem"),
-    CommandSpec(id="backup", bot="child", handler=cmd_backup,
-                names={"sr": "rezervna_kopija", "en": "backup"}, aliases=["backup"],
                 owner_only=True, category="sistem"),
     CommandSpec(id="add_service", bot="child", handler=cmd_add_service,
                 names={"sr": "dodaj_uslugu", "en": "add_service"},

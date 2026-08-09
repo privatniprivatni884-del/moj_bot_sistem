@@ -337,7 +337,6 @@ class TestOwnerMenuTexts:
         await show_owner_reports(update_msg, context)
         text = update_msg.message.reply_text.call_args[0][0]
         assert "/dnevni_izvestaj" in text
-        assert "/backup" in text
 
     async def test_settings_menu(self, update_msg):
         context = MagicMock()

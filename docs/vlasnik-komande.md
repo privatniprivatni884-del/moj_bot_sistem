@@ -134,7 +134,6 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | Komanda | Argumenti | Svrha |
 |---------|-----------|-------|
 | `/dnevni_izvestaj` = `/daily_report` | — | Dnevni izveštaj (termini, novi klijenti, prihod, no-shows) — šalje se i ka father sistemu |
-| **`/rezervna_kopija`** = `/backup` | — | Kreira backup baze i šalje ti ga kao dokument |
 
 ### 2.9 Rezervacije (vlasnik)
 

@@ -504,7 +504,6 @@ class TestOwnerHelpActionSettings:
             "/blokiraj — Blokiraj klijenta\n"
             "/neradni_dan — Postavi neradni dan\n"
             "/import_termini — Import termina\n"
-            "/backup — Backup baze\n"
             "/promocija — Pošalji promociju"
         )
         query.edit_message_text.assert_awaited_once_with(expected)

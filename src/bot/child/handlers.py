@@ -271,7 +271,6 @@ async def show_owner_reports(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "/dnevni_izvestaj — Današnji izveštaj\n"
         "/statistika — Statistika\n"
         "/moji_klijenti — Lista klijenata\n"
-        "/backup — Backup baze"
     )
 
 

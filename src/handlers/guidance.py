@@ -204,7 +204,6 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
             "/blokiraj — Blokiraj klijenta\n"
             "/neradni_dan — Postavi neradni dan\n"
             "/import_termini — Import termina\n"
-            "/backup — Backup baze\n"
             "/promocija — Pošalji promociju"
         )
 
