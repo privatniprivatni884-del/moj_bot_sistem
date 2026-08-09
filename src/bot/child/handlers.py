@@ -167,9 +167,6 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from datetime import date
 
-    from sqlalchemy import select
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-
     from src.models.child import Appointment
 
     sm = context.bot_data.get("_sessionmaker")
@@ -194,11 +191,7 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
         time_str = a.start_time.strftime("%H:%M")
         name = a.client_name or "nepoznato"
         text = f"📅 {date_str} {time_str}\n👤 {name}"
-        kb = InlineKeyboardMarkup(
-            [
-                [InlineKeyboardButton("✏️ Izmeni", callback_data=f"edit_sel:{a.id}")],
-            ]
-        )
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("✏️ Izmeni", callback_data=f"edit_sel:{a.id}")]])
         await update.message.reply_text(text, reply_markup=kb)
 
 
@@ -214,7 +207,17 @@ _OWNER_SECTION_BUTTONS = [
     [("📥 Uvoz/Izvoz", "sub:uvoz"), ("🚫 Blokade", "sub:blokade"), ("⚙️ Sistemsko", "sub:sistemsko")],
 ]
 
-_BACK_BUTTON = InlineKeyboardMarkup([[InlineKeyboardButton("← Nazad", callback_data="sub:back")]])
+
+def _owner_back_button(section: str) -> InlineKeyboardMarkup:
+    data = f"sub:back:{section}"
+    return InlineKeyboardMarkup([[InlineKeyboardButton("← Nazad", callback_data=data)]])
+
+
+def _termini_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📅 Predstojeći termini", callback_data="sub:termini")],
+        [InlineKeyboardButton("📅 Kalendar termina", callback_data="calv_appt:open")],
+    ])
 
 
 def _owner_podesavanja_keyboard() -> InlineKeyboardMarkup:
@@ -268,13 +271,16 @@ async def handle_owner_submenu_callback(update, context):
         return
     await query.answer()
     section = query.data.split(":", 1)[1]
-    if section == "back":
-        await query.edit_message_text("⚙️ Podešavanja:", reply_markup=_owner_podesavanja_keyboard())
+    if section.startswith("back"):
+        origin = section.split(":", 1)[1] if ":" in section else "podesavanja"
+        kb = _termini_keyboard() if origin == "termini" else _owner_podesavanja_keyboard()
+        title = "📅 Termini:" if origin == "termini" else "⚙️ Podešavanja:"
+        await query.edit_message_text(title, reply_markup=kb)
         return
     text = _owner_commands_text(_owner_categories(section))
     title = _OWNER_SUBMENU_TITLE.get(section, section)
     msg = f"{title}:\n\n{text}" if text else "Nema komandi u ovoj sekciji."
-    await query.edit_message_text(msg, reply_markup=_BACK_BUTTON)
+    await query.edit_message_text(msg, reply_markup=_owner_back_button(section))
 
 
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -368,22 +374,15 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_my_appointments(update, context)
     elif action == "services":
         await _child.show_services(update, context)
-    elif action == "my_appts":
+    elif action in ("my_appts", "termini"):
         role = await resolve_role(update, context)
         if role == "employee":
             await _child.show_employee_appointments(update, context)
-        else:
-            await _child.show_owner_appointments(update, context)
-    elif action == "termini":
-        role = await resolve_role(update, context)
-        if role == "owner":
-            kb = InlineKeyboardMarkup([
-                [InlineKeyboardButton("📅 Predstojeći termini", callback_data="sub:termini")],
-                [InlineKeyboardButton("📅 Kalendar termina", callback_data="calv_appt:open")],
-            ])
-            await update.message.reply_text("📅 Termini:", reply_markup=kb)
-        elif role == "employee":
-            await _child.show_employee_appointments(update, context)
+        elif role == "owner":
+            if action == "termini":
+                await update.message.reply_text("📅 Termini:", reply_markup=_termini_keyboard())
+            else:
+                await _child.show_owner_appointments(update, context)
         else:
             await _child.show_my_appointments(update, context)
     elif action in ("usluge", "izvestaji"):

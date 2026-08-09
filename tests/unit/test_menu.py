@@ -100,6 +100,18 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
+    async def test_routes_moji_termini_client_shows_own_appointments(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_my_appointments") as mock_my,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_not_awaited()
+        mock_my.assert_awaited_once_with(update, context)
+
     async def test_routes_usluge_opens_owner_submenu(self, update_context):
         update, context = update_context
         update.message.text = "🛠 Usluge"
@@ -487,14 +499,14 @@ class TestOwnerSubmenuCallback:
         buttons = [
             btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
         ]
-        assert "sub:back" in buttons
+        assert "sub:back:zaposleni" in buttons
 
     async def test_sub_back_renders_podesavanja_menu(self, query):
         from src.bot.child.handlers import handle_owner_submenu_callback
 
         update = MagicMock()
         update.callback_query = query
-        update.callback_query.data = "sub:back"
+        update.callback_query.data = "sub:back:zaposleni"
         context = MagicMock()
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await handle_owner_submenu_callback(update, context)
@@ -505,6 +517,24 @@ class TestOwnerSubmenuCallback:
             btn.callback_data for row in args[1]["reply_markup"].inline_keyboard for btn in row
         ]
         assert "sub:zaposleni" in buttons
+
+    async def test_sub_back_from_termini_renders_termini_menu(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:back:termini"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        query.edit_message_text.assert_awaited_once()
+        args = query.edit_message_text.call_args
+        assert "📅 Termini:" in args[0][0]
+        buttons = [
+            btn.callback_data for row in args[1]["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "sub:termini" in buttons
+        assert "calv_appt:open" in buttons
 
 
 class TestShowOwnerSection:
