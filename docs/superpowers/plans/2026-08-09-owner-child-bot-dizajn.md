@@ -1,6 +1,6 @@
 # Vlasnički deo child bota — Dizajn dokument
 
-**Status:** DIZAJN (nije implementacija). Ovaj dokument je specifikacija za buduću implementaciju.
+**Status:** REALIZOVANO (implementacija završena, testovi prođu). Ovaj dokument je specifikacija za implementaciju koja je sada u produkciji.
 
 **Goal:** Jedinstven i konzistentan vlasnički UX u child botu: čisto vlasnički meni, uniformna autorizacija kroz registar, konzistentan `/pomoc`, svi meniji generisani iz registra, uklonjene ručne i duplirane stvari.
 
