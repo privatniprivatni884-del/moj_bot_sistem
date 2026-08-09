@@ -4,10 +4,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from telegram import Update
-from telegram.ext import MessageHandler
 
 from src.decorators.owner_check import require_owner
-from src.handlers.unmet_demand import handle_unmet_demand, unmet_demand_handler
+from src.handlers.unmet_demand import handle_unmet_demand
 from src.models.child import UnmetDemand
 
 
@@ -143,9 +142,6 @@ class TestHandleUnmetDemand:
         session2.add.assert_called_once()
         added_feature = session2.add.call_args[0][0]
         assert added_feature.request_type == "online_payment"
-
-    def test_handler_type(self):
-        assert isinstance(unmet_demand_handler, MessageHandler)
 
 
 class TestNeostvareniCmd:
