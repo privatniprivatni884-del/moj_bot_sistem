@@ -214,6 +214,14 @@ _OWNER_SECTION_BUTTONS = [
     [("📥 Uvoz/Izvoz", "sub:uvoz"), ("🚫 Blokade", "sub:blokade"), ("⚙️ Sistemsko", "sub:sistemsko")],
 ]
 
+_BACK_BUTTON = InlineKeyboardMarkup([[InlineKeyboardButton("← Nazad", callback_data="sub:back")]])
+
+
+def _owner_podesavanja_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton(lb, callback_data=cb) for lb, cb in r] for r in _OWNER_SECTION_BUTTONS]
+    )
+
 
 def _owner_categories(section: str) -> list[str]:
     mapping = {
@@ -245,25 +253,28 @@ def _owner_commands_text(categories: list[str]) -> str:
 
 
 async def _show_owner_section(update, context, section: str) -> None:
-    categories = _owner_categories(section)
-    text = _owner_commands_text(categories)
-    title = _OWNER_SUBMENU_TITLE.get(section, section)
-    if text:
-        await update.message.reply_text(f"{title}:\n\n{text}")
-    else:
+    text = _owner_commands_text(_owner_categories(section))
+    if not text:
         await update.message.reply_text("Nema komandi u ovoj sekciji.")
+        return
+    title = _OWNER_SUBMENU_TITLE.get(section, section)
+    await update.message.reply_text(f"{title}:\n\n{text}")
 
 
 async def handle_owner_submenu_callback(update, context):
     query = update.callback_query
+    if await resolve_role(update, context) != "owner":
+        await query.answer("Nedovoljne privilegije.")
+        return
     await query.answer()
     section = query.data.split(":", 1)[1]
+    if section == "back":
+        await query.edit_message_text("⚙️ Podešavanja:", reply_markup=_owner_podesavanja_keyboard())
+        return
     text = _owner_commands_text(_owner_categories(section))
     title = _OWNER_SUBMENU_TITLE.get(section, section)
-    if text:
-        await query.edit_message_text(f"{title}:\n\n{text}")
-    else:
-        await query.edit_message_text("Nema komandi u ovoj sekciji.")
+    msg = f"{title}:\n\n{text}" if text else "Nema komandi u ovoj sekciji."
+    await query.edit_message_text(msg, reply_markup=_BACK_BUTTON)
 
 
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -371,20 +382,18 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 [InlineKeyboardButton("📅 Kalendar termina", callback_data="calv_appt:open")],
             ])
             await update.message.reply_text("📅 Termini:", reply_markup=kb)
+        elif role == "employee":
+            await _child.show_employee_appointments(update, context)
         else:
-            await _child.show_owner_appointments(update, context)
-    elif action == "usluge":
-        await _show_owner_section(update, context, "usluge")
-    elif action == "izvestaji":
-        await _show_owner_section(update, context, "izvestaji")
+            await _child.show_my_appointments(update, context)
+    elif action in ("usluge", "izvestaji"):
+        if await resolve_role(update, context) == "owner":
+            await _show_owner_section(update, context, action)
     elif action == "podesavanja":
-        kb = InlineKeyboardMarkup(
-            [
-                [InlineKeyboardButton(label, callback_data=cb) for label, cb in row]
-                for row in _OWNER_SECTION_BUTTONS
-            ]
-        )
-        await update.message.reply_text("⚙️ Podešavanja:", reply_markup=kb)
+        if await resolve_role(update, context) == "owner":
+            await update.message.reply_text(
+                "⚙️ Podešavanja:", reply_markup=_owner_podesavanja_keyboard()
+            )
     elif action == "my_schedule":
         await _child.show_employee_schedule(update, context)
     elif action == "my_services":
