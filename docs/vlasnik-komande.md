@@ -134,6 +134,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | Komanda | Argumenti | Svrha |
 |---------|-----------|-------|
 | `/dnevni_izvestaj` = `/daily_report` | — | Dnevni izveštaj (termini, novi klijenti, prihod, no-shows) — šalje se i ka father sistemu |
+| `/statistika` = `/statistics` | — | Statistika (dnevni izveštaj za vlasnika, bez slanja ka father sistemu) |
 
 ### 2.9 Rezervacije (vlasnik)
 

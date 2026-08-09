@@ -34,7 +34,7 @@ from src.handlers.online_payment import handle_online_payment_toggle
 from src.handlers.profile_completeness import cmd_profile_completeness
 from src.handlers.profile_load import cmd_profile_load
 from src.handlers.promotion import cmd_promotion, cmd_remove_promotion
-from src.handlers.report import cmd_daily_report
+from src.handlers.report import cmd_daily_report, cmd_statistics
 from src.handlers.schedule_override import (
     cmd_non_working_day,
     cmd_non_working_period,
@@ -142,6 +142,9 @@ CHILD_COMMANDS: list[CommandSpec] = [
                 aliases=["popunjenost"], owner_only=True, category="profil"),
     CommandSpec(id="daily_report", bot="child", handler=cmd_daily_report,
                 names={"sr": "dnevni_izvestaj", "en": "daily_report"}, owner_only=True,
+                category="izvestaji"),
+    CommandSpec(id="statistics", bot="child", handler=cmd_statistics,
+                names={"sr": "statistika", "en": "statistics"}, owner_only=True,
                 category="izvestaji"),
     CommandSpec(id="import", bot="child", handler=cmd_import,
                 names={"sr": "uvoz", "en": "import"}, aliases=["import"],
