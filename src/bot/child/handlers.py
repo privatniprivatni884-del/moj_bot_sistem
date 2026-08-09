@@ -232,7 +232,7 @@ def _owner_categories(section: str) -> list[str]:
         "termini": ["klijenti"],
         "usluge": ["usluge", "promo"],
         "izvestaji": ["izvestaji", "profil"],
-        "zaposleni": ["zaposleni"],
+        "zaposleni": ["zaposleni", "lokacije"],
         "raspored": ["raspored"],
         "uvoz": ["uvoz"],
         "blokade": ["blacklist"],

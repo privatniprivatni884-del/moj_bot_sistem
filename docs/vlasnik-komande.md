@@ -142,6 +142,14 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 |---------|-----------|-------|
 | `/otkazi` = `/cancel` | `<šifra>` | Otkazivanje po šifri (klijent koristi isto; meni koristi interaktivni tok) |
 
+### 2.10 Lokacije
+
+| Komanda | Argumenti | Svrha |
+|---------|-----------|-------|
+| `/dodaj_lokaciju` = `/add_location` | `<naziv> [adresa]` | Dodaje poslovnu lokaciju (npr. `/dodaj_lokaciju Salon Bulevar_1`) |
+| `/lista_lokacija` = `/list_locations` | — | Lista aktivnih lokacija |
+| `/obrisi_lokaciju` = `/remove_location` | `<naziv>` | Uklanja (deaktivira) lokaciju |
+
 ---
 
 ## 3. Child bot — komande klijenata

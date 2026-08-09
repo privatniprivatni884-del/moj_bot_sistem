@@ -29,6 +29,7 @@ from src.handlers.import_appointments import (
     cmd_import_appointments,
     cmd_undo_appointment_import,
 )
+from src.handlers.locations import cmd_add_location, cmd_list_locations, cmd_remove_location
 from src.handlers.notify_clients import cmd_notify_clients
 from src.handlers.online_payment import handle_online_payment_toggle
 from src.handlers.profile_completeness import cmd_profile_completeness
@@ -106,6 +107,15 @@ CHILD_COMMANDS: list[CommandSpec] = [
     CommandSpec(id="link_services", bot="child", handler=cmd_link_services,
                 names={"sr": "povezi_usluge", "en": "link_services"}, owner_only=True,
                 category="zaposleni"),
+    CommandSpec(id="add_location", bot="child", handler=cmd_add_location,
+                names={"sr": "dodaj_lokaciju", "en": "add_location"}, owner_only=True,
+                category="lokacije"),
+    CommandSpec(id="list_locations", bot="child", handler=cmd_list_locations,
+                names={"sr": "lista_lokacija", "en": "list_locations"}, owner_only=True,
+                category="lokacije"),
+    CommandSpec(id="remove_location", bot="child", handler=cmd_remove_location,
+                names={"sr": "obrisi_lokaciju", "en": "remove_location"}, owner_only=True,
+                category="lokacije"),
     CommandSpec(id="employee_schedule", bot="child", handler=cmd_employee_schedule,
                 names={"sr": "raspored_zaposlenog", "en": "employee_schedule"}, owner_only=True,
                 category="raspored"),

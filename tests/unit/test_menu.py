@@ -417,7 +417,7 @@ class TestOwnerSubmenuHelpers:
         assert _owner_categories("termini") == ["klijenti"]
         assert _owner_categories("usluge") == ["usluge", "promo"]
         assert _owner_categories("izvestaji") == ["izvestaji", "profil"]
-        assert _owner_categories("zaposleni") == ["zaposleni"]
+        assert _owner_categories("zaposleni") == ["zaposleni", "lokacije"]
         assert _owner_categories("raspored") == ["raspored"]
         assert _owner_categories("uvoz") == ["uvoz"]
         assert _owner_categories("blokade") == ["blacklist"]
