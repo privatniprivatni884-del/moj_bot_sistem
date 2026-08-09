@@ -2,20 +2,35 @@ from __future__ import annotations
 
 import logging
 from datetime import time
+from pathlib import Path
 
+import toml
 from sqlalchemy import select
 from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Employee, Location, Owner, Schedule, Service
+from src.profile_loader import atomic_toml_write, merge_template_additive
 from src.services.guidance import end_guidance, start_guidance
+from src.services.onboarding import sync_config_to_db
+from src.templates import list_templates, load_template
 
 logger = logging.getLogger(__name__)
 
 
 async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     start_guidance(context, "owner", "wizard", "welcome")
+    templates = list_templates()
+    if templates:
+        await update.message.reply_text(
+            "Dobrodošli! Želite li da učitate šablon delatnosti?\n"
+            f"Dostupni: {', '.join(templates)}\n"
+            "Pošaljite naziv šablona ili napišite *ne* za ručno podešavanje."
+        )
+        context.user_data["guidance"].step = "ask_template"
+        context.user_data["guidance"].data["templates"] = templates
+        return
     await update.message.reply_text(
         "Dobrodošli! Prvo da dodamo usluge koje nudite.\n"
         "Pošaljite uslugu u formatu: Ime Trajanje Cena\n"
@@ -36,6 +51,8 @@ async def handle_wizard_input(update: Update, context: ContextTypes.DEFAULT_TYPE
         return await _wizard_next_step(update, context)
 
     step = session.step
+    if step == "ask_template":
+        return await _wizard_apply_template(update, context)
     if step == "add_service":
         return await _wizard_add_service(update, context)
     elif step == "ask_employees":
@@ -76,6 +93,46 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
     await update.message.reply_text(
         f"Dodato: {name} ({dur_str}min, {price_str} RSD)\nPošaljite sledeću uslugu ili *gotovo*."
+    )
+    return True
+
+
+async def _wizard_apply_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    session = context.user_data["guidance"]
+    text = update.message.text.strip().lower()
+    if text == "ne":
+        session.step = "add_service"
+        session.data["services"] = []
+        await update.message.reply_text(
+            "U redu, idemo ručno. Prvo usluge.\n"
+            "Pošaljite uslugu u formatu: Ime Trajanje Cena\nPrimer: Šišanje 30 800\nKad završite, napišite *gotovo*."
+        )
+        return True
+    name = text
+    if name not in session.data.get("templates", []):
+        await update.message.reply_text(
+            f"Nepoznat šablon: {name}. Dostupni: {', '.join(session.data['templates'])}"
+        )
+        return True
+    try:
+        template_data = load_template(name)
+    except FileNotFoundError:
+        await update.message.reply_text(f"Šablon '{name}' nije pronađen.")
+        return True
+    sm = context.bot_data.get("_sessionmaker")
+    if sm:
+        path = Path(f"config/{context.bot_data.get('_bot_id', 'config')}.toml")
+        if not path.exists():
+            path = Path("config/config.toml")
+        raw = toml.load(path)
+        raw = merge_template_additive(template_data, raw)
+        raw["bot"]["template"] = name
+        atomic_toml_write(path, raw)
+        async with sm() as db_session:
+            await sync_config_to_db(load_config(context.bot_data.get("_bot_id", "config")), db_session)
+    session.step = "ask_employees"
+    await update.message.reply_text(
+        f"✅ Šablon '{name}' učitan. Sada zaposleni.\nŽelite li da dodate zaposlene? (da/ne)"
     )
     return True
 
