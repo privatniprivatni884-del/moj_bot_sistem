@@ -3,12 +3,9 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram import ReplyKeyboardMarkup
 
 from src.bot.child import (
-    CLIENT_KEYBOARD,
     MENU_HANDLERS,
-    OWNER_KEYBOARD,
     on_menu_text,
     show_owner_appointments,
     show_owner_reports,
@@ -17,42 +14,7 @@ from src.bot.child import (
 )
 
 
-def _collect_keyboard_texts(kb: ReplyKeyboardMarkup) -> set[str]:
-    return {btn.text for row in kb.keyboard for btn in row}
-
-
-OWNER_BUTTONS = {
-    "📅 Zakaži termin",
-    "❌ Otkaži termin",
-    "📋 Termini",
-    "🛠 Usluge",
-    "📊 Izveštaji",
-    "⚙️ Podešavanja",
-}
-CLIENT_BUTTONS = {"📋 Usluge", "📅 Zakaži termin", "❌ Otkaži termin"}
-
-
 class TestKeyboards:
-    def test_owner_keyboard_has_expected_buttons(self):
-        texts = _collect_keyboard_texts(OWNER_KEYBOARD)
-        assert texts == OWNER_BUTTONS
-
-    def test_client_keyboard_has_expected_buttons(self):
-        texts = _collect_keyboard_texts(CLIENT_KEYBOARD)
-        assert texts == CLIENT_BUTTONS
-
-    def test_employee_keyboard_has_expected_buttons(self):
-        from src.bot.child import EMPLOYEE_KEYBOARD
-
-        texts = _collect_keyboard_texts(EMPLOYEE_KEYBOARD)
-        assert texts == {"🗓 Moj raspored", "📅 Moji termini", "🛠 Moje usluge"}
-
-    def test_employee_buttons_in_menu_handlers(self):
-        from src.bot.child import EMPLOYEE_KEYBOARD
-
-        for t in _collect_keyboard_texts(EMPLOYEE_KEYBOARD):
-            assert t in MENU_HANDLERS, f"{t} missing from MENU_HANDLERS"
-
     def test_all_keyboard_buttons_in_menu_handlers(self):
         from src.commands.registry import registry
 
@@ -76,11 +38,6 @@ class TestKeyboards:
         }
         for t in MENU_HANDLERS:
             assert t in all_texts, f"{t} in MENU_HANDLERS but not in any keyboard"
-
-    def test_owner_has_more_buttons_than_client(self):
-        owner = _collect_keyboard_texts(OWNER_KEYBOARD)
-        client = _collect_keyboard_texts(CLIENT_KEYBOARD)
-        assert len(owner) > len(client)
 
     def test_no_placeholder_function(self):
         import src.bot.child as child_mod
@@ -143,26 +100,117 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
-    async def test_routes_usluge_menu(self, update_context):
+    async def test_routes_moji_termini_client_shows_own_appointments(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_my_appointments") as mock_my,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_not_awaited()
+        mock_my.assert_awaited_once_with(update, context)
+
+    async def test_routes_usluge_opens_owner_submenu(self, update_context):
         update, context = update_context
         update.message.text = "🛠 Usluge"
-        with patch("src.bot.child.show_owner_services_menu") as mock:
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.handlers._show_owner_section") as mock,
+        ):
             await on_menu_text(update, context)
-        mock.assert_awaited_once_with(update, context)
+        mock.assert_awaited_once_with(update, context, "usluge")
 
-    async def test_routes_izvestaji(self, update_context):
+    async def test_routes_izvestaji_opens_owner_submenu(self, update_context):
         update, context = update_context
         update.message.text = "📊 Izveštaji"
-        with patch("src.bot.child.show_owner_reports") as mock:
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.handlers._show_owner_section") as mock,
+        ):
             await on_menu_text(update, context)
-        mock.assert_awaited_once_with(update, context)
+        mock.assert_awaited_once_with(update, context, "izvestaji")
 
-    async def test_routes_podesavanja(self, update_context):
+    async def test_routes_podesavanja_opens_inline_submenu(self, update_context):
+        from telegram import InlineKeyboardMarkup
+
         update, context = update_context
+        update.message.reply_text = AsyncMock()
         update.message.text = "⚙️ Podešavanja"
-        with patch("src.bot.child.show_owner_settings") as mock:
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await on_menu_text(update, context)
-        mock.assert_awaited_once_with(update, context)
+        update.message.reply_text.assert_awaited_once()
+        kwargs = update.message.reply_text.call_args[1]
+        assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
+
+    async def test_routes_usluge_blocked_for_client(self, update_context):
+        update, context = update_context
+        update.message.reply_text = AsyncMock()
+        update.message.text = "🛠 Usluge"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.handlers._show_owner_section") as mock,
+        ):
+            await on_menu_text(update, context)
+        mock.assert_not_awaited()
+        update.message.reply_text.assert_not_called()
+
+    async def test_routes_izvestaji_blocked_for_client(self, update_context):
+        update, context = update_context
+        update.message.reply_text = AsyncMock()
+        update.message.text = "📊 Izveštaji"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.handlers._show_owner_section") as mock,
+        ):
+            await on_menu_text(update, context)
+        mock.assert_not_awaited()
+        update.message.reply_text.assert_not_called()
+
+    async def test_routes_podesavanja_blocked_for_client(self, update_context):
+        update, context = update_context
+        update.message.reply_text = AsyncMock()
+        update.message.text = "⚙️ Podešavanja"
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")):
+            await on_menu_text(update, context)
+        update.message.reply_text.assert_not_called()
+
+    async def test_routes_termini_client_shows_own_appointments(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Termini"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_my_appointments") as mock_my,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_not_awaited()
+        mock_my.assert_awaited_once_with(update, context)
+
+    async def test_routes_termini_employee_shows_own_appointments(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Termini"
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_employee_appointments") as mock_emp,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_not_awaited()
+        mock_emp.assert_awaited_once_with(update, context)
+
+    async def test_routes_termini_owner_opens_inline(self, update_context):
+        from telegram import InlineKeyboardMarkup
+
+        update, context = update_context
+        update.message.reply_text = AsyncMock()
+        update.message.text = "📅 Termini"
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await on_menu_text(update, context)
+        update.message.reply_text.assert_awaited_once()
+        kwargs = update.message.reply_text.call_args[1]
+        assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
 
     async def test_routes_moj_raspored(self, update_context):
         update, context = update_context
@@ -245,13 +293,14 @@ class TestOwnerAppointments:
         context.bot_data = {"_bot_id": "config", "_owner_db_id": 1}
         return update, context
 
-    async def test_owner_requires_auth(self, update_context):
+    async def test_owner_appointments_not_gated_by_user_id(self, update_context):
         update, context = update_context
         update.effective_user.id = 999
+        context.bot_data.pop("_sessionmaker", None)
         with patch("src.bot.child.load_config") as mock_cfg:
             mock_cfg.return_value.bot.owner_id = 123
             await show_owner_appointments(update, context)
-        update.message.reply_text.assert_not_called()
+        update.message.reply_text.assert_awaited_once()
 
     async def test_owner_shows_no_appointments(self, update_context):
         update, context = update_context
@@ -337,7 +386,6 @@ class TestOwnerMenuTexts:
         await show_owner_reports(update_msg, context)
         text = update_msg.message.reply_text.call_args[0][0]
         assert "/dnevni_izvestaj" in text
-        assert "/backup" in text
 
     async def test_settings_menu(self, update_msg):
         context = MagicMock()
@@ -346,3 +394,188 @@ class TestOwnerMenuTexts:
         assert "/dodaj_zaposlenog" in text
         assert "/blokiraj" in text
         assert "/neradni_dan" in text
+
+
+class TestOwnerMenuLayout:
+    def test_owner_menu_layout_is_clean_owner_only(self):
+        from src.commands.spec_data import MENU_LAYOUT
+
+        assert MENU_LAYOUT["owner"] == [["termini", "usluge", "izvestaji", "podesavanja"]]
+
+    def test_owner_menu_labels_have_sr_and_en(self):
+        from src.commands.spec_data import MENU_LABELS
+
+        for key in ("termini", "usluge", "izvestaji", "podesavanja"):
+            assert key in MENU_LABELS["sr"], key
+            assert key in MENU_LABELS["en"], key
+
+
+class TestOwnerSubmenuHelpers:
+    def test_owner_categories_mapping(self):
+        from src.bot.child.handlers import _owner_categories
+
+        assert _owner_categories("termini") == ["klijenti"]
+        assert _owner_categories("usluge") == ["usluge", "promo"]
+        assert _owner_categories("izvestaji") == ["izvestaji", "profil"]
+        assert _owner_categories("zaposleni") == ["zaposleni", "lokacije"]
+        assert _owner_categories("raspored") == ["raspored"]
+        assert _owner_categories("uvoz") == ["uvoz"]
+        assert _owner_categories("blokade") == ["blacklist"]
+        assert _owner_categories("sistemsko") == ["sistem", "profil"]
+        assert _owner_categories("nepoznato") == []
+
+    def test_owner_commands_text_lists_only_matching_owner_commands(self):
+        from src.bot.child.handlers import _owner_commands_text
+
+        text = _owner_commands_text(["usluge", "promo"])
+        assert "/dodaj_uslugu" in text
+        assert "/lista_usluga" in text
+        assert "/promocija" in text
+        assert "/pomoc" not in text
+        assert "/statistika" not in text
+
+    def test_owner_commands_text_empty_for_unknown_category(self):
+        from src.bot.child.handlers import _owner_commands_text
+
+        assert _owner_commands_text([]) == ""
+
+
+class TestOwnerSubmenuCallback:
+    @pytest.fixture
+    def query(self):
+        q = MagicMock()
+        q.answer = AsyncMock()
+        q.edit_message_text = AsyncMock()
+        return q
+
+    async def test_renders_section_commands(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:zaposleni"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        query.answer.assert_awaited_once()
+        text = query.edit_message_text.call_args[0][0]
+        assert "/dodaj_zaposlenog" in text
+        assert "/lista_zaposlenih" in text
+
+    async def test_empty_section_shows_fallback(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:nepostoji"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        text = query.edit_message_text.call_args[0][0]
+        assert "Nema komandi" in text
+
+    async def test_non_owner_callback_does_not_edit_message(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:zaposleni"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")):
+            await handle_owner_submenu_callback(update, context)
+        query.answer.assert_awaited_once_with("Nedovoljne privilegije.")
+        query.edit_message_text.assert_not_awaited()
+
+    async def test_section_edit_includes_back_button(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:zaposleni"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        kwargs = query.edit_message_text.call_args[1]
+        buttons = [
+            btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "sub:back:zaposleni" in buttons
+
+    async def test_sub_back_renders_podesavanja_menu(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:back:zaposleni"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        query.edit_message_text.assert_awaited_once()
+        args = query.edit_message_text.call_args
+        assert "Podešavanja" in args[0][0]
+        buttons = [
+            btn.callback_data for row in args[1]["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "sub:zaposleni" in buttons
+
+    async def test_sub_back_from_termini_renders_termini_menu(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:back:termini"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        query.edit_message_text.assert_awaited_once()
+        args = query.edit_message_text.call_args
+        assert "📅 Termini:" in args[0][0]
+        buttons = [
+            btn.callback_data for row in args[1]["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "sub:termini" in buttons
+        assert "calv_appt:open" in buttons
+
+
+class TestShowOwnerSection:
+    @pytest.fixture
+    def update_msg(self):
+        update = MagicMock()
+        update.message.text = ""
+        update.message.reply_text = AsyncMock()
+        return update
+
+    async def test_show_owner_section_lists_commands(self, update_msg):
+        from src.bot.child.handlers import _show_owner_section
+
+        context = MagicMock()
+        await _show_owner_section(update_msg, context, "usluge")
+        text = update_msg.message.reply_text.call_args[0][0]
+        assert "/dodaj_uslugu" in text
+
+    async def test_show_owner_section_empty_fallback(self, update_msg):
+        from src.bot.child.handlers import _show_owner_section
+
+        context = MagicMock()
+        await _show_owner_section(update_msg, context, "nepoznato")
+        text = update_msg.message.reply_text.call_args[0][0]
+        assert "Nema komandi" in text
+
+
+async def test_owner_menu_text_opens_submenu_inline():
+    from telegram import InlineKeyboardMarkup
+
+    from src.bot.child.handlers import on_menu_text
+    from src.commands.spec_data import MENU_LABELS
+
+    update = MagicMock()
+    update.message.text = MENU_LABELS["sr"]["termini"]
+    update.message.reply_text = AsyncMock()
+    context = MagicMock()
+    context.user_data = {}
+
+    with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+        await on_menu_text(update, context)
+
+    args, kwargs = update.message.reply_text.call_args
+    assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)

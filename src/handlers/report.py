@@ -38,3 +38,18 @@ async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         result.revenue,
         result.no_shows,
     )
+
+
+async def cmd_statistics(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    sm: async_sessionmaker | None = context.bot_data.get("_sessionmaker")
+    owner_id = context.bot_data.get("_owner_db_id")
+    if not sm or not owner_id:
+        await update.message.reply_text("Greška: baza podataka nije dostupna.")
+        return
+
+    result = await generate_daily_report(sm, owner_id, cfg=load_config(context.bot_data.get("_bot_id", "config")))
+    if isinstance(result, str):
+        await update.message.reply_text(result)
+        return
+
+    await update.message.reply_text(result.text)

@@ -10,23 +10,23 @@ registry: CommandRegistry = CommandRegistry(COMMANDS)
 
 MENU_LABELS: dict[str, dict[str, str]] = {
     "sr": {
+        "termini": "📅 Termini", "usluge": "🛠 Usluge",
+        "izvestaji": "📊 Izveštaji", "podesavanja": "⚙️ Podešavanja",
         "services": "📋 Usluge", "book": "📅 Zakaži termin",
         "cancel_apt": "❌ Otkaži termin", "my_appts": "📅 Moji termini",
-        "owner_services": "🛠 Usluge", "reports": "📊 Izveštaji",
-        "settings": "⚙️ Podešavanja", "my_schedule": "🗓 Moj raspored",
-        "my_services": "🛠 Moje usluge",
+        "my_schedule": "🗓 Moj raspored", "my_services": "🛠 Moje usluge",
     },
     "en": {
+        "termini": "📅 Appointments", "usluge": "🛠 Services",
+        "izvestaji": "📊 Reports", "podesavanja": "⚙️ Settings",
         "services": "📋 Services", "book": "📅 Book appointment",
         "cancel_apt": "❌ Cancel appointment", "my_appts": "📅 My appointments",
-        "owner_services": "🛠 Services", "reports": "📊 Reports",
-        "settings": "⚙️ Settings", "my_schedule": "🗓 My schedule",
-        "my_services": "🛠 My services",
+        "my_schedule": "🗓 My schedule", "my_services": "🛠 My services",
     },
 }
 
 MENU_LAYOUT: dict[str, list[list[str]]] = {
-    "owner": [["services", "book", "cancel_apt"], ["my_appts", "owner_services", "reports"], ["settings"]],
+    "owner": [["termini", "usluge", "izvestaji", "podesavanja"]],
     "employee": [["my_schedule", "my_appts"], ["my_services"]],
     "client": [["services", "book", "cancel_apt"]],
 }

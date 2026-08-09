@@ -15,7 +15,6 @@ from src.handlers.guidance_employee_view import (
     show_employee_services,
 )
 from src.models.child import (
-    Appointment,
     Employee,
     EmployeeSchedule,
     Owner,
@@ -33,13 +32,17 @@ logger = logging.getLogger(__name__)
 
 _HELP_ALL_LABEL = {"sr": "📋 Sve komande", "en": "📋 All commands"}
 
+_HELP_CLOSE_MARKUP = InlineKeyboardMarkup(
+    [[InlineKeyboardButton("❌ Zatvori", callback_data="help_close")]]
+)
+
 HELP_MENUS = {
     "owner": {
         "title": "Šta želite da uradite?",
         "options": [
-            ("📋 Usluge", "help:owner:services"),
-            ("👥 Zaposleni", "help:owner:employees"),
-            ("🗓 Termini", "help:owner:appointments"),
+            ("🛠 Usluge", "help:owner:services"),
+            ("📅 Termini", "help:owner:appointments"),
+            ("📊 Izveštaji", "help:owner:reports"),
             ("⚙️ Podešavanja", "help:owner:settings"),
             ("📋 Sve komande", "help_all"),
         ],
@@ -119,7 +122,7 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
         role = await resolve_role(update, context)
         text = registry.help_text(get_user_language(context), is_owner=role == "owner")
-        await query.edit_message_text(text)
+        await query.edit_message_text(text, reply_markup=_HELP_CLOSE_MARKUP)
         return
 
     parts = data.split(":", 2)
@@ -139,7 +142,7 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
     if action == "services":
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
-            await query.edit_message_text("Baza nije dostupna.")
+            await query.edit_message_text("Baza nije dostupna.", reply_markup=_HELP_CLOSE_MARKUP)
             return
         async with sm() as session:
             cfg = load_config(context.bot_data.get("_bot_id", "config"))
@@ -148,12 +151,16 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
             )
             owner_obj = owner.scalar_one_or_none()
             if not owner_obj:
-                await query.edit_message_text("Vlasnik nije pronađen.")
+                await query.edit_message_text(
+                    "Vlasnik nije pronađen.", reply_markup=_HELP_CLOSE_MARKUP
+                )
                 return
             result = await session.execute(select(Service).where(Service.owner_id == owner_obj.id))
             services = result.scalars().all()
         if not services:
-            await query.edit_message_text("Nemate definisanih usluga.")
+            await query.edit_message_text(
+                "Nemate definisanih usluga.", reply_markup=_HELP_CLOSE_MARKUP
+            )
             return
         from src.services.currency import format_price
 
@@ -161,40 +168,45 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
         for s in services:
             price_s = f" ({await format_price(s.price, cfg)})" if s.price else ""
             lines.append(f"{s.id}. {s.name} — {s.duration_minutes}min{price_s}")
-        await query.edit_message_text("Vaše usluge:\n" + "\n".join(lines))
+        await query.edit_message_text(
+            "Vaše usluge:\n" + "\n".join(lines), reply_markup=_HELP_CLOSE_MARKUP
+        )
     elif action == "employees":
         from src.handlers.employees import cmd_list_employees
 
         await cmd_list_employees(query.message, context)
     elif action == "appointments":
-        from datetime import date
+        from src.bot.child.owner_appointments import _owner_appointments_text
 
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
-            await query.edit_message_text("Baza nije dostupna.")
+            await query.edit_message_text("Baza nije dostupna.", reply_markup=_HELP_CLOSE_MARKUP)
             return
         owner_id = context.bot_data.get("_owner_db_id")
         if not owner_id:
-            await query.edit_message_text("Niste prepoznati kao vlasnik.")
-            return
-        async with sm() as session:
-            result = await session.execute(
-                select(Appointment)
-                .where(Appointment.owner_id == owner_id)
-                .where(Appointment.appointment_date >= date.today())
-                .where(Appointment.status == "confirmed")
-                .order_by(Appointment.appointment_date, Appointment.start_time)
+            await query.edit_message_text(
+                "Niste prepoznati kao vlasnik.", reply_markup=_HELP_CLOSE_MARKUP
             )
-            apts = result.scalars().all()
-        if not apts:
-            await query.edit_message_text("Nema predstojećih termina.")
             return
-        lines = ["📋 Predstojeći termini:", ""]
-        for a in apts:
-            d = a.appointment_date.strftime("%d.%m.%Y")
-            t = a.start_time.strftime("%H:%M")
-            lines.append(f"• {d} {t} — {a.client_name}")
-        await query.edit_message_text("\n".join(lines))
+        text = await _owner_appointments_text(sm, owner_id, None)
+        if text is None:
+            await query.edit_message_text(
+                "Nema predstojećih termina.", reply_markup=_HELP_CLOSE_MARKUP
+            )
+            return
+        await query.edit_message_text(text, reply_markup=_HELP_CLOSE_MARKUP)
+    elif action == "reports":
+        from src.bot.child.handlers import _owner_commands_text
+
+        text = _owner_commands_text(["izvestaji", "profil"])
+        if not text:
+            await query.edit_message_text(
+                "Nema komandi u ovoj sekciji.", reply_markup=_HELP_CLOSE_MARKUP
+            )
+            return
+        await query.edit_message_text(
+            "📊 Izveštaji:\n\n" + text, reply_markup=_HELP_CLOSE_MARKUP
+        )
     elif action == "settings":
         await query.edit_message_text(
             "⚙️ Podešavanja:\n\n"
@@ -204,8 +216,8 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
             "/blokiraj — Blokiraj klijenta\n"
             "/neradni_dan — Postavi neradni dan\n"
             "/import_termini — Import termina\n"
-            "/backup — Backup baze\n"
-            "/promocija — Pošalji promociju"
+            "/promocija — Pošalji promociju",
+            reply_markup=_HELP_CLOSE_MARKUP,
         )
 
 

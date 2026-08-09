@@ -40,7 +40,8 @@ def mock_cfg():
 
 class TestOwnerWizard:
     @patch("src.handlers.guidance_owner.load_config")
-    async def test_start_wizard(self, mock_load, mock_update, mock_context, mock_cfg):
+    @patch("src.handlers.guidance_owner.list_templates", return_value=[])
+    async def test_start_wizard(self, mock_templates, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await start_owner_wizard(mock_update, mock_context)
@@ -440,12 +441,25 @@ class TestOwnerWizard:
         mock_session.add.assert_called_once()
         mock_session.commit.assert_awaited_once()
 
+    @patch("src.handlers.guidance_owner.load_config")
+    async def test_wizard_asks_for_template_first(self, mock_load, mock_update, mock_context, mock_cfg):
+        mock_load.return_value = mock_cfg
+        mock_context.bot_data["_sessionmaker"] = None
+
+        with patch("src.handlers.guidance_owner.list_templates", return_value=["frizer", "zubar"]):
+            await start_owner_wizard(mock_update, mock_context)
+
+        text = mock_update.message.reply_text.call_args[0][0]
+        assert "šablon" in text or "template" in text
+        assert "frizer" in text
+
 
 class TestCmdSetup:
     @patch("src.decorators.owner_check.load_config")
     @patch("src.handlers.guidance_owner.load_config")
+    @patch("src.handlers.guidance_owner.list_templates", return_value=[])
     async def test_setup_starts_wizard_for_owner(
-        self, mock_load, mock_load_decorator, mock_update, mock_context, mock_cfg
+        self, mock_templates, mock_load, mock_load_decorator, mock_update, mock_context, mock_cfg
     ):
         mock_load.return_value = mock_cfg
         mock_load_decorator.return_value = mock_cfg
@@ -467,8 +481,9 @@ class TestCmdSetup:
 
     @patch("src.decorators.owner_check.load_config")
     @patch("src.handlers.guidance_owner.load_config")
+    @patch("src.handlers.guidance_owner.list_templates", return_value=[])
     async def test_setup_clears_existing_guidance(
-        self, mock_load, mock_load_decorator, mock_update, mock_context, mock_cfg
+        self, mock_templates, mock_load, mock_load_decorator, mock_update, mock_context, mock_cfg
     ):
         mock_load.return_value = mock_cfg
         mock_load_decorator.return_value = mock_cfg

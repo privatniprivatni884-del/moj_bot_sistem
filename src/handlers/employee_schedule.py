@@ -5,7 +5,7 @@ from datetime import time
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import ContextTypes, MessageHandler, filters
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Employee, EmployeeSchedule, Owner
@@ -235,8 +235,3 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
     await update.message.reply_text(
         "Koristi: /raspored_zaposlenog <id> [add <dan> HH:MM HH:MM | remove <entry_id>]"
     )
-
-
-schedule_handler = MessageHandler(
-    filters.COMMAND & filters.Regex(r"^/raspored_zaposlenog"), cmd_employee_schedule
-)

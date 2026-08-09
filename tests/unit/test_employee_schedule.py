@@ -3,13 +3,11 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from telegram.ext import MessageHandler
 
 from src.decorators.owner_check import require_owner
 from src.handlers.employee_schedule import (
     _parse_time,
     cmd_employee_schedule,
-    schedule_handler,
 )
 
 
@@ -438,8 +436,3 @@ class TestCmdEmployeeSchedule:
         await cmd_employee_schedule(mock_update, mock_context)
         args = mock_update.message.reply_text.call_args[0][0]
         assert "ne postoji" in args
-
-
-class TestHandlerDefinition:
-    def test_handler_registered(self):
-        assert isinstance(schedule_handler, MessageHandler)

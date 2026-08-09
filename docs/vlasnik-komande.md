@@ -134,13 +134,21 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | Komanda | Argumenti | Svrha |
 |---------|-----------|-------|
 | `/dnevni_izvestaj` = `/daily_report` | — | Dnevni izveštaj (termini, novi klijenti, prihod, no-shows) — šalje se i ka father sistemu |
-| **`/rezervna_kopija`** = `/backup` | — | Kreira backup baze i šalje ti ga kao dokument |
+| `/statistika` = `/statistics` | — | Statistika (dnevni izveštaj za vlasnika, bez slanja ka father sistemu) |
 
 ### 2.9 Rezervacije (vlasnik)
 
 | Komanda | Argumenti | Svrha |
 |---------|-----------|-------|
 | `/otkazi` = `/cancel` | `<šifra>` | Otkazivanje po šifri (klijent koristi isto; meni koristi interaktivni tok) |
+
+### 2.10 Lokacije
+
+| Komanda | Argumenti | Svrha |
+|---------|-----------|-------|
+| `/dodaj_lokaciju` = `/add_location` | `<naziv> [adresa]` | Dodaje poslovnu lokaciju (npr. `/dodaj_lokaciju Salon Bulevar_1`) |
+| `/lista_lokacija` = `/list_locations` | — | Lista aktivnih lokacija |
+| `/obrisi_lokaciju` = `/remove_location` | `<naziv>` | Uklanja (deaktivira) lokaciju |
 
 ---
 

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from src.config import load_config
+from src.handlers.errors import format_error
 from src.models.child import Appointment, ClientHistory, Owner
 from src.services.currency import format_price
 
@@ -28,7 +29,13 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
 async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
-        await update.message.reply_text("Koristite: /klijent <telegram_id>")
+        await update.message.reply_text(
+            format_error(
+                "Neispravan format.",
+                "/klijent <telegram_id>",
+                "/klijent 123456789",
+            )
+        )
         return
 
     try:
@@ -111,7 +118,13 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
-        await update.message.reply_text("Koristite: /oznaci_dolazak <id_termina>")
+        await update.message.reply_text(
+            format_error(
+                "Neispravan format.",
+                "/oznaci_dolazak <id_termina>",
+                "/oznaci_dolazak 12",
+            )
+        )
         return
 
     try:
@@ -160,7 +173,13 @@ async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if not args:
-        await update.message.reply_text("Koristite: /klijent_pretraga <ime>")
+        await update.message.reply_text(
+            format_error(
+                "Neispravan format.",
+                "/klijent_pretraga <ime>",
+                "/klijent_pretraga Marko",
+            )
+        )
         return
 
     search_term = " ".join(args)

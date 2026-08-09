@@ -31,3 +31,15 @@ def test_child_registers_commands_from_registry():
     assert "dodaj_uslugu" in names
     assert "pomoc" in names and "help" in names
     assert "otkazi" in names and "cancel" in names
+
+
+def test_child_registers_calv_appt_handler_before_generic_calv():
+    from telegram.ext import CallbackQueryHandler
+
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+    callbacks = [h for h in app.handlers[0] if isinstance(h, CallbackQueryHandler)]
+    patterns = [h.pattern.pattern for h in callbacks]
+    assert r"^calv_appt:" in patterns
+    assert r"^calv:" in patterns
+    assert patterns.index(r"^calv_appt:") < patterns.index(r"^calv:")

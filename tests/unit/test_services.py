@@ -59,9 +59,10 @@ class TestCmdAddService:
     async def test_requires_at_least_3_args(self):
         update, context = _make_update(user_id=5718409587, text="/dodaj_usluga", args=["Test"])
         await cmd_add_service(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Koristite: /dodaj_usluga <naziv> <trajanje_min> <cena_RSD> [opis]"
-        )
+        msg = update.message.reply_text.call_args[0][0]
+        assert "Neispravan format." in msg
+        assert "Koristite: /dodaj_uslugu" in msg
+        assert "Primer: /dodaj_uslugu" in msg
 
     async def test_rejects_invalid_duration(self):
         update, context = _make_update(
@@ -203,7 +204,10 @@ class TestCmdRemoveService:
     async def test_requires_id_arg(self):
         update, context = _make_update(user_id=5718409587, text="/obrisi_usluga", args=[])
         await cmd_remove_service(update, context)
-        update.message.reply_text.assert_awaited_once_with("Koristite: /obrisi_usluga <id_usluge>")
+        msg = update.message.reply_text.call_args[0][0]
+        assert "Neispravan format." in msg
+        assert "Koristite: /obrisi_usluga" in msg
+        assert "Primer: /obrisi_usluga" in msg
 
     async def test_rejects_non_numeric_id(self):
         update, context = _make_update(user_id=5718409587, text="/obrisi_usluga", args=["abc"])

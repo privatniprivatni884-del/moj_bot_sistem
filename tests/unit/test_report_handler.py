@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from src.decorators.owner_check import require_owner
 from src.handlers.report import cmd_daily_report
 
@@ -97,3 +99,33 @@ async def test_sends_report_to_owner():
 
     update.message.reply_text.assert_awaited_once_with("📊 Dnevni izveštaj")
     send_mock.assert_awaited_once_with("test-bot", 5, 2, 150.0, 0)
+
+
+@pytest.mark.asyncio
+async def test_cmd_statistics_replies_with_report_text():
+    from src.handlers.report import cmd_statistics
+
+    update = MagicMock()
+    update.message.reply_text = AsyncMock()
+    context = MagicMock()
+    context.bot_data = {"_sessionmaker": MagicMock(), "_owner_db_id": 1, "_bot_id": "config"}
+
+    report = MagicMock()
+    report.text = "📊 Statistika: 5 termina"
+    with patch("src.handlers.report.generate_daily_report", new_callable=AsyncMock) as mock_gen:
+        mock_gen.return_value = report
+        await cmd_statistics(update, context)
+
+    update.message.reply_text.assert_awaited_once_with("📊 Statistika: 5 termina")
+
+
+@pytest.mark.asyncio
+async def test_cmd_statistics_db_unavailable():
+    from src.handlers.report import cmd_statistics
+
+    update = MagicMock()
+    update.message.reply_text = AsyncMock()
+    context = MagicMock()
+    context.bot_data = {}
+    await cmd_statistics(update, context)
+    update.message.reply_text.assert_awaited_once_with("Greška: baza podataka nije dostupna.")

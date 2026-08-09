@@ -212,6 +212,7 @@ async def start_view_calendar(
     context: ContextTypes.DEFAULT_TYPE,
     title: str = "Kalendar:",
     marked: dict[date, str] | None = None,
+    view_type: str = "overrides",
 ) -> None:
     token = secrets.token_hex(4)
     today = date.today()
@@ -221,6 +222,7 @@ async def start_view_calendar(
         "year": today.year,
         "month": today.month,
         "user_id": update.effective_user.id if update.effective_user else None,
+        "view_type": view_type,
     }
     context.user_data["calview"] = {token: state}
     context.user_data["calview_token"] = token
@@ -247,9 +249,17 @@ async def _render_view_calendar(update, context, state, token, use_edit: bool = 
             InlineKeyboardButton("❌ Zatvori", callback_data=f"calv:{token}:close"),
         ]
     )
-    text = f"{state['title']}\n\n🔴 = neradni dan\n🟢 = radni dan"
+    if state.get("view_type") == "appointments":
+        legend = "🔴 = potvrđeni\n🟢 = završeni"
+    else:
+        legend = "🔴 = neradni dan\n🟢 = radni dan"
+    text = f"{state['title']}\n\n{legend}"
     if use_edit:
         await update.edit_message_text(text, reply_markup=InlineKeyboardMarkup(rows))
+    elif getattr(update, "message", None) is None:
+        await update.callback_query.edit_message_text(
+            text, reply_markup=InlineKeyboardMarkup(rows)
+        )
     else:
         await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(rows))
 
@@ -315,14 +325,27 @@ async def route_view_calendar_callback(update: Update, context: ContextTypes.DEF
     await handle_view_calendar_callback(update, context)
     day = context.user_data.pop("calview_day", None)
     show_text = context.user_data.pop("calview_text", None)
+    token = context.user_data.get("calview_token", "")
+    cal_view = (context.user_data.get("calview") or {}).get(token) or {}
+    view_type = cal_view.get("view_type", "overrides")
     if day is not None:
-        from src.handlers.schedule_overrides import _handle_override_detail
+        if view_type == "appointments":
+            from src.handlers.appointment_calendar import handle_appointment_day_detail
 
-        await _handle_override_detail(update, context, day)
+            await handle_appointment_day_detail(update, context, day)
+        else:
+            from src.handlers.schedule_overrides import _handle_override_detail
+
+            await _handle_override_detail(update, context, day)
     elif show_text:
-        from src.handlers.schedule_overrides import _handle_override_text_list
+        if view_type == "appointments":
+            from src.handlers.appointment_calendar import start_appointment_calendar
 
-        await _handle_override_text_list(update, context)
+            await start_appointment_calendar(update, context)
+        else:
+            from src.handlers.schedule_overrides import _handle_override_text_list
+
+            await _handle_override_text_list(update, context)
 
 
 async def _render_calendar(query, context, cal_state, token) -> None:

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from telegram import Update
-from telegram.ext import ContextTypes, MessageHandler, filters
+from telegram.ext import ContextTypes
 
 from src.config import load_config
 from src.models.child import Owner, UnmetDemand
@@ -107,12 +107,6 @@ async def handle_unmet_demand(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     text = update.message.text.strip()
     await log_unmet_demand(context, user.id, text)
-
-
-unmet_demand_handler = MessageHandler(
-    filters.TEXT & ~filters.COMMAND,
-    handle_unmet_demand,
-)
 
 
 async def _neostvareni_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

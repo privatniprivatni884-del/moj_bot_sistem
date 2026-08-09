@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from src.config import load_config
+from src.handlers.errors import format_error
 from src.models.child import Owner, Service, UnmetDemand
 from src.services.currency import convert_to_base, format_price
 
@@ -61,7 +62,11 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if len(args) < 3:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         await update.message.reply_text(
-            f"Koristite: /dodaj_usluga <naziv> <trajanje_min> <cena_{cfg.bot.display_currency}> [opis]"
+            format_error(
+                "Neispravan format.",
+                f"/dodaj_uslugu <naziv> <trajanje_min> <cena_{cfg.bot.display_currency}> [opis]",
+                f"/dodaj_uslugu Šišanje 30 1500 {cfg.bot.display_currency}",
+            )
         )
         return
 
@@ -129,7 +134,13 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args
     if len(args) < 1:
-        await update.message.reply_text("Koristite: /obrisi_usluga <id_usluge>")
+        await update.message.reply_text(
+            format_error(
+                "Neispravan format.",
+                "/obrisi_usluga <id>",
+                "/obrisi_usluga 3",
+            )
+        )
         return
 
     try:

@@ -82,7 +82,10 @@ class TestCmdClient:
     async def test_requires_id_arg(self):
         update, context = _make_update(user_id=5718409587, args=[])
         await cmd_client(update, context)
-        update.message.reply_text.assert_awaited_once_with("Koristite: /klijent <telegram_id>")
+        msg = update.message.reply_text.call_args[0][0]
+        assert "Neispravan format." in msg
+        assert "Koristite: /klijent" in msg
+        assert "Primer: /klijent" in msg
 
     async def test_rejects_non_numeric(self):
         update, context = _make_update(user_id=5718409587, args=["abc"])
@@ -221,9 +224,10 @@ class TestCmdMarkArrival:
     async def test_requires_id_arg(self):
         update, context = _make_update(user_id=5718409587, args=[])
         await cmd_mark_arrival(update, context)
-        update.message.reply_text.assert_awaited_once_with(
-            "Koristite: /oznaci_dolazak <id_termina>"
-        )
+        msg = update.message.reply_text.call_args[0][0]
+        assert "Neispravan format." in msg
+        assert "Koristite: /oznaci_dolazak" in msg
+        assert "Primer: /oznaci_dolazak" in msg
 
     async def test_rejects_non_numeric(self):
         update, context = _make_update(user_id=5718409587, args=["abc"])
@@ -368,7 +372,10 @@ class TestCmdClientSearch:
     async def test_requires_search_term(self):
         update, context = _make_update(user_id=5718409587, args=[])
         await cmd_client_search(update, context)
-        update.message.reply_text.assert_awaited_once_with("Koristite: /klijent_pretraga <ime>")
+        msg = update.message.reply_text.call_args[0][0]
+        assert "Neispravan format." in msg
+        assert "Koristite: /klijent_pretraga" in msg
+        assert "Primer: /klijent_pretraga" in msg
 
     async def test_shows_matching_clients(self):
         clients = [

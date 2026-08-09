@@ -429,9 +429,10 @@ class TestCmdUndoAppointmentImport:
     async def test_no_args(self, mock_update, mock_context):
         mock_context.args = []
         await cmd_undo_appointment_import(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Koristi: /ponisti_import_termina <id_importa>"
-        )
+        msg = mock_update.message.reply_text.call_args[0][0]
+        assert "Neispravan format." in msg
+        assert "Koristite: /ponisti_import_termina" in msg
+        assert "Primer: /ponisti_import_termina" in msg
 
     async def test_invalid_id(self, mock_update, mock_context):
         mock_context.args = ["abc"]

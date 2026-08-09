@@ -119,9 +119,10 @@ class TestCmdBlock:
         mock_context.args = ["not_a_number"]
         mock_load.return_value = mock_cfg
         await cmd_block(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with(
-            "Neispravan ID. Koristite: /blokiraj <telegram_id> [razlog]"
-        )
+        msg = mock_update.message.reply_text.call_args[0][0]
+        assert "Neispravan ID." in msg
+        assert "Koristite: /blokiraj" in msg
+        assert "Primer:" in msg or "razlog" in msg
 
     @patch("src.handlers.blacklist.load_config")
     async def test_block_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
