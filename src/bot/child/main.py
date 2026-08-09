@@ -12,6 +12,7 @@ from telegram.ext import (
 )
 
 import src.bot.child as _child
+from src.handlers.appointment_calendar import handle_appointment_calendar_open
 from src.handlers.booking import booking_callback_handler
 from src.handlers.bulk_import import import_callback_handler
 from src.handlers.calendar import route_calendar_callback, route_view_calendar_callback
@@ -89,6 +90,9 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(help_callback_handler)
     app.add_handler(promotion_callback_handler)
     app.add_handler(CallbackQueryHandler(route_calendar_callback, pattern=r"^cal:"))
+    app.add_handler(
+        CallbackQueryHandler(handle_appointment_calendar_open, pattern=r"^calv_appt:")
+    )
     app.add_handler(CallbackQueryHandler(route_view_calendar_callback, pattern=r"^calv:"))
     app.add_handler(import_callback_handler)
     app.add_handler(MessageHandler(filters.Document.ALL, _dispatch_document))
