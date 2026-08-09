@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.commands.languages import cmd_language, get_user_language
@@ -158,3 +159,39 @@ async def test_get_user_language_after_change():
     context = MagicMock()
     context.user_data = {"lang": "en"}
     assert get_user_language(context) == "en"
+
+
+def test_all_child_commands_have_help_sr_and_en():
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    for spec in CHILD_COMMANDS:
+        assert spec.help.get("sr"), f"{spec.id} missing sr help"
+        assert spec.help.get("en"), f"{spec.id} missing en help"
+
+
+def test_child_command_help_has_no_emoji():
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    emoji_re = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
+    for spec in CHILD_COMMANDS:
+        for lang in ("sr", "en"):
+            assert not emoji_re.search(spec.help.get(lang, "")), (
+                f"{spec.id} {lang} help contains emoji"
+            )
+
+
+def test_child_help_format_consistent():
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    emoji = set(range(0x1F300, 0x1FAFF)) | {0x2764, 0xFE0F}
+    for spec in CHILD_COMMANDS:
+        for lang in ("sr", "en"):
+            text = spec.help[lang]
+            assert not any(ord(c) in emoji for c in text), f"{spec.id} {lang} has emoji"
+            primer_prefix = "Primer: /" if lang == "sr" else "Example: /"
+            primer_lines = [line for line in text.splitlines() if line.startswith(primer_prefix)]
+            if primer_lines:
+                example = primer_lines[0][len(primer_prefix):]
+                assert example.startswith(spec.names[lang]), (
+                    f"{spec.id} {lang} primer uses wrong command name"
+                )
