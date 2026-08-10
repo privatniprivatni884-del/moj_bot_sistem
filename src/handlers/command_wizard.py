@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 
+from src.services.guidance import resolve_role
+
 STATE_KEY = "cmdw"
 
 
@@ -23,6 +25,9 @@ def _wizard_keyboard() -> InlineKeyboardMarkup:
 
 
 async def start_command_wizard(update, context, command_id: str) -> None:
+    if update.callback_query is not None and await resolve_role(update, context) != "owner":
+        await update.callback_query.answer("Nedovoljne privilegije.")
+        return
     spec = _spec_for(command_id)
     if not spec or not spec.params:
         handler = spec.handler if spec else None
@@ -85,9 +90,6 @@ async def _exec_command(update, context, command_id: str) -> None:
     if not spec:
         return
     query = update.callback_query
-    if query.message is None:
-        await query.answer("Komanda nije dostupna ovde.")
-        return
     context.args = []
     runner = Update(update_id=update.update_id, message=query.message)
     runner._effective_user = query.from_user
@@ -96,6 +98,12 @@ async def _exec_command(update, context, command_id: str) -> None:
 
 async def handle_wizard_callback(update, context) -> None:
     query = update.callback_query
+    if await resolve_role(update, context) != "owner":
+        await query.answer("Nedovoljne privilegije.")
+        return
+    if query.data.startswith("cmdw:exec:") and query.message is None:
+        await query.answer("Komanda nije dostupna ovde.")
+        return
     await query.answer()
     if query.data == "cmdw:cancel":
         context.user_data.pop(STATE_KEY, None)
