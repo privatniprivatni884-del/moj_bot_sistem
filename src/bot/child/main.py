@@ -17,6 +17,7 @@ from src.handlers.booking import booking_callback_handler
 from src.handlers.bulk_import import import_callback_handler
 from src.handlers.calendar import route_calendar_callback, route_view_calendar_callback
 from src.handlers.cancel import cancel_callback_handler
+from src.handlers.command_wizard import handle_wizard_callback, handle_wizard_text
 from src.handlers.edit import (
     client_accept_callback,
     client_reject_callback,
@@ -84,9 +85,11 @@ def build_app(bot_id: str) -> Application:
         )
     )
     app.add_handler(CallbackQueryHandler(handle_payment_choice, pattern=r"^pay:(yes|no)$"))
+    app.add_handler(CallbackQueryHandler(handle_wizard_callback, pattern=r"^cmdw:"))
     menu_labels = list({label for labels in MENU_LABELS.values() for label in labels.values()})
     app.add_handler(MessageHandler(filters.Text(menu_labels), _child.on_menu_text))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_schedule_time_input))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wizard_text))
     app.add_handler(guidance_text_handler)
     app.add_handler(fallback_handler)
     app.add_handler(question_reply_handler)

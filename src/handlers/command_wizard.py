@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+STATE_KEY = "cmdw"
+
+
+def _spec_for(command_id: str):
+    from src.commands.registry import CommandRegistry
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    return CommandRegistry(CHILD_COMMANDS).get(command_id)
+
+
+def _wizard_keyboard() -> InlineKeyboardMarkup:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton(BUTTON_LABELS["cancel_action"]["sr"], callback_data="cmdw:cancel")],
+        ]
+    )
+
+
+async def start_command_wizard(update, context, command_id: str) -> None:
+    spec = _spec_for(command_id)
+    if not spec or not spec.params:
+        handler = spec.handler if spec else None
+        if handler:
+            context.args = []
+            await handler(update, context)
+        return
+    context.user_data[STATE_KEY] = {
+        "command_id": command_id,
+        "values": {},
+        "step": 0,
+        "params": spec.params,
+    }
+    await _ask_field(update, context, spec.params[0])
+
+
+async def _ask_field(update, context, param: dict) -> None:
+    label = param["label"].get("sr", param["name"])
+    optional = "" if param.get("required", True) else " (opciono)"
+    await update.message.reply_text(
+        f"{label}{optional}:",
+        reply_markup=_wizard_keyboard(),
+    )
+
+
+async def handle_wizard_text(update, context) -> None:
+    state = context.user_data.get(STATE_KEY)
+    if not state:
+        return
+    params = state["params"]
+    step = state["step"]
+    if step >= len(params):
+        return
+    param = params[step]
+    value = update.message.text.strip()
+    state["values"][param["name"]] = value
+    state["step"] = step + 1
+    if state["step"] >= len(params):
+        await _run_command(update, context, state)
+        return
+    await _ask_field(update, context, params[state["step"]])
+
+
+async def _run_command(update, context, state: dict) -> None:
+    from src.commands.registry import CommandRegistry
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    spec = CommandRegistry(CHILD_COMMANDS).get(state["command_id"])
+    context.user_data.pop(STATE_KEY, None)
+    if not spec:
+        return
+    values = state["values"]
+    args = [values[p["name"]] for p in state["params"]]
+    context.args = args
+    await spec.handler(update, context)
+
+
+async def handle_wizard_callback(update, context) -> None:
+    query = update.callback_query
+    await query.answer()
+    if query.data == "cmdw:cancel":
+        context.user_data.pop(STATE_KEY, None)
+        await query.edit_message_text("Odustano.")
