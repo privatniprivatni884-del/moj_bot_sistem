@@ -12,6 +12,11 @@ from src.bot.child import (
     show_owner_services_menu,
     show_owner_settings,
 )
+from src.bot.child.owner_menus import (
+    _owner_back_button,
+    _owner_podesavanja_keyboard,
+    _termini_keyboard,
+)
 
 
 class TestKeyboards:
@@ -603,3 +608,37 @@ async def test_owner_menu_text_opens_submenu_inline():
 
     args, kwargs = update.message.reply_text.call_args
     assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
+
+
+def _data(kb):
+    return [btn.callback_data for row in kb.inline_keyboard for btn in row]
+
+
+def test_podesavanja_uses_consistent_labels():
+    kb = _owner_podesavanja_keyboard()
+    labels = [btn.text for row in kb.inline_keyboard for btn in row]
+    assert any("Zaposleni" in t for t in labels)
+    assert any("Raspored" in t for t in labels)
+    assert any("Uvoz/Izvoz" in t for t in labels)
+    assert any("Sistemsko" in t for t in labels)
+    assert "❌ Zatvori" in labels
+
+
+def test_podesavanja_is_2x2_plus_close():
+    kb = _owner_podesavanja_keyboard()
+    rows = kb.inline_keyboard
+    assert len(rows) == 3
+    assert len(rows[0]) == 2 and len(rows[1]) == 2
+    assert len(rows[2]) == 1
+    assert rows[2][0].callback_data == "sub:close"
+
+
+def test_termini_has_close():
+    kb = _termini_keyboard()
+    assert "sub:close" in _data(kb)
+
+
+def test_back_button_label_consistent():
+    kb = _owner_back_button("zaposleni")
+    assert kb.inline_keyboard[0][0].text.startswith("◀️")
+    assert kb.inline_keyboard[0][0].callback_data == "sub:back:zaposleni"
