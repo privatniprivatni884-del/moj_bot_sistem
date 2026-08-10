@@ -282,6 +282,21 @@ async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await query.edit_message_text("Greška: usluga nije pronađena.")
             return
 
+        if user is not None and user.id is not None:
+            existing = await session.execute(
+                select(Appointment).where(
+                    Appointment.client_telegram_id == user.id,
+                    Appointment.appointment_date == slot.day,
+                    Appointment.start_time == slot.start,
+                    Appointment.status == "confirmed",
+                )
+            )
+            if existing.scalar_one_or_none():
+                await query.edit_message_text(
+                    "Već imate zakazan termin u ovom terminu. Izaberite drugi termin."
+                )
+                return
+
         code = secrets.token_hex(16)
 
         emp_id = context.user_data.get("selected_employee_id")

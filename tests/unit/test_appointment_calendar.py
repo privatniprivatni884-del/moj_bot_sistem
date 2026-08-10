@@ -116,13 +116,11 @@ async def test_start_view_calendar_appointments_legend():
 async def test_start_appointment_calendar_mark_priority():
     d_conf = date.today().replace(day=10)
     d_comp = date.today().replace(day=20)
-    d_cancel = date.today().replace(day=21)
     session = _make_session(
         [
             _make_apt(d_conf, "confirmed", id=1),
             _make_apt(d_conf, "completed", id=2),
             _make_apt(d_comp, "completed", id=3),
-            _make_apt(d_cancel, "cancelled", id=4),
         ]
     )
     update = _make_update_callback()
@@ -134,7 +132,6 @@ async def test_start_appointment_calendar_mark_priority():
     marked = context.user_data["calview"][token]["marked"]
     assert marked[d_conf] == "🔴"
     assert marked[d_comp] == "🟢"
-    assert marked[d_cancel] == "⚪"
     assert context.user_data["calview"][token]["view_type"] == "appointments"
 
 

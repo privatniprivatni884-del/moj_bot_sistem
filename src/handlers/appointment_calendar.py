@@ -12,11 +12,9 @@ from src.models.child import Appointment, Employee
 _STATUS_MARK = {
     "confirmed": "🔴",
     "completed": "🟢",
-    "cancelled": "⚪",
-    "no_show": "⚪",
 }
 
-_MARK_PRIORITY = {"confirmed": 0, "completed": 1, "cancelled": 2, "no_show": 2}
+_MARK_PRIORITY = {"confirmed": 0, "completed": 1}
 
 
 async def start_appointment_calendar(
@@ -37,6 +35,7 @@ async def start_appointment_calendar(
             select(Appointment).where(
                 Appointment.owner_id == owner_id,
                 Appointment.appointment_date >= today.replace(day=1),
+                Appointment.status.in_(["confirmed", "pending"]),
             )
         )
         apts = result.scalars().all()
@@ -78,6 +77,7 @@ async def handle_appointment_day_detail(
             select(Appointment).where(
                 Appointment.owner_id == owner_id,
                 Appointment.appointment_date == d,
+                Appointment.status.in_(["confirmed", "pending"]),
             ).order_by(Appointment.start_time)
         )
         apts = result.scalars().all()

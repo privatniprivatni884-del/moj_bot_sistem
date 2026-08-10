@@ -429,6 +429,115 @@ class TestGenerateICS:
         assert "SUMMARY:Šišanje — " not in ics
 
 
+class TestConfirmBookingDuplicateGuard:
+    async def _make_sm(self, existing_apt):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.__aexit__.return_value = False
+
+        async def _execute(stmt):
+            if "FROM appointments" in str(stmt) and "client_telegram_id" in str(stmt):
+                res = MagicMock()
+                res.scalar_one_or_none.return_value = existing_apt
+                return res
+            if "FROM owners" in str(stmt):
+                res = MagicMock()
+                owner = MagicMock()
+                owner.id = 1
+                res.scalar_one_or_none.return_value = owner
+                return res
+            if "FROM services" in str(stmt):
+                res = MagicMock()
+                svc = MagicMock()
+                svc.id = 1
+                svc.name = "Šišanje"
+                svc.duration_minutes = 30
+                res.scalar_one_or_none.return_value = svc
+                return res
+            if "FROM employees" in str(stmt) and "id" in str(stmt):
+                res = MagicMock()
+                res.scalar_one_or_none.return_value = None
+                return res
+            res = MagicMock()
+            res.scalar_one_or_none.return_value = None
+            return res
+
+        session.execute = AsyncMock(side_effect=_execute)
+        sm = MagicMock(return_value=session)
+        return session, sm
+
+    async def test_rejects_duplicate_booking_same_slot(self):
+        from src.handlers.booking.booking_core import _confirm_booking
+
+        existing = MagicMock()
+        existing.id = 99
+        session, sm = await self._make_sm(existing)
+
+        update = MagicMock()
+        update.callback_query = AsyncMock()
+        update.callback_query.data = "book_confirm"
+        update.effective_user = MagicMock()
+        update.effective_user.id = 123
+        update.effective_user.full_name = "Test"
+
+        context = MagicMock()
+        context.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        context.user_data = {
+            "selected_slot": Slot(date(2026, 8, 20), time(10, 0), time(10, 30)),
+            "selected_service": SimpleNamespace(id=1, name="Šišanje", duration_minutes=30, price=15.0),
+            "selected_employee_id": None,
+            "selected_location": "",
+        }
+
+        cfg = MagicMock()
+        cfg.bot.owner_id = 123
+        cfg.bot.language = "sr"
+
+        with patch("src.handlers.booking.load_config", return_value=cfg):
+            await _confirm_booking(update, context)
+
+        session.add.assert_not_called()
+        msg = update.callback_query.edit_message_text.call_args[0][0]
+        assert "Već imate zakazan termin" in msg
+
+    async def test_allows_new_booking_when_slot_free(self):
+        from src.handlers.booking.booking_core import _confirm_booking
+
+        session, sm = await self._make_sm(None)
+
+        update = MagicMock()
+        update.callback_query = AsyncMock()
+        update.callback_query.data = "book_confirm"
+        update.effective_user = MagicMock()
+        update.effective_user.id = 123
+        update.effective_user.full_name = "Test"
+
+        context = MagicMock()
+        context.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        context.user_data = {
+            "selected_slot": Slot(date(2026, 8, 20), time(10, 0), time(10, 30)),
+            "selected_service": SimpleNamespace(id=1, name="Šišanje", duration_minutes=30, price=15.0),
+            "selected_employee_id": None,
+            "selected_location": "",
+        }
+
+        cfg = MagicMock()
+        cfg.bot.owner_id = 123
+        cfg.bot.language = "sr"
+
+        with patch("src.handlers.booking.load_config", return_value=cfg):
+            with patch(
+                "src.handlers.booking.booking_core._send_booking_notifications",
+                new=AsyncMock(),
+            ):
+                await _confirm_booking(update, context)
+
+        assert any(
+            "Appointment" in str(call)
+            for call in session.add.call_args_list
+        ), "Appointment treba da bude dodat"
+
+
 class TestDateKeyboard:
     def test_default_horizon(self):
         kb = _build_date_keyboard()
@@ -855,12 +964,22 @@ def _make_confirm_session(emp_telegram_id, owner_telegram_id):
     result_emp = MagicMock()
     result_emp.scalar_one_or_none.return_value = emp
 
+    result_none = MagicMock()
+    result_none.scalar_one_or_none.return_value = None
+
     session = AsyncMock()
     session.__aenter__ = AsyncMock(return_value=session)
     session.add = MagicMock()
     session.flush = AsyncMock()
     session.commit = AsyncMock()
-    session.execute = AsyncMock(return_value=result_emp)
+
+    def _execute(stmt):
+        sql = str(stmt)
+        if "FROM employees" in sql and "id" in sql:
+            return result_emp
+        return result_none
+
+    session.execute = AsyncMock(side_effect=_execute)
     return owner, svc, emp, session
 
 
@@ -895,7 +1014,6 @@ class TestConfirmBookingNotifications:
                 "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ) as mock_event,
-            patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
 
@@ -939,7 +1057,6 @@ class TestConfirmBookingNotifications:
                 "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ) as mock_event,
-            patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
 
@@ -977,7 +1094,6 @@ class TestConfirmBookingNotifications:
                 "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
-            patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
 
@@ -1023,7 +1139,6 @@ class TestConfirmBookingNotifications:
                 "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
-            patch("src.handlers.booking.booking_core.select"),
             caplog.at_level(logging.WARNING, logger="src.handlers.booking.booking_core"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
@@ -1062,7 +1177,6 @@ class TestConfirmBookingNotifications:
                 "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
-            patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
 
@@ -1104,7 +1218,6 @@ class TestConfirmBookingNotifications:
                 "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
-            patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
 
@@ -1142,7 +1255,6 @@ class TestConfirmBookingNotifications:
                 "src.handlers.booking.booking_notifications.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ),
-            patch("src.handlers.booking.booking_core.select"),
         ):
             await _confirm_booking(mock_update_cb, mock_context)
 
