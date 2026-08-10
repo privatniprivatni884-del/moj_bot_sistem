@@ -84,12 +84,17 @@ class TestCmdImportAppointments:
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args
         kb = args.kwargs.get("reply_markup")
-        cbs = [b.callback_data for row in kb.inline_keyboard for b in row]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        cbs = [b.callback_data for b in flat]
+        labels = [b.text for b in flat]
         assert set(cbs) == {
             "import_appointment_template_csv",
             "import_appointment_template_json",
             "import_appointment_help",
         }
+        assert any(t.startswith("📄") for t in labels)
+        assert any(t.startswith("🧾") for t in labels)
+        assert any(t.startswith("📖") for t in labels)
 
     async def test_rejects_non_owner(self, mock_update, mock_context):
         mock_update.effective_user.id = 999
@@ -227,8 +232,12 @@ class TestHandleImportAppointmentFile:
         mock_update.message.reply_text.assert_awaited_once()
         args = mock_update.message.reply_text.call_args
         kb = args.kwargs.get("reply_markup")
-        cbs = [b.callback_data for row in kb.inline_keyboard for b in row]
+        flat = [b for row in kb.inline_keyboard for b in row]
+        cbs = [b.callback_data for b in flat]
+        labels = [b.text for b in flat]
         assert cbs == ["import_appointment_confirm", "import_appointment_cancel"]
+        assert any(t.startswith("✅") for t in labels)
+        assert any(t.startswith("❌") for t in labels)
         assert "Validacija uspesna" in args[0][0]
         assert mock_context.user_data["import_appointment_data"]["format"] == "csv"
 

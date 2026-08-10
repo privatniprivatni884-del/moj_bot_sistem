@@ -15,6 +15,13 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 BOT_DATA_PROPOSALS_KEY = "_edit_proposals"
 
 
@@ -108,7 +115,11 @@ async def _show_what_menu(query, context, apt) -> None:
                 f"{emp_label}\U0001f464 Zaposleni", callback_data=f"edit_emp:{apt.id}"
             )
         ],
-        [InlineKeyboardButton("\u2705 Gotovo", callback_data=f"edit_done:{apt.id}")],
-        [InlineKeyboardButton("\u274c Odustani", callback_data=f"edit_cancel:{apt.id}")],
+        [InlineKeyboardButton(_label("done"), callback_data=f"edit_done:{apt.id}")],
+        [
+            InlineKeyboardButton(
+                _label("cancel_action"), callback_data=f"edit_cancel:{apt.id}"
+            )
+        ],
     ]
     await query.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(kb))

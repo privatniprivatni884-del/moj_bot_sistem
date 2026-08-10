@@ -12,6 +12,10 @@ from src.bot.child import (
     show_owner_services_menu,
     show_owner_settings,
 )
+from src.bot.child.owner_menus import (
+    _owner_podesavanja_keyboard,
+    _termini_keyboard,
+)
 
 
 class TestKeyboards:
@@ -99,6 +103,32 @@ class TestOnMenuText:
         ):
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_moji_termini_owner_worker_toggle_on_to_employee(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        context.bot_data = {"_owner_is_worker": True}
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_employee_appointments") as mock_emp,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_not_awaited()
+        mock_emp.assert_awaited_once_with(update, context)
+
+    async def test_routes_moji_termini_owner_worker_toggle_off_to_owner(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        context.bot_data = {"_owner_is_worker": False}
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_employee_appointments") as mock_emp,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_awaited_once_with(update, context)
+        mock_emp.assert_not_awaited()
 
     async def test_routes_moji_termini_client_shows_own_appointments(self, update_context):
         update, context = update_context
@@ -384,8 +414,11 @@ class TestOwnerMenuTexts:
     async def test_reports_menu(self, update_msg):
         context = MagicMock()
         await show_owner_reports(update_msg, context)
-        text = update_msg.message.reply_text.call_args[0][0]
-        assert "/dnevni_izvestaj" in text
+        kwargs = update_msg.message.reply_text.call_args[1]
+        buttons = [
+            btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "cmdw:exec:daily_report" in buttons
 
     async def test_settings_menu(self, update_msg):
         context = MagicMock()
@@ -405,6 +438,24 @@ class TestOwnerMenuLayout:
             ["izvestaji", "podesavanja"],
         ]
 
+    def test_owner_menu_includes_worker_items_when_on(self):
+        from src.bot.child.handlers import build_role_keyboard
+
+        kb = build_role_keyboard("sr", "owner", is_worker=True)
+        labels = [btn.text for row in kb.keyboard for btn in row]
+        assert "🗓 Moj raspored" in labels
+        assert "📅 Moji termini" in labels
+        assert "🛠 Moje usluge" in labels
+
+    def test_owner_menu_default_no_worker_items(self):
+        from src.bot.child.handlers import build_role_keyboard
+
+        kb = build_role_keyboard("sr", "owner")
+        labels = [btn.text for row in kb.keyboard for btn in row]
+        assert "🗓 Moj raspored" not in labels
+        assert "📅 Moji termini" not in labels
+        assert "🛠 Moje usluge" not in labels
+
     def test_owner_menu_labels_have_sr_and_en(self):
         from src.commands.spec_data import MENU_LABELS
 
@@ -415,7 +466,7 @@ class TestOwnerMenuLayout:
 
 class TestOwnerSubmenuHelpers:
     def test_owner_categories_mapping(self):
-        from src.bot.child.handlers import _owner_categories
+        from src.bot.child.owner_menus import _owner_categories
 
         assert _owner_categories("termini") == ["klijenti"]
         assert _owner_categories("usluge") == ["usluge", "promo"]
@@ -424,8 +475,17 @@ class TestOwnerSubmenuHelpers:
         assert _owner_categories("raspored") == ["raspored"]
         assert _owner_categories("uvoz") == ["uvoz"]
         assert _owner_categories("blokade") == ["blacklist"]
-        assert _owner_categories("sistemsko") == ["sistem", "profil"]
+        assert _owner_categories("sistemsko") == ["sistem", "profil", "blacklist"]
         assert _owner_categories("nepoznato") == []
+
+    def test_sistemsko_section_includes_blacklist_buttons(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        kb = _owner_command_keyboard("sistemsko")
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "cmdw:block" in data
+        assert "cmdw:unblock" in data
+        assert "cmdw:exec:list_blocked" in data
 
     def test_owner_commands_text_lists_only_matching_owner_commands(self):
         from src.bot.child.handlers import _owner_commands_text
@@ -441,6 +501,28 @@ class TestOwnerSubmenuHelpers:
         from src.bot.child.handlers import _owner_commands_text
 
         assert _owner_commands_text([]) == ""
+
+    def test_command_keyboard_uses_wizard_or_exec_by_params(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        kb = _owner_command_keyboard("usluge")
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "cmdw:add_service" in data
+        assert "cmdw:remove_service" in data
+        assert "cmdw:exec:list_services" in data
+
+    def test_command_keyboard_has_back_and_close(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        kb = _owner_command_keyboard("zaposleni")
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "sub:back:zaposleni" in data
+        assert "sub:close" in data
+
+    def test_command_keyboard_none_for_unknown_section(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        assert _owner_command_keyboard("nepoznato") is None
 
 
 class TestOwnerSubmenuCallback:
@@ -461,9 +543,12 @@ class TestOwnerSubmenuCallback:
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await handle_owner_submenu_callback(update, context)
         query.answer.assert_awaited_once()
-        text = query.edit_message_text.call_args[0][0]
-        assert "/dodaj_zaposlenog" in text
-        assert "/lista_zaposlenih" in text
+        kwargs = query.edit_message_text.call_args[1]
+        buttons = [
+            btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "cmdw:add_employee" in buttons
+        assert "cmdw:exec:list_employees" in buttons
 
     async def test_empty_section_shows_fallback(self, query):
         from src.bot.child.handlers import handle_owner_submenu_callback
@@ -574,8 +659,12 @@ class TestShowOwnerSection:
 
         context = MagicMock()
         await _show_owner_section(update_msg, context, "usluge")
-        text = update_msg.message.reply_text.call_args[0][0]
-        assert "/dodaj_uslugu" in text
+        kwargs = update_msg.message.reply_text.call_args[1]
+        buttons = [
+            btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "cmdw:add_service" in buttons
+        assert "cmdw:exec:list_services" in buttons
 
     async def test_show_owner_section_empty_fallback(self, update_msg):
         from src.bot.child.handlers import _show_owner_section
@@ -603,3 +692,53 @@ async def test_owner_menu_text_opens_submenu_inline():
 
     args, kwargs = update.message.reply_text.call_args
     assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
+
+
+def _data(kb):
+    return [btn.callback_data for row in kb.inline_keyboard for btn in row]
+
+
+def test_podesavanja_uses_consistent_labels():
+    kb = _owner_podesavanja_keyboard()
+    labels = [btn.text for row in kb.inline_keyboard for btn in row]
+    assert any("Zaposleni" in t for t in labels)
+    assert any("Raspored" in t for t in labels)
+    assert any("Uvoz/Izvoz" in t for t in labels)
+    assert any("Sistemsko" in t for t in labels)
+    assert "❌ Zatvori" in labels
+
+
+def test_podesavanja_is_2x2_plus_close():
+    kb = _owner_podesavanja_keyboard()
+    rows = kb.inline_keyboard
+    assert len(rows) == 3
+    assert len(rows[0]) == 2 and len(rows[1]) == 2
+    assert len(rows[2]) == 1
+    assert rows[2][0].callback_data == "sub:close"
+
+
+def test_termini_has_close():
+    kb = _termini_keyboard()
+    assert "sub:close" in _data(kb)
+
+
+async def test_submenu_shows_command_buttons():
+    from src.bot.child.handlers import handle_owner_submenu_callback
+
+    q = MagicMock()
+    q.answer = AsyncMock()
+    q.edit_message_text = AsyncMock()
+    update = MagicMock()
+    update.callback_query = q
+    update.callback_query.data = "sub:usluge"
+    context = MagicMock()
+    context.user_data = {}
+
+    with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+        await handle_owner_submenu_callback(update, context)
+
+    kwargs = q.edit_message_text.call_args[1]
+    kb = kwargs["reply_markup"]
+    data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+    assert any(d.startswith("cmdw:add_service") for d in data)
+    assert any(d.startswith("cmdw:remove_service") for d in data)

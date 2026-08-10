@@ -68,6 +68,7 @@ class Owner(Base, IdentifiedMixin, TimestampMixin):
     language: Mapped[str] = mapped_column(String(10), default="sr")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     accepts_online_payment: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_worker: Mapped[bool] = mapped_column(Boolean, default=False)
 
     services = relationship("Service", back_populates="owner", cascade="all, delete-orphan")
     employees = relationship("Employee", back_populates="owner", cascade="all, delete-orphan")

@@ -89,15 +89,19 @@ async def handle_appointment_day_detail(
 
     token = context.user_data.get("calview_token", "")
     if not apts:
+        from src.bot.child.ui_labels import BUTTON_LABELS
+
         lines = [f"📅 {d.strftime('%d.%m.%Y')}", "Nema termina za ovaj dan."]
         buttons = [
             [
-                InlineKeyboardButton("◀️ Nazad", callback_data=f"calv:{token}:back"),
-                InlineKeyboardButton("❌ Zatvori", callback_data=f"calv:{token}:close"),
+                InlineKeyboardButton(BUTTON_LABELS["back"]["sr"], callback_data=f"calv:{token}:back"),
+                InlineKeyboardButton(BUTTON_LABELS["close"]["sr"], callback_data=f"calv:{token}:close"),
             ]
         ]
         await query.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
         return
+
+    from src.bot.child.ui_labels import BUTTON_LABELS
 
     lines = [f"📅 {d.strftime('%d.%m.%Y')}", ""]
     rows = []
@@ -114,8 +118,8 @@ async def handle_appointment_day_detail(
         )
     rows.append(
         [
-            InlineKeyboardButton("◀️ Nazad", callback_data=f"calv:{token}:back"),
-            InlineKeyboardButton("❌ Zatvori", callback_data=f"calv:{token}:close"),
+            InlineKeyboardButton(BUTTON_LABELS["back"]["sr"], callback_data=f"calv:{token}:back"),
+            InlineKeyboardButton(BUTTON_LABELS["close"]["sr"], callback_data=f"calv:{token}:close"),
         ]
     )
     await query.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))

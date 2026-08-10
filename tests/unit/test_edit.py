@@ -151,6 +151,33 @@ class TestEditChange:
         assert "Šišanje" in args or "Izaberite" in args
 
     @patch("src.handlers.edit.load_config")
+    async def test_change_date_back_uses_back_emoji(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_date:1"
+        mock_context.user_data["edit_appointment_id"] = 1
+        mock_context.user_data["edit_changes"] = {}
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value.bot.owner_id = 999
+
+        from src.handlers.edit import edit_change_handler
+
+        await edit_change_handler(mock_update_cb_owner, mock_context)
+
+        kb = mock_update_cb_owner.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ]
+        labels = [b[0].text for b in kb.inline_keyboard if b]
+        assert any(t.startswith("\u25c0\ufe0f") for t in labels)
+
+    @patch("src.handlers.edit.load_config")
     async def test_change_service_pick(
         self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
     ):
@@ -326,6 +353,131 @@ class TestEditChange:
 
         args = mock_update_cb_owner.callback_query.edit_message_text.call_args[0][0]
         assert "Izaberite novog zaposlenog" in args
+
+
+class TestEditBackChain:
+    @patch("src.handlers.edit.load_config")
+    async def test_change_date_has_cancel(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_date:1"
+        mock_context.user_data["edit_appointment_id"] = 1
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value.bot.owner_id = 999
+
+        from src.handlers.edit import edit_change_handler
+
+        await edit_change_handler(mock_update_cb_owner, mock_context)
+
+        kb = mock_update_cb_owner.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert any(d.startswith("edit_cancel") for d in data)
+
+    @patch("src.handlers.edit.load_config")
+    async def test_change_service_has_cancel(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_svc:1"
+        mock_context.user_data["edit_appointment_id"] = 1
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value.bot.owner_id = 999
+        mock_load.return_value.bot.services = [MagicMock(name="Šišanje", duration_minutes=30)]
+
+        from src.handlers.edit import edit_change_handler
+
+        await edit_change_handler(mock_update_cb_owner, mock_context)
+
+        kb = mock_update_cb_owner.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert any(d.startswith("edit_cancel") for d in data)
+
+    @patch("src.handlers.edit.load_config")
+    async def test_change_employee_has_cancel(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_emp:1"
+        mock_context.user_data["edit_appointment_id"] = 1
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        emp_result = MagicMock()
+        emp_result.scalars.return_value.all.return_value = [MagicMock(id=1, name="Ana")]
+        session.execute = AsyncMock(side_effect=[result, emp_result, emp_result])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value.bot.owner_id = 999
+
+        from src.handlers.edit import edit_change_handler
+
+        await edit_change_handler(mock_update_cb_owner, mock_context)
+
+        kb = mock_update_cb_owner.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert any(d.startswith("edit_cancel") for d in data)
+
+    @patch("src.handlers.edit._get_working_hours")
+    @patch("src.handlers.booking._get_overrides")
+    @patch("src.handlers.booking._get_existing_slots")
+    @patch("src.handlers.edit.load_config")
+    async def test_slot_picker_has_cancel(
+        self,
+        mock_load,
+        mock_get_slots,
+        mock_get_overrides,
+        mock_wh,
+        mock_update_cb_owner,
+        mock_context,
+        mock_appointment,
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_date_pick:1:2026-08-05"
+        mock_context.user_data["edit_appointment_id"] = 1
+        mock_get_slots.return_value = [
+            MagicMock(day=date(2026, 8, 5), start=time(10, 0), end=time(10, 30)),
+        ]
+        mock_get_overrides.return_value = []
+        from src.services.scheduler import WorkingHours
+
+        mock_wh.return_value = [WorkingHours(2, time(8, 0), time(20, 0))]
+        mock_load.return_value.bot.services = [MagicMock(id=1, duration_minutes=30)]
+        mock_load.return_value.bot.schedule = []
+        mock_load.return_value.bot.owner_id = 999
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import edit_pick_handler
+
+        await edit_pick_handler(mock_update_cb_owner, mock_context)
+
+        kb = mock_update_cb_owner.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert any(d.startswith("edit_cancel") for d in data)
 
 
 class TestEditDone:
@@ -764,6 +916,19 @@ class TestEditReasonText:
         assert "Milena" in args
         assert "Promena usluge" in args
         assert not mock_context.user_data.get("edit_awaiting_reason")
+
+
+class TestReviewKeyboard:
+    def test_review_has_back_and_cancel(self):
+        from src.handlers.edit.review import _review_keyboard
+
+        kb = _review_keyboard(1)
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "edit_what:1" in data
+        assert "edit_cancel:1" in data
+        assert data.index("edit_submit:1") < data.index("edit_what:1") < data.index(
+            "edit_cancel:1"
+        )
 
 
 class TestEditSubmitEdgeCases:

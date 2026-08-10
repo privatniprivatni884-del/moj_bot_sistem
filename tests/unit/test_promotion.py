@@ -166,10 +166,16 @@ class TestPickPromoPeriod:
         kwargs = mock_update.callback_query.edit_message_text.call_args[1]
         flat = [b for row in kwargs["reply_markup"].inline_keyboard for b in row]
         callback_data = [b.callback_data for b in flat]
+        labels = [b.text for b in flat]
         assert "promo_discount:percent" in callback_data
         assert "promo_discount:amount" in callback_data
         assert "promo_discount:fixed_price" in callback_data
         assert "promo_discount:cancel" in callback_data
+        assert "promo_discount:back" in callback_data
+        assert any(t.startswith("📉") for t in labels)
+        assert any(t.startswith("💶") for t in labels)
+        assert any(t.startswith("🏷") for t in labels)
+        assert any(t.startswith("❌") for t in labels)
 
 
 class TestPromoCallback:
@@ -228,6 +234,85 @@ class TestPromoCallback:
             "Promocija otkazana."
         )
         assert "promo" not in mock_context.user_data
+
+
+class TestPromoBackChain:
+    @patch("src.handlers.promotion.load_config")
+    async def test_discount_back_restarts_calendar(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        _with_callback(mock_update, "promo_discount:back")
+        mock_context.user_data = {"promo": {"title": "Letnja"}}
+        mock_load.return_value = mock_cfg
+        with patch(
+            "src.handlers.calendar.start_calendar", new_callable=AsyncMock
+        ) as mock_start:
+            await handle_promo_callback(mock_update, mock_context)
+            mock_start.assert_awaited_once()
+            assert mock_start.call_args[1]["mode"] == "multi"
+            assert mock_context.user_data["calendar_action"] == "promo_period"
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_svc_back_renders_discount_type(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        _with_callback(mock_update, "promo_svc:back")
+        mock_context.user_data = {
+            "promo": {"title": "Letnja", "discount_type": "percent", "discount_value": 10}
+        }
+        mock_load.return_value = mock_cfg
+        await handle_promo_callback(mock_update, mock_context)
+        args = mock_update.callback_query.edit_message_text.call_args[0][0]
+        assert "umanjenja" in args
+        assert "discount_value" not in mock_context.user_data["promo"]
+
+    @patch("src.handlers.promotion._render_service_picker", new_callable=AsyncMock, create=True)
+    async def test_final_back_renders_service_picker(self, mock_render, mock_update, mock_context):
+        _with_callback(mock_update, "promo_final_back")
+        mock_context.user_data = {"promo": {"title": "Letnja"}}
+        await handle_promo_callback(mock_update, mock_context)
+        mock_render.assert_awaited_once()
+
+    @patch("src.handlers.promotion.load_config")
+    async def test_service_picker_has_back_and_cancel(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        from src.handlers.promotion import _render_service_picker
+
+        mock_load.return_value = mock_cfg
+        svc = MagicMock()
+        svc.id = 1
+        svc.name = "Šišanje"
+        mock_context.user_data = {
+            "promo": {"title": "Letnja", "service_ids": []}
+        }
+        mock_context.bot_data["_sessionmaker"] = _mock_service_session([svc])
+        query = AsyncMock()
+        await _render_service_picker(query, mock_context, _promo_state(mock_context))
+        kb = query.edit_message_text.call_args[1]["reply_markup"]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert "promo_svc:back" in data
+        assert "promo_discount:cancel" in data
+
+    async def test_final_confirm_has_back_and_cancel(self, mock_update, mock_context):
+        from datetime import date
+
+        from src.handlers.promotion import _confirm_promotion
+
+        mock_update.callback_query = AsyncMock()
+        state = {
+            "title": "Letnja",
+            "start_date": date(2026, 8, 1),
+            "end_date": date(2026, 8, 10),
+            "discount_type": "percent",
+            "discount_value": 10.0,
+            "service_ids": [1],
+        }
+        await _confirm_promotion(mock_update.callback_query, mock_context, state)
+        kb = mock_update.callback_query.edit_message_text.call_args[1]["reply_markup"]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert "promo_final_back" in data
+        assert "promo_final_cancel" in data
 
 
 class TestPromoValueMessage:

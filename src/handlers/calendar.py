@@ -95,8 +95,12 @@ async def start_calendar(
 
     rows, _ = _build_month_view(today.year, today.month, set())
     rows = [_replace_token(r, token) for r in rows]
-    rows.append([InlineKeyboardButton("✅ Primeni", callback_data=f"cal:{token}:done")])
-    rows.append([InlineKeyboardButton("❌ Otkazi", callback_data=f"cal:{token}:cancel")])
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    rows.append([InlineKeyboardButton(BUTTON_LABELS["apply"]["sr"], callback_data=f"cal:{token}:done")])
+    rows.append(
+        [InlineKeyboardButton(BUTTON_LABELS["cancel_action"]["sr"], callback_data=f"cal:{token}:cancel")]
+    )
 
     reply_markup = InlineKeyboardMarkup(rows)
     if update.callback_query:
@@ -243,10 +247,16 @@ async def _render_view_calendar(update, context, state, token, use_edit: bool = 
         state["year"], state["month"], set(), marks=state["marked"]
     )
     rows = [_replace_view_token(r, token) for r in rows]
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
     rows.append(
         [
-            InlineKeyboardButton("📋 Tekst lista", callback_data=f"calv:{token}:text"),
-            InlineKeyboardButton("❌ Zatvori", callback_data=f"calv:{token}:close"),
+            InlineKeyboardButton(
+                BUTTON_LABELS["text_list"]["sr"], callback_data=f"calv:{token}:text"
+            ),
+            InlineKeyboardButton(
+                BUTTON_LABELS["close"]["sr"], callback_data=f"calv:{token}:close"
+            ),
         ]
     )
     if state.get("view_type") == "appointments":
@@ -354,10 +364,14 @@ async def _render_calendar(query, context, cal_state, token) -> None:
         cal_state["year"], cal_state["month"], expanded
     )
     rows = [_replace_token(r, token) for r in rows]
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
     count = len(expanded)
-    footer = f"✅ Primeni ({count})"
+    footer = f"{BUTTON_LABELS['apply']['sr']} ({count})"
     rows.append([InlineKeyboardButton(footer, callback_data=f"cal:{token}:done")])
-    rows.append([InlineKeyboardButton("❌ Otkazi", callback_data=f"cal:{token}:cancel")])
+    rows.append(
+        [InlineKeyboardButton(BUTTON_LABELS["cancel_action"]["sr"], callback_data=f"cal:{token}:cancel")]
+    )
     await query.edit_message_text(
         f"{cal_state['title']}\n\nIzabrano: {count} dan(a)",
         reply_markup=InlineKeyboardMarkup(rows),

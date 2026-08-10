@@ -7,8 +7,8 @@ import pytest
 from telegram.ext import CallbackQueryHandler
 
 from src.handlers.guidance import (
-    _HELP_CLOSE_MARKUP,
     HELP_MENUS,
+    _help_close_markup,
     cmd_help,
     help_callback_handler,
 )
@@ -370,7 +370,7 @@ class TestOwnerHelpActionServices:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, mock_context, "services")
-        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=_help_close_markup())
 
     @patch("src.handlers.guidance.load_config")
     async def test_services_owner_not_found(self, mock_load, mock_cfg):
@@ -387,7 +387,7 @@ class TestOwnerHelpActionServices:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")
-        query.edit_message_text.assert_awaited_once_with("Vlasnik nije pronađen.", reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with("Vlasnik nije pronađen.", reply_markup=_help_close_markup())
 
     @patch("src.handlers.guidance.load_config")
     async def test_services_no_services(self, mock_load, mock_cfg):
@@ -411,7 +411,7 @@ class TestOwnerHelpActionServices:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")
-        query.edit_message_text.assert_awaited_once_with("Nemate definisanih usluga.", reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with("Nemate definisanih usluga.", reply_markup=_help_close_markup())
 
     @patch("src.handlers.guidance.load_config")
     async def test_services_list(self, mock_load, mock_cfg):
@@ -446,7 +446,7 @@ class TestOwnerHelpActionServices:
 
         await _handle_owner_help_action(query, ctx, "services")
         expected = "Vaše usluge:\n1. Šišanje — 30min (15 RSD)\n2. Brijanje — 15min"
-        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_help_close_markup())
 
 
 class TestOwnerHelpActionEmployees:
@@ -470,7 +470,7 @@ class TestOwnerHelpActionAppointments:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, mock_context, "appointments")
-        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=_help_close_markup())
 
     async def test_appointments_no_owner_id(self, mock_context):
         mock_context.bot_data["_sessionmaker"] = MagicMock()
@@ -479,7 +479,7 @@ class TestOwnerHelpActionAppointments:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, mock_context, "appointments")
-        query.edit_message_text.assert_awaited_once_with("Niste prepoznati kao vlasnik.", reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with("Niste prepoznati kao vlasnik.", reply_markup=_help_close_markup())
 
     async def test_appointments_no_appointments(self):
         query = AsyncMock()
@@ -494,7 +494,7 @@ class TestOwnerHelpActionAppointments:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "appointments")
-        query.edit_message_text.assert_awaited_once_with("Nema predstojećih termina.", reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with("Nema predstojećih termina.", reply_markup=_help_close_markup())
 
     async def test_appointments_list(self):
         query = AsyncMock()
@@ -520,7 +520,7 @@ class TestOwnerHelpActionAppointments:
 
         await _handle_owner_help_action(query, ctx, "appointments")
         expected = "📋 Predstojeći termini:\n\n• 15.07.2026 10:30 — Petar Petrović"
-        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_help_close_markup())
 
 
 class TestOwnerHelpActionSettings:
@@ -541,7 +541,7 @@ class TestOwnerHelpActionSettings:
             "/import_termini — Import termina\n"
             "/promocija — Pošalji promociju"
         )
-        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_HELP_CLOSE_MARKUP)
+        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_help_close_markup())
 
 
 class TestOwnerHelpActionReports:
@@ -563,7 +563,7 @@ class TestOwnerHelpActionReports:
 
         await _handle_owner_help_action(query, MagicMock(), "reports")
         query.edit_message_text.assert_awaited_once_with(
-            "Nema komandi u ovoj sekciji.", reply_markup=_HELP_CLOSE_MARKUP
+            "Nema komandi u ovoj sekciji.", reply_markup=_help_close_markup()
         )
 
 
@@ -911,6 +911,127 @@ class TestShowEmployeeServices:
         await show_employee_services(u, context)
         u.callback_query.edit_message_text.assert_awaited_once()
         text = u.callback_query.edit_message_text.call_args[0][0]
+        assert "Šišanje" in text
+
+
+class TestShowEmployeeViewsOwnerAsWorker:
+    """Vlasnik-radnik: owner bez Employee reda vidi radničke poglede kad je toggle ON."""
+
+    OWNER_TG = 777
+
+    def _update(self):
+        u = MagicMock()
+        u.message.reply_text = AsyncMock()
+        u.callback_query = None
+        u.effective_user.id = self.OWNER_TG
+        return u
+
+    def _context(self, sm, owner_id: int, is_worker: bool = True):
+        context = MagicMock()
+        context.bot_data = {
+            "_bot_id": "config",
+            "_sessionmaker": sm,
+            "_owner_id": self.OWNER_TG,
+            "_owner_db_id": owner_id,
+            "_owner_is_worker": is_worker,
+        }
+        return context
+
+    async def _add_owner(self, sm) -> int:
+        from sqlalchemy import select
+
+        from src.models.child import Owner
+
+        async with sm() as session:
+            session.add(Owner(telegram_id=self.OWNER_TG, name="Vlasnik"))
+            await session.commit()
+            return (await session.execute(select(Owner.id).where(Owner.telegram_id == self.OWNER_TG))).scalar_one()
+
+    async def test_schedule_owner_as_worker_no_employee_row(self, sm):
+        from src.handlers.guidance import show_employee_schedule
+
+        owner_id = await self._add_owner(sm)
+        update = self._update()
+        await show_employee_schedule(update, self._context(sm, owner_id))
+        text = update.message.reply_text.call_args[0][0]
+        assert "Raspored za Vlasnik" in text
+        assert "globalni" in text
+
+    async def test_schedule_owner_with_employee_row_uses_employee_schedule(self, sm):
+        from datetime import time
+
+        from src.handlers.guidance import show_employee_schedule
+        from src.models.child import Employee, EmployeeSchedule, Owner
+
+        async with sm() as session:
+            owner = Owner(telegram_id=self.OWNER_TG, name="Vlasnik")
+            session.add(owner)
+            await session.flush()
+            emp = Employee(owner_id=owner.id, name="Ana", telegram_id=self.OWNER_TG)
+            session.add(emp)
+            await session.flush()
+            session.add(
+                EmployeeSchedule(employee_id=emp.id, day_of_week=0, start_time=time(9), end_time=time(17))
+            )
+            await session.commit()
+        update = self._update()
+        await show_employee_schedule(update, self._context(sm, owner.id))
+        text = update.message.reply_text.call_args[0][0]
+        assert "Raspored za Ana" in text
+        assert "09:00" in text
+
+    async def test_schedule_owner_toggle_off_not_recognized(self, sm):
+        from src.handlers.guidance import show_employee_schedule
+
+        owner_id = await self._add_owner(sm)
+        update = self._update()
+        await show_employee_schedule(update, self._context(sm, owner_id, is_worker=False))
+        update.message.reply_text.assert_awaited_once_with("Niste prepoznati kao zaposleni.")
+
+    async def test_appointments_owner_as_worker_resolves_by_owner(self, sm):
+        from datetime import date, time
+
+        from src.handlers.guidance import show_employee_appointments
+        from src.models.child import Appointment, Owner, Service
+
+        async with sm() as session:
+            owner = Owner(telegram_id=self.OWNER_TG, name="Vlasnik")
+            session.add(owner)
+            await session.flush()
+            svc = Service(owner_id=owner.id, name="Šišanje", duration_minutes=30)
+            session.add(svc)
+            await session.flush()
+            session.add(
+                Appointment(
+                    owner_id=owner.id,
+                    service_id=svc.id,
+                    client_name="Marko",
+                    appointment_date=date(2099, 1, 1),
+                    start_time=time(10),
+                    end_time=time(10, 30),
+                    cancellation_code="m1-apt",
+                )
+            )
+            await session.commit()
+        update = self._update()
+        await show_employee_appointments(update, self._context(sm, owner.id))
+        text = update.message.reply_text.call_args[0][0]
+        assert "01.01.2099" in text
+        assert "Marko" in text
+
+    async def test_services_owner_as_worker_resolves_by_owner(self, sm):
+        from src.handlers.guidance import show_employee_services
+        from src.models.child import Owner, Service
+
+        async with sm() as session:
+            owner = Owner(telegram_id=self.OWNER_TG, name="Vlasnik")
+            session.add(owner)
+            await session.flush()
+            session.add(Service(owner_id=owner.id, name="Šišanje", duration_minutes=30))
+            await session.commit()
+        update = self._update()
+        await show_employee_services(update, self._context(sm, owner.id))
+        text = update.message.reply_text.call_args[0][0]
         assert "Šišanje" in text
 
 

@@ -37,7 +37,7 @@ class TestFormatError:
 
 # Category: Usluge (Services)
 class TestServicesErrorFormat:
-    @patch("src.config.load_config")
+    @patch("src.decorators.owner_check.load_config")
     async def test_add_service_invalid_format_uses_template(self, mock_load):
         from src.decorators.owner_check import require_owner
         from src.handlers.services import cmd_add_service
@@ -60,7 +60,7 @@ class TestServicesErrorFormat:
         assert "Koristite: /dodaj_uslugu" in msg
         assert "Primer: /dodaj_uslugu" in msg
 
-    @patch("src.config.load_config")
+    @patch("src.decorators.owner_check.load_config")
     async def test_remove_service_invalid_format_uses_template(self, mock_load):
         from src.decorators.owner_check import require_owner
         from src.handlers.services import cmd_remove_service
@@ -86,7 +86,7 @@ class TestServicesErrorFormat:
 
 # Category: Zaposleni (Employees)
 class TestEmployeesErrorFormat:
-    @patch("src.config.load_config")
+    @patch("src.decorators.owner_check.load_config")
     async def test_add_employee_invalid_format_uses_template(self, mock_load):
         from src.decorators.owner_check import require_owner
         from src.handlers.employees import cmd_add_employee
@@ -112,7 +112,7 @@ class TestEmployeesErrorFormat:
 
 # Category: Raspored (Schedule)
 class TestScheduleErrorFormat:
-    @patch("src.config.load_config")
+    @patch("src.decorators.owner_check.load_config")
     async def test_schedule_override_invalid_format_uses_template(self, mock_load):
         from src.decorators.owner_check import require_owner
         from src.handlers.schedule_overrides import cmd_modify_day
@@ -138,7 +138,7 @@ class TestScheduleErrorFormat:
 
 # Category: Uvoz (Import)
 class TestImportErrorFormat:
-    @patch("src.config.load_config")
+    @patch("src.decorators.owner_check.load_config")
     async def test_import_appointments_invalid_format_uses_template(self, mock_load):
         from src.decorators.owner_check import require_owner
         from src.handlers.import_appointments import cmd_undo_appointment_import
@@ -164,7 +164,7 @@ class TestImportErrorFormat:
 
 # Category: Blacklist
 class TestBlacklistErrorFormat:
-    @patch("src.config.load_config")
+    @patch("src.decorators.owner_check.load_config")
     async def test_block_invalid_format_uses_template(self, mock_load):
         from src.decorators.owner_check import require_owner
         from src.handlers.blacklist import cmd_block
@@ -190,7 +190,7 @@ class TestBlacklistErrorFormat:
 
 # Category: Klijenti (Clients)
 class TestClientsErrorFormat:
-    @patch("src.config.load_config")
+    @patch("src.decorators.owner_check.load_config")
     async def test_client_invalid_format_uses_template(self, mock_load):
         from src.decorators.owner_check import require_owner
         from src.handlers.client_commands import cmd_client

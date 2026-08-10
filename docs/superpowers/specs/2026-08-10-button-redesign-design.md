@@ -1,7 +1,7 @@
 # Redizajn dugmića — konzistentan UI jezik u Telegram chatu
 
 **Datum:** 2026-08-10
-**Status:** DIZAJN (nije implementirano)
+**Status:** REALIZOVANO
 
 **Povezani dokument:** [2026-08-09-owner-child-bot-dizajn.md](../plans/2026-08-09-owner-child-bot-dizajn.md) — vlasnički deo child bota (meni, autorizacija, registar, /pomoc). Ovaj spec je vizuelni/UX nastavak: konzistentan izgled dugmića, interaktivne komande i radnički pogled za vlasnika.
 

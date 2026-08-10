@@ -57,3 +57,43 @@ All checks passed!
 
 ## TDD note
 Tests were written first and observed to fail (RED), then implementation made them pass (GREEN): initial run produced 10 expected failures (notify signature, client escalation, timezone threading, retry-delete) before implementation.
+
+---
+
+# Final whole-branch review fixes — button-redesign (M1, S2, S1)
+
+Date: 2026-08-10
+Branch: `button-redesign`
+
+## M1 (Must Fix) — Owner-as-solo-worker feature
+`src/handlers/guidance_employee_view.py`: added `_resolve_worker_identity(update, context, session)` returning a `_WorkerIdentity` (employee_id OR owner-as-worker sentinel). When the acting user is the owner, `_owner_is_worker` is ON and no `Employee` row matches, the owner resolves as worker by `owner_id`:
+- schedule → owner has no `EmployeeSchedule` → globalni fallback message
+- appointments → `Appointment.owner_id` scope
+- services → `Service.owner_id` (active) scope
+Normal employee flow (`employee_id` path) unchanged and takes precedence if the owner has a self-added Employee row.
+
+## S2 (Must Fix) — Blokade u Sistemsko
+`src/bot/child/owner_menus.py`: `_OWNER_CATEGORIES["sistemsko"]` is now `["sistem", "profil", "blacklist"]` so `/blokiraj`, `/odblokiraj`, `/lista_blokiranih` render as `cmdw:block`, `cmdw:unblock`, `cmdw:exec:list_blocked` buttons under Sistemsko.
+
+## S1 (Should Fix) — Wizard confirm + backstep
+`src/handlers/command_wizard.py`: after the last field is collected, the wizard shows "✅ Potvrdi / ◀️ Nazad (promeni poslednje polje) / ❌ Odustani" before executing. New callbacks `cmdw:confirm` (runs the handler with collected `context.args`, clears state) and `cmdw:backstep` (returns to the last field, keeps entered values). `cmdw:cancel`, `cmdw:exec:*` and the owner role gate preserved; `_run_command`/`_exec_command` unified via `_spec_for` + `_message_update`.
+
+## Nits
+- Removed dead `_owner_back_button` from `owner_menus.py` (and its test) — command-keyboard inlines back.
+- Removed unused `_owner_categories` re-export from `handlers.py`; tests import it from `owner_menus` directly.
+
+## Tests (TDD: written first, observed RED)
+- `TestShowEmployeeViewsOwnerAsWorker` (5 tests) in `test_guidance.py` — genuine DB-layer coverage via in-memory SQLite `sm` fixture (owner without Employee row resolves schedule/appointments/services; toggle OFF still denied; owner with Employee row uses employee path).
+- `test_sistemsko_section_includes_blacklist_buttons` + updated `test_owner_categories_mapping` in `test_menu.py`.
+- Wizard confirm/backstep/role-gate tests (4) in `test_command_wizard.py`.
+
+## Verification
+```
+python -m pytest -q
+1938 passed, 6 skipped, 141 warnings in 34.03s
+Required test coverage of 90% reached. Total coverage: 93.57%
+```
+```
+ruff check src/ tests/
+All checks passed!
+```

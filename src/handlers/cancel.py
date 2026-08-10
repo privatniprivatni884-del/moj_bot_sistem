@@ -21,6 +21,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 async def _notify_employee_cancelled(
     context: ContextTypes.DEFAULT_TYPE,
     sm: async_sessionmaker[AsyncSession],
@@ -167,7 +173,9 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
         if a.recurring_rule_id is not None:
             label += " 🔄"
         buttons.append([InlineKeyboardButton(label, callback_data=f"myapt:confirm:{a.id}")])
-    buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="myapt:cancel")])
+    buttons.append(
+        [InlineKeyboardButton(_label("cancel_action"), callback_data="myapt:cancel")]
+    )
 
     msg = "Izaberite termin za otkazivanje:"
     if update.callback_query:
@@ -231,17 +239,21 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                         [
                             [
                                 InlineKeyboardButton(
-                                    "Samo ovaj",
+                                    _label("recurring_single"),
                                     callback_data=f"myapt:recurring_scope:{apt.id}:single",
                                 )
                             ],
                             [
                                 InlineKeyboardButton(
-                                    "Sve buduće",
+                                    _label("recurring_all"),
                                     callback_data=f"myapt:recurring_scope:{apt.id}:all",
                                 )
                             ],
-                            [InlineKeyboardButton("❌ Odustani", callback_data="myapt:cancel")],
+                            [
+                                InlineKeyboardButton(
+                                    _label("cancel_action"), callback_data="myapt:cancel"
+                                )
+                            ],
                         ]
                     ),
                 )

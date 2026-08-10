@@ -238,6 +238,6 @@ def test_location_commands_lookup_sr_en():
 
 
 def test_locations_in_zaposleni_section():
-    from src.bot.child.handlers import _owner_categories
+    from src.bot.child.owner_menus import _owner_categories
 
     assert "lokacije" in _owner_categories("zaposleni")

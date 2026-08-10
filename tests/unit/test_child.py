@@ -73,6 +73,23 @@ class TestGetScope:
         assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
+    async def test_start_owner_worker_toggle_includes_worker_items(self, mock_load, start_context):
+        update, context = start_context
+        update.effective_user.id = 123
+        context.bot_data["_owner_is_worker"] = True
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await start(update, context)
+        args, kwargs = update.message.reply_text.call_args
+        assert "vlasnik" in args[0]
+        labels = _collect_keyboard_texts(kwargs["reply_markup"])
+        assert "🗓 Moj raspored" in labels
+        assert "📅 Moji termini" in labels
+        assert "🛠 Moje usluge" in labels
+
+    @patch("src.bot.child.load_config")
     async def test_start_greets_employee(self, mock_load, start_context):
         from src.commands.registry import registry
 
@@ -329,6 +346,10 @@ class TestOnStartup:
                 "src.services.registry_client.register_with_father",
                 AsyncMock(return_value=True),
             ),
+            patch(
+                "src.services.owner_settings.get_owner_is_worker",
+                AsyncMock(return_value=True),
+            ),
             patch("src.services.reminders.reminder_loop") as mock_rl,
             patch("src.services.client_history.no_show_loop") as mock_ns,
             patch("src.services.reporter.daily_report_loop") as mock_dr,
@@ -340,6 +361,7 @@ class TestOnStartup:
         assert app.bot_data["_sessionmaker"] is mock_sm
         assert app.bot_data["_owner_id"] == 999
         assert app.bot_data["_owner_db_id"] == 42
+        assert app.bot_data["_owner_is_worker"] is True
         mock_rl.assert_called_once_with(app)
         mock_ns.assert_called_once_with(app)
         mock_dr.assert_called_once_with(app)
@@ -386,6 +408,7 @@ class TestOnStartup:
 
         assert "_owner_id" not in app.bot_data
         assert "_owner_db_id" not in app.bot_data
+        assert app.bot_data["_owner_is_worker"] is False
 
     async def test_handles_exception_gracefully(self):
         app = MagicMock()

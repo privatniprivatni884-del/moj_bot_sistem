@@ -34,18 +34,30 @@ from src.services.importer import (
 logger = __import__("logging").getLogger(__name__)
 
 
-async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
+_IMPORT_MENU_TEXT = (
+    "📥 Import podataka\n\n"
+    "Izaberi sta zelis da uvezes. Dobicis template koji popunis i posaljes nazad."
+)
+
+
+def _import_menu_keyboard() -> InlineKeyboardMarkup:
     keyboard = [
-        [InlineKeyboardButton("👥 Zaposleni i raspored", callback_data="import_type_employees")],
-        [InlineKeyboardButton("🎯 Promocije", callback_data="import_type_promotions")],
-        [InlineKeyboardButton("💼 Usluge", callback_data="import_type_services")],
-        [InlineKeyboardButton("📖 Uputstvo", callback_data="import_help")],
+        [InlineKeyboardButton(_label("import_employees"), callback_data="import_type_employees")],
+        [InlineKeyboardButton(_label("import_promotions"), callback_data="import_type_promotions")],
+        [InlineKeyboardButton(_label("import_services"), callback_data="import_type_services")],
+        [InlineKeyboardButton(_label("help_guide"), callback_data="import_help")],
     ]
-    await update.message.reply_text(
-        "📥 Import podataka\n\n"
-        "Izaberi sta zelis da uvezes. Dobicis template koji popunis i posaljes nazad.",
-        reply_markup=InlineKeyboardMarkup(keyboard),
-    )
+    return InlineKeyboardMarkup(keyboard)
+
+
+async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(_IMPORT_MENU_TEXT, reply_markup=_import_menu_keyboard())
 
 
 async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -80,6 +92,9 @@ async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_T
     elif query.data == "import_cancel":
         context.user_data.pop("import_data", None)
         await query.edit_message_text("Import otkazan.")
+    elif query.data == "import_menu":
+        context.user_data.pop("import_data", None)
+        await query.edit_message_text(_IMPORT_MENU_TEXT, reply_markup=_import_menu_keyboard())
 
 
 async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -162,8 +177,9 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
             "format": "csv" if is_csv else "json",
         }
         keyboard = [
-            [InlineKeyboardButton("Dodaj", callback_data="import_confirm")],
-            [InlineKeyboardButton("Otkazi", callback_data="import_cancel")],
+            [InlineKeyboardButton(_label("add"), callback_data="import_confirm")],
+            [InlineKeyboardButton(_label("back"), callback_data="import_menu")],
+            [InlineKeyboardButton(_label("cancel_action"), callback_data="import_cancel")],
         ]
         await update.message.reply_text(
             f"Validacija prosla!\n\nPromocija: {len(valid)}\n\nDodaj promocije?",
@@ -195,8 +211,9 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
             "format": "csv" if is_csv else "json",
         }
         keyboard = [
-            [InlineKeyboardButton("Dodaj", callback_data="import_confirm")],
-            [InlineKeyboardButton("Otkazi", callback_data="import_cancel")],
+            [InlineKeyboardButton(_label("add"), callback_data="import_confirm")],
+            [InlineKeyboardButton(_label("back"), callback_data="import_menu")],
+            [InlineKeyboardButton(_label("cancel_action"), callback_data="import_cancel")],
         ]
         await update.message.reply_text(
             f"Validacija prosla!\n\nUsluga: {len(valid)}\n\nDodaj usluge?",
@@ -226,10 +243,11 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
     }
 
     keyboard = [
-        [InlineKeyboardButton("Merge (dodaj)", callback_data="import_confirm")],
-        [InlineKeyboardButton("Replace (zameni)", callback_data="import_confirm_replace")],
-        [InlineKeyboardButton("Merge + Lenient", callback_data="import_confirm_lenient")],
-        [InlineKeyboardButton("Otkazi", callback_data="import_cancel")],
+        [InlineKeyboardButton(_label("merge"), callback_data="import_confirm")],
+        [InlineKeyboardButton(_label("replace"), callback_data="import_confirm_replace")],
+        [InlineKeyboardButton(_label("merge_lenient"), callback_data="import_confirm_lenient")],
+        [InlineKeyboardButton(_label("back"), callback_data="import_menu")],
+        [InlineKeyboardButton(_label("cancel_action"), callback_data="import_cancel")],
     ]
     await update.message.reply_text(
         f"Validacija prosla!\n\n"

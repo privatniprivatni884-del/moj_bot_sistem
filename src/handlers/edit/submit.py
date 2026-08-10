@@ -13,6 +13,12 @@ from .select import BOT_DATA_PROPOSALS_KEY
 logger = logging.getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 def _clear_edit_state(user_data: dict) -> None:
     for key in list(user_data):
         if key.startswith("edit_"):
@@ -100,12 +106,12 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         kb = [
             [
                 InlineKeyboardButton(
-                    "\u2705 Prihvati", callback_data=f"client_edit_accept:{appt_id}"
+                    _label("accept"), callback_data=f"client_edit_accept:{appt_id}"
                 )
             ],
             [
                 InlineKeyboardButton(
-                    "\u274c Otka\u017ei termin", callback_data=f"client_edit_reject:{appt_id}"
+                    _label("cancel"), callback_data=f"client_edit_reject:{appt_id}"
                 )
             ],
         ]

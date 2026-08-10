@@ -8,7 +8,7 @@ from telegram.ext import ContextTypes
 
 import src.bot.child as _child
 from src.bot.child.owner_menus import (
-    _owner_back_button,
+    _owner_command_keyboard,
     _owner_podesavanja_keyboard,
     _termini_keyboard,
 )
@@ -23,10 +23,20 @@ logger = logging.getLogger(__name__)
 SCOPE_KEY: str = "user_scope"
 
 
-def build_role_keyboard(lang: str, role: str) -> ReplyKeyboardMarkup:
+def build_role_keyboard(lang: str, role: str, is_worker: bool = False) -> ReplyKeyboardMarkup:
     from src.commands.registry import registry
 
-    return ReplyKeyboardMarkup(registry.build_menu(lang, role), resize_keyboard=True)
+    rows = registry.build_menu(lang, role)
+    if role == "owner" and is_worker:
+        rows = rows + registry.build_menu(lang, "employee")
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+
+
+def _owner_is_worker(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    bot_data = context.bot_data
+    if isinstance(bot_data, dict):
+        return bool(bot_data.get("_owner_is_worker", False))
+    return False
 
 
 class _MenuHandlers:
@@ -124,7 +134,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if role == "owner":
         await update.message.reply_text(
             f"Dobrodošli {name}! (vlasnik)",
-            reply_markup=build_role_keyboard(lang, "owner"),
+            reply_markup=build_role_keyboard(lang, "owner", is_worker=_owner_is_worker(context)),
         )
         await _maybe_start_onboarding(update, context)
     elif role == "employee":
@@ -150,7 +160,10 @@ async def send_language_keyboard(update: Update, context: ContextTypes.DEFAULT_T
     role = await resolve_role(update, context)
     lang = get_user_language(context)
     text = {"sr": "Meni je promenjen.", "en": "Menu updated."}.get(lang, "Meni je promenjen.")
-    await update.message.reply_text(text, reply_markup=build_role_keyboard(lang, role))
+    is_worker = _owner_is_worker(context) if role == "owner" else False
+    await update.message.reply_text(
+        text, reply_markup=build_role_keyboard(lang, role, is_worker=is_worker)
+    )
 
 
 async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -209,20 +222,6 @@ _OWNER_SUBMENU_TITLE = {
 }
 
 
-def _owner_categories(section: str) -> list[str]:
-    mapping = {
-        "termini": ["klijenti"],
-        "usluge": ["usluge", "promo"],
-        "izvestaji": ["izvestaji", "profil"],
-        "zaposleni": ["zaposleni", "lokacije"],
-        "raspored": ["raspored"],
-        "uvoz": ["uvoz"],
-        "blokade": ["blacklist"],
-        "sistemsko": ["sistem", "profil"],
-    }
-    return mapping.get(section, [])
-
-
 def _owner_commands_text(categories: list[str]) -> str:
     from src.commands.spec_data_child import CHILD_COMMANDS
 
@@ -239,12 +238,12 @@ def _owner_commands_text(categories: list[str]) -> str:
 
 
 async def _show_owner_section(update, context, section: str) -> None:
-    text = _owner_commands_text(_owner_categories(section))
-    if not text:
+    kb = _owner_command_keyboard(section)
+    if kb is None:
         await update.message.reply_text("Nema komandi u ovoj sekciji.")
         return
     title = _OWNER_SUBMENU_TITLE.get(section, section)
-    await update.message.reply_text(f"{title}:\n\n{text}")
+    await update.message.reply_text(f"{title}:", reply_markup=kb)
 
 
 async def handle_owner_submenu_callback(update, context):
@@ -263,10 +262,12 @@ async def handle_owner_submenu_callback(update, context):
         title = "📅 Termini:" if origin == "termini" else "⚙️ Podešavanja:"
         await query.edit_message_text(title, reply_markup=kb)
         return
-    text = _owner_commands_text(_owner_categories(section))
+    kb = _owner_command_keyboard(section)
     title = _OWNER_SUBMENU_TITLE.get(section, section)
-    msg = f"{title}:\n\n{text}" if text else "Nema komandi u ovoj sekciji."
-    await query.edit_message_text(msg, reply_markup=_owner_back_button(section))
+    if kb is None:
+        await query.edit_message_text("Nema komandi u ovoj sekciji.")
+        return
+    await query.edit_message_text(f"{title}:", reply_markup=kb)
 
 
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -367,6 +368,8 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         elif role == "owner":
             if action == "termini":
                 await update.message.reply_text("📅 Termini:", reply_markup=_termini_keyboard())
+            elif _owner_is_worker(context):
+                await _child.show_employee_appointments(update, context)
             else:
                 await _child.show_owner_appointments(update, context)
         else:

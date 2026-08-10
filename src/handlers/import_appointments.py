@@ -24,11 +24,17 @@ if TYPE_CHECKING:
 logger = __import__("logging").getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 async def cmd_import_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     keyboard = [
-        [InlineKeyboardButton("CSV Template", callback_data="import_appointment_template_csv")],
-        [InlineKeyboardButton("JSON Template", callback_data="import_appointment_template_json")],
-        [InlineKeyboardButton("Uputstvo", callback_data="import_appointment_help")],
+        [InlineKeyboardButton(_label("template_csv"), callback_data="import_appointment_template_csv")],
+        [InlineKeyboardButton(_label("template_json"), callback_data="import_appointment_template_json")],
+        [InlineKeyboardButton(_label("help_guide"), callback_data="import_appointment_help")],
     ]
     await update.message.reply_text(
         "Import termina\n\n"
@@ -190,8 +196,8 @@ async def handle_import_appointment_file(
         preview += conflicts_text
 
     keyboard = [
-        [InlineKeyboardButton("Uvezi", callback_data="import_appointment_confirm")],
-        [InlineKeyboardButton("Otkazi", callback_data="import_appointment_cancel")],
+        [InlineKeyboardButton(_label("import_action"), callback_data="import_appointment_confirm")],
+        [InlineKeyboardButton(_label("cancel_action"), callback_data="import_appointment_cancel")],
     ]
     await update.message.reply_text(
         preview,
