@@ -73,6 +73,23 @@ class TestGetScope:
         assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
+    async def test_start_owner_worker_toggle_includes_worker_items(self, mock_load, start_context):
+        update, context = start_context
+        update.effective_user.id = 123
+        context.bot_data["_owner_is_worker"] = True
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await start(update, context)
+        args, kwargs = update.message.reply_text.call_args
+        assert "vlasnik" in args[0]
+        labels = _collect_keyboard_texts(kwargs["reply_markup"])
+        assert "🗓 Moj raspored" in labels
+        assert "📅 Moji termini" in labels
+        assert "🛠 Moje usluge" in labels
+
+    @patch("src.bot.child.load_config")
     async def test_start_greets_employee(self, mock_load, start_context):
         from src.commands.registry import registry
 

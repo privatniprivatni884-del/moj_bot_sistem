@@ -105,6 +105,32 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
+    async def test_routes_moji_termini_owner_worker_toggle_on_to_employee(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        context.bot_data = {"_owner_is_worker": True}
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_employee_appointments") as mock_emp,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_not_awaited()
+        mock_emp.assert_awaited_once_with(update, context)
+
+    async def test_routes_moji_termini_owner_worker_toggle_off_to_owner(self, update_context):
+        update, context = update_context
+        update.message.text = "📅 Moji termini"
+        context.bot_data = {"_owner_is_worker": False}
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.show_owner_appointments") as mock_owner,
+            patch("src.bot.child.show_employee_appointments") as mock_emp,
+        ):
+            await on_menu_text(update, context)
+        mock_owner.assert_awaited_once_with(update, context)
+        mock_emp.assert_not_awaited()
+
     async def test_routes_moji_termini_client_shows_own_appointments(self, update_context):
         update, context = update_context
         update.message.text = "📅 Moji termini"
@@ -412,6 +438,24 @@ class TestOwnerMenuLayout:
             ["termini", "usluge"],
             ["izvestaji", "podesavanja"],
         ]
+
+    def test_owner_menu_includes_worker_items_when_on(self):
+        from src.bot.child.handlers import build_role_keyboard
+
+        kb = build_role_keyboard("sr", "owner", is_worker=True)
+        labels = [btn.text for row in kb.keyboard for btn in row]
+        assert "🗓 Moj raspored" in labels
+        assert "📅 Moji termini" in labels
+        assert "🛠 Moje usluge" in labels
+
+    def test_owner_menu_default_no_worker_items(self):
+        from src.bot.child.handlers import build_role_keyboard
+
+        kb = build_role_keyboard("sr", "owner")
+        labels = [btn.text for row in kb.keyboard for btn in row]
+        assert "🗓 Moj raspored" not in labels
+        assert "📅 Moji termini" not in labels
+        assert "🛠 Moje usluge" not in labels
 
     def test_owner_menu_labels_have_sr_and_en(self):
         from src.commands.spec_data import MENU_LABELS

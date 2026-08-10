@@ -24,10 +24,20 @@ logger = logging.getLogger(__name__)
 SCOPE_KEY: str = "user_scope"
 
 
-def build_role_keyboard(lang: str, role: str) -> ReplyKeyboardMarkup:
+def build_role_keyboard(lang: str, role: str, is_worker: bool = False) -> ReplyKeyboardMarkup:
     from src.commands.registry import registry
 
-    return ReplyKeyboardMarkup(registry.build_menu(lang, role), resize_keyboard=True)
+    rows = registry.build_menu(lang, role)
+    if role == "owner" and is_worker:
+        rows = rows + registry.build_menu(lang, "employee")
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+
+
+def _owner_is_worker(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    bot_data = context.bot_data
+    if isinstance(bot_data, dict):
+        return bool(bot_data.get("_owner_is_worker", False))
+    return False
 
 
 class _MenuHandlers:
@@ -125,7 +135,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if role == "owner":
         await update.message.reply_text(
             f"Dobrodošli {name}! (vlasnik)",
-            reply_markup=build_role_keyboard(lang, "owner"),
+            reply_markup=build_role_keyboard(lang, "owner", is_worker=_owner_is_worker(context)),
         )
         await _maybe_start_onboarding(update, context)
     elif role == "employee":
@@ -151,7 +161,10 @@ async def send_language_keyboard(update: Update, context: ContextTypes.DEFAULT_T
     role = await resolve_role(update, context)
     lang = get_user_language(context)
     text = {"sr": "Meni je promenjen.", "en": "Menu updated."}.get(lang, "Meni je promenjen.")
-    await update.message.reply_text(text, reply_markup=build_role_keyboard(lang, role))
+    is_worker = _owner_is_worker(context) if role == "owner" else False
+    await update.message.reply_text(
+        text, reply_markup=build_role_keyboard(lang, role, is_worker=is_worker)
+    )
 
 
 async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -356,6 +369,8 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         elif role == "owner":
             if action == "termini":
                 await update.message.reply_text("📅 Termini:", reply_markup=_termini_keyboard())
+            elif _owner_is_worker(context):
+                await _child.show_employee_appointments(update, context)
             else:
                 await _child.show_owner_appointments(update, context)
         else:
