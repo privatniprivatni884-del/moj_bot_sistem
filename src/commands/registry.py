@@ -18,6 +18,7 @@ class CommandSpec:
     help: dict[str, str] = field(default_factory=dict)
     hidden: bool = False
     conversation: bool = False
+    params: list[dict] = field(default_factory=list)
 
 
 class CommandRegistry:
