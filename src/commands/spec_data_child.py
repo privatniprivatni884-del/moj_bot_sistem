@@ -32,6 +32,7 @@ from src.handlers.import_appointments import (
 from src.handlers.locations import cmd_add_location, cmd_list_locations, cmd_remove_location
 from src.handlers.notify_clients import cmd_notify_clients
 from src.handlers.online_payment import handle_online_payment_toggle
+from src.handlers.owner_worker import cmd_toggle_owner_worker
 from src.handlers.profile_completeness import cmd_profile_completeness
 from src.handlers.profile_load import cmd_profile_load
 from src.handlers.promotion import cmd_promotion, cmd_remove_promotion
@@ -71,6 +72,11 @@ CHILD_COMMANDS: list[CommandSpec] = [
                 category="sistem",
                 help={"sr": "Uključuje/isključuje online plaćanje.\nPrimer: /online_placanje",
                       "en": "Turns online payment on/off.\nExample: /online_payment"}),
+    CommandSpec(id="toggle_owner_worker", bot="child", handler=cmd_toggle_owner_worker,
+                names={"sr": "vlasnik_radnik", "en": "owner_worker"}, owner_only=True,
+                category="sistem",
+                help={"sr": "Uključuje/isključuje radnički pogled za vlasnika.",
+                      "en": "Toggles worker view for the owner."}),
     CommandSpec(id="setup", bot="child", handler=cmd_setup,
                 names={"sr": "podesavanje", "en": "setup"}, aliases=["setup"],
                 owner_only=True, category="sistem",

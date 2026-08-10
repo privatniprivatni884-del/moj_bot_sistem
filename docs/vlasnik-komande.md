@@ -63,6 +63,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | **`/popunjenost_profila`** = `/profile_completeness` = `/popunjenost` | — | Checklist popunjenosti profila (vlasnik + zaposleni) sa ✅/❌ |
 | `/profil` = `/profile` | `<naziv> (npr. frizer)` | Učitava šablon biznisa u config (dodaje usluge, raspored, lokacije) |
 | **`/online_placanje`** = `/online_payment` | `[on\|off]` | Uključi/isključi online plaćanje; bez argumenta prikazuje status |
+| **`/vlasnik_radnik`** = `/owner_worker` | — | Uključi/isključi radnički pogled za vlasnika |
 
 ### 2.2 Usluge
 

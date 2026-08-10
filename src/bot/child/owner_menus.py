@@ -53,8 +53,14 @@ def _owner_podesavanja_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
+_LABEL_KEY_BY_COMMAND_ID = {
+    "toggle_owner_worker": "owner_is_worker",
+}
+
+
 def _command_label(spec) -> str:
-    label = BUTTON_LABELS.get(spec.id, {}).get("sr")
+    key = _LABEL_KEY_BY_COMMAND_ID.get(spec.id, spec.id)
+    label = BUTTON_LABELS.get(key, {}).get("sr")
     return label or f"/{spec.names.get('sr', spec.id)}"
 
 
