@@ -56,6 +56,11 @@ def build_app(bot_id: str) -> Application:
     from src.persistence import DBPersistence
 
     cfg = _child.load_config(bot_id)
+
+    async def _startup_with_bot_id(app: Application) -> None:
+        app.bot_data["_bot_id"] = bot_id
+        await _child._on_startup(app)
+
     app = (
         Application.builder()
         .token(cfg.bot.token)
@@ -63,7 +68,7 @@ def build_app(bot_id: str) -> Application:
         .read_timeout(15)
         .write_timeout(15)
         .pool_timeout(5)
-        .post_init(_child._on_startup)
+        .post_init(_startup_with_bot_id)
         .post_shutdown(_child._on_shutdown)
         .persistence(DBPersistence(db_cfg=cfg.database))
         .build()
