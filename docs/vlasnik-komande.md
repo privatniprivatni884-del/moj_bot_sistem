@@ -52,6 +52,10 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 
 ## 2. Child bot — komande vlasnika
 
+> Komande ispod možeš kucati direktno u chat, ali su sve dostupne i kao **dugmići** u podmenijima.
+> Komande bez argumenata izvršavaju se odmah, sa jednim argumentom prikazuju formu u jednoj poruci,
+> a sa dva ili više pokreću čarobnjak (wizard) korak-po-korak — bot pita svako polje redom i traži potvrdu.
+
 ### 2.1 Postavke i pomoć
 
 | Komanda | Argumenti | Svrha |
@@ -63,7 +67,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | **`/popunjenost_profila`** = `/profile_completeness` = `/popunjenost` | — | Checklist popunjenosti profila (vlasnik + zaposleni) sa ✅/❌ |
 | `/profil` = `/profile` | `<naziv> (npr. frizer)` | Učitava šablon biznisa u config (dodaje usluge, raspored, lokacije) |
 | **`/online_placanje`** = `/online_payment` | `[on\|off]` | Uključi/isključi online plaćanje; bez argumenta prikazuje status |
-| **`/vlasnik_radnik`** = `/owner_worker` | — | Uključi/isključi radnički pogled za vlasnika |
+| **`/vlasnik_radnik`** = `/owner_worker` | — | Uključi/isključi radnički pogled za vlasnika; kad je uključen, vlasnički meni dobija radničke stavke (Moj raspored, Moji termini, Moje usluge). Dostupan i kao dugme u Podešavanja → Sistemsko |
 
 ### 2.2 Usluge
 
