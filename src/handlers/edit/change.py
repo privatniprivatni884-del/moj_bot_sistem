@@ -74,6 +74,9 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("back"), callback_data=f"edit_what:{appt_id}")]
             )
+            buttons.append(
+                [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
+            )
             await query.edit_message_text(
                 f"Izaberite novi datum:\nTrenutno: {apt.appointment_date.strftime('%d.%m.%Y')}",
                 reply_markup=InlineKeyboardMarkup(buttons),
@@ -95,6 +98,9 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("back"), callback_data=f"edit_what:{appt_id}")]
             )
+            buttons.append(
+                [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
+            )
             await query.edit_message_text(
                 "Izaberite novu uslugu:",
                 reply_markup=InlineKeyboardMarkup(buttons),
@@ -112,6 +118,9 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
             buttons.append(
                 [InlineKeyboardButton(_label("back"), callback_data=f"edit_what:{appt_id}")]
+            )
+            buttons.append(
+                [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
             )
             await query.edit_message_text(
                 "Izaberite novog zaposlenog:",
@@ -205,6 +214,9 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             buttons.append(row)
         buttons.append(
             [InlineKeyboardButton(_label("back"), callback_data=f"edit_date:{appt_id}")]
+        )
+        buttons.append(
+            [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
         )
         await query.edit_message_text(
             f"Dostupni termini za {new_date.strftime('%d.%m.%Y')}:",

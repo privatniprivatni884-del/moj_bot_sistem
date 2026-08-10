@@ -17,6 +17,28 @@ def _label(key: str) -> str:
     return BUTTON_LABELS[key]["sr"]
 
 
+def _review_keyboard(appt_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    _label("send_proposal"), callback_data=f"edit_submit:{appt_id}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    _label("back"), callback_data=f"edit_what:{appt_id}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    _label("cancel_action"), callback_data=f"edit_cancel:{appt_id}"
+                )
+            ],
+        ]
+    )
+
+
 async def edit_done_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
@@ -90,16 +112,5 @@ async def edit_reason_text_handler(update: Update, context: ContextTypes.DEFAULT
         lines.append(f"\nRazlog: {reason}")
         lines.append("\nPo\u0161alji predlog klijentu?")
 
-    kb = [
-        [
-            InlineKeyboardButton(
-                _label("send_proposal"), callback_data=f"edit_submit:{appt_id}"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                _label("cancel_action"), callback_data=f"edit_cancel:{appt_id}"
-            )
-        ],
-    ]
-    await update.message.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(kb))
+    kb = _review_keyboard(appt_id)
+    await update.message.reply_text("\n".join(lines), reply_markup=kb)

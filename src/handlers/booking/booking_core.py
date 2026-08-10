@@ -94,6 +94,23 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         await show_services_for_booking(update, context)
         return
 
+    if data == "book_back_slots":
+        cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
+        selected_date = context.user_data.get("selected_date")
+        if selected_date is None:
+            await show_services_for_booking(update, context)
+            return
+        slots = await _booking._get_available_slots(cfg, selected_date, context)
+        has_emp = context.user_data.get("selected_employee_id") is not None
+        has_loc = context.user_data.get("selected_location") is not None
+        await query.edit_message_text(
+            f"Dostupni termini za {selected_date.strftime('%d.%m.%Y')}:",
+            reply_markup=_booking._build_slot_keyboard(
+                slots, has_employee=has_emp, has_location=has_loc
+            ),
+        )
+        return
+
     if data == "book_confirm":
         await _booking._confirm_booking(update, context)
         return
@@ -363,5 +380,5 @@ async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 booking_callback_handler = CallbackQueryHandler(
     handle_booking_callback,
-    pattern=r"^(svc:\d+|date:\d{4}-\d{2}-\d{2}|slot:\d{2}:\d{2}:\d{2}|emp:\d+|emp:any|loc:[^|]+|book_cancel|book_back_services|book_back_employees|book_back_locations|book_confirm)$",
+    pattern=r"^(svc:\d+|date:\d{4}-\d{2}-\d{2}|slot:\d{2}:\d{2}:\d{2}|emp:\d+|emp:any|loc:[^|]+|book_cancel|book_back_services|book_back_employees|book_back_locations|book_back_slots|book_confirm)$",
 )

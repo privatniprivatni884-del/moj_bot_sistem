@@ -11,6 +11,9 @@ from telegram.ext import CallbackQueryHandler
 from src.handlers.booking import (
     _build_confirm_keyboard,
     _build_date_keyboard,
+    _build_employee_keyboard,
+    _build_location_keyboard,
+    _build_slot_keyboard,
     _generate_ics,
     _get_active_services,
     _get_service_by_id,
@@ -397,6 +400,23 @@ class TestHandleBookingCallback:
         args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
         assert "Izaberite" in args
 
+    @patch("src.handlers.booking.load_config")
+    @patch("src.handlers.booking._get_available_slots")
+    async def test_book_back_slots_reshows_slots(
+        self, mock_get_slots, mock_load, mock_update_cb, mock_context, mock_cfg
+    ):
+        mock_update_cb.callback_query.data = "book_back_slots"
+        mock_context.user_data["selected_service"] = mock_cfg.bot.services[0]
+        mock_context.user_data["selected_date"] = date.today()
+        mock_get_slots.return_value = [Slot(date.today(), time(10, 0), time(10, 30))]
+        mock_load.return_value = mock_cfg
+        await handle_booking_callback(mock_update_cb, mock_context)
+        args = mock_update_cb.callback_query.edit_message_text.call_args[0][0]
+        assert "Dostupni termini" in args
+        kb = mock_update_cb.callback_query.edit_message_text.call_args[1]["reply_markup"]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert "book_cancel" in data
+
     def test_handler_pattern(self):
         assert isinstance(booking_callback_handler, CallbackQueryHandler)
 
@@ -567,18 +587,33 @@ class TestDateKeyboard:
 
 
 class TestConfirmKeyboard:
-    def test_has_confirm_and_cancel(self):
+    def test_has_confirm_back_and_cancel(self):
         kb = _build_confirm_keyboard()
         buttons = kb.inline_keyboard
-        assert len(buttons) == 2
+        assert len(buttons) == 3
         assert buttons[0][0].callback_data == "book_confirm"
-        assert buttons[1][0].callback_data == "book_cancel"
+        assert buttons[1][0].callback_data == "book_back_slots"
+        assert buttons[2][0].callback_data == "book_cancel"
 
     def test_confirm_keyboard_has_check_emoji(self):
         kb = _build_confirm_keyboard()
         labels = [btn.text for row in kb.inline_keyboard for btn in row]
         assert any(t.startswith("✅") for t in labels)
         assert any(t.startswith("❌") for t in labels)
+
+
+class TestFlowKeyboardsBackChain:
+    def test_booking_flow_keyboards_have_back_and_cancel(self):
+        for kb in [
+            _build_date_keyboard(),
+            _build_slot_keyboard([]),
+            _build_employee_keyboard([]),
+            _build_location_keyboard([]),
+            _build_confirm_keyboard(),
+        ]:
+            data = [b.callback_data for row in kb.inline_keyboard for b in row]
+            assert any(d.startswith("book_back") for d in data)
+            assert "book_cancel" in data
 
 
 class TestGetExistingSlotsExclude:

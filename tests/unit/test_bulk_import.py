@@ -431,6 +431,29 @@ class TestHandleImportCallback:
             mock_query.message, mock_context, import_type="promotions"
         )
 
+    @patch("src.handlers.bulk_import.load_config")
+    async def test_import_menu_back_clears_state_and_reshows_types(
+        self, mock_load, mock_update, mock_context, mock_cfg, mock_query
+    ):
+        mock_load.return_value = mock_cfg
+        mock_update.callback_query = mock_query
+        mock_query.data = "import_menu"
+        mock_context.user_data = {
+            "import_data": {"rows": []},
+            "_import_type": "employees",
+        }
+
+        from src.handlers.bulk_import import handle_import_callback
+
+        await handle_import_callback(mock_update, mock_context)
+        mock_query.answer.assert_awaited_once()
+        mock_query.edit_message_text.assert_awaited_once()
+        assert "import_data" not in mock_context.user_data
+        kb = mock_query.edit_message_text.call_args[1]["reply_markup"]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert "import_type_employees" in data
+        assert "import_type_promotions" in data
+
 
 class TestDoImport:
     @patch("src.handlers.bulk_import.load_config")
@@ -737,6 +760,101 @@ class TestHandleImportFileExtended:
 
             await handle_import_file(mock_update, mock_context)
             assert mock_context.user_data["import_data"]["format"] == "json"
+
+
+class TestImportConfirmationBackChain:
+    def _make_doc(self, content: bytes):
+        doc = MagicMock(spec=Document)
+        doc.file_name = "data.csv"
+        file = AsyncMock()
+        file.download_as_bytearray.return_value = content
+        doc.get_file = AsyncMock(return_value=file)
+        return doc
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_employees_confirmation_has_back_and_cancel(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        mock_update.message.document = self._make_doc(b"name,day,services\n")
+        rows = [{"name": "Marko", "day": 0, "services": ["sisanje"]}]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(return_value=MagicMock())
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        with (
+            patch("src.handlers.bulk_import.parse_csv", return_value=rows),
+            patch("src.handlers.bulk_import.validate_rows", AsyncMock(return_value=(rows, []))),
+        ):
+            from src.handlers.bulk_import import handle_import_file
+
+            await handle_import_file(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once()
+        kb = mock_update.message.reply_text.call_args[1]["reply_markup"]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert "import_menu" in data
+        assert "import_cancel" in data
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_promotions_confirmation_has_back_and_cancel(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        mock_update.message.document = self._make_doc(b"title,start_date\n")
+        mock_context.user_data["_import_type"] = "promotions"
+        rows = [{"title": "Letnja", "start_date": "01.08.2026"}]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(return_value=MagicMock())
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        with (
+            patch("src.handlers.bulk_import.parse_csv", return_value=rows),
+            patch(
+                "src.services.importer.validate_promotion_rows", return_value=(rows, [])
+            ),
+        ):
+            from src.handlers.bulk_import import handle_import_file
+
+            await handle_import_file(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once()
+        kb = mock_update.message.reply_text.call_args[1]["reply_markup"]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert "import_menu" in data
+        assert "import_cancel" in data
+
+    @patch("src.handlers.bulk_import.load_config")
+    @patch("src.handlers.bulk_import._get_owner_db_id")
+    async def test_services_confirmation_has_back_and_cancel(
+        self, mock_get_owner, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        mock_load.return_value = mock_cfg
+        mock_get_owner.return_value = 1
+        mock_update.message.document = self._make_doc(b"name,duration_minutes\n")
+        mock_context.user_data["_import_type"] = "services"
+        rows = [{"name": "Šišanje", "duration_minutes": 30}]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(return_value=MagicMock())
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        with (
+            patch("src.handlers.bulk_import.parse_csv", return_value=rows),
+            patch("src.services.importer.validate_service_rows", return_value=(rows, [])),
+        ):
+            from src.handlers.bulk_import import handle_import_file
+
+            await handle_import_file(mock_update, mock_context)
+        mock_update.message.reply_text.assert_awaited_once()
+        kb = mock_update.message.reply_text.call_args[1]["reply_markup"]
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        assert "import_menu" in data
+        assert "import_cancel" in data
 
 
 class TestCmdTemplateExtended:

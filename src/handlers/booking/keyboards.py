@@ -109,6 +109,7 @@ def _build_confirm_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [InlineKeyboardButton(_label("confirm"), callback_data="book_confirm")],
+            [InlineKeyboardButton(_label("back"), callback_data="book_back_slots")],
             [InlineKeyboardButton(_label("cancel_action"), callback_data="book_cancel")],
         ]
     )
