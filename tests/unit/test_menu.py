@@ -389,8 +389,11 @@ class TestOwnerMenuTexts:
     async def test_reports_menu(self, update_msg):
         context = MagicMock()
         await show_owner_reports(update_msg, context)
-        text = update_msg.message.reply_text.call_args[0][0]
-        assert "/dnevni_izvestaj" in text
+        kwargs = update_msg.message.reply_text.call_args[1]
+        buttons = [
+            btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "cmdw:exec:daily_report" in buttons
 
     async def test_settings_menu(self, update_msg):
         context = MagicMock()
@@ -447,6 +450,28 @@ class TestOwnerSubmenuHelpers:
 
         assert _owner_commands_text([]) == ""
 
+    def test_command_keyboard_uses_wizard_or_exec_by_params(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        kb = _owner_command_keyboard("usluge")
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "cmdw:add_service" in data
+        assert "cmdw:remove_service" in data
+        assert "cmdw:exec:list_services" in data
+
+    def test_command_keyboard_has_back_and_close(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        kb = _owner_command_keyboard("zaposleni")
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "sub:back:zaposleni" in data
+        assert "sub:close" in data
+
+    def test_command_keyboard_none_for_unknown_section(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        assert _owner_command_keyboard("nepoznato") is None
+
 
 class TestOwnerSubmenuCallback:
     @pytest.fixture
@@ -466,9 +491,12 @@ class TestOwnerSubmenuCallback:
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await handle_owner_submenu_callback(update, context)
         query.answer.assert_awaited_once()
-        text = query.edit_message_text.call_args[0][0]
-        assert "/dodaj_zaposlenog" in text
-        assert "/lista_zaposlenih" in text
+        kwargs = query.edit_message_text.call_args[1]
+        buttons = [
+            btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "cmdw:add_employee" in buttons
+        assert "cmdw:exec:list_employees" in buttons
 
     async def test_empty_section_shows_fallback(self, query):
         from src.bot.child.handlers import handle_owner_submenu_callback
@@ -579,8 +607,12 @@ class TestShowOwnerSection:
 
         context = MagicMock()
         await _show_owner_section(update_msg, context, "usluge")
-        text = update_msg.message.reply_text.call_args[0][0]
-        assert "/dodaj_uslugu" in text
+        kwargs = update_msg.message.reply_text.call_args[1]
+        buttons = [
+            btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "cmdw:add_service" in buttons
+        assert "cmdw:exec:list_services" in buttons
 
     async def test_show_owner_section_empty_fallback(self, update_msg):
         from src.bot.child.handlers import _show_owner_section
@@ -642,3 +674,25 @@ def test_back_button_label_consistent():
     kb = _owner_back_button("zaposleni")
     assert kb.inline_keyboard[0][0].text.startswith("◀️")
     assert kb.inline_keyboard[0][0].callback_data == "sub:back:zaposleni"
+
+
+async def test_submenu_shows_command_buttons():
+    from src.bot.child.handlers import handle_owner_submenu_callback
+
+    q = MagicMock()
+    q.answer = AsyncMock()
+    q.edit_message_text = AsyncMock()
+    update = MagicMock()
+    update.callback_query = q
+    update.callback_query.data = "sub:usluge"
+    context = MagicMock()
+    context.user_data = {}
+
+    with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+        await handle_owner_submenu_callback(update, context)
+
+    kwargs = q.edit_message_text.call_args[1]
+    kb = kwargs["reply_markup"]
+    data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+    assert any(d.startswith("cmdw:add_service") for d in data)
+    assert any(d.startswith("cmdw:remove_service") for d in data)

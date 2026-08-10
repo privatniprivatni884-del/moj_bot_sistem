@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 
 STATE_KEY = "cmdw"
 
@@ -42,7 +42,7 @@ async def start_command_wizard(update, context, command_id: str) -> None:
 async def _ask_field(update, context, param: dict) -> None:
     label = param["label"].get("sr", param["name"])
     optional = "" if param.get("required", True) else " (opciono)"
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         f"{label}{optional}:",
         reply_markup=_wizard_keyboard(),
     )
@@ -80,9 +80,30 @@ async def _run_command(update, context, state: dict) -> None:
     await spec.handler(update, context)
 
 
+async def _exec_command(update, context, command_id: str) -> None:
+    spec = _spec_for(command_id)
+    if not spec:
+        return
+    query = update.callback_query
+    if query.message is None:
+        await query.answer("Komanda nije dostupna ovde.")
+        return
+    context.args = []
+    runner = Update(update_id=update.update_id, message=query.message)
+    runner._effective_user = query.from_user
+    await spec.handler(runner, context)
+
+
 async def handle_wizard_callback(update, context) -> None:
     query = update.callback_query
     await query.answer()
     if query.data == "cmdw:cancel":
         context.user_data.pop(STATE_KEY, None)
         await query.edit_message_text("Odustano.")
+        return
+    if query.data.startswith("cmdw:exec:"):
+        command_id = query.data[len("cmdw:exec:") :]
+        await _exec_command(update, context, command_id)
+        return
+    command_id = query.data[len("cmdw:") :]
+    await start_command_wizard(update, context, command_id)

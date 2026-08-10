@@ -5,7 +5,7 @@ from src.handlers.command_wizard import start_command_wizard
 
 async def test_wizard_1arg_asks_directly():
     update = MagicMock()
-    update.message.reply_text = AsyncMock()
+    update.effective_message.reply_text = AsyncMock()
     context = MagicMock()
     context.user_data = {}
     with patch(
@@ -13,13 +13,13 @@ async def test_wizard_1arg_asks_directly():
         return_value=MagicMock(params=[{"name": "id", "label": {"sr": "ID", "en": "ID"}, "required": True, "type": "int"}]),
     ):
         await start_command_wizard(update, context, "remove_service")
-    args = update.message.reply_text.call_args[0][0]
+    args = update.effective_message.reply_text.call_args[0][0]
     assert "ID" in args
 
 
 async def test_wizard_2args_asks_first_field():
     update = MagicMock()
-    update.message.reply_text = AsyncMock()
+    update.effective_message.reply_text = AsyncMock()
     context = MagicMock()
     context.user_data = {}
     with patch(
@@ -30,6 +30,93 @@ async def test_wizard_2args_asks_first_field():
         ]),
     ):
         await start_command_wizard(update, context, "add_employee")
-    args = update.message.reply_text.call_args[0][0]
+    args = update.effective_message.reply_text.call_args[0][0]
     assert "Ime" in args
     assert context.user_data["cmdw"]["step"] == 0
+
+
+async def test_wizard_callback_cancel_clears_state():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    query.edit_message_text = AsyncMock()
+    query.data = "cmdw:cancel"
+    update = MagicMock()
+    update.callback_query = query
+    context = MagicMock()
+    context.user_data = {"cmdw": {"step": 2}}
+    await handle_wizard_callback(update, context)
+    assert context.user_data == {}
+    query.edit_message_text.assert_awaited_once()
+
+
+async def test_wizard_callback_exec_runs_handler_directly():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    query.message = MagicMock()
+    query.from_user = MagicMock()
+    update = MagicMock()
+    update.update_id = 1
+    update.callback_query = query
+    update.callback_query.data = "cmdw:exec:list_services"
+    context = MagicMock()
+    context.user_data = {}
+    spec = MagicMock()
+    spec.params = []
+    spec.handler = AsyncMock()
+    with patch("src.handlers.command_wizard._spec_for", return_value=spec):
+        await handle_wizard_callback(update, context)
+    spec.handler.assert_awaited_once()
+    assert context.args == []
+
+
+async def test_wizard_callback_exec_unknown_command_is_noop():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    update = MagicMock()
+    update.callback_query = query
+    update.callback_query.data = "cmdw:exec:nepoznato"
+    context = MagicMock()
+    context.user_data = {}
+    with patch("src.handlers.command_wizard._spec_for", return_value=None):
+        await handle_wizard_callback(update, context)
+
+
+async def test_wizard_callback_exec_without_message_answers():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    query.message = None
+    update = MagicMock()
+    update.callback_query = query
+    update.callback_query.data = "cmdw:exec:list_services"
+    context = MagicMock()
+    context.user_data = {}
+    spec = MagicMock()
+    spec.params = []
+    spec.handler = AsyncMock()
+    with patch("src.handlers.command_wizard._spec_for", return_value=spec):
+        await handle_wizard_callback(update, context)
+    spec.handler.assert_not_awaited()
+    query.answer.assert_any_call("Komanda nije dostupna ovde.")
+
+
+async def test_wizard_callback_params_starts_wizard():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    update = MagicMock()
+    update.callback_query = query
+    update.callback_query.data = "cmdw:add_service"
+    context = MagicMock()
+    context.user_data = {}
+    with patch("src.handlers.command_wizard.start_command_wizard", new=AsyncMock()) as mock_start:
+        await handle_wizard_callback(update, context)
+    mock_start.assert_awaited_once_with(update, context, "add_service")

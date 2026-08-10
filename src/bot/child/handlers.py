@@ -8,7 +8,8 @@ from telegram.ext import ContextTypes
 
 import src.bot.child as _child
 from src.bot.child.owner_menus import (
-    _owner_back_button,
+    _owner_categories,  # noqa: F401
+    _owner_command_keyboard,
     _owner_podesavanja_keyboard,
     _termini_keyboard,
 )
@@ -209,20 +210,6 @@ _OWNER_SUBMENU_TITLE = {
 }
 
 
-def _owner_categories(section: str) -> list[str]:
-    mapping = {
-        "termini": ["klijenti"],
-        "usluge": ["usluge", "promo"],
-        "izvestaji": ["izvestaji", "profil"],
-        "zaposleni": ["zaposleni", "lokacije"],
-        "raspored": ["raspored"],
-        "uvoz": ["uvoz"],
-        "blokade": ["blacklist"],
-        "sistemsko": ["sistem", "profil"],
-    }
-    return mapping.get(section, [])
-
-
 def _owner_commands_text(categories: list[str]) -> str:
     from src.commands.spec_data_child import CHILD_COMMANDS
 
@@ -239,12 +226,12 @@ def _owner_commands_text(categories: list[str]) -> str:
 
 
 async def _show_owner_section(update, context, section: str) -> None:
-    text = _owner_commands_text(_owner_categories(section))
-    if not text:
+    kb = _owner_command_keyboard(section)
+    if kb is None:
         await update.message.reply_text("Nema komandi u ovoj sekciji.")
         return
     title = _OWNER_SUBMENU_TITLE.get(section, section)
-    await update.message.reply_text(f"{title}:\n\n{text}")
+    await update.message.reply_text(f"{title}:", reply_markup=kb)
 
 
 async def handle_owner_submenu_callback(update, context):
@@ -263,10 +250,12 @@ async def handle_owner_submenu_callback(update, context):
         title = "📅 Termini:" if origin == "termini" else "⚙️ Podešavanja:"
         await query.edit_message_text(title, reply_markup=kb)
         return
-    text = _owner_commands_text(_owner_categories(section))
+    kb = _owner_command_keyboard(section)
     title = _OWNER_SUBMENU_TITLE.get(section, section)
-    msg = f"{title}:\n\n{text}" if text else "Nema komandi u ovoj sekciji."
-    await query.edit_message_text(msg, reply_markup=_owner_back_button(section))
+    if kb is None:
+        await query.edit_message_text("Nema komandi u ovoj sekciji.")
+        return
+    await query.edit_message_text(f"{title}:", reply_markup=kb)
 
 
 async def show_owner_services_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
