@@ -86,3 +86,31 @@ def test_all_params_conform_to_schema():
             assert "sr" in p["label"] and "en" in p["label"], spec.id
             assert isinstance(p["required"], bool), spec.id
             assert p["type"] in allowed_types, spec.id
+
+
+def test_owner_arg_commands_have_params():
+    from src.commands.registry import CommandRegistry
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    reg = CommandRegistry(CHILD_COMMANDS)
+
+    wd = reg.get("working_day")
+    assert [p["name"] for p in wd.params] == ["datum", "od", "do"]
+    assert wd.params[0]["type"] == "date"
+    assert wd.params[1]["type"] == "time"
+    assert wd.params[2]["type"] == "time"
+    assert all(p["required"] for p in wd.params)
+
+    nwd = reg.get("non_working_day")
+    assert [p["name"] for p in nwd.params] == ["datum", "razlog"]
+    assert nwd.params[0]["type"] == "date"
+    assert nwd.params[1]["type"] == "text"
+    assert nwd.params[1]["required"] is False
+
+    do = reg.get("delete_override")
+    assert [p["name"] for p in do.params] == ["datum"]
+    assert do.params[0]["type"] == "date"
+
+    prof = reg.get("profile")
+    assert [p["name"] for p in prof.params] == ["naziv"]
+    assert prof.params[0]["type"] == "text"
