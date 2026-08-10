@@ -8,7 +8,6 @@ from telegram.ext import ContextTypes
 
 import src.bot.child as _child
 from src.bot.child.owner_menus import (
-    _owner_categories,  # noqa: F401
     _owner_command_keyboard,
     _owner_podesavanja_keyboard,
     _termini_keyboard,

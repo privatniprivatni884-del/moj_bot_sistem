@@ -13,7 +13,6 @@ from src.bot.child import (
     show_owner_settings,
 )
 from src.bot.child.owner_menus import (
-    _owner_back_button,
     _owner_podesavanja_keyboard,
     _termini_keyboard,
 )
@@ -467,7 +466,7 @@ class TestOwnerMenuLayout:
 
 class TestOwnerSubmenuHelpers:
     def test_owner_categories_mapping(self):
-        from src.bot.child.handlers import _owner_categories
+        from src.bot.child.owner_menus import _owner_categories
 
         assert _owner_categories("termini") == ["klijenti"]
         assert _owner_categories("usluge") == ["usluge", "promo"]
@@ -476,8 +475,17 @@ class TestOwnerSubmenuHelpers:
         assert _owner_categories("raspored") == ["raspored"]
         assert _owner_categories("uvoz") == ["uvoz"]
         assert _owner_categories("blokade") == ["blacklist"]
-        assert _owner_categories("sistemsko") == ["sistem", "profil"]
+        assert _owner_categories("sistemsko") == ["sistem", "profil", "blacklist"]
         assert _owner_categories("nepoznato") == []
+
+    def test_sistemsko_section_includes_blacklist_buttons(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        kb = _owner_command_keyboard("sistemsko")
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "cmdw:block" in data
+        assert "cmdw:unblock" in data
+        assert "cmdw:exec:list_blocked" in data
 
     def test_owner_commands_text_lists_only_matching_owner_commands(self):
         from src.bot.child.handlers import _owner_commands_text
@@ -712,12 +720,6 @@ def test_podesavanja_is_2x2_plus_close():
 def test_termini_has_close():
     kb = _termini_keyboard()
     assert "sub:close" in _data(kb)
-
-
-def test_back_button_label_consistent():
-    kb = _owner_back_button("zaposleni")
-    assert kb.inline_keyboard[0][0].text.startswith("◀️")
-    assert kb.inline_keyboard[0][0].callback_data == "sub:back:zaposleni"
 
 
 async def test_submenu_shows_command_buttons():

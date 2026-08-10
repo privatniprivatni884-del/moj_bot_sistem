@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Coroutine
 
 from sqlalchemy import select
@@ -11,10 +12,48 @@ from src.models.child import (
     Employee,
     EmployeeSchedule,
     EmployeeService,
+    Owner,
     Service,
 )
 
 DAY_NAMES_REVERSE = {0: "pon", 1: "uto", 2: "sre", 3: "čet", 4: "pet", 5: "sub", 6: "ned"}
+
+
+@dataclass
+class _WorkerIdentity:
+    id: int
+    name: str
+    is_owner_as_worker: bool
+
+
+async def _resolve_worker_identity(update, context, session):
+    result = await session.execute(
+        select(Employee).where(
+            Employee.telegram_id == update.effective_user.id, Employee.is_active
+        )
+    )
+    emp = result.scalars().first()
+    if emp:
+        return _WorkerIdentity(id=emp.id, name=emp.name, is_owner_as_worker=False)
+    bot_data = context.bot_data
+    if not isinstance(bot_data, dict):
+        return None
+    if (
+        update.effective_user.id == bot_data.get("_owner_id")
+        and bool(bot_data.get("_owner_is_worker", False))
+        and bot_data.get("_owner_db_id")
+    ):
+        owner = await session.execute(
+            select(Owner).where(Owner.id == bot_data["_owner_db_id"])
+        )
+        owner_obj = owner.scalar_one_or_none()
+        if owner_obj:
+            return _WorkerIdentity(
+                id=owner_obj.id,
+                name=owner_obj.name or owner_obj.business_name or "Vlasnik",
+                is_owner_as_worker=True,
+            )
+    return None
 
 
 async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -23,25 +62,23 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
         await update.message.reply_text("Baza nije dostupna.")
         return
     async with sm() as session:
-        emp = await session.execute(
-            select(Employee).where(
-                Employee.telegram_id == update.effective_user.id, Employee.is_active
-            )
-        )
-        emp_obj = emp.scalars().first()
-        if not emp_obj:
+        worker = await _resolve_worker_identity(update, context, session)
+        if not worker:
             await update.message.reply_text("Niste prepoznati kao zaposleni.")
             return
-        rows = await session.execute(
-            select(EmployeeSchedule).where(EmployeeSchedule.employee_id == emp_obj.id)
-        )
-        entries = rows.scalars().all()
+        if worker.is_owner_as_worker:
+            entries = []
+        else:
+            rows = await session.execute(
+                select(EmployeeSchedule).where(EmployeeSchedule.employee_id == worker.id)
+            )
+            entries = rows.scalars().all()
     if not entries:
         await update.message.reply_text(
-            f"Raspored za {emp_obj.name}:\nNema definisanog rasporeda — koristi se globalni."
+            f"Raspored za {worker.name}:\nNema definisanog rasporeda — koristi se globalni."
         )
         return
-    lines = [f"Raspored za {emp_obj.name}:"]
+    lines = [f"Raspored za {worker.name}:"]
     for e in entries:
         day_name = DAY_NAMES_REVERSE.get(e.day_of_week, str(e.day_of_week))
         s = (
@@ -62,19 +99,19 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
         await update.message.reply_text("Baza nije dostupna.")
         return
     async with sm() as session:
-        emp = await session.execute(
-            select(Employee).where(
-                Employee.telegram_id == update.effective_user.id, Employee.is_active
-            )
-        )
-        emp_obj = emp.scalars().first()
-        if not emp_obj:
+        worker = await _resolve_worker_identity(update, context, session)
+        if not worker:
             await update.message.reply_text("Niste prepoznati kao zaposleni.")
             return
+        worker_scope = (
+            Appointment.owner_id == worker.id
+            if worker.is_owner_as_worker
+            else Appointment.employee_id == worker.id
+        )
         result = await session.execute(
             select(Appointment)
             .where(
-                Appointment.employee_id == emp_obj.id,
+                worker_scope,
                 Appointment.status == "confirmed",
                 Appointment.appointment_date >= date.today(),
             )
@@ -104,22 +141,24 @@ async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_T
         await _reply("Baza nije dostupna.")
         return
     async with sm() as session:
-        emp = await session.execute(
-            select(Employee).where(
-                Employee.telegram_id == update.effective_user.id, Employee.is_active
-            )
-        )
-        emp_obj = emp.scalars().first()
-        if not emp_obj:
+        worker = await _resolve_worker_identity(update, context, session)
+        if not worker:
             await _reply("Niste prepoznati kao zaposleni.")
             return
-        emp_name = emp_obj.name
-        result = await session.execute(
-            select(Service)
-            .join(EmployeeService, EmployeeService.service_id == Service.id)
-            .where(EmployeeService.employee_id == emp_obj.id, Service.is_active)
-            .order_by(Service.name)
-        )
+        emp_name = worker.name
+        if worker.is_owner_as_worker:
+            result = await session.execute(
+                select(Service)
+                .where(Service.owner_id == worker.id, Service.is_active)
+                .order_by(Service.name)
+            )
+        else:
+            result = await session.execute(
+                select(Service)
+                .join(EmployeeService, EmployeeService.service_id == Service.id)
+                .where(EmployeeService.employee_id == worker.id, Service.is_active)
+                .order_by(Service.name)
+            )
         services = result.scalars().all()
     if not services:
         await _reply(

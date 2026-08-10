@@ -24,6 +24,20 @@ def _wizard_keyboard() -> InlineKeyboardMarkup:
     )
 
 
+def _confirm_keyboard() -> InlineKeyboardMarkup:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton(BUTTON_LABELS["confirm"]["sr"], callback_data="cmdw:confirm")],
+            [
+                InlineKeyboardButton(BUTTON_LABELS["back"]["sr"], callback_data="cmdw:backstep"),
+                InlineKeyboardButton(BUTTON_LABELS["cancel_action"]["sr"], callback_data="cmdw:cancel"),
+            ],
+        ]
+    )
+
+
 async def start_command_wizard(update, context, command_id: str) -> None:
     if update.callback_query is not None and await resolve_role(update, context) != "owner":
         await update.callback_query.answer("Nedovoljne privilegije.")
@@ -53,6 +67,13 @@ async def _ask_field(update, context, param: dict) -> None:
     )
 
 
+async def _ask_confirm(update, context) -> None:
+    await update.effective_message.reply_text(
+        "✅ Potvrdi / ◀️ Nazad (promeni poslednje polje) / ❌ Odustani",
+        reply_markup=_confirm_keyboard(),
+    )
+
+
 async def handle_wizard_text(update, context) -> None:
     state = context.user_data.get(STATE_KEY)
     if not state:
@@ -66,16 +87,13 @@ async def handle_wizard_text(update, context) -> None:
     state["values"][param["name"]] = value
     state["step"] = step + 1
     if state["step"] >= len(params):
-        await _run_command(update, context, state)
+        await _ask_confirm(update, context)
         return
     await _ask_field(update, context, params[state["step"]])
 
 
 async def _run_command(update, context, state: dict) -> None:
-    from src.commands.registry import CommandRegistry
-    from src.commands.spec_data_child import CHILD_COMMANDS
-
-    spec = CommandRegistry(CHILD_COMMANDS).get(state["command_id"])
+    spec = _spec_for(state["command_id"])
     context.user_data.pop(STATE_KEY, None)
     if not spec:
         return
@@ -85,15 +103,19 @@ async def _run_command(update, context, state: dict) -> None:
     await spec.handler(update, context)
 
 
+def _message_update(update) -> Update:
+    query = update.callback_query
+    runner = Update(update_id=update.update_id, message=query.message)
+    runner._effective_user = query.from_user
+    return runner
+
+
 async def _exec_command(update, context, command_id: str) -> None:
     spec = _spec_for(command_id)
     if not spec:
         return
-    query = update.callback_query
     context.args = []
-    runner = Update(update_id=update.update_id, message=query.message)
-    runner._effective_user = query.from_user
-    await spec.handler(runner, context)
+    await spec.handler(_message_update(update), context)
 
 
 async def handle_wizard_callback(update, context) -> None:
@@ -108,6 +130,20 @@ async def handle_wizard_callback(update, context) -> None:
     if query.data == "cmdw:cancel":
         context.user_data.pop(STATE_KEY, None)
         await query.edit_message_text("Odustano.")
+        return
+    if query.data == "cmdw:confirm":
+        state = context.user_data.get(STATE_KEY)
+        if not state:
+            return
+        await _run_command(_message_update(update), context, state)
+        return
+    if query.data == "cmdw:backstep":
+        state = context.user_data.get(STATE_KEY)
+        if not state:
+            return
+        params = state["params"]
+        state["step"] = len(params) - 1
+        await _ask_field(update, context, params[state["step"]])
         return
     if query.data.startswith("cmdw:exec:"):
         command_id = query.data[len("cmdw:exec:") :]

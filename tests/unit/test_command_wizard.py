@@ -56,6 +56,115 @@ async def test_start_command_wizard_callback_non_owner_denied():
     mock_spec.assert_not_called()
 
 
+_PARAMS_BLOCK = [
+    {"name": "telegram_id", "label": {"sr": "Telegram ID korisnika", "en": "User Telegram ID"}, "required": True, "type": "telegram_id"},
+    {"name": "razlog", "label": {"sr": "Razlog (opciono)", "en": "Reason (optional)"}, "required": False, "type": "text"},
+]
+
+
+async def test_wizard_last_field_shows_confirm_instead_of_executing():
+    from src.handlers.command_wizard import handle_wizard_text
+
+    update = MagicMock()
+    update.message.text = "12345"
+    update.effective_message.reply_text = AsyncMock()
+    context = MagicMock()
+    context.user_data = {
+        "cmdw": {
+            "command_id": "block",
+            "values": {"telegram_id": "12345"},
+            "step": 1,
+            "params": _PARAMS_BLOCK,
+        }
+    }
+    await handle_wizard_text(update, context)
+    assert context.user_data["cmdw"]["step"] == 2
+    reply = update.effective_message.reply_text.call_args[0][0]
+    assert "Potvrdi" in reply
+    assert "Nazad" in reply
+    assert "Odustani" in reply
+
+
+async def test_wizard_confirm_runs_handler_with_collected_args():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    query.message = MagicMock()
+    query.from_user = MagicMock()
+    query.data = "cmdw:confirm"
+    update = MagicMock()
+    update.update_id = 1
+    update.callback_query = query
+    context = MagicMock()
+    context.user_data = {
+        "cmdw": {
+            "command_id": "block",
+            "values": {"telegram_id": "12345", "razlog": "spam"},
+            "step": 2,
+            "params": _PARAMS_BLOCK,
+        }
+    }
+    spec = MagicMock()
+    spec.handler = AsyncMock()
+    with (
+        patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
+        patch("src.handlers.command_wizard._spec_for", return_value=spec),
+    ):
+        await handle_wizard_callback(update, context)
+    spec.handler.assert_awaited_once()
+    assert context.args == ["12345", "spam"]
+    assert context.user_data == {}
+
+
+async def test_wizard_backstep_returns_to_last_field_keeping_values():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    query.data = "cmdw:backstep"
+    update = MagicMock()
+    update.callback_query = query
+    update.effective_message.reply_text = AsyncMock()
+    context = MagicMock()
+    context.user_data = {
+        "cmdw": {
+            "command_id": "block",
+            "values": {"telegram_id": "12345", "razlog": "spam"},
+            "step": 2,
+            "params": _PARAMS_BLOCK,
+        }
+    }
+    with patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")):
+        await handle_wizard_callback(update, context)
+    state = context.user_data["cmdw"]
+    assert state["step"] == 1
+    assert state["values"] == {"telegram_id": "12345", "razlog": "spam"}
+    reply = update.effective_message.reply_text.call_args[0][0]
+    assert "Razlog" in reply
+
+
+async def test_wizard_confirm_non_owner_denied():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    query.data = "cmdw:confirm"
+    update = MagicMock()
+    update.callback_query = query
+    context = MagicMock()
+    context.user_data = {"cmdw": {"step": 2}}
+    spec = MagicMock()
+    spec.handler = AsyncMock()
+    with (
+        patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="client")),
+        patch("src.handlers.command_wizard._spec_for", return_value=spec),
+    ):
+        await handle_wizard_callback(update, context)
+    spec.handler.assert_not_awaited()
+    query.answer.assert_awaited_once_with("Nedovoljne privilegije.")
+
+
 async def test_wizard_callback_cancel_clears_state():
     from src.handlers.command_wizard import handle_wizard_callback
 

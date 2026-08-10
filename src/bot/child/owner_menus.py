@@ -17,7 +17,7 @@ _OWNER_CATEGORIES = {
     "raspored": ["raspored"],
     "uvoz": ["uvoz"],
     "blokade": ["blacklist"],
-    "sistemsko": ["sistem", "profil"],
+    "sistemsko": ["sistem", "profil", "blacklist"],
 }
 
 
@@ -27,13 +27,6 @@ def _owner_categories(section: str) -> list[str]:
 
 def _label(key: str, lang: str = "sr") -> str:
     return BUTTON_LABELS[key][lang]
-
-
-def _owner_back_button(section: str) -> InlineKeyboardMarkup:
-    data = f"sub:back:{section}"
-    return InlineKeyboardMarkup(
-        [[InlineKeyboardButton(_label("back"), callback_data=data)]]
-    )
 
 
 def _termini_keyboard() -> InlineKeyboardMarkup:
