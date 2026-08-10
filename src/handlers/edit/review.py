@@ -11,6 +11,12 @@ from src.models.child import Appointment, Employee, Service
 logger = logging.getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 async def edit_done_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
@@ -87,9 +93,13 @@ async def edit_reason_text_handler(update: Update, context: ContextTypes.DEFAULT
     kb = [
         [
             InlineKeyboardButton(
-                "\u2705 Po\u0161alji predlog", callback_data=f"edit_submit:{appt_id}"
+                _label("send_proposal"), callback_data=f"edit_submit:{appt_id}"
             )
         ],
-        [InlineKeyboardButton("\u274c Odustani", callback_data=f"edit_cancel:{appt_id}")],
+        [
+            InlineKeyboardButton(
+                _label("cancel_action"), callback_data=f"edit_cancel:{appt_id}"
+            )
+        ],
     ]
     await update.message.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(kb))

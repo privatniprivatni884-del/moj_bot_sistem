@@ -151,6 +151,33 @@ class TestEditChange:
         assert "Šišanje" in args or "Izaberite" in args
 
     @patch("src.handlers.edit.load_config")
+    async def test_change_date_back_uses_back_emoji(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_date:1"
+        mock_context.user_data["edit_appointment_id"] = 1
+        mock_context.user_data["edit_changes"] = {}
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value.bot.owner_id = 999
+
+        from src.handlers.edit import edit_change_handler
+
+        await edit_change_handler(mock_update_cb_owner, mock_context)
+
+        kb = mock_update_cb_owner.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ]
+        labels = [b[0].text for b in kb.inline_keyboard if b]
+        assert any(t.startswith("\u25c0\ufe0f") for t in labels)
+
+    @patch("src.handlers.edit.load_config")
     async def test_change_service_pick(
         self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
     ):

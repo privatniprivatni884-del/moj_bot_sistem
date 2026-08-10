@@ -17,6 +17,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 async def _get_active_promotions(
     sm: async_sessionmaker[AsyncSession],
     owner_id: int,
@@ -183,10 +189,10 @@ async def _pick_promo_period(update: Update, context: ContextTypes.DEFAULT_TYPE)
     state["start_date"] = result[0]
     state["end_date"] = result[-1]
     buttons = [
-        [InlineKeyboardButton("📉 Procenat (npr. 10%)", callback_data="promo_discount:percent")],
-        [InlineKeyboardButton("💶 Fiksni iznos (npr. 5)", callback_data="promo_discount:amount")],
-        [InlineKeyboardButton("🏷 Konkretna cena", callback_data="promo_discount:fixed_price")],
-        [InlineKeyboardButton("❌ Otkazi", callback_data="promo_discount:cancel")],
+        [InlineKeyboardButton(_label("promo_percent"), callback_data="promo_discount:percent")],
+        [InlineKeyboardButton(_label("promo_amount"), callback_data="promo_discount:amount")],
+        [InlineKeyboardButton(_label("promo_fixed_price"), callback_data="promo_discount:fixed_price")],
+        [InlineKeyboardButton(_label("cancel_action"), callback_data="promo_discount:cancel")],
     ]
     await update.callback_query.edit_message_text(
         "Izaberite vrstu umanjenja:", reply_markup=InlineKeyboardMarkup(buttons)
@@ -278,8 +284,10 @@ async def _render_service_picker(reply_target, context, state) -> None:
         buttons.append(
             [InlineKeyboardButton(f"{mark}{s.name}", callback_data=f"promo_svc:{s.id}")]
         )
-    buttons.append([InlineKeyboardButton("✅ Primeni", callback_data="promo_svc_done")])
-    buttons.append([InlineKeyboardButton("❌ Otkazi", callback_data="promo_discount:cancel")])
+    buttons.append([InlineKeyboardButton(_label("apply"), callback_data="promo_svc_done")])
+    buttons.append(
+        [InlineKeyboardButton(_label("cancel_action"), callback_data="promo_discount:cancel")]
+    )
     text = "Izaberite usluge za promociju:"
     await _send_reply(reply_target, text, reply_markup=InlineKeyboardMarkup(buttons))
 
@@ -290,8 +298,8 @@ async def _confirm_promotion(query, context, state) -> None:
     d_type = state["discount_type"]
     value = state.get("discount_value", 0)
     buttons = [
-        [InlineKeyboardButton("✅ Potvrdi", callback_data="promo_final_confirm")],
-        [InlineKeyboardButton("❌ Otkazi", callback_data="promo_final_cancel")],
+        [InlineKeyboardButton(_label("confirm"), callback_data="promo_final_confirm")],
+        [InlineKeyboardButton(_label("cancel_action"), callback_data="promo_final_cancel")],
     ]
     await query.edit_message_text(
         f"📢 Promocija:\n"

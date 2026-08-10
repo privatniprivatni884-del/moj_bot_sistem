@@ -166,10 +166,15 @@ class TestPickPromoPeriod:
         kwargs = mock_update.callback_query.edit_message_text.call_args[1]
         flat = [b for row in kwargs["reply_markup"].inline_keyboard for b in row]
         callback_data = [b.callback_data for b in flat]
+        labels = [b.text for b in flat]
         assert "promo_discount:percent" in callback_data
         assert "promo_discount:amount" in callback_data
         assert "promo_discount:fixed_price" in callback_data
         assert "promo_discount:cancel" in callback_data
+        assert any(t.startswith("📉") for t in labels)
+        assert any(t.startswith("💶") for t in labels)
+        assert any(t.startswith("🏷") for t in labels)
+        assert any(t.startswith("❌") for t in labels)
 
 
 class TestPromoCallback:

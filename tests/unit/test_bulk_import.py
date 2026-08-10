@@ -72,9 +72,13 @@ class TestCmdImport:
         kb = kwargs["reply_markup"]
         flat = [b for row in kb.inline_keyboard for b in row]
         cbs = [b.callback_data for b in flat]
+        labels = [b.text for b in flat]
         assert "import_type_employees" in cbs
         assert "import_type_promotions" in cbs
         assert "import_type_services" in cbs
+        assert any(t.startswith("👥") for t in labels)
+        assert any(t.startswith("🎯") for t in labels)
+        assert any(t.startswith("💼") for t in labels)
 
 
 class TestCmdExport:

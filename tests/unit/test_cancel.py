@@ -209,6 +209,20 @@ class TestShowMyAppointments:
         buttons = kwargs["reply_markup"].inline_keyboard
         assert any("\U0001f504" in b.text for row in buttons for b in row)
 
+    @patch("src.handlers.cancel.load_config")
+    async def test_cancel_button_has_close_emoji(
+        self, mock_load, mock_update, mock_context, mock_cfg
+    ):
+        apt = _make_apt()
+        sm, _ = _mock_sm_with_apts(apt)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_load.return_value = mock_cfg
+        await show_my_appointments(mock_update, mock_context)
+        _, kwargs = mock_update.message.reply_text.call_args
+        buttons = kwargs["reply_markup"].inline_keyboard
+        labels = [b.text for row in buttons for b in row]
+        assert any(t.startswith("❌") for t in labels)
+
 
 class TestHandleMyAptCallback:
     @patch("src.handlers.cancel.load_config")

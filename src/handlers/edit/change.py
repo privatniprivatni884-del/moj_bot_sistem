@@ -14,6 +14,12 @@ from .select import _show_what_menu
 logger = logging.getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 def _get_working_hours(cfg):
     def _parse_time(t: str) -> time:
         parts = t.split(":")
@@ -66,7 +72,7 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             if row:
                 buttons.append(row)
             buttons.append(
-                [InlineKeyboardButton("\U0001f519 Nazad", callback_data=f"edit_what:{appt_id}")]
+                [InlineKeyboardButton(_label("back"), callback_data=f"edit_what:{appt_id}")]
             )
             await query.edit_message_text(
                 f"Izaberite novi datum:\nTrenutno: {apt.appointment_date.strftime('%d.%m.%Y')}",
@@ -87,7 +93,7 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                     ]
                 )
             buttons.append(
-                [InlineKeyboardButton("\U0001f519 Nazad", callback_data=f"edit_what:{appt_id}")]
+                [InlineKeyboardButton(_label("back"), callback_data=f"edit_what:{appt_id}")]
             )
             await query.edit_message_text(
                 "Izaberite novu uslugu:",
@@ -105,7 +111,7 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                     [InlineKeyboardButton(e.name, callback_data=f"edit_emp_pick:{appt_id}:{e.id}")]
                 )
             buttons.append(
-                [InlineKeyboardButton("\U0001f519 Nazad", callback_data=f"edit_what:{appt_id}")]
+                [InlineKeyboardButton(_label("back"), callback_data=f"edit_what:{appt_id}")]
             )
             await query.edit_message_text(
                 "Izaberite novog zaposlenog:",
@@ -198,7 +204,7 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if row:
             buttons.append(row)
         buttons.append(
-            [InlineKeyboardButton("\U0001f519 Nazad", callback_data=f"edit_date:{appt_id}")]
+            [InlineKeyboardButton(_label("back"), callback_data=f"edit_date:{appt_id}")]
         )
         await query.edit_message_text(
             f"Dostupni termini za {new_date.strftime('%d.%m.%Y')}:",

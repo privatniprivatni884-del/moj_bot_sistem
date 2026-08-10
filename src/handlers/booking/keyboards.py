@@ -8,6 +8,12 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 logger = logging.getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 def _back_data(has_location: bool = False, has_employee: bool = False) -> str:
     if has_location:
         return "book_back_locations"
@@ -24,7 +30,7 @@ def _build_service_keyboard(services: list, price_texts: list[str] | None = None
         if price_s:
             label += f" ({price_s})"
         buttons.append([InlineKeyboardButton(label, callback_data=f"svc:{i}")])
-    buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")])
+    buttons.append([InlineKeyboardButton(_label("cancel_action"), callback_data="book_cancel")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -54,9 +60,9 @@ def _build_date_keyboard(
     if row:
         buttons.append(row)
     buttons.append(
-        [InlineKeyboardButton("🔙 Nazad", callback_data=_back_data(has_location, has_employee))]
+        [InlineKeyboardButton(_label("back"), callback_data=_back_data(has_location, has_employee))]
     )
-    buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")])
+    buttons.append([InlineKeyboardButton(_label("cancel_action"), callback_data="book_cancel")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -74,18 +80,18 @@ def _build_slot_keyboard(
     if row:
         buttons.append(row)
     buttons.append(
-        [InlineKeyboardButton("🔙 Nazad", callback_data=_back_data(has_location, has_employee))]
+        [InlineKeyboardButton(_label("back"), callback_data=_back_data(has_location, has_employee))]
     )
-    buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")])
+    buttons.append([InlineKeyboardButton(_label("cancel_action"), callback_data="book_cancel")])
     return InlineKeyboardMarkup(buttons)
 
 
 def _build_employee_keyboard(employees: list, is_bilo_ko: bool = True) -> InlineKeyboardMarkup:
     buttons = [[InlineKeyboardButton(e.name, callback_data=f"emp:{e.id}")] for e in employees]
     if is_bilo_ko:
-        buttons.append([InlineKeyboardButton("📋 Bilo ko", callback_data="emp:any")])
-    buttons.append([InlineKeyboardButton("🔙 Nazad", callback_data="book_back_services")])
-    buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")])
+        buttons.append([InlineKeyboardButton(_label("any_employee"), callback_data="emp:any")])
+    buttons.append([InlineKeyboardButton(_label("back"), callback_data="book_back_services")])
+    buttons.append([InlineKeyboardButton(_label("cancel_action"), callback_data="book_cancel")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -94,15 +100,15 @@ def _build_location_keyboard(locations: list, has_employee: bool = False) -> Inl
         [InlineKeyboardButton(loc.name, callback_data=f"loc:{loc.name}")] for loc in locations
     ]
     back_data = "book_back_employees" if has_employee else "book_back_services"
-    buttons.append([InlineKeyboardButton("🔙 Nazad", callback_data=back_data)])
-    buttons.append([InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")])
+    buttons.append([InlineKeyboardButton(_label("back"), callback_data=back_data)])
+    buttons.append([InlineKeyboardButton(_label("cancel_action"), callback_data="book_cancel")])
     return InlineKeyboardMarkup(buttons)
 
 
 def _build_confirm_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
-            [InlineKeyboardButton("✅ Potvrdi", callback_data="book_confirm")],
-            [InlineKeyboardButton("❌ Odustani", callback_data="book_cancel")],
+            [InlineKeyboardButton(_label("confirm"), callback_data="book_confirm")],
+            [InlineKeyboardButton(_label("cancel_action"), callback_data="book_cancel")],
         ]
     )

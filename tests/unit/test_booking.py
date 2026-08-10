@@ -574,6 +574,12 @@ class TestConfirmKeyboard:
         assert buttons[0][0].callback_data == "book_confirm"
         assert buttons[1][0].callback_data == "book_cancel"
 
+    def test_confirm_keyboard_has_check_emoji(self):
+        kb = _build_confirm_keyboard()
+        labels = [btn.text for row in kb.inline_keyboard for btn in row]
+        assert any(t.startswith("✅") for t in labels)
+        assert any(t.startswith("❌") for t in labels)
+
 
 class TestGetExistingSlotsExclude:
     @patch("src.handlers.booking.load_config")

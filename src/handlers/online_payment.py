@@ -12,6 +12,12 @@ from src.models.child import Owner
 logger = logging.getLogger(__name__)
 
 
+def _label(key: str) -> str:
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    return BUTTON_LABELS[key]["sr"]
+
+
 async def handle_online_payment_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
 
@@ -62,8 +68,8 @@ async def show_payment_option(
 
     keyboard = [
         [
-            InlineKeyboardButton("\U0001f4b3 Da, \u017eelim da platim", callback_data="pay:yes"),
-            InlineKeyboardButton("Ne, hvala", callback_data="pay:no"),
+            InlineKeyboardButton(_label("pay_yes"), callback_data="pay:yes"),
+            InlineKeyboardButton(_label("pay_no"), callback_data="pay:no"),
         ]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)

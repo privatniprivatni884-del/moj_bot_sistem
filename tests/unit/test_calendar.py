@@ -263,6 +263,22 @@ async def test_cancel_clears_calendar():
     assert context.user_data["calendar_result"] is None
 
 
+async def test_calendar_footer_has_apply_and_close_emoji():
+    state = _make_state()
+    update, context = _make_ctx(state)
+    await _render_calendar(update.callback_query, context, state, "tok")
+    flat = [
+        b
+        for row in update.callback_query.edit_message_text.call_args[1][
+            "reply_markup"
+        ].inline_keyboard
+        for b in row
+    ]
+    labels = [b.text for b in flat]
+    assert any(t.startswith("✅") for t in labels)
+    assert any(t.startswith("❌") for t in labels)
+
+
 async def test_expired_session():
     update = MagicMock()
     update.callback_query.data = "cal:tok:noop"
