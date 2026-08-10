@@ -88,8 +88,11 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(CallbackQueryHandler(handle_wizard_callback, pattern=r"^cmdw:"))
     menu_labels = list({label for labels in MENU_LABELS.values() for label in labels.values()})
     app.add_handler(MessageHandler(filters.Text(menu_labels), _child.on_menu_text))
+    app.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wizard_text),
+        group=-1,
+    )
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_schedule_time_input))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wizard_text))
     app.add_handler(guidance_text_handler)
     app.add_handler(fallback_handler)
     app.add_handler(question_reply_handler)

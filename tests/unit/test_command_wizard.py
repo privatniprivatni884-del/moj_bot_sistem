@@ -63,6 +63,9 @@ _PARAMS_BLOCK = [
 
 
 async def test_wizard_last_field_shows_confirm_instead_of_executing():
+    import pytest
+    from telegram.ext import ApplicationHandlerStop
+
     from src.handlers.command_wizard import handle_wizard_text
 
     update = MagicMock()
@@ -77,7 +80,8 @@ async def test_wizard_last_field_shows_confirm_instead_of_executing():
             "params": _PARAMS_BLOCK,
         }
     }
-    await handle_wizard_text(update, context)
+    with pytest.raises(ApplicationHandlerStop):
+        await handle_wizard_text(update, context)
     assert context.user_data["cmdw"]["step"] == 2
     reply = update.effective_message.reply_text.call_args[0][0]
     assert "Potvrdi" in reply

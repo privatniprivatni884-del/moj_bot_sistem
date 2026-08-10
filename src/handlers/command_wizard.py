@@ -78,6 +78,8 @@ async def handle_wizard_text(update, context) -> None:
     state = context.user_data.get(STATE_KEY)
     if not state:
         return
+    from telegram.ext import ApplicationHandlerStop
+
     params = state["params"]
     step = state["step"]
     if step >= len(params):
@@ -88,8 +90,9 @@ async def handle_wizard_text(update, context) -> None:
     state["step"] = step + 1
     if state["step"] >= len(params):
         await _ask_confirm(update, context)
-        return
-    await _ask_field(update, context, params[state["step"]])
+    else:
+        await _ask_field(update, context, params[state["step"]])
+    raise ApplicationHandlerStop
 
 
 async def _run_command(update, context, state: dict) -> None:
