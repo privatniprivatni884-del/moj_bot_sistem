@@ -63,6 +63,12 @@ async def _on_startup(app: Application) -> None:
         if owner:
             app.bot_data["_owner_id"] = owner.telegram_id
             app.bot_data["_owner_db_id"] = owner.id
+        from src.services.owner_settings import get_owner_is_worker
+
+        if owner:
+            app.bot_data["_owner_is_worker"] = await get_owner_is_worker(sm, owner.id)
+        else:
+            app.bot_data["_owner_is_worker"] = False
         _child.logger.info(
             "Database synced for bot %s (owner %s)", bot_id, owner.telegram_id if owner else "?"
         )

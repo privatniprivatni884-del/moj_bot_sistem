@@ -329,6 +329,10 @@ class TestOnStartup:
                 "src.services.registry_client.register_with_father",
                 AsyncMock(return_value=True),
             ),
+            patch(
+                "src.services.owner_settings.get_owner_is_worker",
+                AsyncMock(return_value=True),
+            ),
             patch("src.services.reminders.reminder_loop") as mock_rl,
             patch("src.services.client_history.no_show_loop") as mock_ns,
             patch("src.services.reporter.daily_report_loop") as mock_dr,
@@ -340,6 +344,7 @@ class TestOnStartup:
         assert app.bot_data["_sessionmaker"] is mock_sm
         assert app.bot_data["_owner_id"] == 999
         assert app.bot_data["_owner_db_id"] == 42
+        assert app.bot_data["_owner_is_worker"] is True
         mock_rl.assert_called_once_with(app)
         mock_ns.assert_called_once_with(app)
         mock_dr.assert_called_once_with(app)
@@ -386,6 +391,7 @@ class TestOnStartup:
 
         assert "_owner_id" not in app.bot_data
         assert "_owner_db_id" not in app.bot_data
+        assert app.bot_data["_owner_is_worker"] is False
 
     async def test_handles_exception_gracefully(self):
         app = MagicMock()
