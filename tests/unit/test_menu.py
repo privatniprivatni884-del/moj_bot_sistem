@@ -400,7 +400,10 @@ class TestOwnerMenuLayout:
     def test_owner_menu_layout_is_clean_owner_only(self):
         from src.commands.spec_data import MENU_LAYOUT
 
-        assert MENU_LAYOUT["owner"] == [["termini", "usluge", "izvestaji", "podesavanja"]]
+        assert MENU_LAYOUT["owner"] == [
+            ["termini", "usluge"],
+            ["izvestaji", "podesavanja"],
+        ]
 
     def test_owner_menu_labels_have_sr_and_en(self):
         from src.commands.spec_data import MENU_LABELS
@@ -535,6 +538,27 @@ class TestOwnerSubmenuCallback:
         ]
         assert "sub:termini" in buttons
         assert "calv_appt:open" in buttons
+
+    async def test_sub_close_edits_closed_message(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:close"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        text = query.edit_message_text.call_args[0][0]
+        assert "Meni zatvoren" in text
+
+    async def test_podesavanja_keyboard_has_close_button(self):
+        from src.bot.child.owner_menus import _owner_podesavanja_keyboard
+
+        kb = _owner_podesavanja_keyboard()
+        data = [
+            btn.callback_data for row in kb.inline_keyboard for btn in row
+        ]
+        assert "sub:close" in data
 
 
 class TestShowOwnerSection:

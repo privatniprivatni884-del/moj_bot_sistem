@@ -7,6 +7,11 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMa
 from telegram.ext import ContextTypes
 
 import src.bot.child as _child
+from src.bot.child.owner_menus import (
+    _owner_back_button,
+    _owner_podesavanja_keyboard,
+    _termini_keyboard,
+)
 from src.models.child import Employee, Service
 from src.services.auth import UserScope, resolve_scope
 from src.services.currency import format_price
@@ -203,29 +208,6 @@ _OWNER_SUBMENU_TITLE = {
     "podesavanja": "⚙️ Podešavanja",
 }
 
-_OWNER_SECTION_BUTTONS = [
-    [("👤 Zaposleni", "sub:zaposleni"), ("🗓 Raspored", "sub:raspored")],
-    [("📥 Uvoz/Izvoz", "sub:uvoz"), ("🚫 Blokade", "sub:blokade"), ("⚙️ Sistemsko", "sub:sistemsko")],
-]
-
-
-def _owner_back_button(section: str) -> InlineKeyboardMarkup:
-    data = f"sub:back:{section}"
-    return InlineKeyboardMarkup([[InlineKeyboardButton("← Nazad", callback_data=data)]])
-
-
-def _termini_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📅 Predstojeći termini", callback_data="sub:termini")],
-        [InlineKeyboardButton("📅 Kalendar termina", callback_data="calv_appt:open")],
-    ])
-
-
-def _owner_podesavanja_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        [[InlineKeyboardButton(lb, callback_data=cb) for lb, cb in r] for r in _OWNER_SECTION_BUTTONS]
-    )
-
 
 def _owner_categories(section: str) -> list[str]:
     mapping = {
@@ -272,6 +254,9 @@ async def handle_owner_submenu_callback(update, context):
         return
     await query.answer()
     section = query.data.split(":", 1)[1]
+    if section == "close":
+        await query.edit_message_text("Meni zatvoren.")
+        return
     if section.startswith("back"):
         origin = section.split(":", 1)[1] if ":" in section else "podesavanja"
         kb = _termini_keyboard() if origin == "termini" else _owner_podesavanja_keyboard()

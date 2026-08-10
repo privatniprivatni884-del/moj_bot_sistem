@@ -26,7 +26,7 @@ MENU_LABELS: dict[str, dict[str, str]] = {
 }
 
 MENU_LAYOUT: dict[str, list[list[str]]] = {
-    "owner": [["termini", "usluge", "izvestaji", "podesavanja"]],
+    "owner": [["termini", "usluge"], ["izvestaji", "podesavanja"]],
     "employee": [["my_schedule", "my_appts"], ["my_services"]],
     "client": [["services", "book", "cancel_apt"]],
 }
