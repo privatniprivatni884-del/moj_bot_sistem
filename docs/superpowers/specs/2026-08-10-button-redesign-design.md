@@ -3,6 +3,8 @@
 **Datum:** 2026-08-10
 **Status:** DIZAJN (nije implementirano)
 
+**Povezani dokument:** [2026-08-09-owner-child-bot-dizajn.md](../plans/2026-08-09-owner-child-bot-dizajn.md) — vlasnički deo child bota (meni, autorizacija, registar, /pomoc). Ovaj spec je vizuelni/UX nastavak: konzistentan izgled dugmića, interaktivne komande i radnički pogled za vlasnika.
+
 ## Goal
 
 Jedinstven, konzistentan i intuitivan izgled svih dugmića u Telegram chatu: ujednačen emoji prefiks po kategoriji, kratke jasne etikete (sr + en), logičan raspored (primarna vs sekundarna akcija), izlazno dugme na svakom podmeniju, i pretvaranje komandi u interaktivna dugmad (hibrid: forma za 1 argument, wizard za 2+) — radi lakše manipulacije i prepoznatljivosti.

@@ -6,6 +6,8 @@
 
 **Opseg:** Samo vlasničke komande u child botu (ne godfather bot, ne klijentski/zaposleni deo). Preventivno sređivanje — nema kritičnog bug-a koji se rešava.
 
+**Povezani dokument:** redizajn dugmića (konzistentan UI jezik u chatu, komande → dugmići, vlasnik kao jedini radnik) — [2026-08-10-button-redesign-design.md](../specs/2026-08-10-button-redesign-design.md). Ovaj dizajn pokriva strukturu vlasničkog dela; dugmićki UI i interaktivne komande su nastavak definisan u povezanom spec-u.
+
 ---
 
 ## 1. Trenutno stanje (dijagnoza)
