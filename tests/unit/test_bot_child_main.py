@@ -43,3 +43,14 @@ def test_child_registers_calv_appt_handler_before_generic_calv():
     assert r"^calv_appt:" in patterns
     assert r"^calv:" in patterns
     assert patterns.index(r"^calv_appt:") < patterns.index(r"^calv:")
+
+
+def test_child_registers_edit_callbacks():
+    from telegram.ext import CallbackQueryHandler
+
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+    patterns = [h.pattern.pattern for h in app.handlers[0] if isinstance(h, CallbackQueryHandler)]
+    assert r"^client_edit:\d+$" in patterns
+    assert r"^owner_edit_accept:\d+$" in patterns
+    assert r"^owner_edit_reject:\d+$" in patterns

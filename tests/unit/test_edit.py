@@ -69,6 +69,7 @@ class TestEditSelect:
         args = mock_update_cb_owner.callback_query.edit_message_text.call_args[0][0]
         assert "Izmena termina" in args
         assert mock_context.user_data["edit_appointment_id"] == 1
+        assert mock_context.user_data["edit_initiator"] == "owner"
 
     @patch("src.handlers.edit.load_config")
     async def test_select_cancelled_appointment_shows_error(
@@ -552,6 +553,14 @@ class TestEditSubmit:
 
         assert 1 in mock_context.bot_data["_edit_proposals"]
         mock_context.bot.send_message.assert_called_once()
+        send_kwargs = mock_context.bot.send_message.call_args[1]
+        assert send_kwargs["chat_id"] == 456
+        data = [
+            btn.callback_data for row in send_kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "client_edit_accept:1" in data
+        assert "client_edit_reject:1" in data
+        assert mock_context.bot_data["_edit_proposals"][1]["initiator"] == "owner"
 
     @patch("src.handlers.edit.load_config")
     async def test_cancel_clears_state(self, mock_load, mock_update_cb_owner, mock_context):
@@ -915,6 +924,7 @@ class TestEditReasonText:
         assert "Farbanje" in args
         assert "Milena" in args
         assert "Promena usluge" in args
+        assert "Po\u0161alji predlog klijentu?" in args
         assert not mock_context.user_data.get("edit_awaiting_reason")
 
 
@@ -1250,3 +1260,304 @@ class TestClientReject:
         mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
             "Gre\u0161ka: baza podataka nije dostupna."
         )
+
+
+class TestClientEditRequest:
+    def _ctx(self, mock_context, mock_appointment):
+        mock_context.user_data = {}
+        mock_context.bot_data["_edit_proposals"] = {}
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=session)
+
+    @patch("src.handlers.edit.load_config")
+    async def test_client_enters_edit_flow_for_own_appointment(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "client_edit:42"
+        mock_update_cb_owner.effective_user.id = 456
+        mock_appointment.id = 42
+        mock_appointment.client_telegram_id = 456
+        self._ctx(mock_context, mock_appointment)
+
+        from src.handlers.edit.select import handle_client_edit_request
+
+        with patch("src.handlers.edit.select._show_what_menu", new=AsyncMock()) as mock_menu:
+            await handle_client_edit_request(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.answer.assert_awaited()
+        mock_menu.assert_awaited_once()
+        assert mock_context.user_data["edit_appointment_id"] == 42
+        assert mock_context.user_data["edit_changes"] == {}
+        assert mock_context.user_data["edit_initiator"] == "client"
+
+    @patch("src.handlers.edit.load_config")
+    async def test_client_cannot_edit_other_clients_appointment(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "client_edit:42"
+        mock_update_cb_owner.effective_user.id = 123
+        mock_appointment.id = 42
+        mock_appointment.client_telegram_id = 456
+        self._ctx(mock_context, mock_appointment)
+
+        from src.handlers.edit.select import handle_client_edit_request
+
+        await handle_client_edit_request(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Ovo nije va\u0161 termin."
+        )
+        assert "edit_appointment_id" not in mock_context.user_data
+
+    @patch("src.handlers.edit.load_config")
+    async def test_client_edit_no_sessionmaker(self, mock_load, mock_update_cb_owner, mock_context):
+        mock_update_cb_owner.callback_query.data = "client_edit:1"
+        mock_context.bot_data["_sessionmaker"] = None
+
+        from src.handlers.edit.select import handle_client_edit_request
+
+        await handle_client_edit_request(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Gre\u0161ka: baza podataka nije dostupna."
+        )
+
+    @patch("src.handlers.edit.load_config")
+    async def test_client_edit_not_confirmed(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "client_edit:42"
+        mock_update_cb_owner.effective_user.id = 456
+        mock_appointment.id = 42
+        mock_appointment.client_telegram_id = 456
+        mock_appointment.status = "cancelled"
+        self._ctx(mock_context, mock_appointment)
+
+        from src.handlers.edit.select import handle_client_edit_request
+
+        await handle_client_edit_request(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Termin nije dostupan za izmenu."
+        )
+
+    @patch("src.handlers.edit.load_config")
+    async def test_client_edit_past_date(self, mock_load, mock_update_cb_owner, mock_context):
+        mock_update_cb_owner.callback_query.data = "client_edit:42"
+        mock_update_cb_owner.effective_user.id = 456
+        past = MagicMock(spec=Appointment)
+        past.id = 42
+        past.client_telegram_id = 456
+        past.status = "confirmed"
+        past.appointment_date = date(2020, 1, 1)
+        self._ctx(mock_context, past)
+
+        from src.handlers.edit.select import handle_client_edit_request
+
+        await handle_client_edit_request(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Ne mo\u017eete menjadi pro\u0161le termine."
+        )
+
+    @patch("src.handlers.edit.load_config")
+    async def test_client_edit_existing_proposal(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "client_edit:42"
+        mock_update_cb_owner.effective_user.id = 456
+        mock_appointment.id = 42
+        mock_appointment.client_telegram_id = 456
+        self._ctx(mock_context, mock_appointment)
+        mock_context.bot_data["_edit_proposals"] = {42: {"existing": "proposal"}}
+
+        from src.handlers.edit.select import handle_client_edit_request
+
+        await handle_client_edit_request(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Ve\u0107 postoji aktivni predlog izmene za ovaj termin. "
+            "Sa\u010dekajte odgovor vlasnika."
+        )
+
+
+class TestClientInitiatedSubmit:
+    @patch("src.handlers.edit.load_config")
+    async def test_submit_sends_request_to_owner(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_submit:1"
+        mock_context.user_data["edit_appointment_id"] = 1
+        mock_context.user_data["edit_changes"] = {"date": True}
+        mock_context.user_data["edit_reason"] = "Promenite mi termin"
+        mock_context.user_data["edit_new_date"] = date(2026, 8, 5)
+        mock_context.user_data["edit_new_start_time"] = time(14, 0)
+        mock_context.user_data["edit_new_end_time"] = time(14, 30)
+        mock_context.user_data["edit_new_service_id"] = 1
+        mock_context.user_data["edit_new_employee_id"] = 1
+        mock_context.user_data["edit_initiator"] = "client"
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.bot_data["_edit_proposals"] = {}
+        mock_load.return_value.bot.owner_id = 999
+
+        from src.handlers.edit import edit_submit_handler
+
+        await edit_submit_handler(mock_update_cb_owner, mock_context)
+
+        send_kwargs = mock_context.bot.send_message.call_args[1]
+        assert send_kwargs["chat_id"] == 999
+        data = [
+            btn.callback_data for row in send_kwargs["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "owner_edit_accept:1" in data
+        assert "owner_edit_reject:1" in data
+        assert mock_context.bot_data["_edit_proposals"][1]["initiator"] == "client"
+        assert "Klijent tra\u017ei promenu" in send_kwargs["text"]
+
+
+class TestOwnerEditDecision:
+    def _proposal(self):
+        return {
+            "changes": {"date": True},
+            "new_date": date(2026, 8, 5),
+            "new_start_time": time(14, 0),
+            "new_end_time": time(14, 30),
+            "new_service_id": None,
+            "new_employee_id": None,
+            "client_telegram_id": 456,
+            "owner_telegram_id": 999,
+            "initiator": "client",
+        }
+
+    @patch("src.handlers.edit.load_config")
+    async def test_owner_accept_applies_and_notifies_client(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "owner_edit_accept:1"
+        mock_load.return_value.bot.owner_id = 999
+        mock_context.bot_data["_edit_proposals"] = {1: self._proposal()}
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import owner_accept_handler
+
+        await owner_accept_handler(mock_update_cb_owner, mock_context)
+
+        assert mock_appointment.appointment_date == date(2026, 8, 5)
+        assert mock_appointment.start_time == time(14, 0)
+        assert mock_appointment.reminder_sent_24h is False
+        send_kwargs = mock_context.bot.send_message.call_args[1]
+        assert send_kwargs["chat_id"] == 456
+        assert 1 not in mock_context.bot_data["_edit_proposals"]
+
+    @patch("src.handlers.edit.load_config")
+    async def test_owner_reject_notifies_client_and_keeps_appointment(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "owner_edit_reject:1"
+        mock_load.return_value.bot.owner_id = 999
+        mock_context.bot_data["_edit_proposals"] = {1: self._proposal()}
+
+        from src.handlers.edit import owner_reject_handler
+
+        await owner_reject_handler(mock_update_cb_owner, mock_context)
+
+        send_kwargs = mock_context.bot.send_message.call_args[1]
+        assert send_kwargs["chat_id"] == 456
+        assert mock_appointment.status == "confirmed"
+        assert 1 not in mock_context.bot_data["_edit_proposals"]
+
+    @patch("src.handlers.edit.load_config")
+    async def test_owner_accept_no_proposal(self, mock_load, mock_update_cb_owner, mock_context):
+        mock_update_cb_owner.callback_query.data = "owner_edit_accept:1"
+        mock_context.bot_data["_edit_proposals"] = {}
+
+        from src.handlers.edit import owner_accept_handler
+
+        await owner_accept_handler(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Ovaj predlog izmene vi\u0161e nije va\u017ee\u0107i."
+        )
+
+    @patch("src.handlers.edit.load_config")
+    async def test_owner_accept_no_sessionmaker(
+        self, mock_load, mock_update_cb_owner, mock_context
+    ):
+        mock_update_cb_owner.callback_query.data = "owner_edit_accept:1"
+        mock_context.bot_data["_edit_proposals"] = {1: self._proposal()}
+        mock_context.bot_data["_sessionmaker"] = None
+
+        from src.handlers.edit import owner_accept_handler
+
+        await owner_accept_handler(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Gre\u0161ka: baza podataka nije dostupna."
+        )
+
+    @patch("src.handlers.edit.load_config")
+    async def test_owner_reject_no_proposal(self, mock_load, mock_update_cb_owner, mock_context):
+        mock_update_cb_owner.callback_query.data = "owner_edit_reject:1"
+        mock_context.bot_data["_edit_proposals"] = {}
+
+        from src.handlers.edit import owner_reject_handler
+
+        await owner_reject_handler(mock_update_cb_owner, mock_context)
+
+        mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
+            "Ovaj predlog izmene vi\u0161e nije va\u017ee\u0107i."
+        )
+
+
+class TestClientEditReviewPrompt:
+    @patch("src.handlers.edit.load_config")
+    async def test_review_prompts_owner_when_client_initiated(
+        self, mock_load, mock_context, mock_appointment
+    ):
+        update = MagicMock(spec=Update)
+        update.message = AsyncMock()
+        update.message.text = "Promena termina"
+        mock_context.user_data["edit_awaiting_reason"] = True
+        mock_context.user_data["edit_appointment_id"] = 1
+        mock_context.user_data["edit_changes"] = {"date": True}
+        mock_context.user_data["edit_initiator"] = "client"
+        mock_context.user_data["edit_new_date"] = date(2026, 8, 5)
+        mock_context.user_data["edit_new_start_time"] = time(14, 0)
+        mock_context.user_data["edit_new_end_time"] = time(14, 30)
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        apt_result = MagicMock()
+        apt_result.scalar_one_or_none.return_value = mock_appointment
+        svc_result = MagicMock()
+        svc_result.scalar_one_or_none.return_value = MagicMock(spec=Service, name="Šišanje")
+        session.execute = AsyncMock(side_effect=[apt_result, svc_result])
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import edit_reason_text_handler
+
+        await edit_reason_text_handler(update, mock_context)
+
+        args = update.message.reply_text.call_args[0][0]
+        assert "Po\u0161alji zahtev vlasniku?" in args
+        assert "Po\u0161alji predlog klijentu?" not in args

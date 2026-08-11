@@ -12,6 +12,8 @@ from .change import (
 from .client import (
     client_accept_handler,
     client_reject_handler,
+    owner_accept_handler,
+    owner_reject_handler,
 )
 from .review import (
     edit_done_handler,
@@ -23,6 +25,7 @@ from .select import (
     _show_what_menu,
     edit_select_handler,
     edit_what_handler,
+    handle_client_edit_request,
 )
 from .submit import (
     _clear_edit_state,
@@ -49,6 +52,15 @@ client_accept_callback = CallbackQueryHandler(
 client_reject_callback = CallbackQueryHandler(
     client_reject_handler, pattern=r"^client_edit_reject:\d+$"
 )
+client_edit_callback = CallbackQueryHandler(
+    handle_client_edit_request, pattern=r"^client_edit:\d+$"
+)
+owner_accept_callback = CallbackQueryHandler(
+    owner_accept_handler, pattern=r"^owner_edit_accept:\d+$"
+)
+owner_reject_callback = CallbackQueryHandler(
+    owner_reject_handler, pattern=r"^owner_edit_reject:\d+$"
+)
 
 __all__ = [
     "BOT_DATA_PROPOSALS_KEY",
@@ -62,6 +74,9 @@ __all__ = [
     "edit_cancel_handler",
     "client_accept_handler",
     "client_reject_handler",
+    "owner_accept_handler",
+    "owner_reject_handler",
+    "handle_client_edit_request",
     "edit_select_callback",
     "edit_what_callback",
     "edit_change_callback",
@@ -72,6 +87,9 @@ __all__ = [
     "edit_reason_text",
     "client_accept_callback",
     "client_reject_callback",
+    "client_edit_callback",
+    "owner_accept_callback",
+    "owner_reject_callback",
     "_get_working_hours",
     "_show_what_menu",
     "_get_owner_id",
