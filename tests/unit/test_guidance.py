@@ -823,6 +823,52 @@ class TestShowEmployeeAppointments:
         assert "22.07.2026" in text
         assert "Marko" in text
 
+    async def test_employee_appointments_grouped_by_day(self, update):
+        from datetime import time, timedelta
+
+        from src.handlers.guidance import show_employee_appointments
+
+        today = date.today()
+        tomorrow = today + timedelta(days=1)
+        later = today + timedelta(days=5)
+
+        def _apt(d, start, name):
+            a = MagicMock()
+            a.appointment_date = d
+            a.start_time = start
+            a.client_name = name
+            return a
+
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [
+            _apt(today, time(10, 0), "Marko"),
+            _apt(tomorrow, time(9, 0), "Ana"),
+            _apt(later, time(11, 0), "Pera"),
+        ]
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        worker = MagicMock()
+        worker.id = 5
+        worker.is_owner_as_worker = False
+        with patch(
+            "src.handlers.guidance_employee_view._resolve_worker_identity",
+            new=AsyncMock(return_value=worker),
+        ):
+            await show_employee_appointments(update, context)
+        text = update.message.reply_text.call_args[0][0]
+        assert "Danas" in text
+        assert "Sutra" in text
+        assert "Marko" in text and "Ana" in text and "Pera" in text
+        assert (
+            text.index("Danas")
+            < text.index("Sutra")
+            < text.index(later.strftime("%d.%m.%Y"))
+        )
+
 
 class TestShowEmployeeServices:
     @pytest.fixture

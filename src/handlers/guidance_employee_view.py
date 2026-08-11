@@ -106,7 +106,7 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def show_employee_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    from datetime import date
+    from datetime import date, timedelta
 
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -137,12 +137,24 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
             "Nemate predstojećih termina.", reply_markup=_close_markup()
         )
         return
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
     lines = ["📅 Vaši termini:", ""]
+    current_label = None
     for a in apts:
-        lines.append(
-            f"• {a.appointment_date.strftime('%d.%m.%Y')} "
-            f"{a.start_time.strftime('%H:%M')} — {a.client_name}"
-        )
+        if a.appointment_date == today:
+            label = "📅 Danas"
+        elif a.appointment_date == tomorrow:
+            label = "📅 Sutra"
+        else:
+            label = f"🗓 {a.appointment_date.strftime('%d.%m.%Y')}"
+        if label != current_label:
+            if a.appointment_date in (today, tomorrow):
+                lines.append(f"{label} ({a.appointment_date.strftime('%d.%m.%Y')}):")
+            else:
+                lines.append(f"{label}:")
+            current_label = label
+        lines.append(f"  • {a.start_time.strftime('%H:%M')} — {a.client_name}")
     await update.message.reply_text("\n".join(lines), reply_markup=_close_markup())
 
 
