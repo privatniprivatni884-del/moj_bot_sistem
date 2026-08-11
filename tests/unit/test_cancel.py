@@ -181,11 +181,15 @@ class TestShowMyAppointments:
 
     @patch("src.handlers.cancel.load_config")
     async def test_no_appointments(self, mock_load, mock_update, mock_context, mock_cfg):
+        from src.bot.child.ui_labels import close_markup
+
         sm, _ = _mock_sm_with_apts()
         mock_context.bot_data["_sessionmaker"] = sm
         mock_load.return_value = mock_cfg
         await show_my_appointments(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once_with("Nemate zakazanih termina.")
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Nemate zakazanih termina.", reply_markup=close_markup()
+        )
 
     @patch("src.handlers.cancel.load_config")
     async def test_shows_appointments(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -222,6 +226,14 @@ class TestShowMyAppointments:
         buttons = kwargs["reply_markup"].inline_keyboard
         labels = [b.text for row in buttons for b in row]
         assert any(t.startswith("❌") for t in labels)
+
+    async def test_cancel_list_has_close_button(self, mock_update, mock_context):
+        apt = _make_apt()
+        sm, _ = _mock_sm_with_apts(apt)
+        mock_context.bot_data["_sessionmaker"] = sm
+        await show_my_appointments(mock_update, mock_context)
+        _, kwargs = mock_update.message.reply_text.call_args
+        assert "sub:close" in str(kwargs["reply_markup"])
 
 
 class TestHandleMyAptCallback:

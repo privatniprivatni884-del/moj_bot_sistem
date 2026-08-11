@@ -137,6 +137,8 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 
 async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from src.bot.child.ui_labels import close_markup
+
     user = update.effective_user
     if not user:
         return
@@ -162,9 +164,9 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
     if not apts:
         msg = "Nemate zakazanih termina."
         if update.callback_query:
-            await update.callback_query.edit_message_text(msg)
+            await update.callback_query.edit_message_text(msg, reply_markup=close_markup())
         else:
-            await update.message.reply_text(msg)
+            await update.message.reply_text(msg, reply_markup=close_markup())
         return
 
     buttons = []
@@ -176,6 +178,7 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
     buttons.append(
         [InlineKeyboardButton(_label("cancel_action"), callback_data="myapt:cancel")]
     )
+    buttons.extend(close_markup().inline_keyboard)
 
     msg = "Izaberite termin za otkazivanje:"
     if update.callback_query:
