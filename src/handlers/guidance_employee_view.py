@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any, Coroutine
 
 from sqlalchemy import select
-from telegram import Message, Update
+from telegram import InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from src.models.child import (
@@ -26,15 +26,16 @@ async def handle_edit_profile(update, context) -> None:
     await query.answer("Izmena profila dolazi uskoro.")
 
 
-def _close_markup():
+def _close_markup() -> InlineKeyboardMarkup:
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-    from src.bot.child.ui_labels import BUTTON_LABELS
+    from src.bot.child.ui_labels import close_markup
 
-    buttons = [[InlineKeyboardButton(BUTTON_LABELS["close"]["sr"], callback_data="sub:close")]]
+    rows = []
     if EDIT_PROFILE_ENABLED:
-        buttons.insert(0, [InlineKeyboardButton("✏️ Izmeni profil", callback_data="edit_profile")])
-    return InlineKeyboardMarkup(buttons)
+        rows.append([InlineKeyboardButton("✏️ Izmeni profil", callback_data="edit_profile")])
+    rows += close_markup().inline_keyboard
+    return InlineKeyboardMarkup(rows)
 
 
 @dataclass
@@ -74,6 +75,32 @@ async def _resolve_worker_identity(update, context, session):
     return None
 
 
+async def _load_worker_services(session, worker) -> list[Service]:
+    if worker.is_owner_as_worker:
+        result = await session.execute(
+            select(Service)
+            .where(Service.owner_id == worker.id, Service.is_active)
+            .order_by(Service.name)
+        )
+    else:
+        result = await session.execute(
+            select(Service)
+            .join(EmployeeService, EmployeeService.service_id == Service.id)
+            .where(EmployeeService.employee_id == worker.id, Service.is_active)
+            .order_by(Service.name)
+        )
+    return result.scalars().all()
+
+
+async def _load_worker_schedule(session, worker) -> list[EmployeeSchedule]:
+    if worker.is_owner_as_worker:
+        return []
+    result = await session.execute(
+        select(EmployeeSchedule).where(EmployeeSchedule.employee_id == worker.id)
+    )
+    return result.scalars().all()
+
+
 async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -84,13 +111,7 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
         if not worker:
             await update.message.reply_text("Niste prepoznati kao zaposleni.")
             return
-        if worker.is_owner_as_worker:
-            entries = []
-        else:
-            rows = await session.execute(
-                select(EmployeeSchedule).where(EmployeeSchedule.employee_id == worker.id)
-            )
-            entries = rows.scalars().all()
+        entries = await _load_worker_schedule(session, worker)
     if not entries:
         await update.message.reply_text(
             f"Raspored za {worker.name}:\nNema definisanog rasporeda — koristi se globalni.",
@@ -113,6 +134,8 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
 async def show_employee_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from datetime import date, timedelta
 
+    today = date.today()
+    tomorrow = today + timedelta(days=1)
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Baza nije dostupna.")
@@ -132,7 +155,7 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
             .where(
                 worker_scope,
                 Appointment.status == "confirmed",
-                Appointment.appointment_date >= date.today(),
+                Appointment.appointment_date >= today,
             )
             .order_by(Appointment.appointment_date, Appointment.start_time)
         )
@@ -142,20 +165,19 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
             "Nemate predstojećih termina.", reply_markup=_close_markup()
         )
         return
-    today = date.today()
-    tomorrow = today + timedelta(days=1)
     lines = ["📅 Vaši termini:", ""]
     current_label = None
     for a in apts:
+        date_str = a.appointment_date.strftime("%d.%m.%Y")
         if a.appointment_date == today:
             label = "📅 Danas"
         elif a.appointment_date == tomorrow:
             label = "📅 Sutra"
         else:
-            label = f"🗓 {a.appointment_date.strftime('%d.%m.%Y')}"
+            label = f"🗓 {date_str}"
         if label != current_label:
             if a.appointment_date in (today, tomorrow):
-                lines.append(f"{label} ({a.appointment_date.strftime('%d.%m.%Y')}):")
+                lines.append(f"{label} ({date_str}):")
             else:
                 lines.append(f"{label}:")
             current_label = label
@@ -178,20 +200,7 @@ async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TY
             lines.append("👑 Vlasnik (radnički mod)")
         lines.append(f"👤 Telegram ID: {update.effective_user.id}")
         lines.append("")
-        if worker.is_owner_as_worker:
-            result = await session.execute(
-                select(Service)
-                .where(Service.owner_id == worker.id, Service.is_active)
-                .order_by(Service.name)
-            )
-        else:
-            result = await session.execute(
-                select(Service)
-                .join(EmployeeService, EmployeeService.service_id == Service.id)
-                .where(EmployeeService.employee_id == worker.id, Service.is_active)
-                .order_by(Service.name)
-            )
-        services = result.scalars().all()
+        services = await _load_worker_services(session, worker)
         lines.append("🛠 Usluge:")
         if services:
             for s in services:
@@ -199,13 +208,7 @@ async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TY
         else:
             lines.append("  (nema definisanih usluga)")
         lines.append("")
-        if worker.is_owner_as_worker:
-            entries = []
-        else:
-            rows = await session.execute(
-                select(EmployeeSchedule).where(EmployeeSchedule.employee_id == worker.id)
-            )
-            entries = rows.scalars().all()
+        entries = await _load_worker_schedule(session, worker)
         lines.append("🗓 Raspored:")
         if entries:
             for e in entries:
@@ -219,7 +222,9 @@ async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    def _reply(text: str, reply_markup=None) -> Coroutine[Any, Any, Message | None]:
+    def _reply(
+        text: str, reply_markup: InlineKeyboardMarkup | None = None
+    ) -> Coroutine[Any, Any, Message | None]:
         if update.callback_query:
             return update.callback_query.edit_message_text(text, reply_markup=reply_markup)
         return update.message.reply_text(text, reply_markup=reply_markup)
@@ -234,20 +239,7 @@ async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_T
             await _reply("Niste prepoznati kao zaposleni.")
             return
         emp_name = worker.name
-        if worker.is_owner_as_worker:
-            result = await session.execute(
-                select(Service)
-                .where(Service.owner_id == worker.id, Service.is_active)
-                .order_by(Service.name)
-            )
-        else:
-            result = await session.execute(
-                select(Service)
-                .join(EmployeeService, EmployeeService.service_id == Service.id)
-                .where(EmployeeService.employee_id == worker.id, Service.is_active)
-                .order_by(Service.name)
-            )
-        services = result.scalars().all()
+        services = await _load_worker_services(session, worker)
     if not services:
         await _reply(
             f"Vaše usluge:\n{emp_name} — trenutno nemate definisane usluge.",

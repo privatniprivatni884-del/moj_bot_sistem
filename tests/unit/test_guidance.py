@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from telegram.ext import CallbackQueryHandler
 
+from src.bot.child.ui_labels import close_markup
 from src.handlers.guidance import (
     HELP_MENUS,
-    _help_close_markup,
     cmd_help,
     help_callback_handler,
 )
@@ -383,7 +383,7 @@ class TestOwnerHelpActionServices:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, mock_context, "services")
-        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=close_markup())
 
     @patch("src.handlers.guidance.load_config")
     async def test_services_owner_not_found(self, mock_load, mock_cfg):
@@ -400,7 +400,7 @@ class TestOwnerHelpActionServices:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")
-        query.edit_message_text.assert_awaited_once_with("Vlasnik nije pronađen.", reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with("Vlasnik nije pronađen.", reply_markup=close_markup())
 
     @patch("src.handlers.guidance.load_config")
     async def test_services_no_services(self, mock_load, mock_cfg):
@@ -424,7 +424,7 @@ class TestOwnerHelpActionServices:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")
-        query.edit_message_text.assert_awaited_once_with("Nemate definisanih usluga.", reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with("Nemate definisanih usluga.", reply_markup=close_markup())
 
     @patch("src.handlers.guidance.load_config")
     async def test_services_list(self, mock_load, mock_cfg):
@@ -459,7 +459,7 @@ class TestOwnerHelpActionServices:
 
         await _handle_owner_help_action(query, ctx, "services")
         expected = "Vaše usluge:\n1. Šišanje — 30min (15 RSD)\n2. Brijanje — 15min"
-        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=close_markup())
 
 
 class TestOwnerHelpActionEmployees:
@@ -483,7 +483,7 @@ class TestOwnerHelpActionAppointments:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, mock_context, "appointments")
-        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=close_markup())
 
     async def test_appointments_no_owner_id(self, mock_context):
         mock_context.bot_data["_sessionmaker"] = MagicMock()
@@ -492,7 +492,7 @@ class TestOwnerHelpActionAppointments:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, mock_context, "appointments")
-        query.edit_message_text.assert_awaited_once_with("Niste prepoznati kao vlasnik.", reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with("Niste prepoznati kao vlasnik.", reply_markup=close_markup())
 
     async def test_appointments_no_appointments(self):
         query = AsyncMock()
@@ -507,7 +507,7 @@ class TestOwnerHelpActionAppointments:
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "appointments")
-        query.edit_message_text.assert_awaited_once_with("Nema predstojećih termina.", reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with("Nema predstojećih termina.", reply_markup=close_markup())
 
     async def test_appointments_list(self):
         query = AsyncMock()
@@ -533,7 +533,7 @@ class TestOwnerHelpActionAppointments:
 
         await _handle_owner_help_action(query, ctx, "appointments")
         expected = "📋 Predstojeći termini:\n\n• 15.07.2026 10:30 — Petar Petrović"
-        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=close_markup())
 
 
 class TestOwnerHelpActionSettings:
@@ -554,7 +554,7 @@ class TestOwnerHelpActionSettings:
             "/import_termini — Import termina\n"
             "/promocija — Pošalji promociju"
         )
-        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=_help_close_markup())
+        query.edit_message_text.assert_awaited_once_with(expected, reply_markup=close_markup())
 
 
 class TestOwnerHelpActionReports:
@@ -576,7 +576,7 @@ class TestOwnerHelpActionReports:
 
         await _handle_owner_help_action(query, MagicMock(), "reports")
         query.edit_message_text.assert_awaited_once_with(
-            "Nema komandi u ovoj sekciji.", reply_markup=_help_close_markup()
+            "Nema komandi u ovoj sekciji.", reply_markup=close_markup()
         )
 
 
