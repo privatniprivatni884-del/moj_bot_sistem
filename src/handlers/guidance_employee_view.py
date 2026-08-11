@@ -18,6 +18,19 @@ from src.models.child import (
 
 DAY_NAMES_REVERSE = {0: "pon", 1: "uto", 2: "sre", 3: "čet", 4: "pet", 5: "sub", 6: "ned"}
 
+EDIT_PROFILE_ENABLED = False
+
+
+def _close_markup():
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+    from src.bot.child.ui_labels import BUTTON_LABELS
+
+    buttons = [[InlineKeyboardButton(BUTTON_LABELS["close"]["sr"], callback_data="sub:close")]]
+    if EDIT_PROFILE_ENABLED:
+        buttons.insert(0, [InlineKeyboardButton("✏️ Izmeni profil", callback_data="edit_profile")])
+    return InlineKeyboardMarkup(buttons)
+
 
 @dataclass
 class _WorkerIdentity:
@@ -131,7 +144,58 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
 
 
 async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text("Uskoro dostupno.")
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text("Baza nije dostupna.")
+        return
+    async with sm() as session:
+        worker = await _resolve_worker_identity(update, context, session)
+        if not worker:
+            await update.message.reply_text("Niste prepoznati kao zaposleni.")
+            return
+        lines = [f"🧑‍🔧 Profil: {worker.name}", ""]
+        if worker.is_owner_as_worker:
+            lines.append("👑 Vlasnik (radnički mod)")
+        lines.append(f"👤 Telegram ID: {update.effective_user.id}")
+        lines.append("")
+        if worker.is_owner_as_worker:
+            result = await session.execute(
+                select(Service)
+                .where(Service.owner_id == worker.id, Service.is_active)
+                .order_by(Service.name)
+            )
+        else:
+            result = await session.execute(
+                select(Service)
+                .join(EmployeeService, EmployeeService.service_id == Service.id)
+                .where(EmployeeService.employee_id == worker.id, Service.is_active)
+                .order_by(Service.name)
+            )
+        services = result.scalars().all()
+        lines.append("🛠 Usluge:")
+        if services:
+            for s in services:
+                lines.append(f"  • {s.name} — {s.duration_minutes}min")
+        else:
+            lines.append("  (nema definisanih usluga)")
+        lines.append("")
+        if worker.is_owner_as_worker:
+            entries = []
+        else:
+            rows = await session.execute(
+                select(EmployeeSchedule).where(EmployeeSchedule.employee_id == worker.id)
+            )
+            entries = rows.scalars().all()
+        lines.append("🗓 Raspored:")
+        if entries:
+            for e in entries:
+                day_name = DAY_NAMES_REVERSE.get(e.day_of_week, str(e.day_of_week))
+                s = e.start_time.strftime("%H:%M") if hasattr(e.start_time, "strftime") else str(e.start_time)
+                es = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
+                lines.append(f"  {day_name}: {s} — {es}")
+        else:
+            lines.append("  (koristi se globalni raspored)")
+    await update.message.reply_text("\n".join(lines), reply_markup=_close_markup())
 
 
 async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

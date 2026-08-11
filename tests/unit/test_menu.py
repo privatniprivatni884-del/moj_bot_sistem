@@ -482,15 +482,6 @@ class TestEmployeeMenuLayout:
         assert "my_profile" in MENU_LABELS["sr"]
         assert "my_profile" in MENU_LABELS["en"]
 
-    async def test_show_employee_profile_stub_replies_soon(self):
-        from src.bot.child import show_employee_profile
-
-        update = MagicMock()
-        update.message.reply_text = AsyncMock()
-        context = MagicMock()
-        await show_employee_profile(update, context)
-        update.message.reply_text.assert_awaited_once_with("Uskoro dostupno.")
-
 
 class TestOwnerSubmenuHelpers:
     def test_owner_categories_mapping(self):
