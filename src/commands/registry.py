@@ -56,7 +56,7 @@ class CommandRegistry:
                 continue
             if s.owner_only and not is_owner:
                 continue
-            desc = s.help.get(lang) or ""
+            desc = (s.help.get(lang) or "").split("\n")[0]
             lines.append(f"/{s.names.get(lang, s.names['sr'])} — {desc}")
         return "\n".join(lines)
 

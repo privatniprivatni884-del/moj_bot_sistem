@@ -195,3 +195,10 @@ def test_child_help_format_consistent():
                 assert example.startswith(spec.names[lang]), (
                     f"{spec.id} {lang} primer uses wrong command name"
                 )
+
+
+def test_help_text_under_telegram_limit():
+    sr = registry.help_text("sr", is_owner=True)
+    en = registry.help_text("en", is_owner=True)
+    assert len(sr) <= 4096, f"sr help_text predugačka ({len(sr)})"
+    assert len(en) <= 4096, f"en help_text predugačka ({len(en)})"
