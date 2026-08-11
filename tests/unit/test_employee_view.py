@@ -174,6 +174,25 @@ async def test_employee_profile_unrecognized_worker():
     )
 
 
+async def test_employee_profile_no_services():
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = []
+    session.execute = AsyncMock(return_value=result)
+    update = _make_update()
+    context = _make_context(session)
+    with patch(
+        "src.handlers.guidance_employee_view._resolve_worker_identity",
+        new=AsyncMock(return_value=_worker()),
+    ):
+        await show_employee_profile(update, context)
+
+    text = update.message.reply_text.call_args[0][0]
+    assert "(nema definisanih usluga)" in text
+    assert "(koristi se globalni raspored)" in text
+
+
 async def test_employee_profile_owner_uses_global_schedule():
     session = _session()
     update = _make_update(tg_id=8855637769)

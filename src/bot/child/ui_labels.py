@@ -1,5 +1,16 @@
 from __future__ import annotations
 
+from telegram import InlineKeyboardMarkup
+
+
+def close_markup() -> InlineKeyboardMarkup:
+    from telegram import InlineKeyboardButton
+
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton(BUTTON_LABELS["close"]["sr"], callback_data="sub:close")]]
+    )
+
+
 BUTTON_LABELS: dict[str, dict[str, str]] = {
     "appointments": {"sr": "📅 Termini", "en": "📅 Appointments"},
     "services": {"sr": "🛠 Usluge", "en": "🛠 Services"},
