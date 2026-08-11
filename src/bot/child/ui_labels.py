@@ -54,6 +54,7 @@ BUTTON_LABELS: dict[str, dict[str, str]] = {
     "done": {"sr": "✅ Gotovo", "en": "✅ Done"},
     "send_proposal": {"sr": "✅ Pošalji predlog", "en": "✅ Send proposal"},
     "accept": {"sr": "✅ Prihvati", "en": "✅ Accept"},
+    "reject": {"sr": "❌ Odbij", "en": "❌ Reject"},
     "recurring_single": {"sr": "🔸 Samo ovaj", "en": "🔸 Only this"},
     "recurring_all": {"sr": "🔹 Sve buduće", "en": "🔹 All upcoming"},
     "text_list": {"sr": "📋 Tekst lista", "en": "📋 Text list"},

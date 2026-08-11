@@ -129,6 +129,10 @@ async def owner_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
         return
 
+    if update.effective_user.id != proposal["owner_telegram_id"]:
+        await query.edit_message_text("Nedovoljne privilegije.")
+        return
+
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await query.edit_message_text("Greška: baza podataka nije dostupna.")
@@ -176,6 +180,10 @@ async def owner_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     proposal = proposals.get(appt_id)
     if not proposal:
         await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
+        return
+
+    if update.effective_user.id != proposal["owner_telegram_id"]:
+        await query.edit_message_text("Nedovoljne privilegije.")
         return
 
     await query.edit_message_text("❌ Zahtev klijenta odbijen. Termin ostaje nepromenjen.")

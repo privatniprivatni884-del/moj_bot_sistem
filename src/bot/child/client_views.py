@@ -18,7 +18,18 @@ async def show_client_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     lines = ["ℹ️ Informacije o salonu:", ""]
     if cfg.bot.location:
         lines.append(f"📍 Adresa: {cfg.bot.location}")
-    phone = getattr(cfg.bot, "phone", "")
+    phone = ""
+    sm = context.bot_data.get("_sessionmaker")
+    if sm:
+        from src.models.child import Owner
+
+        async with sm() as session:
+            owner = await session.execute(
+                select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+            )
+            owner_obj = owner.scalar_one_or_none()
+            if owner_obj:
+                phone = owner_obj.phone or ""
     if phone:
         lines.append(f"📞 Telefon: {phone}")
     if cfg.bot.schedule:

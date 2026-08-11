@@ -99,15 +99,20 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         new_lines.append(f"\nRazlog: {proposal['reason']}")
 
         if proposal["initiator"] == "client":
-            text = "\n".join(
-                [
-                    "\U0001f4dd Zahtev klijenta za izmenu termina",
-                    "Klijent tra\u017ei promenu svog termina:",
-                    "",
-                ]
-                + ["\U0001f195 Novo:"]
-                + new_lines
-            )
+            old_lines = [
+                "\U0001f4dd Zahtev klijenta za izmenu termina",
+                "Klijent tra\u017ei promenu svog termina:",
+                "",
+                f"\U0001f7e2 Staro: {proposal['old_date'].strftime('%d.%m.%Y')} {proposal['old_start_time'].strftime('%H:%M')} - {proposal['old_end_time'].strftime('%H:%M')}",
+            ]
+            if proposal["old_service_id"]:
+                old_svc_result = await session.execute(
+                    select(Service).where(Service.id == proposal["old_service_id"])
+                )
+                old_svc = old_svc_result.scalar_one_or_none()
+                if old_svc:
+                    old_lines.append(f"   Usluga: {old_svc.name}")
+            text = "\n".join(old_lines + ["\U0001f195 Novo:"] + new_lines)
             kb = [
                 [
                     InlineKeyboardButton(
@@ -116,7 +121,7 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 ],
                 [
                     InlineKeyboardButton(
-                        _label("cancel"), callback_data=f"owner_edit_reject:{appt_id}"
+                        _label("reject"), callback_data=f"owner_edit_reject:{appt_id}"
                     )
                 ],
             ]

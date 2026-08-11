@@ -30,12 +30,21 @@ class TestShowClientInfo:
         update, context = self._ctx()
         cfg = MagicMock()
         cfg.bot.location = "Knez Mihailova 5, Beograd"
-        cfg.bot.phone = "+38160123456"
+        cfg.bot.owner_id = 8855637769
         sch = MagicMock()
         sch.day_of_week = 1
         sch.start_time = "09:00"
         sch.end_time = "17:00"
         cfg.bot.schedule = [sch]
+        owner = MagicMock()
+        owner.phone = "+38160123456"
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = owner
+        session = MagicMock()
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context.bot_data["_sessionmaker"] = sm
         with patch("src.bot.child.load_config", return_value=cfg):
             await show_client_info(update, context)
         text = update.message.reply_text.call_args[0][0]
@@ -45,11 +54,30 @@ class TestShowClientInfo:
         assert "09:00 — 17:00" in text
         assert "sub:close" in str(_reply_kwargs(update)["reply_markup"])
 
+    async def test_omits_phone_line_when_owner_missing(self):
+        update, context = self._ctx()
+        cfg = MagicMock()
+        cfg.bot.location = "Knez Mihailova 5, Beograd"
+        cfg.bot.owner_id = 8855637769
+        cfg.bot.schedule = []
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = None
+        session = MagicMock()
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+        context.bot_data["_sessionmaker"] = sm
+        with patch("src.bot.child.load_config", return_value=cfg):
+            await show_client_info(update, context)
+        text = update.message.reply_text.call_args[0][0]
+        assert "po dogovoru" in text
+        assert "📞" not in text
+        assert "sub:close" in str(_reply_kwargs(update)["reply_markup"])
+
     async def test_falls_back_to_by_arrangement_without_schedule(self):
         update, context = self._ctx()
         cfg = MagicMock()
         cfg.bot.location = ""
-        cfg.bot.phone = ""
         cfg.bot.schedule = []
         with patch("src.bot.child.load_config", return_value=cfg):
             await show_client_info(update, context)

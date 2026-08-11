@@ -1681,15 +1681,17 @@ class TestRebook:
         update.effective_user.id = user_id
         return update
 
+    @patch("src.handlers.booking._get_locations_for_owner")
     @patch("src.handlers.booking._get_active_services")
     @patch("src.handlers.booking.load_config")
     async def test_rebook_preselects_service_and_shows_dates(
-        self, mock_load, mock_get_services, mock_cfg
+        self, mock_load, mock_get_services, mock_locations, mock_cfg
     ):
         from src.handlers.booking import handle_rebook_callback
 
         svc = SimpleNamespace(id=7, name="Šišanje", duration_minutes=30, price=15.0)
         mock_get_services.return_value = [svc]
+        mock_locations.return_value = []
         mock_load.return_value = mock_cfg
         apt = MagicMock()
         apt.client_telegram_id = 123
@@ -1708,16 +1710,18 @@ class TestRebook:
         assert "Izabrali ste: Šišanje" in args
         assert "Izaberite datum:" in args
 
+    @patch("src.handlers.booking._get_locations_for_owner")
     @patch("src.handlers.booking._build_date_keyboard")
     @patch("src.handlers.booking._get_active_services")
     @patch("src.handlers.booking.load_config")
     async def test_rebook_date_keyboard_uses_employee_flag(
-        self, mock_load, mock_get_services, mock_date_kb, mock_cfg
+        self, mock_load, mock_get_services, mock_date_kb, mock_locations, mock_cfg
     ):
         from src.handlers.booking import handle_rebook_callback
 
         svc = SimpleNamespace(id=7, name="Šišanje", duration_minutes=30, price=15.0)
         mock_get_services.return_value = [svc]
+        mock_locations.return_value = []
         mock_load.return_value = mock_cfg
         apt = MagicMock()
         apt.client_telegram_id = 123
@@ -1731,6 +1735,35 @@ class TestRebook:
         mock_date_kb.assert_called_once_with(
             days_ahead=14, has_employee=True, schedule=mock_cfg.bot.schedule
         )
+
+    @patch("src.handlers.booking._build_location_keyboard")
+    @patch("src.handlers.booking._get_locations_for_owner")
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.booking.load_config")
+    async def test_rebook_shows_location_picker_for_multiple_locations(
+        self, mock_load, mock_get_services, mock_locations, mock_loc_kb, mock_cfg
+    ):
+        from src.handlers.booking import handle_rebook_callback
+
+        svc = SimpleNamespace(id=7, name="Šišanje", duration_minutes=30, price=15.0)
+        mock_get_services.return_value = [svc]
+        mock_load.return_value = mock_cfg
+        locations = [SimpleNamespace(name="Centar"), SimpleNamespace(name="Vračar")]
+        mock_locations.return_value = locations
+        apt = MagicMock()
+        apt.client_telegram_id = 123
+        apt.service_id = 7
+        apt.employee_id = 3
+        context = await self._make_context(apt, [svc])
+        update = await self._make_update()
+
+        await handle_rebook_callback(update, context)
+
+        mock_loc_kb.assert_called_once_with(locations, has_employee=True)
+        args = update.callback_query.edit_message_text.call_args[0][0]
+        assert "Izaberite lokaciju:" in args
+        assert context.user_data["selected_service"] is svc
+        assert context.user_data["selected_employee_id"] == 3
 
     @patch("src.handlers.booking._get_active_services")
     @patch("src.handlers.booking.load_config")

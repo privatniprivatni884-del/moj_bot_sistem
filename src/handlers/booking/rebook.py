@@ -40,6 +40,13 @@ async def handle_rebook_callback(update: Update, context: ContextTypes.DEFAULT_T
     context.user_data["selected_employee_name"] = None
 
     has_emp = apt.employee_id is not None
+    locations = await _booking._get_locations_for_owner(sm, cfg)
+    if len(locations) >= 2:
+        await query.edit_message_text(
+            "Izaberite lokaciju:",
+            reply_markup=_booking._build_location_keyboard(locations, has_employee=has_emp),
+        )
+        return
     await query.edit_message_text(
         f"Izabrali ste: {service_item.name}\nIzaberite datum:",
         reply_markup=_booking._build_date_keyboard(
