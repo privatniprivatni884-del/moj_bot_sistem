@@ -48,6 +48,9 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | 📋 Usluge | Prikaz usluga (sa cenama i promocijama) |
 | 📅 Zakaži termin | Tok zakazivanja |
 | ❌ Otkaži termin | Otkazivanje po šifri |
+| 📅 Moji termini | Pregled potvrđenih termina — pored svakog dugmad ✏️ (zahtev za izmenu) i 🔄 (ponovno zakazivanje istog termina) |
+| ℹ️ Info | Informacije o salonu (adresa, telefon, radno vreme) |
+| 🌐 Jezik | Promena jezika komandi i menija |
 
 ---
 

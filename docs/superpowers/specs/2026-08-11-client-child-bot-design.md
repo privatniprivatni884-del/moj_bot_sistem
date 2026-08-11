@@ -1,7 +1,7 @@
 # Klijentski deo child bota — Dizajn dokument
 
 **Datum:** 2026-08-11
-**Status:** DIZAJN (nije implementirano)
+**Status:** REALIZOVANO
 
 **Povezani dokumenti:** [2026-08-10-button-redesign-design.md](2026-08-10-button-redesign-design.md) (emoji/izlaz konvencija), [2026-08-11-employee-child-bot-design.md](2026-08-11-employee-child-bot-design.md) (radnički deo, uzor), [2026-08-09-owner-child-bot-dizajn.md](../plans/2026-08-09-owner-child-bot-dizajn.md) (vlasnički deo, uzor).
 
