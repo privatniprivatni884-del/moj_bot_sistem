@@ -263,6 +263,22 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
+    async def test_routes_info(self, update_context):
+        update, context = update_context
+        update.message.text = "ℹ️ Info"
+        with patch("src.bot.child.show_client_info", new=AsyncMock()) as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
+    async def test_routes_jezik(self, update_context):
+        update, context = update_context
+        update.message.text = "🌐 Jezik"
+        with patch(
+            "src.bot.child.handlers.send_language_keyboard", new=AsyncMock()
+        ) as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
     async def test_unknown_menu_text_is_noop(self, update_context):
         update, context = update_context
         update.message.text = "Neprepoznat tekst"

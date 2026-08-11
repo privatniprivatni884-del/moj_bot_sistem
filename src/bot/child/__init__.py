@@ -3,6 +3,11 @@ from __future__ import annotations
 import asyncio  # noqa: F401 — used by startup.py via _child.asyncio
 import logging
 
+from src.bot.child.client_views import (  # noqa: F401
+    show_client_info,
+    show_my_appointments_view,
+    show_services,
+)
 from src.bot.child.handlers import (  # noqa: F401
     MENU_HANDLERS,
     SCOPE_KEY,
@@ -16,7 +21,6 @@ from src.bot.child.handlers import (  # noqa: F401
     show_owner_reports,
     show_owner_services_menu,
     show_owner_settings,
-    show_services,
     start,
 )
 from src.bot.child.main import build_app, main  # noqa: F401

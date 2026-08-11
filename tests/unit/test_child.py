@@ -253,7 +253,11 @@ class TestShowServices:
         mock_cfg.bot.services = []
         with patch("src.bot.child.load_config", return_value=mock_cfg):
             await show_services(update, context)
-        update.message.reply_text.assert_awaited_once_with("Trenutno nema dostupnih usluga.")
+        update.message.reply_text.assert_awaited_once()
+        text = update.message.reply_text.call_args[0][0]
+        assert "Trenutno nema dostupnih usluga." in text
+        kwargs = update.message.reply_text.call_args[1]
+        assert "sub:close" in str(kwargs["reply_markup"])
 
     async def test_with_services(self, update_context):
         update, context = update_context
