@@ -39,6 +39,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | 🗓 Moj raspored | Nedeljni raspored zaposlenog |
 | 📅 Moji termini | Termini zaposlenog |
 | 🛠 Moje usluge | Usluge koje zaposleni pruža |
+| 🧑‍🔧 Moj profil | Profil zaposlenog (usluge, raspored, Telegram ID) |
 
 ### 1.3 Meni klijenta
 
