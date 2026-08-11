@@ -26,8 +26,8 @@ async def cmd_unknown(update, context):
     from src.commands.languages import get_user_language
 
     lang = get_user_language(context)
-    text = {"sr": "Nepoznata komanda. Pogledaj /pomoc.",
-            "en": "Unknown command. See /help."}.get(lang, "Nepoznata komanda. Pogledaj /pomoc.")
+    text = {"sr": "Nepoznata komanda. Ukoliko vam je poruka nepoznata, za više informacija pogledajte /pomoc.",
+            "en": "Unknown command. If the message is unknown to you, see /help for more information."}.get(lang, "Nepoznata komanda. Ukoliko vam je poruka nepoznata, za više informacija pogledajte /pomoc.")
     await update.message.reply_text(text)
 
 

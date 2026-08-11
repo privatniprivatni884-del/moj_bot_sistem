@@ -35,3 +35,4 @@ async def test_unknown_replies_help_reference():
     await cmd_unknown(update, context)
     text = update.message.reply_text.await_args.args[0]
     assert "/pomoc" in text
+    assert "više informacija" in text
