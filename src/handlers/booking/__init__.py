@@ -31,5 +31,6 @@ from src.handlers.booking.queries import (  # noqa: F401
     _get_service,
     _get_service_by_id,
 )
+from src.handlers.booking.rebook import handle_rebook_callback  # noqa: F401
 from src.services.client_history import update_client_history  # noqa: F401
 from src.services.feature_request import log_feature_request  # noqa: F401

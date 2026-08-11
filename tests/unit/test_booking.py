@@ -1656,3 +1656,154 @@ class TestBuildSlotKeyboard:
         assert len(kb.inline_keyboard) == 4
         assert len(kb.inline_keyboard[0]) == 4
         assert len(kb.inline_keyboard[1]) == 1
+
+
+class TestRebook:
+    async def _make_context(self, apt, services):
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = apt
+        session.execute = AsyncMock(return_value=result)
+        context = MagicMock()
+        context.bot_data = {
+            "_bot_id": "test_bot",
+            "_sessionmaker": MagicMock(return_value=session),
+        }
+        context.user_data = {}
+        return context
+
+    async def _make_update(self, user_id=123, data="rebook:42"):
+        update = MagicMock(spec=Update)
+        update.callback_query = AsyncMock()
+        update.callback_query.data = data
+        update.effective_user = MagicMock()
+        update.effective_user.id = user_id
+        return update
+
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.booking.load_config")
+    async def test_rebook_preselects_service_and_shows_dates(
+        self, mock_load, mock_get_services, mock_cfg
+    ):
+        from src.handlers.booking import handle_rebook_callback
+
+        svc = SimpleNamespace(id=7, name="Šišanje", duration_minutes=30, price=15.0)
+        mock_get_services.return_value = [svc]
+        mock_load.return_value = mock_cfg
+        apt = MagicMock()
+        apt.client_telegram_id = 123
+        apt.service_id = 7
+        apt.employee_id = 3
+        context = await self._make_context(apt, [svc])
+        update = await self._make_update()
+
+        await handle_rebook_callback(update, context)
+
+        assert context.user_data["selected_service"] is svc
+        assert context.user_data["selected_employee_id"] == 3
+        assert context.user_data["selected_employee_name"] is None
+        update.callback_query.answer.assert_awaited_once()
+        args = update.callback_query.edit_message_text.call_args[0][0]
+        assert "Izabrali ste: Šišanje" in args
+        assert "Izaberite datum:" in args
+
+    @patch("src.handlers.booking._build_date_keyboard")
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.booking.load_config")
+    async def test_rebook_date_keyboard_uses_employee_flag(
+        self, mock_load, mock_get_services, mock_date_kb, mock_cfg
+    ):
+        from src.handlers.booking import handle_rebook_callback
+
+        svc = SimpleNamespace(id=7, name="Šišanje", duration_minutes=30, price=15.0)
+        mock_get_services.return_value = [svc]
+        mock_load.return_value = mock_cfg
+        apt = MagicMock()
+        apt.client_telegram_id = 123
+        apt.service_id = 7
+        apt.employee_id = 3
+        context = await self._make_context(apt, [svc])
+        update = await self._make_update()
+
+        await handle_rebook_callback(update, context)
+
+        mock_date_kb.assert_called_once_with(
+            days_ahead=14, has_employee=True, schedule=mock_cfg.bot.schedule
+        )
+
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.booking.load_config")
+    async def test_rebook_rejects_foreign_appointment(
+        self, mock_load, mock_get_services, mock_cfg
+    ):
+        from src.handlers.booking import handle_rebook_callback
+
+        mock_get_services.return_value = [
+            SimpleNamespace(id=7, name="Šišanje", duration_minutes=30, price=15.0)
+        ]
+        mock_load.return_value = mock_cfg
+        apt = MagicMock()
+        apt.client_telegram_id = 999
+        apt.service_id = 7
+        context = await self._make_context(apt, [])
+        update = await self._make_update()
+
+        await handle_rebook_callback(update, context)
+
+        update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Ovo nije vaš termin."
+        )
+        assert context.user_data == {}
+
+    @patch("src.handlers.booking.load_config")
+    async def test_rebook_missing_appointment(self, mock_load, mock_cfg):
+        from src.handlers.booking import handle_rebook_callback
+
+        context = await self._make_context(None, [])
+        update = await self._make_update()
+        mock_load.return_value = mock_cfg
+
+        await handle_rebook_callback(update, context)
+
+        update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Ovo nije vaš termin."
+        )
+        assert context.user_data == {}
+
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.booking.load_config")
+    async def test_rebook_service_unavailable(
+        self, mock_load, mock_get_services, mock_cfg
+    ):
+        from src.handlers.booking import handle_rebook_callback
+
+        mock_get_services.return_value = [
+            SimpleNamespace(id=1, name="Drugo", duration_minutes=30, price=10.0)
+        ]
+        mock_load.return_value = mock_cfg
+        apt = MagicMock()
+        apt.client_telegram_id = 123
+        apt.service_id = 7
+        context = await self._make_context(apt, [])
+        update = await self._make_update()
+
+        await handle_rebook_callback(update, context)
+
+        update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Usluga više nije dostupna."
+        )
+        assert context.user_data == {}
+
+    @patch("src.handlers.booking.load_config")
+    async def test_rebook_no_sessionmaker(self, mock_load, mock_context, mock_cfg):
+        from src.handlers.booking import handle_rebook_callback
+
+        mock_context.bot_data["_sessionmaker"] = None
+        update = await self._make_update()
+
+        await handle_rebook_callback(update, mock_context)
+
+        update.callback_query.edit_message_text.assert_awaited_once_with(
+            "Greška: baza podataka nije dostupna."
+        )

@@ -13,7 +13,7 @@ from telegram.ext import (
 
 import src.bot.child as _child
 from src.handlers.appointment_calendar import handle_appointment_calendar_open
-from src.handlers.booking import booking_callback_handler
+from src.handlers.booking import booking_callback_handler, handle_rebook_callback
 from src.handlers.bulk_import import import_callback_handler
 from src.handlers.calendar import route_calendar_callback, route_view_calendar_callback
 from src.handlers.cancel import cancel_callback_handler
@@ -83,6 +83,7 @@ def build_app(bot_id: str) -> Application:
     register_unknown_command(app)
     app.add_handler(cancel_callback_handler)
     app.add_handler(booking_callback_handler)
+    app.add_handler(CallbackQueryHandler(handle_rebook_callback, pattern=r"^rebook:"))
     app.add_handler(
         CallbackQueryHandler(
             _child.handle_owner_submenu_callback, pattern=r"^sub:"
