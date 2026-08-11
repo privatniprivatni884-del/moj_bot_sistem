@@ -361,5 +361,7 @@ async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYP
     )
 
 
-help_callback_handler = CallbackQueryHandler(handle_help_callback, pattern=r"^help:")
+help_callback_handler = CallbackQueryHandler(
+    handle_help_callback, pattern=r"^help(:|_all|_close)"
+)
 guidance_text_handler = MessageHandler(filters.TEXT & ~filters.COMMAND, handle_guidance_text)

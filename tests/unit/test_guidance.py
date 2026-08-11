@@ -149,6 +149,19 @@ class TestHelpHandler:
         await handle_help_callback(mock_update, mock_context)
         mock_update.callback_query.edit_message_text.assert_awaited_once_with("Pomoć zatvorena.")
 
+    def test_help_callback_handler_matches_close_and_all(self):
+        from telegram import CallbackQuery, Chat, Message, Update, User
+
+        user = User(id=1, is_bot=False, first_name="Test")
+        chat = Chat(id=1, type="private")
+        msg = Message(message_id=1, date=None, chat=chat, text="x", from_user=user)
+        for data in ("help_close", "help_all", "help:owner:services"):
+            cb = CallbackQuery(
+                id="1", from_user=user, chat_instance="x", data=data, message=msg
+            )
+            u = Update(update_id=1, callback_query=cb)
+            assert help_callback_handler.check_update(u), f"pattern ne match-uje {data}"
+
     def test_owner_help_menu_matches_owner_layout(self):
         labels = [
             label
