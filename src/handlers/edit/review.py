@@ -110,7 +110,10 @@ async def edit_reason_text_handler(update: Update, context: ContextTypes.DEFAULT
             if new_emp:
                 lines.append(f"\U0001f195 Zaposleni: {new_emp.name}")
         lines.append(f"\nRazlog: {reason}")
-        lines.append("\nPo\u0161alji predlog klijentu?")
+        if context.user_data.get("edit_initiator", "owner") == "client":
+            lines.append("\nPo\u0161alji zahtev vlasniku?")
+        else:
+            lines.append("\nPo\u0161alji predlog klijentu?")
 
     kb = _review_keyboard(appt_id)
     await update.message.reply_text("\n".join(lines), reply_markup=kb)

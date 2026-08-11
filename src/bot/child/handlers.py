@@ -22,7 +22,6 @@ from src.bot.child.owner_views import (  # noqa: F401
 )
 from src.models.child import Employee, Service
 from src.services.auth import UserScope, resolve_scope
-from src.services.currency import format_price
 from src.services.guidance import resolve_role
 from src.services.registry_client import send_event_to_father
 
@@ -178,18 +177,6 @@ async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text("OK")
 
 
-async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
-    if not cfg.bot.services:
-        await update.message.reply_text("Trenutno nema dostupnih usluga.")
-        return
-    lines = ["Dostupne usluge:"]
-    for s in cfg.bot.services:
-        price_s = f" ({await format_price(s.price, cfg)})" if s.price else ""
-        lines.append(f"• {s.name} — {s.duration_minutes}min{price_s}")
-    await update.message.reply_text("\n".join(lines))
-
-
 async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from datetime import date
 
@@ -285,7 +272,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             else:
                 await _child.show_owner_appointments(update, context)
         else:
-            await _child.show_my_appointments(update, context)
+            await _child.show_my_appointments_view(update, context)
     elif action in ("usluge", "izvestaji"):
         if await resolve_role(update, context) == "owner":
             await _show_owner_section(update, context, action)
@@ -300,3 +287,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_employee_services(update, context)
     elif action == "my_profile":
         await _child.show_employee_profile(update, context)
+    elif action == "info":
+        await _child.show_client_info(update, context)
+    elif action == "language":
+        await send_language_keyboard(update, context)

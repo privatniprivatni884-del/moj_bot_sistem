@@ -50,6 +50,7 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 context.bot_data.get("_bot_id", "config")
             ).bot.owner_id,
             "client_telegram_id": apt.client_telegram_id,
+            "initiator": context.user_data.get("edit_initiator", "owner"),
             "changes": dict(context.user_data.get("edit_changes", {})),
             "new_date": context.user_data.get("edit_new_date"),
             "new_start_time": context.user_data.get("edit_new_start_time"),
@@ -96,40 +97,76 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             if emp:
                 new_lines.append(f"   Zaposleni: {emp.name}")
         new_lines.append(f"\nRazlog: {proposal['reason']}")
-        client_text = "\n".join(
-            old_lines
-            + ["\U0001f195 Novo:"]
-            + new_lines
-            + ["", "[\u2705 Prihvati] ili [\u274c Otka\u017ei termin]"]
-        )
 
-        kb = [
-            [
-                InlineKeyboardButton(
-                    _label("accept"), callback_data=f"client_edit_accept:{appt_id}"
+        if proposal["initiator"] == "client":
+            old_lines = [
+                "\U0001f4dd Zahtev klijenta za izmenu termina",
+                "Klijent tra\u017ei promenu svog termina:",
+                "",
+                f"\U0001f7e2 Staro: {proposal['old_date'].strftime('%d.%m.%Y')} {proposal['old_start_time'].strftime('%H:%M')} - {proposal['old_end_time'].strftime('%H:%M')}",
+            ]
+            if proposal["old_service_id"]:
+                old_svc_result = await session.execute(
+                    select(Service).where(Service.id == proposal["old_service_id"])
                 )
-            ],
-            [
-                InlineKeyboardButton(
-                    _label("cancel"), callback_data=f"client_edit_reject:{appt_id}"
-                )
-            ],
-        ]
+                old_svc = old_svc_result.scalar_one_or_none()
+                if old_svc:
+                    old_lines.append(f"   Usluga: {old_svc.name}")
+            text = "\n".join(old_lines + ["\U0001f195 Novo:"] + new_lines)
+            kb = [
+                [
+                    InlineKeyboardButton(
+                        _label("accept"), callback_data=f"owner_edit_accept:{appt_id}"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        _label("reject"), callback_data=f"owner_edit_reject:{appt_id}"
+                    )
+                ],
+            ]
+            recipient_id = proposal["owner_telegram_id"]
+            confirm_msg = "\u2705 Zahtev za izmenu poslat vlasniku."
+            fail_msg = (
+                "Gre\u0161ka: nije mogu\u0107e poslati zahtev vlasniku. Izmena poni\u0161tena."
+            )
+        else:
+            text = "\n".join(
+                old_lines
+                + ["\U0001f195 Novo:"]
+                + new_lines
+                + ["", "[\u2705 Prihvati] ili [\u274c Otka\u017ei termin]"]
+            )
+            kb = [
+                [
+                    InlineKeyboardButton(
+                        _label("accept"), callback_data=f"client_edit_accept:{appt_id}"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        _label("cancel"), callback_data=f"client_edit_reject:{appt_id}"
+                    )
+                ],
+            ]
+            recipient_id = apt.client_telegram_id
+            confirm_msg = "\u2705 Predlog izmene poslat klijentu."
+            fail_msg = (
+                "Gre\u0161ka: nije mogu\u0107e poslati obave\u0161tenje klijentu. Izmena poni\u0161tena."
+            )
 
         try:
             await context.bot.send_message(
-                chat_id=apt.client_telegram_id,
-                text=client_text,
+                chat_id=recipient_id,
+                text=text,
                 reply_markup=InlineKeyboardMarkup(kb),
             )
-            await query.edit_message_text("\u2705 Predlog izmene poslat klijentu.")
+            await query.edit_message_text(confirm_msg)
             _clear_edit_state(context.user_data)
         except Exception:
-            logger.exception("Failed to send edit notification to client")
+            logger.exception("Failed to send edit notification")
             proposals.pop(appt_id, None)
-            await query.edit_message_text(
-                "Gre\u0161ka: nije mogu\u0107e poslati obave\u0161tenje klijentu. Izmena poni\u0161tena."
-            )
+            await query.edit_message_text(fail_msg)
 
 
 async def edit_cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

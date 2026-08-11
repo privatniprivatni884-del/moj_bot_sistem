@@ -13,13 +13,14 @@ from telegram.ext import (
 
 import src.bot.child as _child
 from src.handlers.appointment_calendar import handle_appointment_calendar_open
-from src.handlers.booking import booking_callback_handler
+from src.handlers.booking import booking_callback_handler, handle_rebook_callback
 from src.handlers.bulk_import import import_callback_handler
 from src.handlers.calendar import route_calendar_callback, route_view_calendar_callback
 from src.handlers.cancel import cancel_callback_handler
 from src.handlers.command_wizard import handle_wizard_callback, handle_wizard_text
 from src.handlers.edit import (
     client_accept_callback,
+    client_edit_callback,
     client_reject_callback,
     edit_cancel_callback,
     edit_change_callback,
@@ -29,6 +30,8 @@ from src.handlers.edit import (
     edit_select_callback,
     edit_submit_callback,
     edit_what_callback,
+    owner_accept_callback,
+    owner_reject_callback,
 )
 from src.handlers.employee_services import employee_service_callback_handler
 from src.handlers.fallback import fallback_handler
@@ -80,6 +83,7 @@ def build_app(bot_id: str) -> Application:
     register_unknown_command(app)
     app.add_handler(cancel_callback_handler)
     app.add_handler(booking_callback_handler)
+    app.add_handler(CallbackQueryHandler(handle_rebook_callback, pattern=r"^rebook:"))
     app.add_handler(
         CallbackQueryHandler(
             _child.handle_owner_submenu_callback, pattern=r"^sub:"
@@ -120,6 +124,9 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(edit_reason_text)
     app.add_handler(client_accept_callback)
     app.add_handler(client_reject_callback)
+    app.add_handler(client_edit_callback)
+    app.add_handler(owner_accept_callback)
+    app.add_handler(owner_reject_callback)
     return app
 
 
