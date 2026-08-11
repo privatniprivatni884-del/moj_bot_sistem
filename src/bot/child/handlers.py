@@ -285,7 +285,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             else:
                 await _child.show_owner_appointments(update, context)
         else:
-            await _child.show_my_appointments(update, context)
+            await _child.show_my_appointments_view(update, context)
     elif action in ("usluge", "izvestaji"):
         if await resolve_role(update, context) == "owner":
             await _show_owner_section(update, context, action)
@@ -300,3 +300,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_employee_services(update, context)
     elif action == "my_profile":
         await _child.show_employee_profile(update, context)
+    elif action == "info":
+        await _child.show_client_info(update, context)
+    elif action == "language":
+        await send_language_keyboard(update, context)

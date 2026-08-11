@@ -136,7 +136,7 @@ class TestOnMenuText:
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_owner_appointments") as mock_owner,
-            patch("src.bot.child.show_my_appointments") as mock_my,
+            patch("src.bot.child.show_my_appointments_view") as mock_my,
         ):
             await on_menu_text(update, context)
         mock_owner.assert_not_awaited()
@@ -212,7 +212,7 @@ class TestOnMenuText:
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_owner_appointments") as mock_owner,
-            patch("src.bot.child.show_my_appointments") as mock_my,
+            patch("src.bot.child.show_my_appointments_view") as mock_my,
         ):
             await on_menu_text(update, context)
         mock_owner.assert_not_awaited()
@@ -481,6 +481,20 @@ class TestEmployeeMenuLayout:
         ]
         assert "my_profile" in MENU_LABELS["sr"]
         assert "my_profile" in MENU_LABELS["en"]
+
+
+def test_client_menu_layout_is_3x2():
+    from src.commands.spec_data import MENU_LABELS, MENU_LAYOUT
+
+    assert MENU_LAYOUT["client"] == [
+        ["services", "book"],
+        ["cancel_apt", "my_appts"],
+        ["info", "language"],
+    ]
+    assert "info" in MENU_LABELS["sr"]
+    assert "info" in MENU_LABELS["en"]
+    assert "language" in MENU_LABELS["sr"]
+    assert "language" in MENU_LABELS["en"]
 
 
 class TestOwnerSubmenuHelpers:
