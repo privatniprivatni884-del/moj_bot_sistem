@@ -21,6 +21,11 @@ DAY_NAMES_REVERSE = {0: "pon", 1: "uto", 2: "sre", 3: "čet", 4: "pet", 5: "sub"
 EDIT_PROFILE_ENABLED = False
 
 
+async def handle_edit_profile(update, context) -> None:
+    query = update.callback_query
+    await query.answer("Izmena profila dolazi uskoro.")
+
+
 def _close_markup():
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 

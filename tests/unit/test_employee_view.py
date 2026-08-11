@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from src.handlers.guidance_employee_view import show_employee_profile, show_employee_schedule
+from src.handlers.guidance_employee_view import (
+    handle_edit_profile,
+    show_employee_profile,
+    show_employee_schedule,
+)
 
 
 def _worker(is_owner: bool = False, name: str = "Ana", eid: int = 5) -> MagicMock:
@@ -182,6 +186,13 @@ async def test_employee_profile_owner_uses_global_schedule():
 
     text = update.message.reply_text.call_args[0][0]
     assert "(koristi se globalni raspored)" in text
+
+
+async def test_handle_edit_profile_answers_callback():
+    update = MagicMock()
+    update.callback_query.answer = AsyncMock()
+    await handle_edit_profile(update, MagicMock())
+    update.callback_query.answer.assert_awaited_once_with("Izmena profila dolazi uskoro.")
 
 
 async def test_employee_schedule_has_close_button():
