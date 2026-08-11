@@ -15,6 +15,7 @@ MENU_LABELS: dict[str, dict[str, str]] = {
         "services": "📋 Usluge", "book": "📅 Zakaži termin",
         "cancel_apt": "❌ Otkaži termin", "my_appts": "📅 Moji termini",
         "my_schedule": "🗓 Moj raspored", "my_services": "🛠 Moje usluge",
+        "my_profile": "🧑‍🔧 Moj profil",
     },
     "en": {
         "termini": "📅 Appointments", "usluge": "🛠 Services",
@@ -22,11 +23,12 @@ MENU_LABELS: dict[str, dict[str, str]] = {
         "services": "📋 Services", "book": "📅 Book appointment",
         "cancel_apt": "❌ Cancel appointment", "my_appts": "📅 My appointments",
         "my_schedule": "🗓 My schedule", "my_services": "🛠 My services",
+        "my_profile": "🧑‍🔧 My profile",
     },
 }
 
 MENU_LAYOUT: dict[str, list[list[str]]] = {
     "owner": [["termini", "usluge"], ["izvestaji", "podesavanja"]],
-    "employee": [["my_schedule", "my_appts"], ["my_services"]],
+    "employee": [["my_schedule", "my_appts"], ["my_services", "my_profile"]],
     "client": [["services", "book", "cancel_apt"]],
 }

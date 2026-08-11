@@ -256,6 +256,13 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
+    async def test_routes_moj_profil(self, update_context):
+        update, context = update_context
+        update.message.text = "🧑‍🔧 Moj profil"
+        with patch("src.bot.child.show_employee_profile", new=AsyncMock()) as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
     async def test_unknown_menu_text_is_noop(self, update_context):
         update, context = update_context
         update.message.text = "Neprepoznat tekst"
@@ -464,6 +471,18 @@ class TestOwnerMenuLayout:
             assert key in MENU_LABELS["en"], key
 
 
+class TestEmployeeMenuLayout:
+    def test_employee_menu_layout_is_2x2(self):
+        from src.commands.spec_data import MENU_LABELS, MENU_LAYOUT
+
+        assert MENU_LAYOUT["employee"] == [
+            ["my_schedule", "my_appts"],
+            ["my_services", "my_profile"],
+        ]
+        assert "my_profile" in MENU_LABELS["sr"]
+        assert "my_profile" in MENU_LABELS["en"]
+
+
 class TestOwnerSubmenuHelpers:
     def test_owner_categories_mapping(self):
         from src.bot.child.owner_menus import _owner_categories
@@ -634,6 +653,21 @@ class TestOwnerSubmenuCallback:
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await handle_owner_submenu_callback(update, context)
         text = query.edit_message_text.call_args[0][0]
+        assert "Meni zatvoren" in text
+
+    async def test_sub_close_works_for_employee(self):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        q = MagicMock()
+        q.answer = AsyncMock()
+        q.edit_message_text = AsyncMock()
+        update = MagicMock()
+        update.callback_query = q
+        update.callback_query.data = "sub:close"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")):
+            await handle_owner_submenu_callback(update, context)
+        text = q.edit_message_text.call_args[0][0]
         assert "Meni zatvoren" in text
 
     async def test_podesavanja_keyboard_has_close_button(self):

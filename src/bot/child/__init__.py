@@ -27,6 +27,7 @@ from src.handlers.booking import show_services_for_booking  # noqa: F401
 from src.handlers.cancel import show_my_appointments  # noqa: F401
 from src.handlers.guidance import (  # noqa: F401
     show_employee_appointments,
+    show_employee_profile,
     show_employee_schedule,
     show_employee_services,
 )

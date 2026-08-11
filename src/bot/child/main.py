@@ -33,6 +33,7 @@ from src.handlers.edit import (
 from src.handlers.employee_services import employee_service_callback_handler
 from src.handlers.fallback import fallback_handler
 from src.handlers.guidance import guidance_text_handler, help_callback_handler
+from src.handlers.guidance_employee_view import handle_edit_profile
 from src.handlers.import_appointments import handle_import_appointment_callback_handler
 from src.handlers.online_payment import handle_payment_choice
 from src.handlers.promotion import promotion_callback_handler
@@ -98,6 +99,7 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(question_reply_handler)
     app.add_handler(kb_caching_handler)
     app.add_handler(employee_service_callback_handler)
+    app.add_handler(CallbackQueryHandler(handle_edit_profile, pattern=r"^edit_profile$"))
     app.add_handler(help_callback_handler)
     app.add_handler(promotion_callback_handler)
     app.add_handler(CallbackQueryHandler(route_calendar_callback, pattern=r"^cal:"))

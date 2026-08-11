@@ -11,6 +11,7 @@ from src.config import load_config
 from src.handlers.guidance_employee_view import (
     DAY_NAMES_REVERSE,
     show_employee_appointments,
+    show_employee_profile,
     show_employee_schedule,
     show_employee_services,
 )
@@ -24,6 +25,7 @@ from src.services.guidance import is_guidance_active, resolve_role
 
 __all__ = [
     "show_employee_appointments",
+    "show_employee_profile",
     "show_employee_schedule",
     "show_employee_services",
 ]
