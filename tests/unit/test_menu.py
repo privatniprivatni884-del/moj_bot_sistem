@@ -256,6 +256,13 @@ class TestOnMenuText:
             await on_menu_text(update, context)
         mock.assert_awaited_once_with(update, context)
 
+    async def test_routes_moj_profil(self, update_context):
+        update, context = update_context
+        update.message.text = "🧑‍🔧 Moj profil"
+        with patch("src.bot.child.show_employee_profile", new=AsyncMock()) as mock:
+            await on_menu_text(update, context)
+        mock.assert_awaited_once_with(update, context)
+
     async def test_unknown_menu_text_is_noop(self, update_context):
         update, context = update_context
         update.message.text = "Neprepoznat tekst"
@@ -462,6 +469,27 @@ class TestOwnerMenuLayout:
         for key in ("termini", "usluge", "izvestaji", "podesavanja"):
             assert key in MENU_LABELS["sr"], key
             assert key in MENU_LABELS["en"], key
+
+
+class TestEmployeeMenuLayout:
+    def test_employee_menu_layout_is_2x2(self):
+        from src.commands.spec_data import MENU_LABELS, MENU_LAYOUT
+
+        assert MENU_LAYOUT["employee"] == [
+            ["my_schedule", "my_appts"],
+            ["my_services", "my_profile"],
+        ]
+        assert "my_profile" in MENU_LABELS["sr"]
+        assert "my_profile" in MENU_LABELS["en"]
+
+    async def test_show_employee_profile_stub_replies_soon(self):
+        from src.bot.child import show_employee_profile
+
+        update = MagicMock()
+        update.message.reply_text = AsyncMock()
+        context = MagicMock()
+        await show_employee_profile(update, context)
+        update.message.reply_text.assert_awaited_once_with("Uskoro dostupno.")
 
 
 class TestOwnerSubmenuHelpers:

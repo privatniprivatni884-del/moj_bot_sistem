@@ -392,3 +392,5 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_employee_schedule(update, context)
     elif action == "my_services":
         await _child.show_employee_services(update, context)
+    elif action == "my_profile":
+        await _child.show_employee_profile(update, context)

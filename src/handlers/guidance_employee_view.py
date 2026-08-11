@@ -130,6 +130,10 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
     await update.message.reply_text("\n".join(lines))
 
 
+async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text("Uskoro dostupno.")
+
+
 async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     def _reply(text: str) -> Coroutine[Any, Any, Message | None]:
         if update.callback_query:
