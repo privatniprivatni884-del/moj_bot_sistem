@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from src.handlers.guidance_employee_view import show_employee_profile
+from src.handlers.guidance_employee_view import show_employee_profile, show_employee_schedule
 
 
 def _worker(is_owner: bool = False, name: str = "Ana", eid: int = 5) -> MagicMock:
@@ -182,3 +182,24 @@ async def test_employee_profile_owner_uses_global_schedule():
 
     text = update.message.reply_text.call_args[0][0]
     assert "(koristi se globalni raspored)" in text
+
+
+async def test_employee_schedule_has_close_button():
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = []
+    session.execute = AsyncMock(return_value=result)
+    update = _make_update()
+    context = _make_context(session)
+    with patch(
+        "src.handlers.guidance_employee_view._resolve_worker_identity",
+        new=AsyncMock(return_value=_worker(is_owner=False)),
+    ):
+        await show_employee_schedule(update, context)
+
+    text = update.message.reply_text.call_args[0][0]
+    assert "globalni" in text
+    kwargs = update.message.reply_text.call_args[1]
+    buttons = _buttons(kwargs["reply_markup"])
+    assert ("❌ Zatvori", "sub:close") in buttons

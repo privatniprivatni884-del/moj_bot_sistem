@@ -88,7 +88,8 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
             entries = rows.scalars().all()
     if not entries:
         await update.message.reply_text(
-            f"Raspored za {worker.name}:\nNema definisanog rasporeda — koristi se globalni."
+            f"Raspored za {worker.name}:\nNema definisanog rasporeda — koristi se globalni.",
+            reply_markup=_close_markup(),
         )
         return
     lines = [f"Raspored za {worker.name}:"]
@@ -101,7 +102,7 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
         )
         es = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
         lines.append(f"  {day_name}: {s} — {es}")
-    await update.message.reply_text("\n".join(lines))
+    await update.message.reply_text("\n".join(lines), reply_markup=_close_markup())
 
 
 async def show_employee_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -132,7 +133,9 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
         )
         apts = result.scalars().all()
     if not apts:
-        await update.message.reply_text("Nemate predstojećih termina.")
+        await update.message.reply_text(
+            "Nemate predstojećih termina.", reply_markup=_close_markup()
+        )
         return
     lines = ["📅 Vaši termini:", ""]
     for a in apts:
@@ -140,7 +143,7 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
             f"• {a.appointment_date.strftime('%d.%m.%Y')} "
             f"{a.start_time.strftime('%H:%M')} — {a.client_name}"
         )
-    await update.message.reply_text("\n".join(lines))
+    await update.message.reply_text("\n".join(lines), reply_markup=_close_markup())
 
 
 async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -199,10 +202,10 @@ async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    def _reply(text: str) -> Coroutine[Any, Any, Message | None]:
+    def _reply(text: str, reply_markup=None) -> Coroutine[Any, Any, Message | None]:
         if update.callback_query:
-            return update.callback_query.edit_message_text(text)
-        return update.message.reply_text(text)
+            return update.callback_query.edit_message_text(text, reply_markup=reply_markup)
+        return update.message.reply_text(text, reply_markup=reply_markup)
 
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -230,10 +233,11 @@ async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_T
         services = result.scalars().all()
     if not services:
         await _reply(
-            f"Vaše usluge:\n{emp_name} — trenutno nemate definisane usluge."
+            f"Vaše usluge:\n{emp_name} — trenutno nemate definisane usluge.",
+            reply_markup=_close_markup(),
         )
         return
     lines = [f"Vaše usluge ({emp_name}):"]
     for s in services:
         lines.append(f"  • {s.name} — {s.duration_minutes}min")
-    await _reply("\n".join(lines))
+    await _reply("\n".join(lines), reply_markup=_close_markup())

@@ -795,7 +795,9 @@ class TestShowEmployeeAppointments:
         context = MagicMock()
         context.bot_data = {"_sessionmaker": sm}
         await show_employee_appointments(update, context)
-        update.message.reply_text.assert_awaited_once_with("Nemate predstojećih termina.")
+        kwargs = update.message.reply_text.call_args[1]
+        assert update.message.reply_text.call_args[0][0] == "Nemate predstojećih termina."
+        assert "sub:close" in str(kwargs["reply_markup"])
 
     async def test_with_appointments(self, update):
         from src.handlers.guidance import show_employee_appointments
@@ -837,7 +839,7 @@ class TestShowEmployeeServices:
         context = MagicMock()
         context.bot_data = {"_sessionmaker": None}
         await show_employee_services(update, context)
-        update.message.reply_text.assert_awaited_once_with("Baza nije dostupna.")
+        update.message.reply_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=None)
 
     async def test_not_employee(self, update):
         from src.handlers.guidance import show_employee_services
@@ -851,7 +853,9 @@ class TestShowEmployeeServices:
         context = MagicMock()
         context.bot_data = {"_sessionmaker": sm}
         await show_employee_services(update, context)
-        update.message.reply_text.assert_awaited_once_with("Niste prepoznati kao zaposleni.")
+        update.message.reply_text.assert_awaited_once_with(
+            "Niste prepoznati kao zaposleni.", reply_markup=None
+        )
 
     async def test_no_services(self, update):
         from src.handlers.guidance import show_employee_services
