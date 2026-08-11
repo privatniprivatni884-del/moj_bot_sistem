@@ -636,6 +636,21 @@ class TestOwnerSubmenuCallback:
         text = query.edit_message_text.call_args[0][0]
         assert "Meni zatvoren" in text
 
+    async def test_sub_close_works_for_employee(self):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        q = MagicMock()
+        q.answer = AsyncMock()
+        q.edit_message_text = AsyncMock()
+        update = MagicMock()
+        update.callback_query = q
+        update.callback_query.data = "sub:close"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")):
+            await handle_owner_submenu_callback(update, context)
+        text = q.edit_message_text.call_args[0][0]
+        assert "Meni zatvoren" in text
+
     async def test_podesavanja_keyboard_has_close_button(self):
         from src.bot.child.owner_menus import _owner_podesavanja_keyboard
 

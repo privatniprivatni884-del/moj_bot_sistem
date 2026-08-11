@@ -248,14 +248,20 @@ async def _show_owner_section(update, context, section: str) -> None:
 
 async def handle_owner_submenu_callback(update, context):
     query = update.callback_query
-    if await resolve_role(update, context) != "owner":
-        await query.answer("Nedovoljne privilegije.")
-        return
-    await query.answer()
-    section = query.data.split(":", 1)[1]
-    if section == "close":
+    data = query.data
+    is_owner = await resolve_role(update, context) == "owner"
+
+    if data == "sub:close":
+        await query.answer()
         await query.edit_message_text("Meni zatvoren.")
         return
+
+    if not is_owner:
+        await query.answer("Nedovoljne privilegije.")
+        return
+
+    await query.answer()
+    section = data.split(":", 1)[1]
     if section.startswith("back"):
         origin = section.split(":", 1)[1] if ":" in section else "podesavanja"
         kb = _termini_keyboard() if origin == "termini" else _owner_podesavanja_keyboard()
@@ -263,10 +269,10 @@ async def handle_owner_submenu_callback(update, context):
         await query.edit_message_text(title, reply_markup=kb)
         return
     kb = _owner_command_keyboard(section)
-    title = _OWNER_SUBMENU_TITLE.get(section, section)
     if kb is None:
         await query.edit_message_text("Nema komandi u ovoj sekciji.")
         return
+    title = _OWNER_SUBMENU_TITLE.get(section, section)
     await query.edit_message_text(f"{title}:", reply_markup=kb)
 
 
