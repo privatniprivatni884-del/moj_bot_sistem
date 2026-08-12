@@ -149,6 +149,81 @@ class TestCheckAndSendReminders:
 
         bot.send_message.assert_not_awaited()
 
+    async def test_flushes_undelivered_owner_messages(self):
+        bot = AsyncMock()
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.scalars.return_value.all.return_value = []
+        sm = MagicMock(return_value=session)
+
+        app = _make_app(bot, sm)
+        app.bot_data["_owner_db_id"] = 42
+
+        with (
+            patch("src.services.reminders.now_aware", return_value=datetime.now(ZoneInfo("Europe/Belgrade"))),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+            patch(
+                "src.services.reminders.flush_undelivered",
+                new_callable=AsyncMock,
+            ) as mock_flush,
+        ):
+            await check_and_send_reminders(app)
+
+        mock_flush.assert_awaited_once_with(sm, 42, bot, _mock_cfg)
+
+    async def test_does_not_flush_without_owner_db_id(self):
+        bot = AsyncMock()
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.scalars.return_value.all.return_value = []
+        sm = MagicMock(return_value=session)
+
+        with (
+            patch("src.services.reminders.now_aware", return_value=datetime.now(ZoneInfo("Europe/Belgrade"))),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+            patch(
+                "src.services.reminders.flush_undelivered",
+                new_callable=AsyncMock,
+            ) as mock_flush,
+        ):
+            await check_and_send_reminders(_make_app(bot, sm))
+
+        mock_flush.assert_not_awaited()
+
+    async def test_flush_failure_does_not_break_reminders(self, make_apt):
+        future = date.today() + timedelta(days=1)
+        apt = make_apt(appointment_date=future, start_time=time(10, 0))
+
+        bot = AsyncMock()
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        session.execute.return_value = MagicMock()
+        session.execute.return_value.scalars.return_value.all.return_value = [apt]
+        sm = MagicMock(return_value=session)
+
+        app = _make_app(bot, sm)
+        app.bot_data["_owner_db_id"] = 42
+
+        fake_now = datetime.combine(
+            future, time(10, 0), tzinfo=ZoneInfo("Europe/Belgrade")
+        ) - timedelta(hours=23, minutes=55)
+        with (
+            patch("src.services.reminders.now_aware", return_value=fake_now),
+            patch("src.services.reminders.load_config", return_value=_mock_cfg),
+            patch(
+                "src.services.reminders.flush_undelivered",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("flush boom"),
+            ),
+        ):
+            await check_and_send_reminders(app)
+
+        bot.send_message.assert_awaited_once()
+        text = bot.send_message.await_args[1]["text"]
+        assert "Podsetnik" in text
+
     async def test_handles_send_failure_gracefully(self, make_apt):
         today = date.today()
         apt = make_apt(appointment_date=today, start_time=time(10, 0))
