@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 import pytest_asyncio
 import toml
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -147,7 +148,7 @@ class TestCreateBot:
                 config_dir=config_dir,
             )
         assert result["success"] is False
-        assert result["error"] == "invalid bot_id"
+        assert result["error"] == "neispravan bot_id"
         assert result["code"] == 400
         mock_sm.assert_not_called()
         assert not (config_dir / "../../etc/passwd.toml").exists()
@@ -209,6 +210,12 @@ class TestPublishProfile:
         assert first["services_created"] == 3
         assert second["services_created"] == 0
 
+    async def test_rejects_invalid_bot_id(self):
+        result = await publish_profile("../../etc", 1, "frizer", db_cfg=_DUMMY_CFG)
+        assert result["success"] is False
+        assert result["error"] == "neispravan bot_id"
+        assert result["code"] == 400
+
 
 class TestGetProfile:
     async def test_returns_profile(self, child_cm):
@@ -224,3 +231,7 @@ class TestGetProfile:
         assert profile["owner"]["telegram_id"] == 111
         assert len(profile["services"]) == 3
         assert profile["employees"] == ["Marko"]
+
+    async def test_rejects_invalid_bot_id(self):
+        with pytest.raises(RuntimeError, match="neispravan bot_id"):
+            await get_profile("../../etc", db_cfg=_DUMMY_CFG)

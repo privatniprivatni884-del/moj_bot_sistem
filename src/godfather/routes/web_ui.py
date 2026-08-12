@@ -144,16 +144,19 @@ async def create_bot_submit(request: web.Request) -> web.Response:
     bot_id = (form.get("bot_id") or "").strip()
     if not bot_id:
         bot_id = generate_bot_id(form.get("template", ""))
-    result = await create_bot(
-        bot_id,
-        form.get("token", ""),
-        owner_id,
-        form.get("template", ""),
-        form.get("hosting", "client"),
-        db_cfg=request.app["db_cfg"],
-    )
+    try:
+        result = await create_bot(
+            bot_id,
+            form.get("token", ""),
+            owner_id,
+            form.get("template", ""),
+            form.get("hosting", "client"),
+            db_cfg=request.app["db_cfg"],
+        )
+    except Exception as e:
+        raise web.HTTPBadRequest(text=f"Greška pri kreiranju bota: {e}")
     if result.get("success"):
-        raise web.HTTPFound("/create-bot")
+        raise web.HTTPFound(f"/profile?bot_id={result.get('bot_id') or bot_id}")
     raise web.HTTPBadRequest(text=result.get("error", "Nepoznata greška"))
 
 

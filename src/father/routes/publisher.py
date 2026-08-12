@@ -45,7 +45,14 @@ async def publish_profile_route(request: web.Request) -> web.Response:
         return web.json_response({"error": "missing required fields"}, status=400)
     from src.services.bot_publisher import publish_profile
 
-    result = await publish_profile(bot_id, owner_id, template, employees)
+    try:
+        result = await publish_profile(bot_id, owner_id, template, employees)
+    except FileNotFoundError:
+        return web.json_response({"error": "template nije pronađen"}, status=404)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
+    if result.get("code") == 400:
+        return web.json_response(result, status=400)
     return web.json_response(result)
 
 
@@ -57,5 +64,8 @@ async def profile_route(request: web.Request) -> web.Response:
         return web.json_response({"error": "bot_id required"}, status=400)
     from src.services.bot_publisher import get_profile
 
-    result = await get_profile(bot_id)
+    try:
+        result = await get_profile(bot_id)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=400)
     return web.json_response(result)

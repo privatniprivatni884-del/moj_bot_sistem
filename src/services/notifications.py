@@ -26,9 +26,7 @@ async def flush_undelivered(sm, owner_id: int, bot, cfg) -> int:
         pending = result.scalars().all()
         if not pending:
             return 0
-        # Anti-duplikat: markiraj delivered_at PRE slanja, da konkurentan flush
-        # ne pokupi iste poruke. Ako slanje padne, ostaju označene (pošalju se
-        # samo jednom; sledeći pokušaj se ne ponavlja).
+        # Anti-duplikat: markiraj pre slanja; na grešku razmarkiraj za retry.
         for n in pending:
             n.delivered_at = _now()
         await session.commit()
@@ -41,6 +39,9 @@ async def flush_undelivered(sm, owner_id: int, bot, cfg) -> int:
                 await bot.send_message(chat_id=cfg.bot.owner_id, text=n.text)
             return len(pending)
         except Exception:
+            for n in pending:
+                n.delivered_at = None
+            await session.commit()
             return 0
 
 

@@ -55,7 +55,7 @@ async def create_bot(
     config_dir: Path = Path("config"),
 ) -> dict:
     if not is_valid_bot_id(bot_id):
-        return {"success": False, "error": "invalid bot_id", "code": 400}
+        return {"success": False, "error": "neispravan bot_id", "code": 400}
     db_cfg = db_cfg or _load_father_db_cfg()
     config_path = config_dir / f"{bot_id}.toml"
     if config_path.exists():
@@ -151,6 +151,8 @@ async def publish_profile(
     employees: list | None = None,
     db_cfg: DatabaseConfig | None = None,
 ) -> dict:
+    if not is_valid_bot_id(bot_id):
+        return {"success": False, "error": "neispravan bot_id", "code": 400}
     db_cfg = db_cfg or _load_father_db_cfg()
     template_data = load_template(template)
     cfg = _build_config(owner_telegram_id, template, template_data)
@@ -180,6 +182,8 @@ async def publish_profile(
 
 
 async def get_profile(bot_id: str, db_cfg: DatabaseConfig | None = None) -> dict:
+    if not is_valid_bot_id(bot_id):
+        raise RuntimeError("neispravan bot_id")
     db_cfg = db_cfg or _load_father_db_cfg()
     async with child_session(db_cfg, bot_id) as session:
         owner = (await session.execute(select(Owner).limit(1))).scalar_one_or_none()

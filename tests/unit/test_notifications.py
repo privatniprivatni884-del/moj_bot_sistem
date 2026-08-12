@@ -53,7 +53,7 @@ class TestOwnerNotification:
         assert first.kwargs["chat_id"] == 12345
         assert "propustili ste 2" in first.kwargs["text"]
 
-    async def test_flush_send_failure_marks_delivered_and_returns_zero(self):
+    async def test_flush_send_failure_unmarks_delivered_and_returns_zero(self):
         n1 = MagicMock()
         session = AsyncMock()
         session.__aenter__.return_value = session
@@ -69,5 +69,5 @@ class TestOwnerNotification:
         sent = await flush_undelivered(sm, 1, bot, cfg)
 
         assert sent == 0
-        assert n1.delivered_at is not None
-        session.commit.assert_awaited_once()
+        assert n1.delivered_at is None
+        assert session.commit.await_count == 2

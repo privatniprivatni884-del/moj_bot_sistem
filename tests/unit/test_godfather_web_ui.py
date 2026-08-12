@@ -181,7 +181,7 @@ class TestCreateBotSubmit:
                 allow_redirects=False,
             )
         assert resp.status == 302
-        assert resp.headers.get("Location") == "/create-bot"
+        assert resp.headers.get("Location") == "/profile?bot_id=frizer-abc"
         mock_create.assert_awaited_once()
 
     async def test_submit_generates_bot_id_when_empty(self, aiohttp_client, app_with_jinja):
@@ -209,6 +209,7 @@ class TestCreateBotSubmit:
                 allow_redirects=False,
             )
         assert resp.status == 302
+        assert resp.headers.get("Location") == "/profile?bot_id=gen-123"
         mock_gen.assert_called_once()
         mock_create.assert_awaited_once()
         bot_id_arg = mock_create.await_args.args[0]
@@ -240,6 +241,33 @@ class TestCreateBotSubmit:
             )
         assert resp.status == 400
         assert "bot_id već postoji" in await resp.text()
+
+    async def test_submit_returns_400_when_create_raises(self, aiohttp_client, app_with_jinja):
+        from src.godfather.routes.web_ui import routes as ui_routes
+
+        app_with_jinja["db_cfg"] = MagicMock()
+        app_with_jinja.add_routes(ui_routes)
+        client = await aiohttp_client(app_with_jinja)
+        cookies = await _login_cookies(client)
+
+        with patch(
+            "src.services.bot_publisher.create_bot",
+            AsyncMock(side_effect=RuntimeError("template nije pronadjen")),
+        ):
+            resp = await client.post(
+                "/create-bot",
+                data={
+                    "bot_id": "",
+                    "token": "tok",
+                    "owner_telegram_id": "42",
+                    "template": "los-template",
+                    "hosting": "client",
+                },
+                cookies=cookies,
+                allow_redirects=False,
+            )
+        assert resp.status == 400
+        assert "Greška pri kreiranju bota" in await resp.text()
 
 
 class TestPublishProfilePage:
@@ -345,7 +373,7 @@ class TestPublishProfileSubmit:
 
         with patch(
             "src.services.bot_publisher.publish_profile",
-            AsyncMock(return_value={"success": False, "error": "invalid bot_id", "code": 400}),
+            AsyncMock(return_value={"success": False, "error": "neispravan bot_id", "code": 400}),
         ):
             resp = await client.post(
                 "/publish-profile",
@@ -358,7 +386,7 @@ class TestPublishProfileSubmit:
                 allow_redirects=False,
             )
         assert resp.status == 400
-        assert "invalid bot_id" in await resp.text()
+        assert "neispravan bot_id" in await resp.text()
 
     async def test_submit_returns_400_when_publish_raises(self, aiohttp_client, app_with_jinja):
         from src.godfather.routes.web_ui import routes as ui_routes

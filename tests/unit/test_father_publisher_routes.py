@@ -75,7 +75,7 @@ class TestCreateBotRoute:
             patch(
                 "src.services.bot_publisher.create_bot",
                 new=AsyncMock(
-                    return_value={"success": False, "error": "invalid bot_id", "code": 400}
+                    return_value={"success": False, "error": "neispravan bot_id", "code": 400}
                 ),
             ),
         ):
@@ -175,6 +175,74 @@ class TestPublishProfileRoute:
             )
         assert resp.status == 400
 
+    async def test_missing_template_404(self, aiohttp_client, publisher_app):
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch(
+                "src.services.bot_publisher.publish_profile",
+                new=AsyncMock(side_effect=FileNotFoundError("Template 'x' not found")),
+            ),
+        ):
+            client = await aiohttp_client(publisher_app)
+            resp = await client.post(
+                "/api/publish-profile",
+                json={
+                    "bot_id": "new-bot",
+                    "owner_telegram_id": 42,
+                    "template": "x",
+                },
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 404
+        data = await resp.json()
+        assert "template" in data["error"]
+
+    async def test_service_error_400(self, aiohttp_client, publisher_app):
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch(
+                "src.services.bot_publisher.publish_profile",
+                new=AsyncMock(side_effect=RuntimeError("neispravan bot_id")),
+            ),
+        ):
+            client = await aiohttp_client(publisher_app)
+            resp = await client.post(
+                "/api/publish-profile",
+                json={
+                    "bot_id": "los-bot",
+                    "owner_telegram_id": 42,
+                    "template": "frizer",
+                },
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 400
+        data = await resp.json()
+        assert data["error"] == "neispravan bot_id"
+
+    async def test_invalid_bot_id_400(self, aiohttp_client, publisher_app):
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch(
+                "src.services.bot_publisher.publish_profile",
+                new=AsyncMock(
+                    return_value={"success": False, "error": "neispravan bot_id", "code": 400}
+                ),
+            ),
+        ):
+            client = await aiohttp_client(publisher_app)
+            resp = await client.post(
+                "/api/publish-profile",
+                json={
+                    "bot_id": "los-bot",
+                    "owner_telegram_id": 42,
+                    "template": "frizer",
+                },
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 400
+        data = await resp.json()
+        assert data["error"] == "neispravan bot_id"
+
 
 class TestProfileRoute:
     async def test_requires_auth(self, aiohttp_client, publisher_app):
@@ -215,3 +283,20 @@ class TestProfileRoute:
                 headers={"X-API-Key": "test-key"},
             )
         assert resp.status == 400
+
+    async def test_profile_service_error_400(self, aiohttp_client, publisher_app):
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch(
+                "src.services.bot_publisher.get_profile",
+                new=AsyncMock(side_effect=RuntimeError("neispravan bot_id")),
+            ),
+        ):
+            client = await aiohttp_client(publisher_app)
+            resp = await client.get(
+                "/api/profile?bot_id=los-bot",
+                headers={"X-API-Key": "test-key"},
+            )
+        assert resp.status == 400
+        data = await resp.json()
+        assert data["error"] == "neispravan bot_id"
