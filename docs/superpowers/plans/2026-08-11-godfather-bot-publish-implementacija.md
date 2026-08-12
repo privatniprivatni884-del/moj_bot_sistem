@@ -17,6 +17,10 @@
 - Template propagacija: upsert (Service po nazivu, Owner po telegram_id, Employee po telegram_id) — NE duplirati zapise.
 - Radnici hibrid: ako `employees` lista nije data → koristi postojeće Employee zapise.
 - Catch-up: Telegram delivery (primarno, bez izmena) + `owner_notifications` tabela (safety net samo kad send vlasniku padne).
+- **Rollback na grešku:** `publish_profile`/`create_bot` moraju biti u transakciji — ako bilo koji korak padne, rollback (nema polovično propagiranog stanja u child šemi).
+- **Idempotencija `create_bot`:** ako `bot_id` već postoji u config-u ili BotRegistry → vrati 409 "bot_id već postoji", NE dupliraj.
+- **Catch-up anti-duplikat:** `flush_undelivered` ne sme da pošalje isti sažetak/poruke 2× (markiraj `delivered_at` pre slanja ili koristi SELECT ... FOR UPDATE / transakcioni lock).
+- **E2E test propagacije:** postoji integracioni test koji pokreće `publish_profile` na stvarnoj/izolovanoj child šemi (ne samo mock) i verifikuje da su Service/Owner/Employee upisani.
 - Kućna pravila: bez komentara; `src/*.py` ≤ 400 linija; coverage ≥ 90%; ceo suite `python -m pytest -q` zelen; `ruff check src/ tests/` čist; korisnički vidljive poruke srpski; commit-i nepotpisani.
 
 ---
@@ -110,6 +114,12 @@ async def flush_undelivered(sm, owner_id: int, bot, cfg) -> int:
         pending = result.scalars().all()
         if not pending:
             return 0
+        # Anti-duplikat: markiraj delivered_at PRE slanja, da konkurentan flush
+        # ne pokupi iste poruke. Ako slanje padne, ostaju označene (pošalju se
+        # samo jednom; sledeći pokušaj se ne ponavlja).
+        for n in pending:
+            n.delivered_at = _now()
+        await session.commit()
         try:
             await bot.send_message(
                 chat_id=cfg.bot.owner_id,
@@ -117,8 +127,6 @@ async def flush_undelivered(sm, owner_id: int, bot, cfg) -> int:
             )
             for n in pending:
                 await bot.send_message(chat_id=cfg.bot.owner_id, text=n.text)
-                n.delivered_at = _now()
-            await session.commit()
             return len(pending)
         except Exception:
             return 0
@@ -304,9 +312,25 @@ Napomena: ovo je skelet — kompletiraj uz pravilan `_child_session` import i st
 
 Vraća Owner, Employee (is_active), Service iz child šeme (kroz `_child_session`).
 
+- [ ] **Step 4b: Rollback + idempotencija**
+
+`publish_profile` i `create_bot` moraju koristiti `async with sm() as session:` sa transaction semantikom (SQLAlchemy async session auto-rollback pri izuzetku na `__aexit__`). Ako bilo koji upsert padne → cela transakcija se rollback-uje, nema polovičnog stanja.
+
+`create_bot`: pre kreiranja config-a proveri da `bot_id` nije već u `BotRegistry` (father šema) ni u `config/{bot_id}.toml`. Ako postoji → vrati `{"success": False, "error": "bot_id već postoji", "code": 409}`. Testiraj: drugi poziv sa istim bot_id → 409, bez duplikata config-a.
+
+- [ ] **Step 4c: E2E test propagacije**
+
+Napiši integracioni test (u `tests/integration/test_publisher_e2e.py`) koji:
+1. Kreira izolovanu child šemu (npr. `test_publisher_<random>` u testnoj bazi ili SQLite sa search_path).
+2. Pozove `publish_profile(bot_id, owner_id, template, employees)` sa malim template-om (npr. "frizer" ili test fixture).
+3. Verifikuje kroz direktan DB upit da su Service (po nazivu iz template-a), Owner (po telegram_id), Employee (iz liste) stvarno upisani.
+4. Verifikuje rollback: mock da Employee upsert baci exception → proveri da Service/Owner nisu ostali (rollback).
+
+(Napomena: ako izolovana šema nije praktična u testu, koristi SQLite bazu sa `create_all` na test modelima — cilj je da se propagacija stvarno izvrši, ne samo mock.)
+
 - [ ] **Step 5: Run tests to verify it passes**
 
-Run: `python -m pytest tests/unit/test_bot_publisher.py -v`
+Run: `python -m pytest tests/unit/test_bot_publisher.py tests/integration/test_publisher_e2e.py -v`
 Expected: PASS.
 
 - [ ] **Step 6: Full suite + ruff**
@@ -371,6 +395,8 @@ async def create_bot_route(request: web.Request) -> web.Response:
     from src.services.bot_publisher import create_bot
 
     result = await create_bot(bot_id, token, owner_id, template, hosting)
+    if result.get("code") == 409:
+        return web.json_response(result, status=409)
     return web.json_response(result)
 
 
