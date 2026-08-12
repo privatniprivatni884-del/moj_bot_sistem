@@ -8,6 +8,7 @@ from sqlalchemy import select
 from scripts.create_bot import create_config, generate_bot_id
 from src.config import Config, DatabaseConfig
 from src.database import child_session, get_sessionmaker
+from src.father.validation import is_valid_bot_id
 from src.models.child import Employee, Owner, Service
 from src.models.father import FATHER_SCHEMA, BotRegistry
 from src.profile_loader import apply_template_to_config
@@ -53,6 +54,8 @@ async def create_bot(
     db_cfg: DatabaseConfig | None = None,
     config_dir: Path = Path("config"),
 ) -> dict:
+    if not is_valid_bot_id(bot_id):
+        return {"success": False, "error": "invalid bot_id", "code": 400}
     db_cfg = db_cfg or _load_father_db_cfg()
     config_path = config_dir / f"{bot_id}.toml"
     if config_path.exists():

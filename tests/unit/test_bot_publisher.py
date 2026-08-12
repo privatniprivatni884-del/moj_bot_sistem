@@ -132,6 +132,27 @@ class TestCreateBot:
         assert result["code"] == 409
         mock_sm.assert_not_called()
 
+    async def test_rejects_invalid_bot_id_without_writing_config(self, tmp_path: Path):
+        _set_key()
+        config_dir = tmp_path / "config"
+        config_dir.mkdir(parents=True)
+        with patch("src.services.bot_publisher.get_sessionmaker") as mock_sm:
+            result = await create_bot(
+                "../../etc/passwd",
+                "tok",
+                1,
+                "frizer",
+                "client",
+                db_cfg=_DUMMY_CFG,
+                config_dir=config_dir,
+            )
+        assert result["success"] is False
+        assert result["error"] == "invalid bot_id"
+        assert result["code"] == 400
+        mock_sm.assert_not_called()
+        assert not (config_dir / "../../etc/passwd.toml").exists()
+        assert not list(config_dir.glob("*.toml"))
+
     async def test_creates_config_and_registers(self, tmp_path: Path):
         _set_key()
         session, sm = self._father_session(existing=None)
