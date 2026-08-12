@@ -11,6 +11,7 @@ from sqlalchemy.orm import joinedload
 
 from src.config import load_config
 from src.models.child import Appointment
+from src.services.notifications import flush_undelivered
 from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
@@ -37,6 +38,12 @@ async def check_and_send_reminders(app: Application) -> None:
         return
 
     cfg = load_config(app.bot_data.get("_bot_id", "config"))
+    owner_db_id = app.bot_data.get("_owner_db_id")
+    if owner_db_id is not None:
+        try:
+            await flush_undelivered(sm, owner_db_id, app.bot, cfg)
+        except Exception:
+            logger.exception("Failed to flush undelivered owner messages")
     tz = ZoneInfo(cfg.bot.timezone)
     now = now_aware(cfg.bot.timezone)
     async with sm() as session:

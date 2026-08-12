@@ -205,6 +205,7 @@ class TestLocationPicker:
         session.execute = AsyncMock(side_effect=_execute)
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.bot.send_message = AsyncMock()
         mock_context.bot.send_document = AsyncMock()
         with (
             patch("src.handlers.booking._generate_ics", return_value=""),

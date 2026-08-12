@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Uvedi profil - Godfather{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1.5rem;">Uvedi profil bota</h1>
+<div class="card">
+    <form method="post" action="/publish-profile">
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Bot ID</label>
+            <input type="text" name="bot_id" required
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Template</label>
+            <select name="template" required
+                    style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+                {% for t in templates %}
+                <option value="{{ t.name }}">{{ t.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">
+                Owner Telegram ID
+            </label>
+            <input type="number" name="owner_telegram_id" required
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        </div>
+
+        <h2 style="margin:1.5rem 0 0.5rem;font-size:1rem;color:#4a5568;">Radnici</h2>
+        <div id="employees" style="margin-bottom:0.75rem;">
+            <div class="employee-row" style="display:flex;gap:0.75rem;margin-bottom:0.5rem;">
+                <input type="number" name="telegram_id" placeholder="Telegram ID"
+                       style="flex:1;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+                <input type="text" name="employee_name" placeholder="Ime i prezime"
+                       style="flex:2;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+                <button type="button" class="btn btn-danger remove-row">Ukloni</button>
+            </div>
+        </div>
+        <button type="button" id="add-employee" class="btn btn-primary" style="margin-bottom:1.5rem;">
+            Dodaj radnika
+        </button>
+
+        <div>
+            <button type="submit" class="btn btn-success">Uvedi profil</button>
+        </div>
+    </form>
+</div>
+
+<script>
+document.getElementById('add-employee').addEventListener('click', function () {
+    const wrap = document.getElementById('employees');
+    const row = document.createElement('div');
+    row.className = 'employee-row';
+    row.style.cssText = 'display:flex;gap:0.75rem;margin-bottom:0.5rem;';
+    row.innerHTML = `
+        <input type="number" name="telegram_id" placeholder="Telegram ID"
+               style="flex:1;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        <input type="text" name="employee_name" placeholder="Ime i prezime"
+               style="flex:2;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        <button type="button" class="btn btn-danger remove-row">Ukloni</button>`;
+    wrap.appendChild(row);
+});
+
+document.getElementById('employees').addEventListener('click', function (e) {
+    if (e.target.classList.contains('remove-row')) {
+        e.target.closest('.employee-row').remove();
+    }
+});
+</script>
+{% endblock %}

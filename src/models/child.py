@@ -326,3 +326,12 @@ class PendingEvent(Base, IdentifiedMixin, TimestampMixin):
     sent: Mapped[bool] = mapped_column(Boolean, default=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class OwnerNotification(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "owner_notifications"
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

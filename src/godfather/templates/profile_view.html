@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Profil - Godfather{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1.5rem;">Pregled profila</h1>
+<div class="card">
+    <form method="get" action="/profile" style="display:flex;gap:0.75rem;align-items:flex-end;">
+        <div style="flex:1;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Bot ID</label>
+            <input type="text" name="bot_id" value="{{ bot_id }}"
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        </div>
+        <button type="submit" class="btn btn-primary">Prikazi</button>
+    </form>
+</div>
+
+{% if error %}
+<div style="background:#fed7d7;color:#9b2c2c;padding:0.75rem 1rem;border-radius:6px;margin-bottom:1rem;">
+    {{ error }}
+</div>
+{% endif %}
+
+{% if profile %}
+<div class="card">
+    <h2>Vlasnik (Owner)</h2>
+    {% if profile.owner %}
+    <p>Telegram ID: {{ profile.owner.telegram_id }}</p>
+    <p>Ime: {{ profile.owner.name }}</p>
+    {% else %}
+    <p style="color:#718096;">Nema vlasnika.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Radnici</h2>
+    {% if profile.employees %}
+    <ul style="padding-left:1.25rem;">
+        {% for e in profile.employees %}
+        <li>{{ e }}</li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p style="color:#718096;">Nema radnika.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Servisi</h2>
+    {% if profile.services %}
+    <table>
+        <tr><th>Naziv</th><th>Trajanje (min)</th><th>Cena</th></tr>
+        {% for s in profile.services %}
+        <tr>
+            <td>{{ s.name }}</td>
+            <td>{{ s.duration_minutes }}</td>
+            <td>{{ s.price }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+    {% else %}
+    <p style="color:#718096;">Nema servisa.</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

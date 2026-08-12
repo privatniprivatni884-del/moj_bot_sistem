@@ -9,11 +9,35 @@ from telegram.ext import (
 )
 
 from src.godfather.telegram.confirm import (
+    ASK_CREATE_BOT_ID,
+    ASK_CREATE_HOSTING,
+    ASK_CREATE_OWNER,
+    ASK_CREATE_TEMPLATE,
+    ASK_CREATE_TOKEN,
+    ASK_PUBLISH_BOT_ID,
+    ASK_PUBLISH_EMPLOYEES,
+    ASK_PUBLISH_OWNER,
+    ASK_PUBLISH_TEMPLATE,
+    CONFIRM_CREATE,
     CONFIRM_PROPAGATE,
+    CONFIRM_PUBLISH,
     CONFIRM_TOGGLE,
     cmd_cancel,
+    cmd_kreiraj_bot_bot_id,
+    cmd_kreiraj_bot_confirm,
+    cmd_kreiraj_bot_hosting,
+    cmd_kreiraj_bot_owner,
+    cmd_kreiraj_bot_start,
+    cmd_kreiraj_bot_template,
+    cmd_kreiraj_bot_token,
     cmd_propagiraj_confirm,
     cmd_propagiraj_start,
+    cmd_publikuj_profil_bot_id,
+    cmd_publikuj_profil_confirm,
+    cmd_publikuj_profil_employees,
+    cmd_publikuj_profil_owner,
+    cmd_publikuj_profil_start,
+    cmd_publikuj_profil_template,
     cmd_toggle_father_confirm,
     cmd_toggle_father_start,
 )
@@ -47,6 +71,57 @@ def register_handlers(application) -> None:
                 CONFIRM_PROPAGATE: [
                     MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_propagiraj_confirm)
                 ]
+            },
+            fallbacks=[CommandHandler(registry.names("cancel"), cmd_cancel)],
+        )
+    )
+    application.add_handler(
+        ConversationHandler(
+            entry_points=[CommandHandler(registry.names("create_bot"), cmd_kreiraj_bot_start)],
+            states={
+                ASK_CREATE_TEMPLATE: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_kreiraj_bot_template)
+                ],
+                ASK_CREATE_BOT_ID: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_kreiraj_bot_bot_id)
+                ],
+                ASK_CREATE_OWNER: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_kreiraj_bot_owner)
+                ],
+                ASK_CREATE_TOKEN: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_kreiraj_bot_token)
+                ],
+                ASK_CREATE_HOSTING: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_kreiraj_bot_hosting)
+                ],
+                CONFIRM_CREATE: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_kreiraj_bot_confirm)
+                ],
+            },
+            fallbacks=[CommandHandler(registry.names("cancel"), cmd_cancel)],
+        )
+    )
+    application.add_handler(
+        ConversationHandler(
+            entry_points=[
+                CommandHandler(registry.names("publish_profile"), cmd_publikuj_profil_start)
+            ],
+            states={
+                ASK_PUBLISH_BOT_ID: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_publikuj_profil_bot_id)
+                ],
+                ASK_PUBLISH_TEMPLATE: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_publikuj_profil_template)
+                ],
+                ASK_PUBLISH_OWNER: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_publikuj_profil_owner)
+                ],
+                ASK_PUBLISH_EMPLOYEES: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_publikuj_profil_employees)
+                ],
+                CONFIRM_PUBLISH: [
+                    MessageHandler(filters.TEXT & ~filters.COMMAND, cmd_publikuj_profil_confirm)
+                ],
             },
             fallbacks=[CommandHandler(registry.names("cancel"), cmd_cancel)],
         )

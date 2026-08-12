@@ -189,6 +189,9 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | **`/upozorenje`** = `/alert` | — | Lista "tihih" father-a (nisu poslali izveštaj 24h) |
 | **`/promeni_rezim`** = `/toggle_father` | `<id>` | Uključi/isključi father (traži potvrdu) |
 | **`/propagiraj`** = `/propagate` | `<template>` | Propagira šablon na sve botove (traži potvrdu) |
+| **`/kreiraj_bot`** = `/create_bot` | wizard | Kreira child bot (template → bot_id → owner → token → hosting, traži potvrdu) |
+| **`/publikuj_profil`** = `/publish_profile` | wizard | Publikuje profil bota (bot_id → template → owner → radnici, traži potvrdu) |
+| `/profil` = `/profile` | `<bot_id>` | Pregled profila bota (vlasnik, radnici, usluge) |
 | `/otkazi` = `/cancel` | — | Prekida interaktivni tok |
 
 ---

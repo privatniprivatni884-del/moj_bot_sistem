@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Kreiraj bot - Godfather{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1.5rem;">Kreiraj novog bota</h1>
+<div class="card">
+    <div style="background:#ebf8ff;color:#2b6cb0;padding:0.75rem 1rem;border-radius:6px;margin-bottom:1rem;font-size:0.9rem;">
+        Telegram bot token se dobija od @BotFather-a i ne moze se programski generisati.
+    </div>
+    <form method="post" action="/create-bot">
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Template</label>
+            <select name="template" required
+                    style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+                {% for t in templates %}
+                <option value="{{ t.name }}">{{ t.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">
+                Bot ID (opciono - ostavi prazno za automatski)
+            </label>
+            <input type="text" name="bot_id"
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">
+                Owner Telegram ID
+            </label>
+            <input type="number" name="owner_telegram_id" required
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">
+                Bot Token (od @BotFather)
+            </label>
+            <input type="password" name="token" required
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+        </div>
+        <div style="margin-bottom:1.5rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Hosting</label>
+            <select name="hosting"
+                    style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+                <option value="client">Client</option>
+                <option value="hosted">Hosted</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-success">Kreiraj bot</button>
+    </form>
+</div>
+{% endblock %}

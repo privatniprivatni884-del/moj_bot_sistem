@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from telegram import InputFile
 
 from src.services.currency import format_price
+from src.services.notifications import record_undelivered
 from src.services.registry_client import send_event_to_father
 from src.services.scheduler import Slot
 
@@ -114,6 +115,16 @@ async def _send_booking_notifications(
                 )
         except Exception as exc:
             logger.warning("Failed to notify %s: %s", tg, exc)
+            if tg == cfg.bot.owner_id:
+                try:
+                    await record_undelivered(
+                        context.bot_data.get("_sessionmaker"),
+                        context.bot_data.get("_owner_db_id"),
+                        context.bot_data.get("_bot_id", "config"),
+                        notif,
+                    )
+                except Exception as rec_exc:
+                    logger.warning("Failed to record undelivered owner message: %s", rec_exc)
 
     await send_event_to_father(
         context.bot_data.get("_bot_id", "config"),

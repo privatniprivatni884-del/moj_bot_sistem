@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from sqlalchemy import event
+from contextlib import asynccontextmanager
+
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -19,6 +21,8 @@ def _engine_key(cfg: DatabaseConfig) -> str:
 
 
 def _set_connect_search_path(dbapi_conn, engine: AsyncEngine, schema: str) -> None:
+    if engine.dialect.name == "sqlite":
+        return
     quoted = engine.dialect.identifier_preparer.quote_schema(schema)
     dbapi_conn.await_(dbapi_conn._connection.execute(f"SET search_path TO {quoted}"))
 
@@ -26,7 +30,10 @@ def _set_connect_search_path(dbapi_conn, engine: AsyncEngine, schema: str) -> No
 def get_engine(cfg: DatabaseConfig) -> AsyncEngine:
     key = _engine_key(cfg)
     if key not in _engines:
-        engine = create_async_engine(cfg.url, echo=False, pool_size=5, max_overflow=10)
+        engine_args = {}
+        if not cfg.url.startswith("sqlite"):
+            engine_args = {"pool_size": 5, "max_overflow": 10}
+        engine = create_async_engine(cfg.url, echo=False, **engine_args)
         engine_schema = cfg.db_schema
 
         @event.listens_for(engine.sync_engine, "connect")
@@ -49,6 +56,25 @@ async def get_session(cfg: DatabaseConfig) -> AsyncSession:
     sm = get_sessionmaker(cfg)
     async with sm() as session:
         yield session
+
+
+@asynccontextmanager
+async def child_session(db_cfg: DatabaseConfig, bot_id: str):
+    engine = get_engine(db_cfg)
+    sm = get_sessionmaker(db_cfg)
+    if engine.dialect.name == "sqlite":
+        async with sm() as session:
+            yield session
+        return
+    preparer = engine.dialect.identifier_preparer
+    quoted_schema = preparer.quote_schema(bot_id.replace("-", "_"))
+    quoted_father = preparer.quote_schema(db_cfg.db_schema)
+    async with sm() as session:
+        await session.execute(text(f"SET search_path TO {quoted_schema}"))
+        try:
+            yield session
+        finally:
+            await session.execute(text(f"SET search_path TO {quoted_father}"))
 
 
 async def init_schema(engine: AsyncEngine, schema: str) -> None:

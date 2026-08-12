@@ -1,7 +1,7 @@
 # Godfather: Kreiranje child bota + propagacija profila + nadoknada poruka — Dizajn dokument
 
 **Datum:** 2026-08-11
-**Status:** DIZAJN (nije implementirano)
+**Status:** REALIZOVANO
 
 **Povezani dokumenti:** [2026-07-27-father-godfather-data-forward-design.md](2026-07-27-father-godfather-data-forward-design.md), [2026-07-27-godfather-dashboard-design.md](2026-07-27-godfather-dashboard-design.md), [2026-08-09-owner-child-bot-dizajn.md](../plans/2026-08-09-owner-child-bot-dizajn.md).
 
@@ -149,3 +149,10 @@ Nove stranice/forme (reuse postojećih `templates/*.html` pattern):
 - Klijentski profili (ClientHistory).
 - Infrastruktura za hosting (server, deploy) — dizajn spreman, implementacija kasnije.
 - Web dashboard za upravljanje svim botovima (postoji delom u godfather dashboard).
+
+## Implementacione napomene
+
+Namerena odstupanja realizacije od ovog dizajna (svesne odluke, bez izmene koda):
+
+- **Status bota i hosting:** spec predviđa statuse `pending`/`hosted`/`client_hosted`; implementacija upisuje `status="active"`, a `hosting` se vraća u odgovoru ali se ne perzistira u `BotRegistry`. Infrastruktura za hosting je van opsega (van opsega iznad) — status i perzistencija hostinga se dorade u sledećem pod-projektu.
+- **EmployeeSchedule:** spec dozvoljava „ili ostavi globalni" (korak 5 publish-profile). Template-i ne nose raspored po radniku, pa se `EmployeeSchedule` ne upisuje — radnici koriste globalni raspored iz template-a preko `_sync_schedules`.
