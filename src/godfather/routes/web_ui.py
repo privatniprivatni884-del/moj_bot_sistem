@@ -154,7 +154,7 @@ async def create_bot_submit(request: web.Request) -> web.Response:
     )
     if result.get("success"):
         raise web.HTTPFound("/create-bot")
-    raise web.HTTPBadRequest(text=result.get("error", "Unknown error"))
+    raise web.HTTPBadRequest(text=result.get("error", "Nepoznata greška"))
 
 
 @require_web_session
@@ -173,7 +173,7 @@ async def publish_profile_submit(request: web.Request) -> web.Response:
         owner_id = int(form.get("owner_telegram_id", 0) or 0)
     except (ValueError, TypeError):
         owner_id = 0
-    bot_id = form.get("bot_id", "")
+    bot_id = (form.get("bot_id") or "").strip()
     employees: list[dict] = []
     tg_ids = form.getall("telegram_id", [])
     names = form.getall("employee_name", [])
@@ -186,13 +186,18 @@ async def publish_profile_submit(request: web.Request) -> web.Response:
         except (ValueError, TypeError):
             parsed_tg = None
         employees.append({"telegram_id": parsed_tg, "name": name})
-    await publish_profile(
-        bot_id,
-        owner_id,
-        form.get("template", ""),
-        employees,
-        db_cfg=request.app["db_cfg"],
-    )
+    try:
+        result = await publish_profile(
+            bot_id,
+            owner_id,
+            form.get("template", ""),
+            employees,
+            db_cfg=request.app["db_cfg"],
+        )
+    except Exception:
+        raise web.HTTPBadRequest(text="Greška pri publikovanju profila.")
+    if result.get("success") is False or result.get("code") in (400, 409):
+        raise web.HTTPBadRequest(text=result.get("error", "Greška pri publikovanju profila."))
     raise web.HTTPFound(f"/profile?bot_id={bot_id}")
 
 
@@ -207,7 +212,7 @@ async def profile_view(request: web.Request) -> dict:
     if bot_id:
         try:
             profile = await get_profile(bot_id, db_cfg=request.app["db_cfg"])
-        except Exception as e:  # noqa: BLE001 - prikazi gresku u formi
+        except Exception as e:
             error = f"Profil nije dostupan: {e}"
     return {"bot_id": bot_id, "profile": profile, "error": error}
 

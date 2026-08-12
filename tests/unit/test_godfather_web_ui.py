@@ -335,6 +335,56 @@ class TestPublishProfileSubmit:
         employees_arg = mock_publish.await_args.args[3]
         assert employees_arg == [{"telegram_id": 11, "name": "Ana"}]
 
+    async def test_submit_returns_400_on_service_error(self, aiohttp_client, app_with_jinja):
+        from src.godfather.routes.web_ui import routes as ui_routes
+
+        app_with_jinja["db_cfg"] = MagicMock()
+        app_with_jinja.add_routes(ui_routes)
+        client = await aiohttp_client(app_with_jinja)
+        cookies = await _login_cookies(client)
+
+        with patch(
+            "src.services.bot_publisher.publish_profile",
+            AsyncMock(return_value={"success": False, "error": "invalid bot_id", "code": 400}),
+        ):
+            resp = await client.post(
+                "/publish-profile",
+                data=[
+                    ("bot_id", "los-bot"),
+                    ("template", "frizer"),
+                    ("owner_telegram_id", "42"),
+                ],
+                cookies=cookies,
+                allow_redirects=False,
+            )
+        assert resp.status == 400
+        assert "invalid bot_id" in await resp.text()
+
+    async def test_submit_returns_400_when_publish_raises(self, aiohttp_client, app_with_jinja):
+        from src.godfather.routes.web_ui import routes as ui_routes
+
+        app_with_jinja["db_cfg"] = MagicMock()
+        app_with_jinja.add_routes(ui_routes)
+        client = await aiohttp_client(app_with_jinja)
+        cookies = await _login_cookies(client)
+
+        with patch(
+            "src.services.bot_publisher.publish_profile",
+            AsyncMock(side_effect=RuntimeError("schema ne postoji")),
+        ):
+            resp = await client.post(
+                "/publish-profile",
+                data=[
+                    ("bot_id", "los-bot"),
+                    ("template", "frizer"),
+                    ("owner_telegram_id", "42"),
+                ],
+                cookies=cookies,
+                allow_redirects=False,
+            )
+        assert resp.status == 400
+        assert "Greška pri publikovanju profila." in await resp.text()
+
 
 class TestProfileView:
     async def test_requires_auth(self, aiohttp_client):
