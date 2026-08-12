@@ -126,6 +126,93 @@ async def features_mark_all(request: web.Request) -> web.Response:
 
 
 @require_web_session
+@aiohttp_jinja2.template("create_bot.html")
+async def create_bot_page(request: web.Request) -> dict:
+    templates = await get_template_list()
+    return {"templates": templates}
+
+
+@require_web_session
+async def create_bot_submit(request: web.Request) -> web.Response:
+    form = await request.post()
+    from src.services.bot_publisher import create_bot, generate_bot_id
+
+    try:
+        owner_id = int(form.get("owner_telegram_id", 0) or 0)
+    except (ValueError, TypeError):
+        owner_id = 0
+    bot_id = (form.get("bot_id") or "").strip()
+    if not bot_id:
+        bot_id = generate_bot_id(form.get("template", ""))
+    result = await create_bot(
+        bot_id,
+        form.get("token", ""),
+        owner_id,
+        form.get("template", ""),
+        form.get("hosting", "client"),
+        db_cfg=request.app["db_cfg"],
+    )
+    if result.get("success"):
+        raise web.HTTPFound("/create-bot")
+    raise web.HTTPBadRequest(text=result.get("error", "Unknown error"))
+
+
+@require_web_session
+@aiohttp_jinja2.template("publish_profile.html")
+async def publish_profile_page(request: web.Request) -> dict:
+    templates = await get_template_list()
+    return {"templates": templates}
+
+
+@require_web_session
+async def publish_profile_submit(request: web.Request) -> web.Response:
+    form = await request.post()
+    from src.services.bot_publisher import publish_profile
+
+    try:
+        owner_id = int(form.get("owner_telegram_id", 0) or 0)
+    except (ValueError, TypeError):
+        owner_id = 0
+    bot_id = form.get("bot_id", "")
+    employees: list[dict] = []
+    tg_ids = form.getall("telegram_id", [])
+    names = form.getall("employee_name", [])
+    for tg_id, name in zip(tg_ids, names):
+        name = (name or "").strip()
+        if not name:
+            continue
+        try:
+            parsed_tg = int(tg_id) if (tg_id or "").strip() else None
+        except (ValueError, TypeError):
+            parsed_tg = None
+        employees.append({"telegram_id": parsed_tg, "name": name})
+    await publish_profile(
+        bot_id,
+        owner_id,
+        form.get("template", ""),
+        employees,
+        db_cfg=request.app["db_cfg"],
+    )
+    raise web.HTTPFound(f"/profile?bot_id={bot_id}")
+
+
+@require_web_session
+@aiohttp_jinja2.template("profile_view.html")
+async def profile_view(request: web.Request) -> dict:
+    from src.services.bot_publisher import get_profile
+
+    bot_id = request.query.get("bot_id", "")
+    profile = None
+    error = ""
+    if bot_id:
+        try:
+            profile = await get_profile(bot_id, db_cfg=request.app["db_cfg"])
+        except Exception as e:  # noqa: BLE001 - prikazi gresku u formi
+            error = f"Profil nije dostupan: {e}"
+    return {"bot_id": bot_id, "profile": profile, "error": error}
+
+
+@require_web_session
 async def feature_implement(request: web.Request) -> web.Response:
     try:
         feature_id = int(request.match_info["feature_id"])
@@ -153,4 +240,9 @@ routes = [
     web.get("/features", features_list),
     web.post("/features/mark-all", features_mark_all),
     web.post("/features/{feature_id}/implement", feature_implement),
+    web.get("/create-bot", create_bot_page),
+    web.post("/create-bot", create_bot_submit),
+    web.get("/publish-profile", publish_profile_page),
+    web.post("/publish-profile", publish_profile_submit),
+    web.get("/profile", profile_view),
 ]
