@@ -11,7 +11,7 @@ from groq import APIError
 from sqlalchemy import select
 from sqlalchemy import text as sa_text
 
-from src.database import get_engine, get_sessionmaker
+from src.database import child_session, get_sessionmaker
 from src.father.auth import require_auth
 from src.father.groq_client import chat_completion
 from src.father.rate_limit import FixedWindowLimiter, PerBotCircuitBreaker
@@ -171,16 +171,8 @@ async def _ask_llm(bot_id: str, text: str, context: str) -> dict:
 @asynccontextmanager
 async def _child_session(request: web.Request, bot_id: str):
     father_cfg = request.app["db_cfg"]
-    sm = get_sessionmaker(father_cfg)
-    preparer = get_engine(father_cfg).dialect.identifier_preparer
-    quoted_schema = preparer.quote_schema(bot_id.replace("-", "_"))
-    quoted_father = preparer.quote_schema(father_cfg.db_schema)
-    async with sm() as session:
-        await session.execute(sa_text(f"SET search_path TO {quoted_schema}"))
-        try:
-            yield session
-        finally:
-            await session.execute(sa_text(f"SET search_path TO {quoted_father}"))
+    async with child_session(father_cfg, bot_id) as session:
+        yield session
 
 
 @routes.post("/api/fallback")

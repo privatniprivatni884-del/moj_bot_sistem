@@ -58,6 +58,12 @@ def _mock_session_wiring(scalar_one_or_none=None, scalars=None):
     return mock_session, sm
 
 
+def _mock_child_session(session):
+    cm = MagicMock()
+    cm.__aenter__.return_value = session
+    return cm
+
+
 class TestBuildBusinessContext:
     def test_with_data(self):
         class MockService:
@@ -131,14 +137,15 @@ class TestFallbackEndpoint:
     async def test_returns_answer(self, mock_sm, mock_chat, mock_budget, mock_cb):
         mock_session, sm = _mock_session_wiring()
         mock_sm.return_value = sm
-        get_engine = MagicMock()
-        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
 
         from src.father.routes.fallback import fallback_handler
 
         with (
             patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
-            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
         ):
             request = _make_post_request(b'{"bot_id": "test-123", "text": "Koji je dan?"}')
             resp = await fallback_handler(request)
@@ -197,14 +204,15 @@ class TestFallbackEndpoint:
     async def test_budget_exhausted_skips_llm(self, mock_sm, mock_client, mock_budget, mock_cb):
         mock_session, sm = _mock_session_wiring()
         mock_sm.return_value = sm
-        get_engine = MagicMock()
-        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
 
         from src.father.routes.fallback import fallback_handler
 
         with (
             patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
-            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
             patch("src.father.routes.fallback._ask_llm") as mock_llm,
         ):
             request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
@@ -241,14 +249,15 @@ class TestFallbackEndpoint:
         kb.answer = "Odgovor iz KB"
         mock_session, sm = _mock_session_wiring(scalar_one_or_none=kb)
         mock_sm.return_value = sm
-        get_engine = MagicMock()
-        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
 
         from src.father.routes.fallback import fallback_handler
 
         with (
             patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
-            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
             patch("src.father.routes.fallback._ask_llm") as mock_llm,
         ):
             request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
@@ -271,14 +280,15 @@ class TestFallbackEndpoint:
         owner.id = 1
         mock_session, sm = _mock_session_wiring(scalar_one_or_none=owner)
         mock_sm.return_value = sm
-        get_engine = MagicMock()
-        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
 
         from src.father.routes.fallback import fallback_handler
 
         with (
             patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
-            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
             patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
             patch("src.father.routes.fallback._log_question") as mock_log,
         ):
@@ -302,14 +312,15 @@ class TestFallbackEndpoint:
         owner.id = 1
         mock_session, sm = _mock_session_wiring(scalar_one_or_none=owner)
         mock_sm.return_value = sm
-        get_engine = MagicMock()
-        get_engine.dialect.identifier_preparer.quote_schema.side_effect = lambda s: s
 
         from src.father.routes.fallback import fallback_handler
 
         with (
             patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
-            patch("src.father.routes.fallback.get_engine", return_value=get_engine),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
             patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
             patch("src.father.routes.fallback._log_question") as mock_log,
         ):
