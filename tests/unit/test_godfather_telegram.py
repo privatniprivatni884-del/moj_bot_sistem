@@ -190,11 +190,7 @@ async def test_cmd_kreiraj_bot_full_wizard_flow():
         AsyncMock(return_value={"success": True, "bot_id": "frizer-1"}),
     ) as mock_create:
         assert await cmd_kreiraj_bot_confirm(_mk_update("da"), context) == ConversationHandler.END
-    assert context.user_data["kreiraj_template"] == "frizer"
-    assert context.user_data["kreiraj_bot_id"] == "frizer-1"
-    assert context.user_data["kreiraj_owner_id"] == 42
-    assert context.user_data["kreiraj_token"] == "tok123"
-    assert context.user_data["kreiraj_hosting"] == "client"
+    assert context.user_data == {}
     mock_create.assert_awaited_once()
 
 
@@ -264,6 +260,54 @@ async def test_cmd_kreiraj_bot_confirm_missing_data_error():
     assert "nedostaju" in text
 
 
+async def test_cmd_kreiraj_bot_confirm_template_not_found():
+    from src.godfather.telegram.confirm import cmd_kreiraj_bot_confirm
+
+    update = _mk_update("da")
+    context = _mk_context()
+    context.user_data = {
+        "kreiraj_template": "nepostojeci",
+        "kreiraj_bot_id": "b1",
+        "kreiraj_owner_id": 42,
+        "kreiraj_token": "tok123",
+        "kreiraj_hosting": "client",
+    }
+    with patch(
+        "src.services.bot_publisher.create_bot",
+        AsyncMock(side_effect=FileNotFoundError("Template 'nepostojeci' not found")),
+    ):
+        state = await cmd_kreiraj_bot_confirm(update, context)
+    assert state == ConversationHandler.END
+    text = update.message.reply_text.await_args.args[0]
+    assert "Greška pri kreiranju bota" in text
+    assert "nepostojeci" in text
+    assert context.user_data == {}
+
+
+async def test_cmd_kreiraj_bot_confirm_generic_error():
+    from src.godfather.telegram.confirm import cmd_kreiraj_bot_confirm
+
+    update = _mk_update("da")
+    context = _mk_context()
+    context.user_data = {
+        "kreiraj_template": "frizer",
+        "kreiraj_bot_id": "b1",
+        "kreiraj_owner_id": 42,
+        "kreiraj_token": "tok123",
+        "kreiraj_hosting": "client",
+    }
+    with patch(
+        "src.services.bot_publisher.create_bot",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        state = await cmd_kreiraj_bot_confirm(update, context)
+    assert state == ConversationHandler.END
+    text = update.message.reply_text.await_args.args[0]
+    assert "Greška pri kreiranju bota" in text
+    assert "boom" not in text
+    assert context.user_data == {}
+
+
 async def test_cmd_kreiraj_bot_confirm_shows_409_error():
     from src.godfather.telegram.confirm import cmd_kreiraj_bot_confirm
 
@@ -319,13 +363,7 @@ async def test_cmd_publikuj_profil_full_wizard_flow():
             await cmd_publikuj_profil_confirm(_mk_update("da"), context)
             == ConversationHandler.END
         )
-    assert context.user_data["publish_bot_id"] == "frizer-1"
-    assert context.user_data["publish_template"] == "frizer"
-    assert context.user_data["publish_owner_id"] == 42
-    assert context.user_data["publish_employees"] == [
-        {"name": "Ana", "telegram_id": 11},
-        {"name": "Marko", "telegram_id": None},
-    ]
+    assert context.user_data == {}
     mock_publish.assert_awaited_once()
     args = mock_publish.await_args.args
     assert args[0] == "frizer-1"
@@ -356,7 +394,30 @@ async def test_cmd_publikuj_profil_bot_id_rejects_empty():
     assert state == ASK_PUBLISH_BOT_ID
 
 
-async def test_cmd_publikuj_profil_confirm_shows_error():
+async def test_cmd_publikuj_profil_confirm_template_not_found():
+    from src.godfather.telegram.confirm import cmd_publikuj_profil_confirm
+
+    update = _mk_update("da")
+    context = _mk_context()
+    context.user_data = {
+        "publish_bot_id": "frizer-1",
+        "publish_template": "nepostojeci",
+        "publish_owner_id": 42,
+        "publish_employees": None,
+    }
+    with patch(
+        "src.services.bot_publisher.publish_profile",
+        AsyncMock(side_effect=FileNotFoundError("Template 'nepostojeci' not found")),
+    ):
+        state = await cmd_publikuj_profil_confirm(update, context)
+    assert state == ConversationHandler.END
+    text = update.message.reply_text.await_args.args[0]
+    assert "Greška pri publikovanju profila" in text
+    assert "nepostojeci" in text
+    assert context.user_data == {}
+
+
+async def test_cmd_publikuj_profil_confirm_unknown_bot_id():
     from src.godfather.telegram.confirm import cmd_publikuj_profil_confirm
 
     update = _mk_update("da")
@@ -369,12 +430,38 @@ async def test_cmd_publikuj_profil_confirm_shows_error():
     }
     with patch(
         "src.services.bot_publisher.publish_profile",
-        AsyncMock(return_value={"success": False, "error": "invalid bot_id", "code": 400}),
+        AsyncMock(side_effect=RuntimeError('schema "los_bot" does not exist')),
     ):
         state = await cmd_publikuj_profil_confirm(update, context)
     assert state == ConversationHandler.END
     text = update.message.reply_text.await_args.args[0]
-    assert "invalid bot_id" in text
+    assert "Greška pri publikovanju profila" in text
+    assert "ne postoji" in text
+    assert "los-bot" in text
+    assert context.user_data == {}
+
+
+async def test_cmd_publikuj_profil_confirm_generic_error():
+    from src.godfather.telegram.confirm import cmd_publikuj_profil_confirm
+
+    update = _mk_update("da")
+    context = _mk_context()
+    context.user_data = {
+        "publish_bot_id": "frizer-1",
+        "publish_template": "frizer",
+        "publish_owner_id": 42,
+        "publish_employees": None,
+    }
+    with patch(
+        "src.services.bot_publisher.publish_profile",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        state = await cmd_publikuj_profil_confirm(update, context)
+    assert state == ConversationHandler.END
+    text = update.message.reply_text.await_args.args[0]
+    assert "Greška pri publikovanju profila" in text
+    assert "boom" not in text
+    assert context.user_data == {}
 
 
 async def test_cmd_profil_displays_profile():

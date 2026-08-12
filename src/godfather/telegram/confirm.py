@@ -22,6 +22,25 @@ CONFIRM_TOGGLE, CONFIRM_PROPAGATE = range(2)
     CONFIRM_PUBLISH,
 ) = range(2, 13)
 
+_KREIRAJ_KEYS = (
+    "kreiraj_template",
+    "kreiraj_bot_id",
+    "kreiraj_owner_id",
+    "kreiraj_token",
+    "kreiraj_hosting",
+)
+_PUBLISH_KEYS = (
+    "publish_bot_id",
+    "publish_template",
+    "publish_owner_id",
+    "publish_employees",
+)
+
+
+def _clear_wizard_state(context, keys) -> None:
+    for key in keys:
+        context.user_data.pop(key, None)
+
 
 async def cmd_toggle_father_start(update, context):
     from src.godfather.telegram.auth import require_owner
@@ -171,6 +190,7 @@ async def cmd_kreiraj_bot_confirm(update, context):
     text = update.message.text.strip().lower()
     if text != "da":
         await update.message.reply_text("Otkazano.")
+        _clear_wizard_state(context, _KREIRAJ_KEYS)
         return ConversationHandler.END
 
     template = context.user_data.get("kreiraj_template")
@@ -178,6 +198,7 @@ async def cmd_kreiraj_bot_confirm(update, context):
     token = context.user_data.get("kreiraj_token")
     if not template or owner_id is None or not token:
         await update.message.reply_text("Greska: nedostaju podaci.")
+        _clear_wizard_state(context, _KREIRAJ_KEYS)
         return ConversationHandler.END
 
     from src.services.bot_publisher import create_bot, generate_bot_id
@@ -185,7 +206,20 @@ async def cmd_kreiraj_bot_confirm(update, context):
     bot_id = context.user_data.get("kreiraj_bot_id") or generate_bot_id(template)
     hosting = context.user_data.get("kreiraj_hosting") or "client"
     db_cfg = context.application.bot_data["db_cfg"]
-    result = await create_bot(bot_id, token, owner_id, template, hosting, db_cfg=db_cfg)
+    try:
+        result = await create_bot(bot_id, token, owner_id, template, hosting, db_cfg=db_cfg)
+    except FileNotFoundError:
+        await update.message.reply_text(
+            f"\u274c Greška pri kreiranju bota: template '{template}' nije pronadjen."
+        )
+        _clear_wizard_state(context, _KREIRAJ_KEYS)
+        return ConversationHandler.END
+    except Exception:
+        await update.message.reply_text(
+            "\u274c Greška pri kreiranju bota: nepoznata greška, pokušajte ponovo."
+        )
+        _clear_wizard_state(context, _KREIRAJ_KEYS)
+        return ConversationHandler.END
     if result.get("success"):
         await update.message.reply_text(
             f"\u2705 Bot '{bot_id}' kreiran.\nConfig: {result.get('config_path', 'N/A')}"
@@ -195,6 +229,7 @@ async def cmd_kreiraj_bot_confirm(update, context):
         code = result.get("code")
         prefix = f"Greska ({code}): " if code else "Greska: "
         await update.message.reply_text(f"\u274c {prefix}{error}")
+    _clear_wizard_state(context, _KREIRAJ_KEYS)
     return ConversationHandler.END
 
 
@@ -278,6 +313,7 @@ async def cmd_publikuj_profil_confirm(update, context):
     text = update.message.text.strip().lower()
     if text != "da":
         await update.message.reply_text("Otkazano.")
+        _clear_wizard_state(context, _PUBLISH_KEYS)
         return ConversationHandler.END
 
     bot_id = context.user_data.get("publish_bot_id")
@@ -285,22 +321,34 @@ async def cmd_publikuj_profil_confirm(update, context):
     template = context.user_data.get("publish_template")
     if not bot_id or owner_id is None or not template:
         await update.message.reply_text("Greska: nedostaju podaci.")
+        _clear_wizard_state(context, _PUBLISH_KEYS)
         return ConversationHandler.END
 
     from src.services.bot_publisher import publish_profile
 
     employees = context.user_data.get("publish_employees")
     db_cfg = context.application.bot_data["db_cfg"]
-    result = await publish_profile(bot_id, owner_id, template, employees, db_cfg=db_cfg)
-    if result.get("success") is False or result.get("code") in (400, 409):
+    try:
+        result = await publish_profile(bot_id, owner_id, template, employees, db_cfg=db_cfg)
+    except FileNotFoundError:
         await update.message.reply_text(
-            f"\u274c Greska: {result.get('error', 'Nepoznata greska')}"
+            f"\u274c Greška pri publikovanju profila: template '{template}' nije pronadjen."
         )
-    else:
-        employees_str = ", ".join(result.get("employees", [])) or "nema"
+        _clear_wizard_state(context, _PUBLISH_KEYS)
+        return ConversationHandler.END
+    except Exception:
         await update.message.reply_text(
-            f"\u2705 Profil publikovan.\n"
-            f"Servisa: {result.get('services_created', 0)}\n"
-            f"Radnici: {employees_str}"
+            "\u274c Greška pri publikovanju profila: "
+            f"bot '{bot_id}' ne postoji ili greška u sistemu, pokušajte ponovo."
         )
+        _clear_wizard_state(context, _PUBLISH_KEYS)
+        return ConversationHandler.END
+
+    employees_str = ", ".join(result.get("employees", [])) or "nema"
+    await update.message.reply_text(
+        f"\u2705 Profil publikovan.\n"
+        f"Servisa: {result.get('services_created', 0)}\n"
+        f"Radnici: {employees_str}"
+    )
+    _clear_wizard_state(context, _PUBLISH_KEYS)
     return ConversationHandler.END
