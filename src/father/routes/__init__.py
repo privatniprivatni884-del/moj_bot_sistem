@@ -13,6 +13,7 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     feature_requests,  # noqa: F401
     forwarder,  # noqa: F401
     health,  # noqa: F401
+    publisher,  # noqa: F401
 )
 
 __all__ = ["routes"]
