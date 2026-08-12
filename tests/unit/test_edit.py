@@ -1246,6 +1246,52 @@ class TestClientAccept:
         )
         assert 1 not in mock_context.bot_data["_edit_proposals"]
 
+    @patch("src.handlers.edit.load_config")
+    async def test_accept_owner_notification_failure_is_recorded(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "client_edit_accept:1"
+        mock_context.bot_data["_edit_proposals"] = {
+            1: {
+                "changes": {"service": True},
+                "new_service_id": 5,
+                "new_employee_id": None,
+                "new_date": None,
+                "new_start_time": None,
+                "new_end_time": None,
+                "owner_telegram_id": 999,
+            }
+        }
+        mock_context.bot_data["_owner_db_id"] = 42
+        mock_context.bot.send_message = AsyncMock(
+            side_effect=RuntimeError("owner unavailable")
+        )
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import client_accept_handler
+
+        with patch(
+            "src.handlers.edit.client.record_undelivered",
+            new=AsyncMock(),
+            create=True,
+        ) as mock_record:
+            await client_accept_handler(mock_update_cb_owner, mock_context)
+
+        mock_record.assert_awaited_once()
+        args = mock_record.await_args.args
+        assert args[0] is sm
+        assert args[1] == 42
+        assert args[2] == "test_bot"
+        assert "prihvatio izmenu" in args[3]
+
 
 class TestClientReject:
     @patch("src.handlers.edit.load_config")
@@ -1261,6 +1307,44 @@ class TestClientReject:
         mock_update_cb_owner.callback_query.edit_message_text.assert_called_once_with(
             "Gre\u0161ka: baza podataka nije dostupna."
         )
+
+    @patch("src.handlers.edit.load_config")
+    async def test_reject_owner_notification_failure_is_recorded(
+        self, mock_load, mock_update_cb_owner, mock_context, mock_appointment
+    ):
+        mock_update_cb_owner.callback_query.data = "client_edit_reject:1"
+        mock_context.bot_data["_edit_proposals"] = {
+            1: {"changes": {}, "owner_telegram_id": 999}
+        }
+        mock_context.bot_data["_owner_db_id"] = 42
+        mock_context.bot.send_message = AsyncMock(
+            side_effect=RuntimeError("owner unavailable")
+        )
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        session.commit = AsyncMock()
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import client_reject_handler
+
+        with patch(
+            "src.handlers.edit.client.record_undelivered",
+            new=AsyncMock(),
+            create=True,
+        ) as mock_record:
+            await client_reject_handler(mock_update_cb_owner, mock_context)
+
+        mock_record.assert_awaited_once()
+        args = mock_record.await_args.args
+        assert args[0] is sm
+        assert args[1] == 42
+        assert args[2] == "test_bot"
+        assert "otkazao termin" in args[3]
 
 
 class TestClientEditRequest:

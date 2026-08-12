@@ -1464,6 +1464,46 @@ class TestEmployeeBookingICS:
         assert len(context.bot.send_document.await_args_list) == 1
 
 
+class TestUndeliveredOwnerNotification:
+    async def test_failed_owner_send_is_recorded(self):
+        from src.handlers.booking.booking_notifications import _send_booking_notifications
+
+        query = AsyncMock()
+        context = MagicMock()
+        context.bot.send_document = AsyncMock()
+        context.bot.send_message = AsyncMock(side_effect=RuntimeError("owner unavailable"))
+        context.user_data = {"selected_location": ""}
+        sm = MagicMock()
+        context.bot_data = {"_sessionmaker": sm, "_owner_db_id": 42, "_bot_id": "bot1"}
+        cfg = MagicMock()
+        cfg.bot.location = "Knez Mihailova 5"
+        cfg.bot.base_currency = "RSD"
+        cfg.bot.display_currency = "RSD"
+        cfg.bot.currency_rate = None
+        cfg.bot.language = "sr"
+        cfg.bot.owner_id = 999
+        slot = Slot(date.today(), time(10, 0), time(10, 30))
+        svc = SimpleNamespace(name="Šišanje", price=15.0)
+        user = MagicMock()
+        user.full_name = "Test User"
+
+        with patch(
+            "src.handlers.booking.booking_notifications.record_undelivered",
+            new=AsyncMock(),
+            create=True,
+        ) as mock_record:
+            await _send_booking_notifications(
+                query, context, cfg, slot, svc, user, "code123", None, None, None, MagicMock(), 123
+            )
+
+        mock_record.assert_awaited_once()
+        args = mock_record.await_args.args
+        assert args[0] is sm
+        assert args[1] == 42
+        assert args[2] == "bot1"
+        assert "Novi termin" in args[3]
+
+
 class TestHandleBookingCallbackBranching:
     @patch("src.handlers.booking.load_config")
     async def test_empty_services_with_callback(

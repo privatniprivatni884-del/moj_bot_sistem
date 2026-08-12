@@ -9,6 +9,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.models.child import Appointment, EmployeeService
+from src.services.notifications import record_undelivered
 
 from .select import BOT_DATA_PROPOSALS_KEY
 
@@ -16,6 +17,22 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 logger = logging.getLogger(__name__)
+
+
+async def _record_undelivered_owner(context: ContextTypes.DEFAULT_TYPE, text: str) -> None:
+    sm = context.bot_data.get("_sessionmaker")
+    owner_db_id = context.bot_data.get("_owner_db_id")
+    if not sm or not owner_db_id:
+        return
+    try:
+        await record_undelivered(
+            sm,
+            owner_db_id,
+            context.bot_data.get("_bot_id", "config"),
+            text,
+        )
+    except Exception:
+        logger.exception("Failed to record undelivered owner message")
 
 
 async def _validate_and_apply(
@@ -115,6 +132,9 @@ async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TY
             )
         except Exception:
             logger.exception("Failed to notify owner about accepted edit")
+            await _record_undelivered_owner(
+                context, f"✅ Klijent je prihvatio izmenu termina #{appt_id}."
+            )
 
     proposals.pop(appt_id, None)
 
@@ -230,5 +250,8 @@ async def client_reject_handler(update: Update, context: ContextTypes.DEFAULT_TY
             )
         except Exception:
             logger.exception("Failed to notify owner about rejected edit")
+            await _record_undelivered_owner(
+                context, f"❌ Klijent je otkazao termin #{appt_id} nakon predloga izmene."
+            )
 
     proposals.pop(appt_id, None)
