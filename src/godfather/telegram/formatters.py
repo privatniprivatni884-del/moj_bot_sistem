@@ -115,6 +115,27 @@ def format_silent_alert(fathers: list) -> str:
     return msg
 
 
+def format_profile(profile: dict, bot_id: str) -> str:
+    lines = [f"\U0001f464 *PROFIL {bot_id}*\n"]
+    owner = profile.get("owner")
+    if owner:
+        lines.append(
+            f"Vlasnik: {owner.get('name', 'N/A')} (id {owner.get('telegram_id', '?')})"
+        )
+    else:
+        lines.append("Vlasnik: nije pronadjen")
+    employees = profile.get("employees") or []
+    lines.append(f"\U0001f465 Radnici ({len(employees)}): {', '.join(employees) or 'nema'}")
+    services = profile.get("services") or []
+    lines.append(f"\U0001f527 Usluge ({len(services)}):")
+    for s in services:
+        lines.append(
+            f"  \u2022 {s.get('name', '?')} \u2014 {s.get('duration_minutes', 0)} min, "
+            f"{_fmt(s.get('price', 0))} RSD"
+        )
+    return "\n".join(lines)
+
+
 def format_feature_request_alert(feature: dict) -> str:
     return (
         f"\U0001f195 *NOVI FEATURE REQUEST* \U0001f195\n\n"

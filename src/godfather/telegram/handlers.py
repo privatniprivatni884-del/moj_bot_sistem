@@ -16,6 +16,7 @@ from src.godfather.telegram.formatters import (
     format_analytics,
     format_dashboard,
     format_father_detail,
+    format_profile,
     format_reports,
     format_template_detail,
     format_templates,
@@ -166,6 +167,23 @@ async def cmd_template(update, context):
         await update.message.reply_text(f"Template '{context.args[0]}' nije pronadjen.")
         return
     await update.message.reply_text(format_template_detail(data), parse_mode="Markdown")
+
+
+async def cmd_profil(update, context):
+    require_owner(update, context)
+    if not context.args:
+        await update.message.reply_text("Koristi: /profil <bot_id>")
+        return
+    bot_id = context.args[0]
+    from src.services.bot_publisher import get_profile
+
+    db_cfg = context.application.bot_data["db_cfg"]
+    try:
+        profile = await get_profile(bot_id, db_cfg=db_cfg)
+    except Exception as e:
+        await update.message.reply_text(f"Profil nije dostupan: {e}")
+        return
+    await update.message.reply_text(format_profile(profile, bot_id), parse_mode="Markdown")
 
 
 async def cmd_alert(update, context):

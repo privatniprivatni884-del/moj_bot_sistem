@@ -8,6 +8,19 @@ from src.godfather.services import propagate_template
 from src.models.godfather import FatherRegistry
 
 CONFIRM_TOGGLE, CONFIRM_PROPAGATE = range(2)
+(
+    ASK_CREATE_TEMPLATE,
+    ASK_CREATE_BOT_ID,
+    ASK_CREATE_OWNER,
+    ASK_CREATE_TOKEN,
+    ASK_CREATE_HOSTING,
+    CONFIRM_CREATE,
+    ASK_PUBLISH_BOT_ID,
+    ASK_PUBLISH_TEMPLATE,
+    ASK_PUBLISH_OWNER,
+    ASK_PUBLISH_EMPLOYEES,
+    CONFIRM_PUBLISH,
+) = range(2, 13)
 
 
 async def cmd_toggle_father_start(update, context):
@@ -95,4 +108,199 @@ async def cmd_propagiraj_confirm(update, context):
 
 async def cmd_cancel(update, context):
     await update.message.reply_text("Otkazano.")
+    return ConversationHandler.END
+
+
+async def cmd_kreiraj_bot_start(update, context):
+    from src.godfather.telegram.auth import require_owner
+
+    require_owner(update, context)
+    await update.message.reply_text("Unesi naziv template-a (npr. frizer):")
+    return ASK_CREATE_TEMPLATE
+
+
+async def cmd_kreiraj_bot_template(update, context):
+    template = update.message.text.strip()
+    if not template:
+        await update.message.reply_text("Template ne sme biti prazan. Unesi naziv template-a:")
+        return ASK_CREATE_TEMPLATE
+    context.user_data["kreiraj_template"] = template
+    await update.message.reply_text("Bot ID (opciono, Enter za automatski):")
+    return ASK_CREATE_BOT_ID
+
+
+async def cmd_kreiraj_bot_bot_id(update, context):
+    context.user_data["kreiraj_bot_id"] = update.message.text.strip()
+    await update.message.reply_text("Owner Telegram ID:")
+    return ASK_CREATE_OWNER
+
+
+async def cmd_kreiraj_bot_owner(update, context):
+    text = update.message.text.strip()
+    try:
+        owner_id = int(text)
+    except (ValueError, TypeError):
+        await update.message.reply_text("Neispravan Telegram ID. Unesi broj:")
+        return ASK_CREATE_OWNER
+    context.user_data["kreiraj_owner_id"] = owner_id
+    await update.message.reply_text("Bot token (od @BotFather):")
+    return ASK_CREATE_TOKEN
+
+
+async def cmd_kreiraj_bot_token(update, context):
+    context.user_data["kreiraj_token"] = update.message.text.strip()
+    await update.message.reply_text("Hosting (client/self):")
+    return ASK_CREATE_HOSTING
+
+
+async def cmd_kreiraj_bot_hosting(update, context):
+    context.user_data["kreiraj_hosting"] = update.message.text.strip() or "client"
+    template = context.user_data.get("kreiraj_template", "?")
+    await update.message.reply_text(
+        f"Potvrda kreiranja bota:\n"
+        f"Template: {template}\n"
+        f"Bot ID: {context.user_data.get('kreiraj_bot_id') or '(automatski)'}\n"
+        f"Owner: {context.user_data.get('kreiraj_owner_id')}\n"
+        f"Hosting: {context.user_data.get('kreiraj_hosting')}\n"
+        "Potvrdi sa 'da' ili otkazi sa /otkazi"
+    )
+    return CONFIRM_CREATE
+
+
+async def cmd_kreiraj_bot_confirm(update, context):
+    text = update.message.text.strip().lower()
+    if text != "da":
+        await update.message.reply_text("Otkazano.")
+        return ConversationHandler.END
+
+    template = context.user_data.get("kreiraj_template")
+    owner_id = context.user_data.get("kreiraj_owner_id")
+    token = context.user_data.get("kreiraj_token")
+    if not template or owner_id is None or not token:
+        await update.message.reply_text("Greska: nedostaju podaci.")
+        return ConversationHandler.END
+
+    from src.services.bot_publisher import create_bot, generate_bot_id
+
+    bot_id = context.user_data.get("kreiraj_bot_id") or generate_bot_id(template)
+    hosting = context.user_data.get("kreiraj_hosting") or "client"
+    db_cfg = context.application.bot_data["db_cfg"]
+    result = await create_bot(bot_id, token, owner_id, template, hosting, db_cfg=db_cfg)
+    if result.get("success"):
+        await update.message.reply_text(
+            f"\u2705 Bot '{bot_id}' kreiran.\nConfig: {result.get('config_path', 'N/A')}"
+        )
+    else:
+        error = result.get("error", "Nepoznata greska")
+        code = result.get("code")
+        prefix = f"Greska ({code}): " if code else "Greska: "
+        await update.message.reply_text(f"\u274c {prefix}{error}")
+    return ConversationHandler.END
+
+
+async def cmd_publikuj_profil_start(update, context):
+    from src.godfather.telegram.auth import require_owner
+
+    require_owner(update, context)
+    await update.message.reply_text("Unesi bot ID:")
+    return ASK_PUBLISH_BOT_ID
+
+
+async def cmd_publikuj_profil_bot_id(update, context):
+    bot_id = update.message.text.strip()
+    if not bot_id:
+        await update.message.reply_text("Bot ID ne sme biti prazan. Unesi bot ID:")
+        return ASK_PUBLISH_BOT_ID
+    context.user_data["publish_bot_id"] = bot_id
+    await update.message.reply_text("Unesi template (npr. frizer):")
+    return ASK_PUBLISH_TEMPLATE
+
+
+async def cmd_publikuj_profil_template(update, context):
+    template = update.message.text.strip()
+    if not template:
+        await update.message.reply_text("Template ne sme biti prazan. Unesi template:")
+        return ASK_PUBLISH_TEMPLATE
+    context.user_data["publish_template"] = template
+    await update.message.reply_text("Owner Telegram ID:")
+    return ASK_PUBLISH_OWNER
+
+
+async def cmd_publikuj_profil_owner(update, context):
+    text = update.message.text.strip()
+    try:
+        owner_id = int(text)
+    except (ValueError, TypeError):
+        await update.message.reply_text("Neispravan Telegram ID. Unesi broj:")
+        return ASK_PUBLISH_OWNER
+    context.user_data["publish_owner_id"] = owner_id
+    await update.message.reply_text(
+        "Radnici: svaki u liniji kao 'ime:id' (id opciono), ili unesi 'preskoci':"
+    )
+    return ASK_PUBLISH_EMPLOYEES
+
+
+async def cmd_publikuj_profil_employees(update, context):
+    text = update.message.text.strip()
+    if text.lower() in ("preskoci", "skip", "-"):
+        employees = None
+    else:
+        employees = []
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            name, _, tg = line.partition(":")
+            name = name.strip()
+            tg = tg.strip()
+            try:
+                tg_id = int(tg) if tg else None
+            except (ValueError, TypeError):
+                tg_id = None
+            if name:
+                employees.append({"name": name, "telegram_id": tg_id})
+        if not employees:
+            employees = None
+    context.user_data["publish_employees"] = employees
+    count = 0 if employees is None else len(employees)
+    await update.message.reply_text(
+        f"Potvrda publikovanja profila:\n"
+        f"Bot ID: {context.user_data.get('publish_bot_id')}\n"
+        f"Template: {context.user_data.get('publish_template')}\n"
+        f"Owner: {context.user_data.get('publish_owner_id')}\n"
+        f"Radnika: {count}\n"
+        "Potvrdi sa 'da' ili otkazi sa /otkazi"
+    )
+    return CONFIRM_PUBLISH
+
+
+async def cmd_publikuj_profil_confirm(update, context):
+    text = update.message.text.strip().lower()
+    if text != "da":
+        await update.message.reply_text("Otkazano.")
+        return ConversationHandler.END
+
+    bot_id = context.user_data.get("publish_bot_id")
+    owner_id = context.user_data.get("publish_owner_id")
+    template = context.user_data.get("publish_template")
+    if not bot_id or owner_id is None or not template:
+        await update.message.reply_text("Greska: nedostaju podaci.")
+        return ConversationHandler.END
+
+    from src.services.bot_publisher import publish_profile
+
+    employees = context.user_data.get("publish_employees")
+    db_cfg = context.application.bot_data["db_cfg"]
+    result = await publish_profile(bot_id, owner_id, template, employees, db_cfg=db_cfg)
+    if result.get("success") is False or result.get("code") in (400, 409):
+        await update.message.reply_text(
+            f"\u274c Greska: {result.get('error', 'Nepoznata greska')}"
+        )
+    else:
+        employees_str = ", ".join(result.get("employees", [])) or "nema"
+        await update.message.reply_text(
+            f"\u2705 Profil publikovan.\n"
+            f"Servisa: {result.get('services_created', 0)}\n"
+            f"Radnici: {employees_str}"
+        )
     return ConversationHandler.END

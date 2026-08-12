@@ -3,7 +3,9 @@ from __future__ import annotations
 from src.commands.registry import CommandSpec
 from src.godfather.telegram.confirm import (
     cmd_cancel,
+    cmd_kreiraj_bot_start,
     cmd_propagiraj_start,
+    cmd_publikuj_profil_start,
     cmd_toggle_father_start,
 )
 from src.godfather.telegram.handlers import (
@@ -11,6 +13,7 @@ from src.godfather.telegram.handlers import (
     cmd_analytics,
     cmd_dashboard,
     cmd_father,
+    cmd_profil,
     cmd_reports,
     cmd_start,
     cmd_template,
@@ -63,4 +66,15 @@ GODFATHER_COMMANDS: list[CommandSpec] = [
                 names={"sr": "otkazi", "en": "cancel"}, category="sistem",
                 help={"sr": "Otkaži", "en": "Cancel"}, hidden=True,
                 conversation=True),
+    CommandSpec(id="create_bot", bot="godfather", handler=cmd_kreiraj_bot_start,
+                names={"sr": "kreiraj_bot", "en": "create_bot"}, category="botovi",
+                help={"sr": "Kreiraj child bot", "en": "Create child bot"},
+                conversation=True),
+    CommandSpec(id="publish_profile", bot="godfather", handler=cmd_publikuj_profil_start,
+                names={"sr": "publikuj_profil", "en": "publish_profile"}, category="botovi",
+                help={"sr": "Publikuj profil bota", "en": "Publish bot profile"},
+                conversation=True),
+    CommandSpec(id="bot_profile", bot="godfather", handler=cmd_profil,
+                names={"sr": "profil", "en": "profile"}, category="botovi",
+                help={"sr": "Prikaz profila bota", "en": "Show bot profile"}),
 ]
