@@ -9,13 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.decorators.owner_check import require_owner
 from src.handlers.schedule_override import (
     _handle_period_pick,
-    _handle_period_reason,
     _handle_working_day_pick,
-    _notify_clients_about_period,
     cmd_non_working_day,
     cmd_non_working_period,
     cmd_working_day,
     handle_schedule_time_input,
+)
+from src.handlers.schedule_period import (
+    _handle_period_reason,
+    _notify_clients_about_period,
+    handle_period_confirm_callback,
 )
 
 
@@ -501,13 +504,30 @@ class TestNonWorkingPeriodReason:
         self.ctx.user_data = self._pending()
         result = await _handle_period_reason(update, self.ctx)
         assert result is True
-        assert self.session.add.call_count >= 3
-        assert self.ctx.bot.send_message.await_count == 1
         text = update.message.reply_text.call_args[0][0]
         assert "15.08.2026" in text
         assert "17.08.2026" in text
         assert "kolektivni odmor" in text
-        assert "Obavešteno 1" in text
+        assert "Potvrdi" in text
+        assert self.ctx.user_data["_np_pending"]["reason"] == "kolektivni odmor"
+        assert self.ctx.bot.send_message.await_count == 0
+
+
+        q = MagicMock()
+        q.answer = AsyncMock()
+        q.edit_message_text = AsyncMock()
+        q.data = "np_confirm"
+        cu = MagicMock()
+        cu.callback_query = q
+        cu.effective_user = MagicMock()
+        cu.effective_user.id = 1
+        self.session.add.call_count = 0
+        self.ctx.bot.send_message.await_count = 0
+        await handle_period_confirm_callback(cu, self.ctx)
+        assert self.session.add.call_count >= 3
+        assert self.ctx.bot.send_message.await_count == 1
+        ctext = q.edit_message_text.call_args[0][0]
+        assert "označeno kao neradno" in ctext
         assert "_await_schedule_input" not in self.ctx.user_data
         assert "_np_pending" not in self.ctx.user_data
 
@@ -520,6 +540,7 @@ class TestNonWorkingPeriodReason:
         assert result is True
         text = update.message.reply_text.call_args[0][0]
         assert "Razlog:" not in text
+        assert self.ctx.user_data["_np_pending"]["reason"] == ""
 
     async def test_no_db(self):
         update = MagicMock()
@@ -529,7 +550,20 @@ class TestNonWorkingPeriodReason:
         self.ctx.bot_data.pop("_sessionmaker", None)
         result = await _handle_period_reason(update, self.ctx)
         assert result is True
-        update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
+        assert "Period" in update.message.reply_text.call_args[0][0]
+
+
+        q = MagicMock()
+        q.answer = AsyncMock()
+        q.edit_message_text = AsyncMock()
+        q.data = "np_confirm"
+        cu = MagicMock()
+        cu.callback_query = q
+        cu.effective_user = MagicMock()
+        cu.effective_user.id = 1
+        self.ctx.bot_data.pop("_sessionmaker", None)
+        await handle_period_confirm_callback(cu, self.ctx)
+        assert "baza nije dostupna" in q.edit_message_text.call_args[0][0]
 
     async def test_inactive_returns_false(self):
         update = MagicMock()
@@ -539,6 +573,22 @@ class TestNonWorkingPeriodReason:
         result = await _handle_period_reason(update, self.ctx)
         assert result is False
 
+    async def test_confirm_cancel_aborts(self):
+
+        q = MagicMock()
+        q.answer = AsyncMock()
+        q.edit_message_text = AsyncMock()
+        q.data = "np_cancel"
+        cu = MagicMock()
+        cu.callback_query = q
+        cu.effective_user = MagicMock()
+        cu.effective_user.id = 1
+        self.ctx.user_data = self._pending()
+        await handle_period_confirm_callback(cu, self.ctx)
+        assert "Otkazano." in q.edit_message_text.call_args[0][0]
+        assert self.session.add.call_count == 0
+        assert "_np_pending" not in self.ctx.user_data
+
     async def test_dispatcher_forwards_reason_mode(self):
         update = MagicMock()
         update.message.text = "odmor"
@@ -547,7 +597,7 @@ class TestNonWorkingPeriodReason:
         result = await handle_schedule_time_input(update, self.ctx)
         assert result is True
         text = update.message.reply_text.call_args[0][0]
-        assert "označeno kao neradno" in text
+        assert "Potvrdi" in text
 
 
 class TestNotifyClientsAboutPeriod:

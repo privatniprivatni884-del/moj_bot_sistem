@@ -42,6 +42,7 @@ from src.handlers.online_payment import handle_payment_choice
 from src.handlers.promotion import promotion_callback_handler
 from src.handlers.questions import kb_caching_handler, question_reply_handler
 from src.handlers.schedule_override import handle_schedule_time_input
+from src.handlers.schedule_period import handle_period_confirm_callback
 
 
 async def _dispatch_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -91,6 +92,9 @@ def build_app(bot_id: str) -> Application:
     )
     app.add_handler(CallbackQueryHandler(handle_payment_choice, pattern=r"^pay:(yes|no)$"))
     app.add_handler(CallbackQueryHandler(handle_wizard_callback, pattern=r"^cmdw:"))
+    app.add_handler(
+        CallbackQueryHandler(handle_period_confirm_callback, pattern=r"^np_(confirm|cancel)$")
+    )
     menu_labels = list({label for labels in MENU_LABELS.values() for label in labels.values()})
     app.add_handler(MessageHandler(filters.Text(menu_labels), _child.on_menu_text))
     app.add_handler(
