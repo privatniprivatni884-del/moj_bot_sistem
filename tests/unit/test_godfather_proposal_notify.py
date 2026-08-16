@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from src.father.selfimprove.detect import GapProposal
+from src.godfather.telegram.proposal_notify import notify_owner_proposal
+
+
+@pytest.mark.asyncio
+async def test_notify_sends_message_with_buttons():
+    app = {
+        "_telegram_bot": MagicMock(),
+        "_owner_id": 5718409587,
+    }
+    app["_telegram_bot"].send_message = AsyncMock()
+    proposal = GapProposal("service", "test", {"name": "bojenje", "price": 1800, "duration_minutes": 60})
+
+    await notify_owner_proposal(app, 123, proposal, "recommended")
+
+    app["_telegram_bot"].send_message.assert_awaited_once()
+    call_kwargs = app["_telegram_bot"].send_message.call_args.kwargs
+    assert call_kwargs["chat_id"] == 5718409587
+    kb = call_kwargs["reply_markup"]
+    buttons = [b.text for row in kb.inline_keyboard for b in row]
+    assert any("Potvrdi" in b for b in buttons)
+    assert any("Izmeni" in b for b in buttons)
+    assert any("Odbaci" in b for b in buttons)
