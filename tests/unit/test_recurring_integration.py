@@ -45,7 +45,6 @@ def test_recurring_rule_crud(db_session):
     db_session.flush()
 
     rule = RecurringRule(
-        appointment_id=apt.id,
         frequency="weekly",
         day_of_week=0,
         end_date=date(2026, 8, 31),
@@ -108,7 +107,6 @@ def test_cancel_series_marks_rule_inactive(db_session):
     db_session.flush()
 
     rule = RecurringRule(
-        appointment_id=apt.id,
         frequency="weekly",
         day_of_week=0,
         end_date=date(2026, 8, 31),
