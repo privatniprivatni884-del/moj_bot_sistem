@@ -330,3 +330,53 @@ class TestFallbackEndpoint:
         assert body["type"] == "answer"
         assert body["escalate"] is False
         mock_log.assert_awaited_once()
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "answer", "text": "Pomoc za vlasnika: /setup"}',
+    )
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_role_is_passed_to_llm(self, mock_sm, mock_chat, mock_budget, mock_cb):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+        ):
+            request = _make_post_request(
+                b'{"bot_id": "test-123", "text": "kako da dodam uslugu?", "role": "owner"}'
+            )
+            resp = await fallback_handler(request)
+        assert resp.status == 200
+        # system prompt mora sadrzati ulogu u sistem delu (prvi argument)
+        system_prompt = mock_chat.call_args.args[0]
+        assert "vlasnik" in system_prompt.lower() or "owner" in system_prompt.lower()
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_prompt_requires_suggestion(self, mock_sm, mock_budget, mock_cb):
+        """System prompt zahteva sugestiju u svakom odgovoru."""
+        from src.father.routes.fallback import _ask_llm
+
+        async def _run():
+            return await _ask_llm("test-123", "pitanje", "kontekst", role="client")
+
+        # patch chat_completion direktno
+        with patch(
+            "src.father.routes.fallback.chat_completion",
+            return_value='{"type": "answer", "text": "Cena sisanja je 500 RSD"}',
+        ) as mock_chat:
+            result = await _run()
+
+        system_prompt = mock_chat.call_args.args[0].lower()
+        assert "sugestij" in system_prompt or "sugestiju" in system_prompt or "sledeću akciju" in system_prompt
+        assert result["text"]

@@ -144,17 +144,42 @@ async def _log_cost(
     session.add(cl)
 
 
-async def _ask_llm(bot_id: str, text: str, context: str) -> dict:
+_ROLE_PROMPTS = {
+    "owner": (
+        "Ti si asistent za VLASNIKA malog biznisa koji koristi Telegram bot.\n"
+        "Odgovori kratko i konkretno o podesavanjima, rasporedu, izvestajima, uslugama.\n"
+        "Ako korisnik zeli da nesto podesi ili promeni, objasni kako (komanda ili korak)."
+    ),
+    "employee": (
+        "Ti si asistent za RADNIKA (zaposlenog) koji koristi Telegram bot za svoj raspored i usluge.\n"
+        "Odgovori o rasporedu, uslugama i terminima zaposlenog.\n"
+        "Ako korisnik zeli da nesto uradi, objasni kako (komanda ili korak)."
+    ),
+    "client": (
+        "Ti si asistent za KLIJENTA koji zeli da zakaze termin kod malog biznisa.\n"
+        "Odgovori o cenama, uslugama, radnom vremenu i lokaciji koristeci tacne podatke.\n"
+        "Ako klijent zeli da zakaze, objasni kako (meni ili komanda)."
+    ),
+}
+
+
+async def _ask_llm(bot_id: str, text: str, context: str, role: str = "client") -> dict:
+    role_section = _ROLE_PROMPTS.get(role, _ROLE_PROMPTS["client"])
     system_prompt = (
         "Ti si asistent za biznis chat bot. Odgovaras na SRPSKOM.\n"
+        f"{role_section}\n"
         "Instrukcije:\n"
         "1. Ako je pitanje vezano za poslovanje (cene, usluge, radno vreme, lokacija) i podaci postoje -> odgovori tacnim podacima\n"
         "2. Ako je pitanje opste (datum, vreme, pozdrav) -> odgovori prirodno\n"
         "3. Ako ne znas odgovor -> vrati: 'Nemam te informacije, potrudicu se da ih za vas dobavim!'\n"
         "4. Ako je pitanje van domena -> 'To pitanje je van mog domena. Mozda vam mogu pomoci oko zakazivanja termina?'\n"
+        "5. SVAKI odgovor mora da zavrsi SUGESTIJOM sledece akcije (npr. '/help', '/setup', 'zakazi preko menija', ili konkretan korak).\n"
         f"\nKontekst bota (bot_id: {bot_id}):\n{context}"
     )
-    user_msg = f'Korisnik pita: "{text}"\n\nOdgovori u JSON formatu: {{"type": "answer"|"unknown"|"out_of_domain", "text": "odgovor"}}'
+    user_msg = (
+        f'Korisnik pita: "{text}"\n\n'
+        'Odgovori u JSON formatu: {"type": "answer"|"unknown"|"out_of_domain", "text": "odgovor sa sugestijom"}'
+    )
 
     raw = await chat_completion(system_prompt, user_msg, temperature=0.3)
     try:
@@ -185,6 +210,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
     bot_id = data.get("bot_id")
     text = data.get("text", "")
+    role = data.get("role", "client")
 
     if not bot_id or not text:
         return web.json_response({"error": "bot_id and text required"}, status=400)
@@ -256,7 +282,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
         t0 = time.time()
         try:
-            llm_result = await _ask_llm(bot_id, text, context)
+            llm_result = await _ask_llm(bot_id, text, context, role=role)
             duration_ms = int((time.time() - t0) * 1000)
             _daily_budget.allow(bot_id)
             _record_success(bot_id)
