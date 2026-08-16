@@ -202,3 +202,10 @@ def test_guidance_guard_passes_when_not_handled():
         return True
 
     assert asyncio.run(run()) is True
+
+
+def test_import_pattern_does_not_match_appointment():
+    import re
+
+    assert re.match(r"^import_(?!appointment_)", "import_appointment_confirm") is None
+    assert re.match(r"^import_(?!appointment_)", "import_confirm") is not None

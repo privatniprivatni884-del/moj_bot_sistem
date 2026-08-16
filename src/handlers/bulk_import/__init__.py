@@ -268,5 +268,7 @@ async def cmd_template_json(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     await _send_template_json(update.message, context)
 
 
-import_callback_handler = CallbackQueryHandler(handle_import_callback, pattern=r"^import_")
+import_callback_handler = CallbackQueryHandler(
+    handle_import_callback, pattern=r"^import_(?!appointment_)"
+)
 import_file_handler = MessageHandler(filters.Document.ALL, handle_import_file)
