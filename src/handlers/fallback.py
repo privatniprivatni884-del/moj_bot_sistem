@@ -18,8 +18,27 @@ _UNAVAILABLE_TEXT = (
 )
 
 
-def _sender_role(user_id: int, owner_id: int) -> str:
-    return "owner" if user_id == owner_id else "client"
+async def _resolve_role(user_id: int, owner_id: int, sm) -> str:
+    if user_id == owner_id:
+        return "owner"
+    if sm is None:
+        return "client"
+    try:
+        from sqlalchemy import select
+
+        from src.models.child import Employee
+
+        async with sm() as session:
+            result = await session.execute(
+                select(Employee).where(
+                    Employee.telegram_id == user_id, Employee.is_active
+                )
+            )
+            if result.scalars().first():
+                return "employee"
+    except Exception:
+        logger.exception("Failed to resolve employee role (user_id=%s)", user_id)
+    return "client"
 
 
 async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -33,8 +52,9 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
     cfg = load_config(bot_id)
-    if user.id == cfg.bot.owner_id:
-        return
+
+    sm = context.bot_data.get("_sessionmaker")
+    role = await _resolve_role(user.id, cfg.bot.owner_id, sm)
 
     from src.handlers.unmet_demand import log_unmet_demand
 
@@ -55,7 +75,7 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     "text": text,
                     "sender_id": user.id,
                     "sender_name": user.full_name or "",
-                    "role": _sender_role(user.id, cfg.bot.owner_id),
+                    "role": role,
                 },
                 headers=headers,
             )

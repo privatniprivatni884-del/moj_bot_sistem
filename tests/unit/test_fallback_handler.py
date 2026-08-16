@@ -130,20 +130,6 @@ class TestHandleFallback:
 
     @patch("src.handlers.fallback.load_config")
     @patch("src.handlers.fallback.httpx.AsyncClient")
-    async def test_skips_owner(self, mock_client_cls, mock_load, mock_update, mock_context, mock_cfg):
-        mock_update.effective_user.id = mock_cfg.bot.owner_id
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client_cls.return_value = mock_client
-        mock_load.return_value = mock_cfg
-
-        await handle_fallback(mock_update, mock_context)
-
-        assert not mock_client.post.called
-        assert not mock_update.message.reply_text.called
-
-    @patch("src.handlers.fallback.load_config")
-    @patch("src.handlers.fallback.httpx.AsyncClient")
     async def test_logs_unmet_demand(self, mock_client_cls, mock_load, mock_update, mock_context, mock_cfg):
         log_mock = AsyncMock()
         mock_resp = MagicMock()
@@ -209,3 +195,69 @@ class TestHandleFallback:
 
         mock_esc.assert_not_awaited()
         mock_update.message.reply_text.assert_awaited_once_with("Trenutno ne mogu da odgovorim.")
+
+
+class TestSenderRole:
+    async def test_owner(self):
+        from src.handlers.fallback import _resolve_role
+
+        assert await _resolve_role(999, 999, None) == "owner"
+
+    async def test_client_without_sessionmaker(self):
+        from src.handlers.fallback import _resolve_role
+
+        assert await _resolve_role(123, 999, None) == "client"
+
+    async def test_employee_detected_via_db(self):
+        from src.handlers.fallback import _resolve_role
+
+        sm = MagicMock()
+        context_manager = AsyncMock()
+        session = AsyncMock()
+        context_manager.__aenter__.return_value = session
+        sm.return_value = context_manager
+        result = MagicMock()
+        result.scalars.return_value.first.return_value = MagicMock()
+        session.execute = AsyncMock(return_value=result)
+
+        assert await _resolve_role(123, 999, sm) == "employee"
+        session.execute.assert_awaited_once()
+
+    async def test_client_on_db_error(self):
+        from src.handlers.fallback import _resolve_role
+
+        sm = MagicMock(side_effect=RuntimeError("boom"))
+
+        assert await _resolve_role(123, 999, sm) == "client"
+
+
+class TestOwnerNotSkipped:
+    async def test_owner_reaches_father(self):
+        """Owner slobodan tekst MORA stici do father fallback-a (ne preskace se)."""
+        from src.handlers.fallback import handle_fallback
+
+        update = MagicMock()
+        update.message = MagicMock()
+        update.message.text = "kako da podesim raspored?"
+        update.effective_user = MagicMock()
+        update.effective_user.id = 999
+        update.message.reply_text = AsyncMock()
+
+        context = MagicMock()
+        context.bot_data = {"_bot_id": "config", "_sessionmaker": None}
+
+        with patch(
+            "src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()
+        ), patch("src.handlers.fallback.load_config") as mock_cfg, patch(
+            "src.handlers.fallback.httpx.AsyncClient"
+        ) as mock_client:
+            mock_cfg.return_value.bot.owner_id = 999
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {"type": "answer", "text": "Pomoc: /setup"}
+            mock_client.return_value.__aenter__.return_value.post.return_value = resp
+            await handle_fallback(update, context)
+
+        mock_client.return_value.__aenter__.return_value.post.assert_awaited_once()
+        sent_json = mock_client.return_value.__aenter__.return_value.post.call_args.kwargs["json"]
+        assert sent_json["role"] == "owner"
