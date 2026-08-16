@@ -832,9 +832,12 @@ class TestEditReasonText:
         update.message.text = "   "
         mock_context.user_data["edit_awaiting_reason"] = True
 
+        from telegram.ext import ApplicationHandlerStop
+
         from src.handlers.edit import edit_reason_text_handler
 
-        await edit_reason_text_handler(update, mock_context)
+        with pytest.raises(ApplicationHandlerStop):
+            await edit_reason_text_handler(update, mock_context)
 
         update.message.reply_text.assert_called_once_with(
             "Razlog ne mo\u017ee biti prazan. Molimo unesite razlog izmene:"
@@ -849,9 +852,12 @@ class TestEditReasonText:
         mock_context.user_data["edit_changes"] = {}
         mock_context.bot_data["_sessionmaker"] = None
 
+        from telegram.ext import ApplicationHandlerStop
+
         from src.handlers.edit import edit_reason_text_handler
 
-        await edit_reason_text_handler(update, mock_context)
+        with pytest.raises(ApplicationHandlerStop):
+            await edit_reason_text_handler(update, mock_context)
 
         update.message.reply_text.assert_called_once_with(
             "Gre\u0161ka: baza podataka nije dostupna."
@@ -874,9 +880,12 @@ class TestEditReasonText:
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
+        from telegram.ext import ApplicationHandlerStop
+
         from src.handlers.edit import edit_reason_text_handler
 
-        await edit_reason_text_handler(update, mock_context)
+        with pytest.raises(ApplicationHandlerStop):
+            await edit_reason_text_handler(update, mock_context)
 
         update.message.reply_text.assert_called_once_with("Termin nije prona\u0111en.")
 
@@ -915,9 +924,12 @@ class TestEditReasonText:
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
+        from telegram.ext import ApplicationHandlerStop
+
         from src.handlers.edit import edit_reason_text_handler
 
-        await edit_reason_text_handler(update, mock_context)
+        with pytest.raises(ApplicationHandlerStop):
+            await edit_reason_text_handler(update, mock_context)
 
         update.message.reply_text.assert_called_once()
         args = update.message.reply_text.call_args[0][0]
@@ -1737,10 +1749,114 @@ class TestClientEditReviewPrompt:
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
+        from telegram.ext import ApplicationHandlerStop
+
         from src.handlers.edit import edit_reason_text_handler
 
-        await edit_reason_text_handler(update, mock_context)
+        with pytest.raises(ApplicationHandlerStop):
+            await edit_reason_text_handler(update, mock_context)
 
         args = update.message.reply_text.call_args[0][0]
         assert "Po\u0161alji zahtev vlasniku?" in args
         assert "Po\u0161alji predlog klijentu?" not in args
+
+
+class TestEditDatePickUsesDbServices:
+    @patch("src.handlers.edit._get_working_hours")
+    @patch("src.handlers.booking._get_overrides")
+    @patch("src.handlers.booking._get_existing_slots")
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.edit.load_config")
+    async def test_date_pick_resolves_duration_from_db_service(
+        self,
+        mock_load,
+        mock_active,
+        mock_get_slots,
+        mock_get_overrides,
+        mock_wh,
+        mock_update_cb_owner,
+        mock_context,
+        mock_appointment,
+    ):
+        # Config services (ServiceItem) have NO .id — this was the bug:
+        # the handler used to iterate cfg.bot.services and read s.id.
+        mock_load.return_value.bot.services = [
+            SimpleNamespace(name="Šišanje", duration_minutes=30, price=15.0),
+            SimpleNamespace(name="Farbanje", duration_minutes=60, price=30.0),
+        ]
+        mock_load.return_value.bot.schedule = []
+        mock_load.return_value.bot.owner_id = 999
+
+        # DB services carry the real .id used by appointments.
+        mock_active.return_value = [
+            SimpleNamespace(id=2, name="Farbanje", duration_minutes=60),
+        ]
+
+        mock_update_cb_owner.callback_query.data = "edit_date_pick:1:2026-08-05"
+        mock_get_slots.return_value = [
+            MagicMock(day=date(2026, 8, 5), start=time(10, 0), end=time(10, 30)),
+            MagicMock(day=date(2026, 8, 5), start=time(11, 0), end=time(11, 30)),
+        ]
+        mock_get_overrides.return_value = []
+        from src.services.scheduler import WorkingHours
+
+        mock_wh.return_value = [WorkingHours(2, time(8, 0), time(20, 0))]
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import edit_pick_handler
+
+        await edit_pick_handler(mock_update_cb_owner, mock_context)
+
+        args = mock_update_cb_owner.callback_query.edit_message_text.call_args[0][0]
+        assert "Dostupni termini" in args
+
+    @patch("src.handlers.edit._get_working_hours")
+    @patch("src.handlers.booking._get_overrides")
+    @patch("src.handlers.booking._get_existing_slots")
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.edit.load_config")
+    async def test_slot_pick_resolves_duration_from_db_service(
+        self,
+        mock_load,
+        mock_active,
+        mock_get_slots,
+        mock_get_overrides,
+        mock_wh,
+        mock_update_cb_owner,
+        mock_context,
+        mock_appointment,
+    ):
+        mock_load.return_value.bot.services = [
+            SimpleNamespace(name="Šišanje", duration_minutes=30, price=15.0),
+        ]
+        mock_load.return_value.bot.owner_id = 999
+        mock_active.return_value = [
+            SimpleNamespace(id=1, name="Šišanje", duration_minutes=30),
+        ]
+
+        mock_update_cb_owner.callback_query.data = "edit_slot_pick:1:10:00:00"
+        mock_context.user_data["edit_new_service_id"] = 1
+        mock_context.user_data["edit_changes"] = {}
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import edit_pick_handler
+
+        await edit_pick_handler(mock_update_cb_owner, mock_context)
+
+        assert mock_context.user_data["edit_changes"]["date"] is True
+        assert mock_context.user_data["edit_new_start_time"] == time(10, 0)
+        assert mock_context.user_data["edit_new_end_time"] == time(10, 30)

@@ -84,8 +84,11 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         elif action == "edit_svc":
             current_svc_id = apt.service_id
+            from src.handlers.booking import _get_active_services
+
+            services = await _get_active_services(sm, cfg)
             buttons = []
-            for s in cfg.bot.services:
+            for s in services:
                 marker = "\u2705 " if s.id == current_svc_id else ""
                 buttons.append(
                     [
@@ -139,10 +142,13 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         svc_id = int(parts[2])
         context.user_data["edit_new_service_id"] = svc_id
         context.user_data["edit_changes"]["service"] = True
+        from src.handlers.booking import _get_active_services
         from src.handlers.edit import load_config
 
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
-        for s in cfg.bot.services:
+        sm = context.bot_data.get("_sessionmaker")
+        services = await _get_active_services(sm, cfg)
+        for s in services:
             if s.id == svc_id:
                 await query.edit_message_text(f"Usluga promenjena na: {s.name}")
                 break
@@ -178,8 +184,14 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                         svc_id = apt.service_id
         svc_duration = 30
         if svc_id:
+            from src.handlers.booking import _get_active_services
+            from src.handlers.edit import load_config
+
             cfg = load_config(context.bot_data.get("_bot_id", "config"))
-            for s in cfg.bot.services:
+            services = await _get_active_services(
+                context.bot_data.get("_sessionmaker"), cfg
+            )
+            for s in services:
                 if s.id == svc_id:
                     svc_duration = s.duration_minutes
                     break
@@ -229,10 +241,14 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         svc_id = context.user_data.get("edit_new_service_id")
         duration = 30
         if svc_id:
+            from src.handlers.booking import _get_active_services
             from src.handlers.edit import load_config
 
             cfg = load_config(context.bot_data.get("_bot_id", "config"))
-            for s in cfg.bot.services:
+            services = await _get_active_services(
+                context.bot_data.get("_sessionmaker"), cfg
+            )
+            for s in services:
                 if s.id == svc_id:
                     duration = s.duration_minutes
                     break

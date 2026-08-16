@@ -55,12 +55,14 @@ async def edit_done_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 async def edit_reason_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.user_data.get("edit_awaiting_reason"):
         return
+    from telegram.ext import ApplicationHandlerStop
+
     reason = update.message.text.strip()
     if not reason:
         await update.message.reply_text(
             "Razlog ne mo\u017ee biti prazan. Molimo unesite razlog izmene:"
         )
-        return
+        raise ApplicationHandlerStop
     context.user_data["edit_reason"] = reason
     context.user_data["edit_awaiting_reason"] = False
     appt_id = context.user_data["edit_appointment_id"]
@@ -69,13 +71,13 @@ async def edit_reason_text_handler(update: Update, context: ContextTypes.DEFAULT
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Gre\u0161ka: baza podataka nije dostupna.")
-        return
+        raise ApplicationHandlerStop
     async with sm() as session:
         result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
         apt = result.scalar_one_or_none()
         if not apt:
             await update.message.reply_text("Termin nije prona\u0111en.")
-            return
+            raise ApplicationHandlerStop
         svc_result = await session.execute(select(Service).where(Service.id == apt.service_id))
         current_svc = svc_result.scalar_one_or_none()
         new_svc_name = ""
@@ -117,3 +119,4 @@ async def edit_reason_text_handler(update: Update, context: ContextTypes.DEFAULT
 
     kb = _review_keyboard(appt_id)
     await update.message.reply_text("\n".join(lines), reply_markup=kb)
+    raise ApplicationHandlerStop

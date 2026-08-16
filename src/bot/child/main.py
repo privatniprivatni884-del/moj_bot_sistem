@@ -125,7 +125,10 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(edit_done_callback)
     app.add_handler(edit_submit_callback)
     app.add_handler(edit_cancel_callback)
-    app.add_handler(edit_reason_text)
+    # Edit reason text runs in its own group BEFORE the catch-all text handlers
+    # (schedule time input, guidance, fallback): PTB runs only ONE handler per
+    # group, so without this the typed reason is swallowed by handle_schedule_time_input.
+    app.add_handler(edit_reason_text, group=-2)
     app.add_handler(client_accept_callback)
     app.add_handler(client_reject_callback)
     app.add_handler(client_edit_callback)

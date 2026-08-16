@@ -54,3 +54,29 @@ def test_child_registers_edit_callbacks():
     assert r"^client_edit:\d+$" in patterns
     assert r"^owner_edit_accept:\d+$" in patterns
     assert r"^owner_edit_reject:\d+$" in patterns
+
+
+def test_edit_reason_text_not_shadowed_by_catchall_text_handler():
+    """PTB runs only ONE handler per group (break in process_update).
+
+    The reason-text input must be registered in its own earlier group so the
+    catch-all TEXT handlers (schedule time input, guidance, fallback) in group 0
+    cannot swallow the typed reason. Otherwise the review with the submit button
+    is     never shown.
+    """
+    from telegram.ext import MessageHandler
+
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+
+    from src.handlers.edit.review import edit_reason_text_handler
+
+    edit_groups = [
+        group
+        for group, handlers in app.handlers.items()
+        for h in handlers
+        if isinstance(h, MessageHandler) and h.callback is edit_reason_text_handler
+    ]
+    assert edit_groups, "edit_reason_text_handler not registered"
+    group = edit_groups[0]
+    assert group < 0, f"edit_reason_text_handler must be in a negative group, got {group}"
