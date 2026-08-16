@@ -5,11 +5,13 @@ Revises: f6a5b4c3d2e1
 Create Date: 2026-08-13 12:00:00.000000
 
 """
+from __future__ import annotations
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 
 revision: str = "abcdef123456"
 down_revision: Union[str, Sequence[str], None] = "f6a5b4c3d2e1"
@@ -18,22 +20,22 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.execute(
-        "ALTER TABLE recurring_rules"
-        " DROP CONSTRAINT IF EXISTS recurring_rules_appointment_id_fkey"
-    )
-    op.execute("ALTER TABLE recurring_rules DROP COLUMN IF EXISTS appointment_id")
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        op.execute(
+            "ALTER TABLE recurring_rules"
+            " DROP CONSTRAINT IF EXISTS recurring_rules_appointment_id_fkey"
+        )
+    with op.batch_alter_table("recurring_rules") as batch_op:
+        batch_op.drop_column("appointment_id")
 
 
 def downgrade() -> None:
-    op.add_column(
-        "recurring_rules",
-        sa.Column("appointment_id", sa.Integer(), nullable=False),
-    )
-    op.create_foreign_key(
-        "recurring_rules_appointment_id_fkey",
-        "recurring_rules",
-        "appointments",
-        ["appointment_id"],
-        ["id"],
-    )
+    with op.batch_alter_table("recurring_rules") as batch_op:
+        batch_op.add_column(sa.Column("appointment_id", sa.Integer(), nullable=False))
+        batch_op.create_foreign_key(
+            "recurring_rules_appointment_id_fkey",
+            "appointments",
+            ["appointment_id"],
+            ["id"],
+        )

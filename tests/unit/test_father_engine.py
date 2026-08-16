@@ -205,6 +205,14 @@ class TestInitDb:
         conn.scalar = AsyncMock(side_effect=list(scalar_values))
         return conn
 
+    def _make_app(self, conn, patch_init_schema=True):
+        app = {"db_engine": self._make_engine(conn)}
+        ctx = (
+            patch("src.bot.father.init_schema", return_value=None),
+            patch("src.bot.father.drop_recurring_rule_appointment_id", AsyncMock()),
+        )
+        return app, ctx
+
     def _alter_texts(self, conn):
         return [c.args[0].text for c in conn.execute.call_args_list]
 
@@ -213,9 +221,9 @@ class TestInitDb:
         from src.models.father import FATHER_SCHEMA
 
         conn = self._make_conn([1] * 5)
-        app = {"db_engine": self._make_engine(conn)}
+        app, ctx = self._make_app(conn)
 
-        with patch("src.bot.father.init_schema", return_value=None):
+        with ctx[0], ctx[1]:
             await _init_db(app)
 
         run_call = conn.run_sync.await_args_list[0]
@@ -228,9 +236,9 @@ class TestInitDb:
         from src.bot.father import _init_db
 
         conn = self._make_conn([None] * 4 + [1])
-        app = {"db_engine": self._make_engine(conn)}
+        app, ctx = self._make_app(conn)
 
-        with patch("src.bot.father.init_schema", return_value=None):
+        with ctx[0], ctx[1]:
             await _init_db(app)
 
         texts = self._alter_texts(conn)
@@ -242,9 +250,9 @@ class TestInitDb:
         from src.bot.father import _init_db
 
         conn = self._make_conn([1] * 5)
-        app = {"db_engine": self._make_engine(conn)}
+        app, ctx = self._make_app(conn)
 
-        with patch("src.bot.father.init_schema", return_value=None):
+        with ctx[0], ctx[1]:
             await _init_db(app)
 
         assert conn.execute.call_count == 0
@@ -253,9 +261,9 @@ class TestInitDb:
         from src.bot.father import _init_db
 
         conn = self._make_conn([1] * 4 + [None])
-        app = {"db_engine": self._make_engine(conn)}
+        app, ctx = self._make_app(conn)
 
-        with patch("src.bot.father.init_schema", return_value=None):
+        with ctx[0], ctx[1]:
             await _init_db(app)
 
         texts = self._alter_texts(conn)
@@ -268,9 +276,9 @@ class TestInitDb:
         from src.bot.father import _init_db
 
         conn = self._make_conn([1] * 5)
-        app = {"db_engine": self._make_engine(conn)}
+        app, ctx = self._make_app(conn)
 
-        with patch("src.bot.father.init_schema", return_value=None):
+        with ctx[0], ctx[1]:
             await _init_db(app)
 
         texts = self._alter_texts(conn)
@@ -286,6 +294,7 @@ class TestInitDb:
         with (
             patch("src.bot.father.init_schema", return_value=None),
             patch("src.bot.father.Base", fake_base),
+            patch("src.bot.father.drop_recurring_rule_appointment_id", AsyncMock()),
         ):
             with pytest.raises(RuntimeError):
                 await _init_db(app)

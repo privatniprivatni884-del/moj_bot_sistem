@@ -447,6 +447,7 @@ class TestSetupDb:
             patch("src.database.get_engine", return_value=mock_engine),
             patch("src.database.init_schema", AsyncMock()),
             patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
+            patch("src.bot.child.startup.drop_recurring_rule_appointment_id", AsyncMock()),
         ):
             sm = await _setup_db(cfg)
 
@@ -478,6 +479,7 @@ class TestSetupDb:
             patch("src.database.get_engine", return_value=mock_engine),
             patch("src.database.init_schema", AsyncMock()),
             patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
+            patch("src.bot.child.startup.drop_recurring_rule_appointment_id", AsyncMock()),
         ):
             sm = await _setup_db(cfg)
 
