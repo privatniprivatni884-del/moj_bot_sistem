@@ -72,6 +72,15 @@ async def test_creates_new_proposal(sm):
         assert dec.escalated_to == "godfather"
 
 
+async def test_gap_key_set_on_create(sm, db_cfg):
+    decision_id = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal())
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == decision_id))
+        ).scalar_one()
+        assert dec.gap_key == "test-123:service:bojenje"
+
+
 async def test_dedup_bumps_not_creates(sm, db_cfg):
     first = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal())
     second = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal())
@@ -140,6 +149,30 @@ async def test_dedup_is_per_bot(sm, db_cfg):
             )
         ).scalars().all()
         assert len(rows) == 2
+
+
+async def test_non_pending_does_not_block_same_gap(sm, db_cfg):
+    first = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal())
+    assert first is not None
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == first))
+        ).scalar_one()
+        dec.status = "applied"
+        await session.commit()
+    second = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal())
+    assert second is not None
+    assert second != first
+    async with sm() as session:
+        rows = (
+            await session.execute(
+                select(AiDecision).where(AiDecision.decision_type == "content_gap")
+            )
+        ).scalars().all()
+        assert len(rows) == 2
+        pending = [r for r in rows if r.status == "pending"]
+        assert len(pending) == 1
+        assert pending[0].gap_key == "test-123:service:bojenje"
 
 
 async def test_ttl_boundary_not_expired_before_ttl(sm, db_cfg):

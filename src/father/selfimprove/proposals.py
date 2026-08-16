@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from src.config import DatabaseConfig
 from src.crews.father.db import save_decision
@@ -18,14 +19,34 @@ MAX_PROPOSALS_PER_BOT_DAY = 5
 PROPOSAL_TTL_DAYS = 7
 
 
-def _gap_key(proposal: GapProposal) -> str:
+def _gap_key(bot_id: str, proposal: GapProposal) -> str:
     name = proposal.suggestion.get("name") or proposal.suggestion.get("question") or ""
-    return f"{proposal.gap_type}:{name}"
+    return f"{bot_id}:{proposal.gap_type}:{name}"
+
+
+async def _bump_existing(db_cfg: DatabaseConfig, gap_key: str) -> None:
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        row = (
+            await session.execute(
+                select(AiDecision).where(
+                    AiDecision.decision_type == "content_gap",
+                    AiDecision.status == "pending",
+                    AiDecision.gap_key == gap_key,
+                )
+            )
+        ).scalars().first()
+        if row is None:
+            return
+        details = json.loads(row.details or "{}")
+        details["repeat_count"] = int(details.get("repeat_count", 1)) + 1
+        row.details = json.dumps(details)
+        await session.commit()
 
 
 async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal: GapProposal) -> int | None:
     sm = get_sessionmaker(db_cfg)
-    gap_key = _gap_key(proposal)
+    gap_key = _gap_key(bot_id, proposal)
 
     async with sm() as session:
         now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -56,37 +77,32 @@ async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal:
             logger.info("Daily cap reached for %s (%d)", bot_id, today_count)
             return None
 
-        # Dedup: postoji li pending content_gap sa istim kljucem za OVAJ bot?
-        all_gaps = await session.execute(
-            select(AiDecision).where(
-                AiDecision.decision_type == "content_gap",
-                AiDecision.status == "pending",
-            )
-        )
-        for dec in all_gaps.scalars().all():
-            details = json.loads(dec.details or "{}")
-            if details.get("source_bot_id") != bot_id:
-                continue
-            if f"{details.get('gap_type')}:{details.get('name') or details.get('question') or ''}" == gap_key:
-                details["repeat_count"] = int(details.get("repeat_count", 1)) + 1
-                dec.details = json.dumps(details)
-                await session.commit()
-                return None
-
         await session.commit()
 
-    decision_id = await save_decision(db_cfg, {
-        "decision_type": "content_gap",
-        "status": "pending",
-        "summary": proposal.summary,
-        "escalated_to": "godfather",
-        "risk_level": "info",
-        "details": {
-            "gap_type": proposal.gap_type,
-            **proposal.suggestion,
-            "source_bot_id": bot_id,
-            "repeat_count": 1,
-        },
-        "solution": proposal.suggestion,
-    })
-    return decision_id
+    try:
+        decision_id = await save_decision(db_cfg, {
+            "decision_type": "content_gap",
+            "status": "pending",
+            "summary": proposal.summary,
+            "escalated_to": "godfather",
+            "risk_level": "info",
+            "details": {
+                "gap_type": proposal.gap_type,
+                **proposal.suggestion,
+                "source_bot_id": bot_id,
+                "repeat_count": 1,
+            },
+            "solution": proposal.suggestion,
+            "gap_key": gap_key,
+        })
+    except IntegrityError:
+        # Parcijalni unikatan indeks (pending) je odbio upis: identican predlog
+        # je istovremeno upisan od strane druge transakcije → samo bump.
+        logger.info("Dedup race for %s (%s), bumping existing", bot_id, gap_key)
+        decision_id = None
+
+    if decision_id is not None:
+        return decision_id
+
+    await _bump_existing(db_cfg, gap_key)
+    return None

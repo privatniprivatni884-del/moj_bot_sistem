@@ -5,11 +5,13 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Float,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -169,7 +171,16 @@ class AiInsight(Base, IdentifiedMixin, TimestampMixin):
 
 class AiDecision(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_ai_decisions"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = (
+        Index(
+            "uq_f_ai_decisions_gap_key_pending",
+            "gap_key",
+            unique=True,
+            sqlite_where=text("status = 'pending'"),
+            postgresql_where=text("status = 'pending'"),
+        ),
+        {"schema": FATHER_SCHEMA},
+    )
 
     decision_type: Mapped[str] = mapped_column(String(50), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="pending")
@@ -180,6 +191,7 @@ class AiDecision(Base, IdentifiedMixin, TimestampMixin):
     escalated_to: Mapped[str | None] = mapped_column(String(50), nullable=True)
     human_override: Mapped[bool] = mapped_column(Boolean, default=False)
     risk_level: Mapped[str] = mapped_column(String(20), default="info")
+    gap_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

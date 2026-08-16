@@ -146,6 +146,7 @@ async def save_decision(db_cfg: DatabaseConfig, decision: dict) -> int:
             reviewed_by=decision.get("reviewed_by", "father"),
             escalated_to=decision.get("escalated_to"),
             risk_level=decision.get("risk_level", "info"),
+            gap_key=decision.get("gap_key"),
         )
         session.add(record)
         await session.commit()

@@ -247,3 +247,59 @@ class TestAlembicMigration:
         assert "imported_promotions" in cols, "import_logs should have imported_promotions column"
         assert "imported_promotion_ids" in cols, "import_logs should have imported_promotion_ids"
         assert "imported_service_ids" in cols, "import_logs should have imported_service_ids"
+
+    def test_f_ai_decisions_has_gap_key_and_partial_unique_index(self, tmp_db):
+        _create_child_tables(tmp_db)
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "head")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+        f_ai_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(f_ai_decisions)")
+        }
+        index_sql = conn.execute(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type='index' AND name='uq_f_ai_decisions_gap_key_pending'"
+        ).fetchone()
+        conn.close()
+
+        assert "gap_key" in f_ai_cols, "f_ai_decisions should have gap_key column"
+        assert index_sql is not None, "partial unique index should exist"
+        assert "WHERE status = 'pending'" in index_sql[0]
+        assert index_sql[0].startswith("CREATE UNIQUE INDEX")
+
+    def test_f_ai_decisions_gap_key_index_is_partial(self, tmp_db):
+        _create_child_tables(tmp_db)
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "head")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+        cols = (
+            "decision_type,status,summary,details,solution,reviewed_by,"
+            "escalated_to,human_override,risk_level,executed_at,gap_key"
+        )
+        conn.execute(
+            f"INSERT INTO f_ai_decisions ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("content_gap", "pending", "", "{}", "{}", "father", None, 0, "info", None, "k"),
+        )
+        try:
+            conn.execute(
+                f"INSERT INTO f_ai_decisions ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                ("content_gap", "pending", "", "{}", "{}", "father", None, 0, "info", None, "k"),
+            )
+            dup_blocked = False
+        except Exception:
+            dup_blocked = True
+        conn.execute(
+            f"INSERT INTO f_ai_decisions ({cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("content_gap", "applied", "", "{}", "{}", "father", None, 0, "info", None, "k"),
+        )
+        conn.commit()
+        conn.close()
+
+        assert dup_blocked, "second pending row with same gap_key must be rejected"
+
