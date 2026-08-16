@@ -9,7 +9,7 @@ import jinja2
 from aiohttp import web
 
 from src.config import DatabaseConfig, load_config
-from src.database import get_engine, init_schema
+from src.database import drop_recurring_rule_appointment_id, get_engine, init_schema
 from src.godfather.routes import routes
 from src.godfather.telegram.alerts import check_silent_fathers as alerts_check_silent_fathers
 from src.models.godfather import GODFATHER_SCHEMA, Base
@@ -53,6 +53,7 @@ async def _init_db(app: web.Application) -> None:
     await init_schema(engine, GODFATHER_SCHEMA)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await drop_recurring_rule_appointment_id(conn, GODFATHER_SCHEMA)
     logger.info("Godfather Bot DB initialized (schema: %s)", GODFATHER_SCHEMA)
 
 
