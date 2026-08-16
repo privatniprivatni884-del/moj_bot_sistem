@@ -80,6 +80,9 @@ def build_app(bot_id: str) -> Application:
         .build()
     )
     app.bot_data["_bot_id"] = bot_id
+    from src.bot.child.error_handler import error_handler
+
+    app.add_error_handler(error_handler)
     register_commands(app, "child")
     register_unknown_command(app)
     app.add_handler(cancel_callback_handler)
