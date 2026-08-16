@@ -48,11 +48,15 @@ postoji).
 | Jedinica | Odgovornost | Zavisi od |
 |----------|-------------|-----------|
 | `src/services/help.py` | `is_help_enabled(context) -> bool`, `help_suffix(context, base, help_text) -> str` | `context.user_data` |
-| `src/commands/help_toggle.py` | `/pomoc` handler (toggle on/off) | `help.py` |
+| `src/commands/help_toggle.py` | `/pomoc_nivo` handler (toggle on/off) | `help.py` |
 | `schedule_override.py` | koristi `help_suffix` na porukama o grešci/unosu | `help.py` |
 | `edit/*.py` | koristi `help_suffix` na porukama | `help.py` |
 | `fallback.py` (child) | šalje `help_enabled` u POST payload | `help.py` |
 | `fallback.py` (father) | `_maybe_append_suggestion` po `help_enabled` | payload |
+
+> **Napomena (ime):** `/pomoc` je već zauzeto kao alias za `/help`
+> (spec_data_child.py:58). Toggle komanda se zove **`/pomoc_nivo`** —
+> jasno odvojeno od `/pomoc`.
 
 ### 4.3 Interfejsi
 
@@ -70,7 +74,7 @@ def help_suffix(context: ContextTypes.DEFAULT_TYPE, base: str, help_text: str) -
     return base
 ```
 
-**Child `/pomoc` handler (`src/commands/help_toggle.py`):**
+**Child `/pomoc_nivo` handler (`src/commands/help_toggle.py`):**
 
 ```python
 async def cmd_help_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -117,7 +121,7 @@ Primenjuje se na: (1) KB-hit odgovor (fallback.py:268), (2) LLM odgovor
 ## 5. Tok
 
 ```
-/pomoc → "Pomoć: uključena ✅" (čuva u user_data, trajno)
+/pomoc_nivo → "Pomoć: uključena ✅" (čuva u user_data, trajno)
 
 Korisnik unese pogrešan format vremena:
   ON  → "Neispravan format vremena.\nKoristite: HH:MM HH:MM (npr. 10:00 15:00)."
@@ -132,11 +136,12 @@ Father fallback odgovor:
 
 - `is_help_enabled`: default True, čita user_data, False kad je postavljeno.
 - `help_suffix`: dodaje help_text kad ON, ne dodaje kad OFF.
-- `/pomoc` toggle: menja vrednost u user_data, poruka odgovara novom stanju.
+- `/pomoc_nivo` toggle: menja vrednost u user_data, poruka odgovara novom stanju.
 - Child → father payload sadrži `help_enabled` (test_fallback_handler.py).
 - Father `_maybe_append_suggestion`: dodaje kad ON+bez sugestije, ne duplira kad
   već ima sugestiju, ne dodaje kad OFF (test_father_fallback_routes.py).
 - Poruke o grešci (schedule/edit): ON ima uputstvo, OFF nema.
+- `/pomoc_nivo` ne konfliktuje sa `/pomoc` (help): oba registrovana u CommandSpec.
 
 ## 7. Rizici
 
