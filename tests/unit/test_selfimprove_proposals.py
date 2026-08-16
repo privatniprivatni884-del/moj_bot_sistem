@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -112,3 +112,67 @@ async def test_daily_cap_respected(sm, db_cfg):
         assert decision_id is not None
     blocked = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="kap"))
     assert blocked is None
+
+
+async def test_daily_cap_is_per_bot(sm, db_cfg):
+    for i in range(5):
+        decision_id = await create_or_bump_proposal(
+            db_cfg, "bot-a", _make_proposal(name=f"usluga-{i}")
+        )
+        assert decision_id is not None
+    blocked = await create_or_bump_proposal(db_cfg, "bot-a", _make_proposal(name="kap"))
+    assert blocked is None
+    other = await create_or_bump_proposal(db_cfg, "bot-b", _make_proposal(name="drugi-bot"))
+    assert other is not None
+
+
+async def test_dedup_is_per_bot(sm, db_cfg):
+    first = await create_or_bump_proposal(db_cfg, "bot-a", _make_proposal())
+    assert first is not None
+    second = await create_or_bump_proposal(db_cfg, "bot-b", _make_proposal())
+    assert second is not None
+    dup = await create_or_bump_proposal(db_cfg, "bot-a", _make_proposal())
+    assert dup is None
+    async with sm() as session:
+        rows = (
+            await session.execute(
+                select(AiDecision).where(AiDecision.decision_type == "content_gap")
+            )
+        ).scalars().all()
+        assert len(rows) == 2
+
+
+async def test_ttl_boundary_not_expired_before_ttl(sm, db_cfg):
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    first = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="granica"))
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == first))
+        ).scalar_one()
+        dec.created_at = now_naive - timedelta(days=6.9)
+        await session.commit()
+    dup = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="granica"))
+    assert dup is None
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == first))
+        ).scalar_one()
+        assert dec.status == "pending"
+
+
+async def test_ttl_expires_after_ttl_window(sm, db_cfg):
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    first = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="staro"))
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == first))
+        ).scalar_one()
+        dec.created_at = now_naive - timedelta(days=7.1)
+        await session.commit()
+    second = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="staro"))
+    assert second is not None
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == first))
+        ).scalar_one()
+        assert dec.status == "expired"

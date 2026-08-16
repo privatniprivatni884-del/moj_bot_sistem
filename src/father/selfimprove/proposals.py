@@ -28,8 +28,10 @@ async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal:
     gap_key = _gap_key(proposal)
 
     async with sm() as session:
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+
         # TTL: expire stale pending za isti gap
-        cutoff = datetime.now(timezone.utc) - timedelta(days=PROPOSAL_TTL_DAYS)
+        cutoff = now_naive - timedelta(days=PROPOSAL_TTL_DAYS)
         stale = await session.execute(
             select(AiDecision).where(
                 AiDecision.decision_type == "content_gap",
@@ -40,11 +42,12 @@ async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal:
         for dec in stale.scalars().all():
             dec.status = "expired"
 
-        # Dnevni cap: broj novih predloga danas za ovaj bot
-        start_of_day = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        # Dnevni cap: broj novih predloga danas za OVAJ bot
+        start_of_day = now_naive.replace(hour=0, minute=0, second=0, microsecond=0)
         today = await session.execute(
             select(AiDecision).where(
                 AiDecision.decision_type == "content_gap",
+                AiDecision.details.contains(f'"source_bot_id": "{bot_id}"'),
                 AiDecision.created_at >= start_of_day,
             )
         )
@@ -53,7 +56,7 @@ async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal:
             logger.info("Daily cap reached for %s (%d)", bot_id, today_count)
             return None
 
-        # Dedup: postoji li pending content_gap sa istim kljucem?
+        # Dedup: postoji li pending content_gap sa istim kljucem za OVAJ bot?
         all_gaps = await session.execute(
             select(AiDecision).where(
                 AiDecision.decision_type == "content_gap",
@@ -62,6 +65,8 @@ async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal:
         )
         for dec in all_gaps.scalars().all():
             details = json.loads(dec.details or "{}")
+            if details.get("source_bot_id") != bot_id:
+                continue
             if f"{details.get('gap_type')}:{details.get('name') or details.get('question') or ''}" == gap_key:
                 details["repeat_count"] = int(details.get("repeat_count", 1)) + 1
                 dec.details = json.dumps(details)
