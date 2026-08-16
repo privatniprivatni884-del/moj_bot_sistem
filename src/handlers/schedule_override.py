@@ -152,7 +152,15 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
     start_date = _parse_date(context.args[0])
     end_date = _parse_date(context.args[1])
     if not start_date or not end_date:
-        await update.message.reply_text("Neispravan format datuma.")
+        from src.services.help import help_suffix
+
+        await update.message.reply_text(
+            help_suffix(
+                context,
+                "Neispravan format datuma.",
+                "Koristite YYYY-MM-DD ili DD.MM.YYYY.",
+            )
+        )
         return
     if end_date < start_date:
         await update.message.reply_text("Krajnji datum mora biti posle početnog.")
@@ -286,8 +294,14 @@ async def _handle_working_day_time(update: Update, context: ContextTypes.DEFAULT
     start_t = _parse_time(parts[0]) if len(parts) > 0 else None
     end_t = _parse_time(parts[1]) if len(parts) > 1 else None
     if len(parts) != 2 or not start_t or not end_t:
+        from src.services.help import help_suffix
+
         await update.message.reply_text(
-            "Neispravan format vremena. Koristite: HH:MM HH:MM (npr. 10:00 15:00)."
+            help_suffix(
+                context,
+                "Neispravan format vremena.",
+                "Koristite: HH:MM HH:MM (npr. 10:00 15:00).",
+            )
         )
         return True
     if start_t >= end_t:

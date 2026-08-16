@@ -252,7 +252,9 @@ class TestNonWorkingPeriodBranching:
         self.ctx.args = ["bad", "dates"]
         with patch("src.handlers.schedule_override.load_config", return_value=self.cfg), patch("src.decorators.owner_check.load_config", return_value=self.cfg):
             await cmd_non_working_period(update, self.ctx)
-        update.message.reply_text.assert_awaited_once_with("Neispravan format datuma.")
+        update.message.reply_text.assert_awaited_once_with(
+            "Neispravan format datuma.\nKoristite YYYY-MM-DD ili DD.MM.YYYY."
+        )
 
     async def test_rejects_end_before_start(self):
         update = _make_update()
@@ -760,6 +762,38 @@ class _FrozenDate(date):
     @classmethod
     def today(cls):
         return TODAY
+
+
+class TestHelpSuffixSchedule:
+    @pytest.fixture(autouse=True)
+    def setup(self, frozen_date):
+        self.session = _make_session(None)
+        self.cfg, self.ctx = _make_context(self.session)
+
+    async def test_invalid_format_on_shows_help(self):
+        update = _make_update()
+        update.message.text = "10:00"
+        self.ctx.user_data = {
+            "_await_schedule_input": "working_day_time",
+            "_wd_pending_date": date(2026, 8, 15),
+        }
+        result = await handle_schedule_time_input(update, self.ctx)
+        assert result is True
+        text = update.message.reply_text.call_args[0][0]
+        assert "HH:MM" in text
+
+    async def test_invalid_format_off_short(self):
+        update = _make_update()
+        update.message.text = "10:00"
+        self.ctx.user_data = {
+            "help_enabled": False,
+            "_await_schedule_input": "working_day_time",
+            "_wd_pending_date": date(2026, 8, 15),
+        }
+        result = await handle_schedule_time_input(update, self.ctx)
+        assert result is True
+        text = update.message.reply_text.call_args[0][0]
+        assert "HH:MM" not in text
 
 
 @pytest.fixture
