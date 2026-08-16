@@ -160,6 +160,7 @@ async def gap_edit_text_handler(update: Update, context: ContextTypes.DEFAULT_TY
     details["price"] = price
     details["duration_minutes"] = duration
     await _update_decision_details(context, int(decision_id), details)
+    context.user_data.pop("gap_edit_id", None)
 
     text = (
         f"\U0001f4a1 Azuriran predlog:\n"

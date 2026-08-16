@@ -3,6 +3,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from telegram.ext import ConversationHandler, MessageHandler
 
 from src.godfather.telegram.proposal_callbacks import (
     gap_approve_handler,
@@ -233,6 +234,7 @@ async def test_edit_text_revalidates_and_updates():
     text = update.message.reply_text.await_args.args[0]
     assert "bojenje" in text
     assert "1500" in text
+    assert "gap_edit_id" not in context.user_data
 
 
 @pytest.mark.asyncio
@@ -306,3 +308,30 @@ def test_gap_handlers_registered():
     assert gap_reject_handler in cb_set
     assert gap_edit_handler in cb_set
     assert gap_edit_text_handler in cb_set
+
+
+def test_gap_text_handler_registered_after_conversation_handlers():
+    """PTB runs only ONE handler per group (break in process_update).
+
+    The global gap-edit text handler must come AFTER every ConversationHandler
+    (kreiraj_bot, publikuj_profil, toggle_father, propagiraj) so it can't
+    shadow the wizard state handlers while they are active.
+    """
+    from src.godfather.telegram import register_handlers
+
+    app = MagicMock()
+    app.add_handler = MagicMock()
+    register_handlers(app)
+
+    added = [call.args[0] for call in app.add_handler.call_args_list]
+    conv_indexes = [i for i, h in enumerate(added) if isinstance(h, ConversationHandler)]
+    assert conv_indexes, "nema ConversationHandler-a"
+    msg_indexes = [
+        i
+        for i, h in enumerate(added)
+        if isinstance(h, MessageHandler) and h.callback is gap_edit_text_handler
+    ]
+    assert msg_indexes, "gap_edit_text_handler nije registrovan"
+    assert msg_indexes[0] > max(conv_indexes), (
+        "gap_edit_text_handler mora biti registrovan POSLE svih ConversationHandler-a"
+    )

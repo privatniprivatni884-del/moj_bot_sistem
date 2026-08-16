@@ -68,9 +68,6 @@ def register_handlers(application) -> None:
     application.add_handler(
         CallbackQueryHandler(gap_reject_handler, pattern=r"^gap_reject:\d+$")
     )
-    application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, gap_edit_text_handler)
-    )
 
     application.add_handler(
         ConversationHandler(
@@ -144,4 +141,8 @@ def register_handlers(application) -> None:
             },
             fallbacks=[CommandHandler(registry.names("cancel"), cmd_cancel)],
         )
+    )
+
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, gap_edit_text_handler)
     )
