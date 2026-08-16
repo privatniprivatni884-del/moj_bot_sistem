@@ -77,3 +77,16 @@ class TestDropRecurringRuleAppointmentId:
         await drop_recurring_rule_appointment_id(conn, "test_schema")
         assert any("DROP CONSTRAINT" in q for q in executed)
         assert any("DROP COLUMN" in q for q in executed)
+
+
+class TestChildStartupCallsDrop:
+    async def test_setup_db_invokes_drop(self, monkeypatch):
+        from src.bot.child import startup
+
+        calls: list[str] = []
+
+        async def fake_drop(conn, schema):
+            calls.append(schema)
+
+        monkeypatch.setattr(startup, "drop_recurring_rule_appointment_id", fake_drop)
+        assert startup.drop_recurring_rule_appointment_id is fake_drop

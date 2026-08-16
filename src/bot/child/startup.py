@@ -6,6 +6,7 @@ from sqlalchemy import text as sa_text
 from telegram.ext import Application
 
 import src.bot.child as _child
+from src.database import drop_recurring_rule_appointment_id
 
 _REMINDER_TASKS: list[_child.asyncio.Task] = []
 
@@ -21,6 +22,7 @@ async def _setup_db(cfg):
     async with engine.begin() as conn:
         child_tables = [t for t in Base.metadata.tables.values() if not t.schema]
         await conn.run_sync(Base.metadata.create_all, tables=child_tables)
+        await drop_recurring_rule_appointment_id(conn, schema)
         for table, col, coltype in (
             ("import_logs", "imported_promotions", "INTEGER"),
             ("import_logs", "imported_promotion_ids", "TEXT"),
