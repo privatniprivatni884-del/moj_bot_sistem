@@ -329,31 +329,44 @@ async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bo
     return False
 
 
-async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     from src.handlers.promotion import _handle_promo_value_message
 
     if await _handle_promo_value_message(update, context):
-        return
+        return True
     from src.bot.child.startup import handle_bot_answer
 
     if await handle_bot_answer(update, context):
-        return
+        return True
     from src.handlers.guidance_owner import handle_wizard_input
 
     if await handle_wizard_input(update, context):
-        return
+        return True
     if not is_guidance_active(context):
-        return
+        return False
 
     if await _ai_guidance(update, context):
-        return
+        return True
 
     await update.message.reply_text(
         "Nisam razumeo. Koristi /help za listu komandi ili /setup za podešavanje."
     )
+    return True
 
 
 help_callback_handler = CallbackQueryHandler(
     handle_help_callback, pattern=r"^help(:|_all|_close)"
 )
-guidance_text_handler = MessageHandler(filters.TEXT & ~filters.COMMAND, handle_guidance_text)
+async def _guidance_guard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from telegram.ext import ApplicationHandlerStop
+
+    try:
+        handled = await handle_guidance_text(update, context)
+    except Exception:
+        logger.exception("guidance_text_handler failed")
+        return
+    if handled:
+        raise ApplicationHandlerStop
+
+
+guidance_text_handler = MessageHandler(filters.TEXT & ~filters.COMMAND, _guidance_guard)

@@ -106,7 +106,7 @@ def build_app(bot_id: str) -> Application:
         group=-3,
     )
     app.add_handler(guidance_text_handler)
-    app.add_handler(fallback_handler)
+    app.add_handler(fallback_handler, group=1)
     app.add_handler(question_reply_handler)
     app.add_handler(kb_caching_handler)
     app.add_handler(employee_service_callback_handler)

@@ -141,3 +141,64 @@ def test_schedule_time_guard_passes_when_not_handled():
         return True
 
     assert asyncio.run(run()) is True
+
+
+def test_guidance_guard_in_group_zero_and_fallback_in_group_one():
+    from telegram.ext import MessageHandler
+
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+
+    from src.handlers.fallback import handle_fallback
+    from src.handlers.guidance import _guidance_guard
+
+    def _group_of(cb):
+        for group, handlers in app.handlers.items():
+            for h in handlers:
+                if isinstance(h, MessageHandler) and h.callback is cb:
+                    return group
+        return None
+
+    assert _group_of(_guidance_guard) == 0, "guidance guard mora biti u grupi 0"
+    assert _group_of(handle_fallback) == 1, "fallback mora biti u grupi 1"
+
+
+def test_guidance_guard_raises_stop_when_handled():
+    import asyncio
+
+    from telegram.ext import ApplicationHandlerStop
+
+    from src.handlers.guidance import _guidance_guard
+
+    async def run():
+        update = MagicMock()
+        context = MagicMock()
+        with patch(
+            "src.handlers.guidance.handle_guidance_text",
+            new=AsyncMock(return_value=True),
+        ):
+            try:
+                await _guidance_guard(update, context)
+            except ApplicationHandlerStop:
+                return True
+        return False
+
+    assert asyncio.run(run()) is True
+
+
+def test_guidance_guard_passes_when_not_handled():
+    import asyncio
+
+    from src.handlers.guidance import _guidance_guard
+
+    async def run():
+        update = MagicMock()
+        context = MagicMock()
+        with patch(
+            "src.handlers.guidance.handle_guidance_text",
+            new=AsyncMock(return_value=False),
+        ):
+            await _guidance_guard(update, context)
+        return True
+
+    assert asyncio.run(run()) is True
