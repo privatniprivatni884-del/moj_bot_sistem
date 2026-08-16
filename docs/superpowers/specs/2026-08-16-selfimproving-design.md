@@ -67,11 +67,11 @@ Klijent je već dobio odgovor; ubuduće father zna odgovor
 | Jedinica | Odgovornost | Zavisi od |
 |----------|-------------|-----------|
 | `src/father/selfimprove/detect.py` | Heuristika + LLM detekcija praznine | father LLM (chat_completion) |
-| `src/father/selfimprove/proposals.py` | Kreiranje / pending-dedup `AiDecision` (content_gap) | detect.py, AiDecision |
+| `src/father/selfimprove/proposals.py` | Kreiranje / pending-dedup `AiDecision` (content_gap) + cap/TTL | detect.py, AiDecision |
 | `src/father/selfimprove/apply.py` | Direktan upis (INSERT only) + AiDecisionLog | child_session |
 | `src/crews/godfather/analyst.py` | Proširenje analize za content_gap | postojeći run_analysis |
 | `src/godfather/telegram/proposal_notify.py` | Šalje vlasniku predlog sa dugmadima | godfather bot, alerts pattern |
-| `src/godfather/telegram/proposal_callbacks.py` | CallbackQuery handleri (approve/edit/reject) | notify, apply |
+| `src/godfather/telegram/proposal_callbacks.py` | CallbackQuery handleri (approve/edit/reject), require_owner | notify, apply, auth.py |
 
 ### 4.3 Interfejsi
 
@@ -139,6 +139,50 @@ async def notify_owner_proposal(app, decision_id: int, proposal: GapProposal, ve
 - `gap_approve:{id}` → `apply_proposal(bot_id, decision)` → poruka "✅ Usluga 'X' dodata." ili "Konflikt — već postoji."
 - `gap_edit:{id}` → "Unesite izmenu (npr. ime cena trajanje):" → čeka tekst (godfather text handler) → laka validacija (format + duplikat) → prikaži novi predlog → Potvrdi/Odbaci.
 - `gap_reject:{id}` → AiDecisionLog("rejected", actor="owner"), status="rejected" → "Odbijeno."
+- **Svi callback-ovi prolaze kroz `require_owner` guard** (auth.py:7) — samo vlasnik može da odobri/izmeni/odbije. Ako ne-vlasnik pokuša → odbija se bez efekta.
+
+## 4.4 Bezbednost, konkurentnost i anti-spam (dodato)
+
+### 4.4.1 Callback bezbednost (vlasnik-only)
+
+`gap_approve/gap_edit/gap_reject` callback data je predvidiv (`gap_approve:123`).
+Bez guard-a, bilo ko ko zna format može da odobri predlog. **Svaki callback
+prolazi kroz `require_owner`** pre bilo kakve akcije (isti obrazac kao
+postojeći godfather telegram handleri). Ne-vlasnik → callback se odbija tiho.
+
+### 4.4.2 Atomic dedup (race condition)
+
+`create_or_bump_proposal` (upit "postoji li pending" pa INSERT) nije atomičan:
+dva klijenta koja istovremeno pitaju isto mogu oba videti "nema pending" i
+kreirati 2 predloga. Rešenje (izbor u implementaciji, najmanje jedno):
+- **Unikatni DB indeks** na `AiDecision` za `(decision_type='content_gap',
+  status='pending', details->>'gap_type', details->>'name')` — INSERT pokušaj
+  duplikata baca IntegrityError → hvata se i bump-a brojač; ILI
+- `SELECT ... FOR UPDATE` na pending predlog pre bump-a.
+
+Konkretna mehanika se bira u planu; zahtev je: **bez obzira na konkurentnost,
+jedan pending predlog po praznini.**
+
+### 4.4.3 Dnevni cap predloga (anti-spam safety net)
+
+Pending dedup sprečava ponavljanje ISTE praznine, ali ne i 20 RAZLIČITIH
+praznina u jednom danu. **Cap: max 5 novih predloga po botu po danu.**
+Preko cap-a → predlog se ne šalje vlasniku; agregira se u dnevni sažetak
+(isti mehanizam kao repeat_count, ali na nivou dana). Parametar u configu.
+
+### 4.4.4 Stale pending predlozi (TTL)
+
+Pending predlog koji vlasnik ne odgovori ostaje zauvek i blokira dedup za istu
+prazninu. **TTL: pending predlog stariji od 7 dana → auto-expire**
+(status="expired") pri sledećem `create_or_bump_proposal` pokušaju za tu
+prazninu, pa se novi može kreirati. Parametar u configu.
+
+### 4.4.5 Klijentova povratna informacija (opcija)
+
+Kada vlasnik potvrdi, klijent koji je pitao je već dobio "ne znam" odgovor.
+Opcija (na odluku vlasnika): nakon primene, father pošalje klijentu
+"✅ Dodali smo odgovor na vaše pitanje: [odgovor]". **Podrazumevano:
+isključeno** (da ne bude spam); parametar u configu `notify_client_on_apply`.
 
 ## 5. Detaljni tok potvrde
 
@@ -174,6 +218,10 @@ Predlažem da dodamo uslugu: Bojenje — 1800 RSD, 60 min
 | notify: poruka sa 3 dugmeta | inline keyboard sa approve/edit/reject |
 | callbacks: approve | → apply_proposal pozvan → uspelo |
 | callbacks: reject | → AiDecisionLog rejected |
+| callbacks: ne-vlasnik | require_owner odbija (bez efekta) |
+| proposals: atomic dedup | 2 konkurentna → 1 pending (IntegrityError ili FOR UPDATE) |
+| proposals: dnevni cap | preko 5 novih po danu → agregira se u sažetak |
+| proposals: TTL expire | pending stariji od 7 dana → expired pri sledećem pokušaju |
 | apply: INSERT service | novo → upisano + AiDecisionLog applied |
 | apply: konflikt | već postoji → (False, "već postoji"), ništa ne menja |
 | apply: svaki tip | service/location/schedule_override/kb_answer |
@@ -183,13 +231,23 @@ Predlažem da dodamo uslugu: Bojenje — 1800 RSD, 60 min
 | Rizik | Verovatnoća | Mitigacija |
 |-------|-------------|------------|
 | LLM predlog sa lošim podacima | Srednja | Vlasnikova potvrda + godfather validacija (duplikat/format) |
-| Spam vlasniku | Niska | Samo unknown + pending dedup + agregacija |
+| Spam vlasniku | Niska | Samo unknown + pending dedup + dnevni cap + agregacija |
+| Race condition na dedup | Niska | Atomic (unikatan indeks ili FOR UPDATE) |
 | Pogrešan INSERT u child šemu | Niska | INSERT only, nikad UPDATE; konflikt → odbaci |
 | Godfather pad | Niska | Klijent već dobio odgovor; predlog se preskoči (circuit breaker) |
 | Izmenjen predlog invalidan | Niska | Laka re-validacija (format + duplikat) |
 | AI troškovi (LLM detect) | Srednja | Heuristika prva (0 troška); LLM samo za nejasno; cost tracker |
+| Stale pending blokira dedup | Niska | TTL auto-expire (7 dana) |
 
-## 8. Van opsega
+## 8. Konfiguracija (novi parametri)
+
+| Parametar | Default | Značenje |
+|-----------|---------|----------|
+| `max_proposals_per_bot_day` | 5 | Dnevni cap novih predloga po botu |
+| `proposal_ttl_days` | 7 | Expire pending predloga starijih od N dana |
+| `notify_client_on_apply` | false | Šalje klijentu potvrdu nakon primene (opcija) |
+
+## 9. Van opsega
 
 - Ne menja se template (templates/*.toml) — samo direktan upis na taj bot.
 - Ne dodaje se analytics-driven detekcija (mnogo pitanja o X) — samo iz
