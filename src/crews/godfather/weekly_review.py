@@ -58,7 +58,9 @@ async def _process_content_gap(app, escalation: dict) -> None:
     if proposal is None:
         logger.warning("Cannot build proposal for decision %s", escalation.get("id"))
         return
-    sent = await notify_owner_proposal(app, escalation["id"], proposal, verdict["verdict"])
+    sent = await notify_owner_proposal(
+        app, escalation["id"], proposal, verdict["verdict"], verdict.get("reasons")
+    )
     if sent:
         await mark_proposal_notified(db_cfg, escalation["id"], verdict["verdict"])
 

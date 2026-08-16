@@ -90,19 +90,33 @@ async def gap_approve_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.message.reply_text("Predlog nema source bot.")
         return
     ok, msg = await apply_proposal(bot_id, decision)
-    status = "applied" if ok else "rejected"
-    await update_decision_status(
-        context.application.bot_data.get("db_cfg"), decision_id, status, "owner"
-    )
-    await log_decision_event(
-        context.application.bot_data.get("db_cfg"),
-        decision_id,
-        "applied" if ok else "conflict",
-        "owner",
-        new_status=status,
-    )
-    mark = "\u2705" if ok else "\u274c"
-    await query.message.reply_text(f"{mark} {msg}.")
+    if ok:
+        await update_decision_status(
+            context.application.bot_data.get("db_cfg"), decision_id, "applied", "owner"
+        )
+        await log_decision_event(
+            context.application.bot_data.get("db_cfg"),
+            decision_id,
+            "applied",
+            "owner",
+            new_status="applied",
+        )
+        await query.message.reply_text(f"\u2705 {msg}.")
+        return
+    if "ve\u0107 postoji" in msg:
+        await update_decision_status(
+            context.application.bot_data.get("db_cfg"), decision_id, "rejected", "owner"
+        )
+        await log_decision_event(
+            context.application.bot_data.get("db_cfg"),
+            decision_id,
+            "conflict",
+            "owner",
+            new_status="rejected",
+        )
+        await query.message.reply_text(f"\u274c {msg}.")
+        return
+    await query.message.reply_text(f"\u270f\ufe0f Izmenite predlog i poku\u0161ajte ponovo: {msg}")
 
 
 async def gap_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

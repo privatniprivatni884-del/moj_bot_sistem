@@ -22,11 +22,29 @@ async def test_notify_sends_message_with_buttons():
     app["_telegram_bot"].send_message.assert_awaited_once()
     call_kwargs = app["_telegram_bot"].send_message.call_args.kwargs
     assert call_kwargs["chat_id"] == 5718409587
+    text = call_kwargs["text"]
+    assert "[Analiza: recommended]" in text
     kb = call_kwargs["reply_markup"]
     buttons = [b.text for row in kb.inline_keyboard for b in row]
     assert any("Potvrdi" in b for b in buttons)
     assert any("Izmeni" in b for b in buttons)
     assert any("Odbaci" in b for b in buttons)
+
+
+@pytest.mark.asyncio
+async def test_notify_includes_reasons_when_present():
+    app = {
+        "_telegram_bot": MagicMock(),
+        "_owner_id": 5718409587,
+    }
+    app["_telegram_bot"].send_message = AsyncMock()
+    proposal = GapProposal("service", "test", {"name": "bojenje"})
+
+    await notify_owner_proposal(app, 123, proposal, "risk", ["nedostaje cena", "nedostaje trajanje"])
+
+    app["_telegram_bot"].send_message.assert_awaited_once()
+    text = app["_telegram_bot"].send_message.call_args.kwargs["text"]
+    assert "[Analiza: risk \u2014 nedostaje cena, nedostaje trajanje]" in text
 
 
 @pytest.mark.asyncio

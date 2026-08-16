@@ -265,6 +265,7 @@ async def test_process_content_gap_notifies_owner_and_marks_notified():
     mock_notify.assert_awaited_once()
     assert mock_notify.await_args.args[1] == 42
     assert mock_notify.await_args.args[3] == "risk"
+    assert mock_notify.await_args.args[4] == ["nedostaje cena"]
     proposal = mock_notify.await_args.args[2]
     assert proposal.gap_type == "service"
     assert proposal.suggestion["name"] == "bojenje"

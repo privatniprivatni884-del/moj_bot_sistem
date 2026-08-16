@@ -145,6 +145,39 @@ async def test_approve_conflict_marks_rejected_and_logs_conflict():
 
 
 @pytest.mark.asyncio
+async def test_approve_failed_apply_keeps_pending_for_edit_retry():
+    update = _mk_update(callback_data="gap_approve:5")
+    context = _mk_context()
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._load_decision",
+            AsyncMock(return_value=_decision()),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.apply_proposal",
+            AsyncMock(return_value=(False, "nedostaje cena")),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.update_decision_status",
+            AsyncMock(),
+        ) as mock_status,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.log_decision_event",
+            AsyncMock(),
+        ) as mock_log,
+    ):
+        await gap_approve_handler(update, context)
+
+    mock_status.assert_not_awaited()
+    mock_log.assert_not_awaited()
+    text = update.callback_query.message.reply_text.await_args.args[0]
+    assert "nedostaje cena" in text
+    assert "izmenite" in text.lower()
+
+
+@pytest.mark.asyncio
 async def test_approve_decision_not_found():
     update = _mk_update(callback_data="gap_approve:99")
     context = _mk_context()
