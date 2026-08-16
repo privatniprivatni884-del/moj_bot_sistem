@@ -348,10 +348,7 @@ async def handle_guidance_text(update: Update, context: ContextTypes.DEFAULT_TYP
     if await _ai_guidance(update, context):
         return True
 
-    await update.message.reply_text(
-        "Nisam razumeo. Koristi /help za listu komandi ili /setup za podešavanje."
-    )
-    return True
+    return False
 
 
 help_callback_handler = CallbackQueryHandler(

@@ -1143,14 +1143,33 @@ class TestGuidanceTextHandlerFullCoverage:
         await handle_guidance_text(mock_update, mock_context)
         mock_update.message.reply_text.assert_not_called()
 
+    @patch("src.handlers.guidance._ai_guidance")
     @patch("src.handlers.guidance.is_guidance_active")
     @patch("src.handlers.guidance_owner.handle_wizard_input")
     async def test_reply_when_active_and_wizard_false(
-        self, mock_wizard, mock_active, mock_update, mock_context
+        self, mock_wizard, mock_active, mock_ai, mock_update, mock_context
     ):
         mock_wizard.return_value = False
         mock_active.return_value = True
+        mock_ai.return_value = False
         from src.handlers.guidance import handle_guidance_text
 
-        await handle_guidance_text(mock_update, mock_context)
-        mock_update.message.reply_text.assert_awaited_once()
+        result = await handle_guidance_text(mock_update, mock_context)
+        assert result is False
+        mock_update.message.reply_text.assert_not_called()
+
+    @patch("src.handlers.guidance._ai_guidance")
+    @patch("src.handlers.guidance.is_guidance_active")
+    @patch("src.handlers.guidance_owner.handle_wizard_input")
+    async def test_no_understand_returns_false_no_reply(
+        self, mock_wizard, mock_active, mock_ai, mock_update, mock_context
+    ):
+        """Guidance ne razume -> vraca False, NE salje 'Nisam razumeo'."""
+        mock_wizard.return_value = False
+        mock_active.return_value = True
+        mock_ai.return_value = False
+        from src.handlers.guidance import handle_guidance_text
+
+        result = await handle_guidance_text(mock_update, mock_context)
+        assert result is False
+        mock_update.message.reply_text.assert_not_called()
