@@ -208,7 +208,15 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             new_date, svc_cfg, wh, existing, overrides=overrides, employee_hours=None
         )
         if not slots:
-            await query.edit_message_text("Nema slobodnih termina za izabrani datum.")
+            from src.services.help import help_suffix
+
+            await query.edit_message_text(
+                help_suffix(
+                    context,
+                    "Nema slobodnih termina za izabrani datum.",
+                    "Probajte drugi datum.",
+                )
+            )
             return
         buttons = []
         row = []

@@ -773,8 +773,50 @@ class TestEditPickEdgeCases:
         await edit_pick_handler(mock_update_cb_owner, mock_context)
 
         mock_update_cb_owner.callback_query.edit_message_text.assert_any_call(
-            "Nema slobodnih termina za izabrani datum."
+            "Nema slobodnih termina za izabrani datum.\nProbajte drugi datum."
         )
+
+    @patch("src.handlers.edit._get_working_hours")
+    @patch("src.handlers.booking._get_overrides")
+    @patch("src.handlers.booking._get_existing_slots")
+    @patch("src.handlers.booking._get_active_services")
+    @patch("src.handlers.edit.load_config")
+    async def test_date_pick_no_slots_help_off(
+        self,
+        mock_load,
+        mock_active,
+        mock_get_slots,
+        mock_get_overrides,
+        mock_wh,
+        mock_update_cb_owner,
+        mock_context,
+        mock_appointment,
+    ):
+        mock_update_cb_owner.callback_query.data = "edit_date_pick:1:2026-08-05"
+        mock_context.user_data["edit_new_service_id"] = 1
+        mock_context.user_data["help_enabled"] = False
+        mock_get_slots.return_value = []
+        mock_get_overrides.return_value = []
+        mock_wh.return_value = []
+        mock_load.return_value.bot.services = [MagicMock(id=1, duration_minutes=30)]
+        mock_load.return_value.bot.schedule = []
+        mock_load.return_value.bot.owner_id = 999
+
+        session = AsyncMock()
+        session.__aenter__.return_value = session
+        result = MagicMock()
+        result.scalar_one_or_none.return_value = mock_appointment
+        session.execute = AsyncMock(return_value=result)
+        sm = MagicMock(return_value=session)
+        mock_context.bot_data["_sessionmaker"] = sm
+
+        from src.handlers.edit import edit_pick_handler
+
+        await edit_pick_handler(mock_update_cb_owner, mock_context)
+
+        msg = mock_update_cb_owner.callback_query.edit_message_text.call_args[0][0]
+        assert "Nema slobodnih termina" in msg
+        assert "drugi datum" not in msg.lower()
 
     async def test_emp_pick_no_sessionmaker(self, mock_update_cb_owner, mock_context):
         mock_update_cb_owner.callback_query.data = "edit_emp_pick:1:3"
