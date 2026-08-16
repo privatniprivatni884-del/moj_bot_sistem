@@ -1,0 +1,308 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from src.godfather.telegram.proposal_callbacks import (
+    gap_approve_handler,
+    gap_edit_handler,
+    gap_edit_text_handler,
+    gap_reject_handler,
+)
+
+
+def _mk_update(callback_data: str | None = None, text: str | None = None, user_id: int = 123):
+    update = MagicMock()
+    update.effective_user = MagicMock()
+    update.effective_user.id = user_id
+    update.callback_query = MagicMock()
+    update.callback_query.data = callback_data
+    update.callback_query.answer = AsyncMock()
+    update.callback_query.message = MagicMock()
+    update.callback_query.message.reply_text = AsyncMock()
+    update.message = MagicMock()
+    update.message.text = text
+    update.message.reply_text = AsyncMock()
+    return update
+
+
+def _mk_context():
+    app = MagicMock()
+    app.bot_data = {"owner_id": 123, "db_cfg": MagicMock()}
+    context = MagicMock()
+    context.application = app
+    context.user_data = {}
+    return context
+
+
+def _decision() -> dict:
+    return {
+        "id": 5,
+        "details": (
+            '{"source_bot_id": "frizer-1", "gap_type": "service", '
+            '"name": "bojenje", "price": 1800, "duration_minutes": 60}'
+        ),
+        "solution": "{}",
+        "status": "pending",
+        "source_bot_id": "frizer-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_approve_applies_and_updates_status():
+    update = _mk_update(callback_data="gap_approve:5")
+    context = _mk_context()
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._load_decision",
+            AsyncMock(return_value=_decision()),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.apply_proposal",
+            AsyncMock(return_value=(True, "podatak dodat")),
+        ) as mock_apply,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.update_decision_status",
+            AsyncMock(),
+        ) as mock_status,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.log_decision_event",
+            AsyncMock(),
+        ) as mock_log,
+    ):
+        await gap_approve_handler(update, context)
+
+    mock_apply.assert_awaited_once()
+    assert mock_apply.await_args.args[0] == "frizer-1"
+    assert mock_apply.await_args.args[1]["id"] == 5
+    mock_status.assert_awaited_once()
+    assert mock_status.await_args.args[1] == 5
+    assert mock_status.await_args.args[2] == "applied"
+    assert mock_status.await_args.args[3] == "owner"
+    mock_log.assert_awaited_once()
+    assert mock_log.await_args.args[2] == "applied"
+    update.callback_query.message.reply_text.assert_awaited()
+    update.callback_query.answer.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_approve_conflict_marks_rejected_and_logs_conflict():
+    update = _mk_update(callback_data="gap_approve:5")
+    context = _mk_context()
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._load_decision",
+            AsyncMock(return_value=_decision()),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.apply_proposal",
+            AsyncMock(return_value=(False, "usluga ve\u0107 postoji")),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.update_decision_status",
+            AsyncMock(),
+        ) as mock_status,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.log_decision_event",
+            AsyncMock(),
+        ) as mock_log,
+    ):
+        await gap_approve_handler(update, context)
+
+    assert mock_status.await_args.args[2] == "rejected"
+    assert mock_log.await_args.args[2] == "conflict"
+
+
+@pytest.mark.asyncio
+async def test_approve_decision_not_found():
+    update = _mk_update(callback_data="gap_approve:99")
+    context = _mk_context()
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._load_decision",
+            AsyncMock(return_value=None),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.apply_proposal",
+            AsyncMock(),
+        ) as mock_apply,
+    ):
+        await gap_approve_handler(update, context)
+
+    mock_apply.assert_not_awaited()
+    text = update.callback_query.message.reply_text.await_args.args[0]
+    assert "ne postoji" in text.lower()
+
+
+@pytest.mark.asyncio
+async def test_reject_logs_rejected():
+    update = _mk_update(callback_data="gap_reject:5")
+    context = _mk_context()
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.update_decision_status",
+            AsyncMock(),
+        ) as mock_status,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.log_decision_event",
+            AsyncMock(),
+        ) as mock_log,
+    ):
+        await gap_reject_handler(update, context)
+
+    mock_status.assert_awaited_once()
+    assert mock_status.await_args.args[1] == 5
+    assert mock_status.await_args.args[2] == "rejected"
+    mock_log.assert_awaited_once()
+    assert mock_log.await_args.args[2] == "rejected"
+    text = update.callback_query.message.reply_text.await_args.args[0]
+    assert "odbijeno" in text.lower()
+
+
+@pytest.mark.asyncio
+async def test_approve_non_owner_handled_gracefully():
+    update = _mk_update(callback_data="gap_approve:5", user_id=999)
+    context = _mk_context()
+
+    with (
+        patch(
+            "src.godfather.telegram.proposal_callbacks.require_owner",
+            side_effect=Exception("Nisi owner."),
+        ),
+        patch("src.godfather.telegram.proposal_callbacks._load_decision", AsyncMock()),
+        patch("src.godfather.telegram.proposal_callbacks.apply_proposal", AsyncMock()) as mock_apply,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.update_decision_status",
+            AsyncMock(),
+        ) as mock_status,
+    ):
+        await gap_approve_handler(update, context)
+
+    mock_apply.assert_not_awaited()
+    mock_status.assert_not_awaited()
+    update.callback_query.message.reply_text.assert_awaited()
+    update.callback_query.answer.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_edit_sets_user_data_and_asks():
+    update = _mk_update(callback_data="gap_edit:5")
+    context = _mk_context()
+
+    with patch("src.godfather.telegram.proposal_callbacks.require_owner"):
+        await gap_edit_handler(update, context)
+
+    assert context.user_data["gap_edit_id"] == 5
+    text = update.callback_query.message.reply_text.await_args.args[0]
+    assert "izmenu" in text.lower()
+
+
+@pytest.mark.asyncio
+async def test_edit_text_revalidates_and_updates():
+    update = _mk_update(text="bojenje 1500 45")
+    context = _mk_context()
+    context.user_data["gap_edit_id"] = 5
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._load_decision",
+            AsyncMock(return_value=_decision()),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._update_decision_details",
+            AsyncMock(),
+        ) as mock_update,
+    ):
+        await gap_edit_text_handler(update, context)
+
+    mock_update.assert_awaited_once()
+    details = mock_update.await_args.args[2]
+    assert details["name"] == "bojenje"
+    assert details["price"] == 1500
+    assert details["duration_minutes"] == 45
+    text = update.message.reply_text.await_args.args[0]
+    assert "bojenje" in text
+    assert "1500" in text
+
+
+@pytest.mark.asyncio
+async def test_edit_text_rejects_invalid_price():
+    update = _mk_update(text="bojenje abc 45")
+    context = _mk_context()
+    context.user_data["gap_edit_id"] = 5
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._update_decision_details",
+            AsyncMock(),
+        ) as mock_update,
+    ):
+        await gap_edit_text_handler(update, context)
+
+    mock_update.assert_not_awaited()
+    text = update.message.reply_text.await_args.args[0]
+    assert "cena" in text.lower()
+
+
+@pytest.mark.asyncio
+async def test_edit_text_rejects_non_positive_values():
+    update = _mk_update(text="bojenje 0 45")
+    context = _mk_context()
+    context.user_data["gap_edit_id"] = 5
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._update_decision_details",
+            AsyncMock(),
+        ) as mock_update,
+    ):
+        await gap_edit_text_handler(update, context)
+
+    mock_update.assert_not_awaited()
+    update.message.reply_text.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_edit_text_without_active_edit():
+    update = _mk_update(text="bojenje 1500 45")
+    context = _mk_context()
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._update_decision_details",
+            AsyncMock(),
+        ) as mock_update,
+    ):
+        await gap_edit_text_handler(update, context)
+
+    mock_update.assert_not_awaited()
+    text = update.message.reply_text.await_args.args[0]
+    assert "izmene" in text.lower()
+
+
+def test_gap_handlers_registered():
+    from src.godfather.telegram import register_handlers
+
+    app = MagicMock()
+    app.add_handler = MagicMock()
+    register_handlers(app)
+
+    added = [call.args[0] for call in app.add_handler.call_args_list]
+    cb_set = {h.callback for h in added if hasattr(h, "callback")}
+    assert gap_approve_handler in cb_set
+    assert gap_reject_handler in cb_set
+    assert gap_edit_handler in cb_set
+    assert gap_edit_text_handler in cb_set

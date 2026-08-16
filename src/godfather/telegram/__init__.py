@@ -42,6 +42,12 @@ from src.godfather.telegram.confirm import (
     cmd_toggle_father_start,
 )
 from src.godfather.telegram.pagination import pagination_callback
+from src.godfather.telegram.proposal_callbacks import (
+    gap_approve_handler,
+    gap_edit_handler,
+    gap_edit_text_handler,
+    gap_reject_handler,
+)
 
 
 def register_handlers(application) -> None:
@@ -51,6 +57,19 @@ def register_handlers(application) -> None:
     register_commands(application, "godfather")
     application.add_handler(
         CallbackQueryHandler(pagination_callback, pattern=r"^(fathers|features):\d+$")
+    )
+
+    application.add_handler(
+        CallbackQueryHandler(gap_approve_handler, pattern=r"^gap_approve:\d+$")
+    )
+    application.add_handler(
+        CallbackQueryHandler(gap_edit_handler, pattern=r"^gap_edit:\d+$")
+    )
+    application.add_handler(
+        CallbackQueryHandler(gap_reject_handler, pattern=r"^gap_reject:\d+$")
+    )
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, gap_edit_text_handler)
     )
 
     application.add_handler(
