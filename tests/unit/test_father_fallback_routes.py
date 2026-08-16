@@ -13,6 +13,7 @@ from src.father.routes.fallback import (
     _record_failure,
     _record_success,
 )
+from src.father.selfimprove.detect import GapProposal
 
 
 def _mock_db_cfg():
@@ -596,3 +597,75 @@ class TestFallbackEndpoint:
         assert _maybe_append_suggestion("Odgovor\n\nSledeća akcija: /help", "client", True) == (
             "Odgovor\n\nSledeća akcija: /help"
         )
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "unknown", "text": "Nemam te informacije"}',
+    )
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_unknown_triggers_detect(self, mock_sm, mock_chat, mock_budget, mock_cb):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
+            patch(
+                "src.father.selfimprove.detect.detect_gap",
+                new=AsyncMock(return_value=GapProposal("service", "test", {"name": "bojenje"})),
+            ) as mock_detect,
+            patch(
+                "src.father.selfimprove.proposals.create_or_bump_proposal",
+                new=AsyncMock(return_value=123),
+            ) as mock_proposal,
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "koliko kosta bojenje?"}')
+            resp = await fallback_handler(request)
+        assert resp.status == 200
+        mock_detect.assert_awaited()
+        mock_proposal.assert_awaited()
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "out_of_domain", "text": "To pitanje je van mog domena."}',
+    )
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_out_of_domain_does_not_trigger_detect(
+        self, mock_sm, mock_chat, mock_budget, mock_cb
+    ):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
+            patch(
+                "src.father.selfimprove.detect.detect_gap",
+                new=AsyncMock(return_value=GapProposal("service", "test", {"name": "bojenje"})),
+            ) as mock_detect,
+            patch(
+                "src.father.selfimprove.proposals.create_or_bump_proposal",
+                new=AsyncMock(return_value=123),
+            ) as mock_proposal,
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Nesto van domena"}')
+            resp = await fallback_handler(request)
+        assert resp.status == 200
+        mock_detect.assert_not_awaited()
+        mock_proposal.assert_not_awaited()

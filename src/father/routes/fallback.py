@@ -346,6 +346,18 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
         await session.commit()
 
+        # Self-improving: detektuj prazninu samo za unknown (NE out_of_domain)
+        if answer_type == "unknown":
+            try:
+                from src.father.selfimprove.detect import detect_gap
+                from src.father.selfimprove.proposals import create_or_bump_proposal
+
+                proposal = await detect_gap(bot_id, text, context)
+                if proposal and proposal.matched:
+                    await create_or_bump_proposal(request.app["db_cfg"], bot_id, proposal)
+            except Exception:
+                logger.exception("Self-improve detection failed (bot_id=%s)", bot_id)
+
     # Log cost in father schema
     async with father_sm() as fs:
         await _log_cost(fs, FALLBACK_MODEL, duration_ms, True)
