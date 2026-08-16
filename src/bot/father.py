@@ -11,7 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.config import DatabaseConfig
 from src.crews.father.monitor import ai_monitor_loop
 from src.crews.father.supervisor import supervisor_loop
-from src.database import get_engine, get_sessionmaker, init_schema
+from src.database import (
+    drop_recurring_rule_appointment_id,
+    get_engine,
+    get_sessionmaker,
+    init_schema,
+)
 from src.father.client_crew import ClientCrew
 from src.father.crew_db import get_clients_with_changes, get_owners_with_changes
 from src.father.owner_crew import OwnerCrew
@@ -65,6 +70,7 @@ async def _init_db(app: web.Application) -> None:
         await conn.run_sync(
             Base.metadata.create_all, tables=father_tables, checkfirst=True
         )
+        await drop_recurring_rule_appointment_id(conn, FATHER_SCHEMA)
 
     async with engine.begin() as conn:
         for table, col, coltype in (
