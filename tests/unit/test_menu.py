@@ -18,6 +18,15 @@ from src.bot.child.owner_menus import (
 )
 
 
+async def _run_menu(update, context):
+    from telegram.ext import ApplicationHandlerStop
+
+    try:
+        await on_menu_text(update, context)
+    except ApplicationHandlerStop:
+        pass
+
+
 class TestKeyboards:
     def test_all_keyboard_buttons_in_menu_handlers(self):
         from src.commands.registry import registry
@@ -64,14 +73,14 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_services_for_booking") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_otkazi_termin(self, update_context):
         update, context = update_context
         update.message.text = "❌ Otkaži termin"
         with patch("src.bot.child.show_my_appointments") as mock:
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_usluge(self, update_context):
@@ -81,7 +90,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_services") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_moji_termini_owner(self, update_context):
@@ -91,7 +100,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
             patch("src.bot.child.show_owner_appointments") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_moji_termini_employee(self, update_context):
@@ -101,7 +110,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
             patch("src.bot.child.show_employee_appointments") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_moji_termini_owner_worker_toggle_on_to_employee(self, update_context):
@@ -113,7 +122,7 @@ class TestOnMenuText:
             patch("src.bot.child.show_owner_appointments") as mock_owner,
             patch("src.bot.child.show_employee_appointments") as mock_emp,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock_owner.assert_not_awaited()
         mock_emp.assert_awaited_once_with(update, context)
 
@@ -126,7 +135,7 @@ class TestOnMenuText:
             patch("src.bot.child.show_owner_appointments") as mock_owner,
             patch("src.bot.child.show_employee_appointments") as mock_emp,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock_owner.assert_awaited_once_with(update, context)
         mock_emp.assert_not_awaited()
 
@@ -138,7 +147,7 @@ class TestOnMenuText:
             patch("src.bot.child.show_owner_appointments") as mock_owner,
             patch("src.bot.child.show_my_appointments_view") as mock_my,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock_owner.assert_not_awaited()
         mock_my.assert_awaited_once_with(update, context)
 
@@ -149,7 +158,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
             patch("src.bot.child.handlers._show_owner_section") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context, "usluge")
 
     async def test_routes_izvestaji_opens_owner_submenu(self, update_context):
@@ -159,7 +168,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
             patch("src.bot.child.handlers._show_owner_section") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context, "izvestaji")
 
     async def test_routes_podesavanja_opens_inline_submenu(self, update_context):
@@ -169,7 +178,7 @@ class TestOnMenuText:
         update.message.reply_text = AsyncMock()
         update.message.text = "⚙️ Podešavanja"
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         update.message.reply_text.assert_awaited_once()
         kwargs = update.message.reply_text.call_args[1]
         assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
@@ -182,7 +191,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.handlers._show_owner_section") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_not_awaited()
         update.message.reply_text.assert_not_called()
 
@@ -194,7 +203,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.handlers._show_owner_section") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_not_awaited()
         update.message.reply_text.assert_not_called()
 
@@ -203,7 +212,7 @@ class TestOnMenuText:
         update.message.reply_text = AsyncMock()
         update.message.text = "⚙️ Podešavanja"
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         update.message.reply_text.assert_not_called()
 
     async def test_routes_termini_client_shows_own_appointments(self, update_context):
@@ -214,7 +223,7 @@ class TestOnMenuText:
             patch("src.bot.child.show_owner_appointments") as mock_owner,
             patch("src.bot.child.show_my_appointments_view") as mock_my,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock_owner.assert_not_awaited()
         mock_my.assert_awaited_once_with(update, context)
 
@@ -226,7 +235,7 @@ class TestOnMenuText:
             patch("src.bot.child.show_owner_appointments") as mock_owner,
             patch("src.bot.child.show_employee_appointments") as mock_emp,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock_owner.assert_not_awaited()
         mock_emp.assert_awaited_once_with(update, context)
 
@@ -237,7 +246,7 @@ class TestOnMenuText:
         update.message.reply_text = AsyncMock()
         update.message.text = "📅 Termini"
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         update.message.reply_text.assert_awaited_once()
         kwargs = update.message.reply_text.call_args[1]
         assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
@@ -246,28 +255,28 @@ class TestOnMenuText:
         update, context = update_context
         update.message.text = "🗓 Moj raspored"
         with patch("src.bot.child.show_employee_schedule") as mock:
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_moje_usluge(self, update_context):
         update, context = update_context
         update.message.text = "🛠 Moje usluge"
         with patch("src.bot.child.show_employee_services") as mock:
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_moj_profil(self, update_context):
         update, context = update_context
         update.message.text = "🧑‍🔧 Moj profil"
         with patch("src.bot.child.show_employee_profile", new=AsyncMock()) as mock:
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_info(self, update_context):
         update, context = update_context
         update.message.text = "ℹ️ Info"
         with patch("src.bot.child.show_client_info", new=AsyncMock()) as mock:
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_routes_jezik(self, update_context):
@@ -276,7 +285,7 @@ class TestOnMenuText:
         with patch(
             "src.bot.child.handlers.send_language_keyboard", new=AsyncMock()
         ) as mock:
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_unknown_menu_text_is_noop(self, update_context):
@@ -284,7 +293,7 @@ class TestOnMenuText:
         update.message.text = "Neprepoznat tekst"
         update.message.reply_text = AsyncMock()
         with patch("src.bot.child.show_services") as mock:
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_not_awaited()
         update.message.reply_text.assert_not_called()
 
@@ -295,7 +304,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_services_for_booking") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_en_label_routes_services(self, update_context):
@@ -305,7 +314,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_services") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
     async def test_employee_booking_blocked(self, update_context):
@@ -316,7 +325,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
             patch("src.bot.child.show_services_for_booking") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_not_awaited()
         update.message.reply_text.assert_awaited_once()
         args = update.message.reply_text.call_args[0][0]
@@ -330,7 +339,7 @@ class TestOnMenuText:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
             patch("src.bot.child.show_services") as mock,
         ):
-            await on_menu_text(update, context)
+            await _run_menu(update, context)
         mock.assert_not_awaited()
         update.message.reply_text.assert_awaited_once()
 
@@ -742,7 +751,6 @@ class TestShowOwnerSection:
 async def test_owner_menu_text_opens_submenu_inline():
     from telegram import InlineKeyboardMarkup
 
-    from src.bot.child.handlers import on_menu_text
     from src.commands.spec_data import MENU_LABELS
 
     update = MagicMock()
@@ -752,7 +760,7 @@ async def test_owner_menu_text_opens_submenu_inline():
     context.user_data = {}
 
     with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
-        await on_menu_text(update, context)
+        await _run_menu(update, context)
 
     args, kwargs = update.message.reply_text.call_args
     assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)

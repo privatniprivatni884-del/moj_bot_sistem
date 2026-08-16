@@ -110,7 +110,6 @@ def test_schedule_time_guard_raises_stop_when_handled():
     async def run():
         update = MagicMock()
         context = MagicMock()
-        context.user_data = {"_await_schedule_input": "working_day_time"}
         with patch(
             "src.handlers.schedule_override.handle_schedule_time_input",
             new=AsyncMock(return_value=True),
@@ -215,3 +214,76 @@ def test_import_pattern_does_not_match_appointment():
     handler_pattern = import_callback_handler.pattern.pattern
     assert re.match(handler_pattern, "import_appointment_confirm") is None
     assert re.match(handler_pattern, "import_confirm") is not None
+
+
+def test_menu_label_does_not_reach_fallback_group():
+    """on_menu_text mora da zaustavi update da grupa 1 (fallback) ne odgovori duplo."""
+    from telegram.ext import MessageHandler
+
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+
+    from src.bot.child.handlers import on_menu_text
+
+    groups = [
+        group
+        for group, handlers in app.handlers.items()
+        for h in handlers
+        if isinstance(h, MessageHandler) and h.callback is on_menu_text
+    ]
+    assert groups, "on_menu_text not registered"
+    assert 0 in groups, f"on_menu_text must be in group 0, got {groups}"
+
+
+def test_on_menu_text_raises_stop_for_menu_label():
+    """Svaki meni label koji handler obradi mora podići ApplicationHandlerStop."""
+    import asyncio
+
+    from telegram.ext import ApplicationHandlerStop
+
+    from src.bot.child.handlers import on_menu_text
+
+    async def run():
+        update = MagicMock()
+        update.message = MagicMock()
+        update.message.text = "ℹ️ Info"
+        context = MagicMock()
+        with (
+            patch("src.bot.child.handlers._menu_action", return_value="info"),
+            patch("src.bot.child.handlers._child.show_client_info", new=AsyncMock()),
+        ):
+            try:
+                await on_menu_text(update, context)
+            except ApplicationHandlerStop:
+                return True
+        return False
+
+    assert asyncio.run(run()) is True
+
+
+def test_guidance_guard_returns_without_stop_on_exception():
+    """Kada handle_guidance_text baci izuzetak, guard mora da ga uhvati i ne raise-uje stop."""
+    import asyncio
+
+    from telegram.ext import ApplicationHandlerStop
+
+    from src.handlers.guidance import _guidance_guard
+
+    async def run():
+        update = MagicMock()
+        context = MagicMock()
+        with (
+            patch(
+                "src.handlers.guidance.handle_guidance_text",
+                new=AsyncMock(side_effect=RuntimeError("boom")),
+            ),
+            patch("src.handlers.guidance.logger") as mock_logger,
+        ):
+            try:
+                await _guidance_guard(update, context)
+            except ApplicationHandlerStop:
+                return False
+            mock_logger.exception.assert_called_once()
+        return True
+
+    assert asyncio.run(run()) is True

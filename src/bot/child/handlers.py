@@ -243,6 +243,8 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     action = _menu_action(update.message.text)
     if action is None:
         return
+    from telegram.ext import ApplicationHandlerStop
+
     if action in ("book", "services"):
         role = await resolve_role(update, context)
         if role == "employee":
@@ -253,7 +255,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 "Termine za klijente zakazuje vlasnik.",
                 reply_markup=build_role_keyboard(get_user_language(context), "employee"),
             )
-            return
+            raise ApplicationHandlerStop
     if action == "book":
         await _child.show_services_for_booking(update, context)
     elif action == "cancel_apt":
@@ -291,3 +293,4 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_client_info(update, context)
     elif action == "language":
         await send_language_keyboard(update, context)
+    raise ApplicationHandlerStop

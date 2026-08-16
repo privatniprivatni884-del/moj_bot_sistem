@@ -362,6 +362,8 @@ async def _guidance_guard(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     try:
         handled = await handle_guidance_text(update, context)
+    except ApplicationHandlerStop:
+        raise
     except Exception:
         logger.exception("guidance_text_handler failed")
         return
