@@ -13,7 +13,6 @@ from src.father.routes.fallback import (
     _record_failure,
     _record_success,
 )
-from src.father.selfimprove.detect import GapProposal
 
 
 def _mock_db_cfg():
@@ -605,7 +604,7 @@ class TestFallbackEndpoint:
         return_value='{"type": "unknown", "text": "Nemam te informacije"}',
     )
     @patch("src.father.routes.fallback.get_sessionmaker")
-    async def test_unknown_triggers_detect(self, mock_sm, mock_chat, mock_budget, mock_cb):
+    async def test_unknown_schedules_detection(self, mock_sm, mock_chat, mock_budget, mock_cb):
         mock_session, sm = _mock_session_wiring()
         mock_sm.return_value = sm
 
@@ -619,19 +618,22 @@ class TestFallbackEndpoint:
             ),
             patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
             patch(
-                "src.father.selfimprove.detect.detect_gap",
-                new=AsyncMock(return_value=GapProposal("service", "test", {"name": "bojenje"})),
-            ) as mock_detect,
-            patch(
-                "src.father.selfimprove.proposals.create_or_bump_proposal",
-                new=AsyncMock(return_value=123),
-            ) as mock_proposal,
+                "src.father.routes.fallback._run_detection",
+                new=AsyncMock(return_value=None),
+            ) as mock_run,
         ):
             request = _make_post_request(b'{"bot_id": "test-123", "text": "koliko kosta bojenje?"}')
             resp = await fallback_handler(request)
         assert resp.status == 200
-        mock_detect.assert_awaited()
-        mock_proposal.assert_awaited()
+        body = json.loads(resp.body)
+        assert body["type"] == "unknown"
+        # detekcija se zakazuje u pozadini, ne blokira odgovor klijenta
+        mock_run.assert_called_once()
+        args = mock_run.call_args.args
+        assert args[0] == "test-123"
+        assert args[1] == "koliko kosta bojenje?"
+        assert "Usluge" in args[2]
+        assert args[3].host == "localhost"
 
     @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
     @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
@@ -656,16 +658,11 @@ class TestFallbackEndpoint:
             ),
             patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
             patch(
-                "src.father.selfimprove.detect.detect_gap",
-                new=AsyncMock(return_value=GapProposal("service", "test", {"name": "bojenje"})),
-            ) as mock_detect,
-            patch(
-                "src.father.selfimprove.proposals.create_or_bump_proposal",
-                new=AsyncMock(return_value=123),
-            ) as mock_proposal,
+                "src.father.routes.fallback._run_detection",
+                new=AsyncMock(return_value=None),
+            ) as mock_run,
         ):
             request = _make_post_request(b'{"bot_id": "test-123", "text": "Nesto van domena"}')
             resp = await fallback_handler(request)
         assert resp.status == 200
-        mock_detect.assert_not_awaited()
-        mock_proposal.assert_not_awaited()
+        mock_run.assert_not_called()

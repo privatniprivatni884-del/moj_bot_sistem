@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -43,6 +44,10 @@ _cb = PerBotCircuitBreaker(threshold=_CB_THRESHOLD, cooldown_secs=_CB_COOLDOWN)
 _rate_limiter = FixedWindowLimiter(limit=FALLBACK_RATE_PER_MIN, window_secs=60)
 _daily_budget = FixedWindowLimiter(limit=FALLBACK_BUDGET_CALLS_PER_DAY, window_secs=86400)
 _client_limiter = FixedWindowLimiter(limit=FALLBACK_CLIENT_CALLS_PER_DAY, window_secs=86400)
+
+# Reference to background self-improve detection tasks so the event loop
+# doesn't garbage-collect them mid-run.
+_detection_tasks: set[asyncio.Task] = set()
 
 
 def _is_circuit_open(bot_id: str) -> bool:
@@ -232,6 +237,18 @@ async def _child_session(request: web.Request, bot_id: str):
         yield session
 
 
+async def _run_detection(bot_id: str, text: str, context: str, db_cfg) -> None:
+    try:
+        from src.father.selfimprove.detect import detect_gap
+        from src.father.selfimprove.proposals import create_or_bump_proposal
+
+        proposal = await detect_gap(bot_id, text, context)
+        if proposal and proposal.matched:
+            await create_or_bump_proposal(db_cfg, bot_id, proposal)
+    except Exception:
+        logger.exception("Self-improve detection failed (bot_id=%s)", bot_id)
+
+
 @routes.post("/api/fallback")
 @require_auth
 async def fallback_handler(request: web.Request) -> web.Response:
@@ -346,17 +363,12 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
         await session.commit()
 
-        # Self-improving: detektuj prazninu samo za unknown (NE out_of_domain)
-        if answer_type == "unknown":
-            try:
-                from src.father.selfimprove.detect import detect_gap
-                from src.father.selfimprove.proposals import create_or_bump_proposal
-
-                proposal = await detect_gap(bot_id, text, context)
-                if proposal and proposal.matched:
-                    await create_or_bump_proposal(request.app["db_cfg"], bot_id, proposal)
-            except Exception:
-                logger.exception("Self-improve detection failed (bot_id=%s)", bot_id)
+    # Self-improving: detekcija u pozadini — klijent odmah dobija odgovor,
+    # bez čekanja na LLM round-trip detekcije. Samo za unknown (NE out_of_domain).
+    if answer_type == "unknown":
+        task = asyncio.create_task(_run_detection(bot_id, text, context, request.app["db_cfg"]))
+        _detection_tasks.add(task)
+        task.add_done_callback(_detection_tasks.discard)
 
     # Log cost in father schema
     async with father_sm() as fs:
