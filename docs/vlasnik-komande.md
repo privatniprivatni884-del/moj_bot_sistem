@@ -66,6 +66,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 |---------|-----------|-------|
 | `/setup` = **`/podesavanje`** | — (čarobnjak korak po korak) | Vodič za podešavanje: usluge → zaposleni → radno vreme → lokacije |
 | `/help` = **`/pomoc`** | — | Interaktivni meni pomoći prilagođen ulozi |
+| `/pomoc_nivo` = `/help_level` | — | Uključi/isključi prikazivanje pomoći uz svaku komandu |
 | `/health` | — | Tehnička provera da bot odgovara (vraća OK) |
 | `/jezik` = `/language` | `[sr\|en]` | Promena jezika komandi i menija |
 | **`/popunjenost_profila`** = `/profile_completeness` = `/popunjenost` | — | Checklist popunjenosti profila (vlasnik + zaposleni) sa ✅/❌ |

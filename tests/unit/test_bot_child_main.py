@@ -287,3 +287,17 @@ def test_guidance_guard_returns_without_stop_on_exception():
         return True
 
     assert asyncio.run(run()) is True
+
+
+def test_child_registers_help_toggle_command():
+    from src.commands.help_toggle import cmd_help_toggle
+
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+    callbacks = [
+        h.callback
+        for handlers in app.handlers.values()
+        for h in handlers
+        if h.callback is cmd_help_toggle
+    ]
+    assert callbacks, "cmd_help_toggle not registered"

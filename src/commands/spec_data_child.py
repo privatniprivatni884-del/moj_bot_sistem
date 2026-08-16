@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from src.bot.child.handlers import health, start
+from src.commands.help_toggle import cmd_help_toggle
 from src.commands.languages import cmd_language
 from src.commands.registry import CommandSpec
 from src.handlers.blacklist import cmd_block, cmd_list_blocked, cmd_unblock
@@ -59,6 +60,10 @@ CHILD_COMMANDS: list[CommandSpec] = [
                 names={"sr": "pomoc", "en": "help"}, category="sistem",
                 help={"sr": "Prikazuje listu komandi i pomoć.\nPrimer: /pomoc",
                       "en": "Shows the list of commands and help.\nExample: /help"}),
+    CommandSpec(id="help_toggle", bot="child", handler=cmd_help_toggle,
+                names={"sr": "pomoc_nivo", "en": "help_level"}, category="sistem",
+                help={"sr": "Uključuje/isključuje pomoć.\nPrimer: /pomoc_nivo",
+                      "en": "Turns help on/off.\nExample: /help_level"}),
     CommandSpec(id="cancel", bot="child", handler=cmd_cancel,
                 names={"sr": "otkazi", "en": "cancel"}, category="sistem", hidden=True,
                 help={"sr": "Otkazuje termin (koristi se u toku zakazivanja).",
