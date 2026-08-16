@@ -44,6 +44,8 @@ class TestGodfatherAppFactory:
         assert len(app.router.routes()) > 0
 
     async def test_app_startup_and_shutdown(self):
+        from src.models.godfather import GODFATHER_SCHEMA
+
         engine_mock = MagicMock()
         engine_mock.begin.return_value.__aenter__ = AsyncMock()
         engine_mock.begin.return_value.__aexit__ = AsyncMock()
@@ -56,6 +58,10 @@ class TestGodfatherAppFactory:
             patch("src.bot.godfather.get_engine", return_value=engine_mock),
             patch("src.bot.godfather._load_db_config", return_value=db_cfg_mock),
             patch("src.bot.godfather.init_schema", new_callable=AsyncMock) as mock_init_schema,
+            patch(
+                "src.bot.godfather.drop_recurring_rule_appointment_id",
+                AsyncMock(),
+            ) as mock_drop,
         ):
             from src.bot.godfather import create_app
 
@@ -67,6 +73,8 @@ class TestGodfatherAppFactory:
 
             mock_init_schema.assert_called_once()
             engine_mock.begin.assert_called_once()
+            mock_drop.assert_awaited()
+            assert mock_drop.await_args.args[1] == GODFATHER_SCHEMA
 
             for handler in app.on_cleanup:
                 if handler.__name__ == "_close_db":

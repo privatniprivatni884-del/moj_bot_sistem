@@ -205,13 +205,14 @@ class TestInitDb:
         conn.scalar = AsyncMock(side_effect=list(scalar_values))
         return conn
 
-    def _make_app(self, conn, patch_init_schema=True):
+    def _make_app(self, conn):
         app = {"db_engine": self._make_engine(conn)}
+        drop_mock = AsyncMock()
         ctx = (
             patch("src.bot.father.init_schema", return_value=None),
-            patch("src.bot.father.drop_recurring_rule_appointment_id", AsyncMock()),
+            patch("src.bot.father.drop_recurring_rule_appointment_id", drop_mock),
         )
-        return app, ctx
+        return app, ctx, drop_mock
 
     def _alter_texts(self, conn):
         return [c.args[0].text for c in conn.execute.call_args_list]
@@ -221,7 +222,7 @@ class TestInitDb:
         from src.models.father import FATHER_SCHEMA
 
         conn = self._make_conn([1] * 5)
-        app, ctx = self._make_app(conn)
+        app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
             await _init_db(app)
@@ -231,12 +232,14 @@ class TestInitDb:
         assert tables
         assert all(t.schema == FATHER_SCHEMA for t in tables)
         assert run_call.kwargs.get("checkfirst") is True
+        drop_mock.assert_awaited()
+        drop_mock.assert_awaited_with(conn, FATHER_SCHEMA)
 
     async def test_init_db_adds_missing_columns(self):
         from src.bot.father import _init_db
 
         conn = self._make_conn([None] * 4 + [1])
-        app, ctx = self._make_app(conn)
+        app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
             await _init_db(app)
@@ -250,7 +253,7 @@ class TestInitDb:
         from src.bot.father import _init_db
 
         conn = self._make_conn([1] * 5)
-        app, ctx = self._make_app(conn)
+        app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
             await _init_db(app)
@@ -261,7 +264,7 @@ class TestInitDb:
         from src.bot.father import _init_db
 
         conn = self._make_conn([1] * 4 + [None])
-        app, ctx = self._make_app(conn)
+        app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
             await _init_db(app)
@@ -276,7 +279,7 @@ class TestInitDb:
         from src.bot.father import _init_db
 
         conn = self._make_conn([1] * 5)
-        app, ctx = self._make_app(conn)
+        app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
             await _init_db(app)

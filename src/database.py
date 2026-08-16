@@ -87,8 +87,9 @@ async def init_schema(engine: AsyncEngine, schema: str) -> None:
 
 
 async def drop_recurring_rule_appointment_id(conn, schema: str) -> None:
-    if conn.dialect.name == "sqlite":
+    if conn.dialect.name != "postgresql":
         return
+    quoted = conn.dialect.identifier_preparer.quote_schema(schema)
     constraint = "recurring_rules_appointment_id_fkey"
     exists = await conn.scalar(
         text(
@@ -101,7 +102,7 @@ async def drop_recurring_rule_appointment_id(conn, schema: str) -> None:
     if exists:
         await conn.execute(
             text(
-                f"ALTER TABLE {schema}.recurring_rules"
+                f"ALTER TABLE {quoted}.recurring_rules"
                 f" DROP CONSTRAINT {constraint}"
             )
         )
@@ -115,9 +116,7 @@ async def drop_recurring_rule_appointment_id(conn, schema: str) -> None:
     )
     if column_exists:
         await conn.execute(
-            text(
-                f"ALTER TABLE {schema}.recurring_rules DROP COLUMN appointment_id"
-            )
+            text(f"ALTER TABLE {quoted}.recurring_rules DROP COLUMN appointment_id")
         )
 
 

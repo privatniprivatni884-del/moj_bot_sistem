@@ -22,10 +22,8 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
-        op.execute(
-            "ALTER TABLE recurring_rules"
-            " DROP CONSTRAINT IF EXISTS recurring_rules_appointment_id_fkey"
-        )
+        op.execute("ALTER TABLE recurring_rules DROP COLUMN IF EXISTS appointment_id")
+        return
     with op.batch_alter_table("recurring_rules") as batch_op:
         batch_op.drop_column("appointment_id")
 
