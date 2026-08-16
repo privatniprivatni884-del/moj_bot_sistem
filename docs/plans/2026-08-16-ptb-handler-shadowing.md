@@ -312,6 +312,11 @@ U `tests/unit/test_bot_child_main.py`:
 - **Sugestija u svakom odgovoru:** system prompt zahteva da svaki odgovor
   (uključujući `unknown`/`out_of_domain`) završi sugestijom sledeće akcije
   (npr. "/help", "/setup", korak u nedovršenom toku).
+- **O2 ✅:** guidance ne šalje "Nisam razumeo" (guidance.py:351 se uklanja) —
+  kada guidance ne prepozna poruku, vraća `False` i poruka nastavlja na
+  father fallback koji ima biznis kontekst.
+- **O3 ✅:** dodaje se `add_error_handler` na child bot — centralni error
+  handler koji loguje izuzetke (bez slanja korisniku).
 - Menja ponašanje **father** servisa — zahteva poseban plan i testove na
   father strani.
 
@@ -335,12 +340,11 @@ lakše da završi akciju:
 **Toggle (ključno):** korisnik koji je savladao komandu može da **isključi**
 pomoć ako ga nervira. Trenutno ne postoji takav toggle — potrebno ga je dodati:
 
-- Nova komanda: `/pomoc_level` (ili `/help_level`) — vrednosti `visoka`
-  (uputstvo + koraci + sugestije, podrazumevano) / `niska` (samo odgovor,
-  bez uputstava) / `off` (bez pomoći).
-- Čuva se per-korisnik u `user_data` (ili u bazi, ako treba da traje).
+- Nova komanda: `/pomoc` — uključuje/isključuje pomoć (2 nivoa: on/off).
+- Čuva se **trajno u bazi per-korisnik** (odluka vlasnika, O5 ✅).
 - Svi poruka-generatori (guidance, fallback, schedule, edit) čitaju nivo i
   prilagođavaju koliko pomoći šalju.
+- Podrazumevano: **uključeno** (on).
 
 **Otvoreno za vlasnika:** da li toggle ide u `user_data` (sesija) ili u bazu
 (trajan)? I da li su nivoi `visoka/niska/off` ili samo `on/off`?
@@ -430,7 +434,7 @@ Klijent dobija odgovor (već poslat) + ubuduće bot zna odgovor
 | # | Pitanje | Vlasnik odlučuje |
 |---|---------|------------------|
 | O1 | Da li vlasnik van guidance moda treba da dobije AI odgovor na slobodan tekst? | ✅ **Rešeno:** uvek da — Faza 2 uklanja owner skip |
-| O2 | Da li "Nisam razumeo" iz guidance-a (guidance.py:351) ide klijentu čak i kad bi fallback imao bolji odgovor? | Pre Faze 2 |
-| O3 | Da se uvodi `add_error_handler` (trenutno ga nema)? | Pre Faze 1 |
-| O4 | Faza 3: koje vrste praznina u startu — samo sadržaj (usluge, radno vreme, lokacije, odgovori)? | Pre Faze 3 |
-| O5 | Faza 2b: toggle pomoći — `user_data` (sesija) ili baza (trajan)? Nivoi `visoka/niska/off` ili `on/off`? | Pre Faze 2b |
+| O2 | Da li "Nisam razumeo" iz guidance-a (guidance.py:351) ide klijentu čak i kad bi fallback imao bolji odgovor? | ✅ **Rešeno:** ne — guidance ne šalje "Nisam razumeo", poruka ide na fallback (Faza 2) |
+| O3 | Da se uvodi `add_error_handler` (trenutno ga nema)? | ✅ **Rešeno:** da — centralni error handler koji loguje bez slanja korisniku (Faza 2) |
+| O4 | Faza 3: koje vrste praznina u startu — samo sadržaj (usluge, radno vreme, lokacije, odgovori)? | ✅ **Rešeno:** samo sadržaj (Faza 3) |
+| O5 | Faza 2b: toggle pomoći — `user_data` (sesija) ili baza (trajan)? Nivoi `visoka/niska/off` ili `on/off`? | ✅ **Rešeno:** baza (trajno) + 2 nivoa on/off (Faza 2b) |
