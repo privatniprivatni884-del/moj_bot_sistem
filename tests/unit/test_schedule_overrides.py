@@ -58,7 +58,7 @@ def _make_update(owner_id: int = 123):
 
 class TestModifyDay:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
         self.ctx.args = ["2026-08-15", "08:00", "13:00"]
@@ -74,7 +74,7 @@ class TestModifyDay:
 
 class TestListOverrides:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.cfg_no_ov, self.ctx_no_ov = _make_context(_make_session([]))
         mock_ov = MagicMock()
         mock_ov.override_date = date(2026, 8, 15)
@@ -102,7 +102,7 @@ class TestListOverrides:
 
 class TestDeleteOverride:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
         self.ctx.args = ["2026-08-15"]
@@ -160,7 +160,7 @@ class TestDeleteOverride:
 
 class TestModifyDayBranching:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
 
@@ -239,7 +239,7 @@ class TestModifyDayBranching:
 
 class TestListOverridesBranching:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session([])
         self.cfg, self.ctx = _make_context(self.session)
 
@@ -290,7 +290,7 @@ class TestListOverridesBranching:
 
 class TestListOverridesViewActions:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.cfg, self.ctx = _make_context(_make_session(None))
         self.ctx.user_data = {"calview_token": "tok"}
 
@@ -360,3 +360,20 @@ class TestListOverridesViewActions:
         assert "15.08.2026" in text
         assert "NE RADI" in text
         assert "praznik" in text
+
+
+TODAY = date(2026, 8, 1)
+
+
+class _FrozenDate(date):
+    @classmethod
+    def today(cls):
+        return TODAY
+
+
+@pytest.fixture
+def frozen_date(monkeypatch):
+    from src.handlers import schedule_overrides
+
+    monkeypatch.setattr(schedule_overrides, "date", _FrozenDate)
+

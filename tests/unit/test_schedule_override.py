@@ -64,7 +64,7 @@ def _make_update(owner_id: int = 123):
 
 class TestNonWorkingDay:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
 
@@ -154,7 +154,7 @@ class TestNonWorkingDay:
 
 class TestNonWorkingPeriod:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session([MagicMock()])
         self.cfg, self.ctx = _make_context(self.session)
         self.ctx.args = ["2026-08-15", "2026-08-17"]
@@ -174,7 +174,7 @@ class TestNonWorkingPeriod:
 
 class TestWorkingDay:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
         self.ctx.args = ["2026-08-15", "10:00", "15:00"]
@@ -190,7 +190,7 @@ class TestWorkingDay:
 
 class TestNonWorkingDayBranching:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
 
@@ -226,7 +226,7 @@ class TestNonWorkingDayBranching:
 
 class TestNonWorkingPeriodBranching:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
 
@@ -304,7 +304,7 @@ class TestNonWorkingPeriodBranching:
 
 class TestWorkingDayBranching:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
 
@@ -426,7 +426,7 @@ class TestGetOwnerDbId:
 
 class TestNonWorkingPeriodCalendarFlow:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
         self.ctx.user_data = {}
@@ -480,7 +480,7 @@ class TestNonWorkingPeriodCalendarFlow:
 
 class TestNonWorkingPeriodReason:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
         self.ctx.user_data = {}
@@ -602,7 +602,7 @@ class TestNonWorkingPeriodReason:
 
 class TestNotifyClientsAboutPeriod:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
 
@@ -647,7 +647,7 @@ class TestNotifyClientsAboutPeriod:
 
 class TestWorkingDayCalendarFlow:
     @pytest.fixture(autouse=True)
-    def setup(self):
+    def setup(self, frozen_date):
         self.session = _make_session(None)
         self.cfg, self.ctx = _make_context(self.session)
         self.ctx.user_data = {}
@@ -751,4 +751,21 @@ class TestWorkingDayCalendarFlow:
             result = await handle_schedule_time_input(update, self.ctx)
         assert result is True
         update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
+
+
+TODAY = date(2026, 8, 1)
+
+
+class _FrozenDate(date):
+    @classmethod
+    def today(cls):
+        return TODAY
+
+
+@pytest.fixture
+def frozen_date(monkeypatch):
+    from src.handlers import schedule_override
+
+    monkeypatch.setattr(schedule_override, "date", _FrozenDate)
+
 
