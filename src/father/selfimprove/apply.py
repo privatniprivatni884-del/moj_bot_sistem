@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import date, time
 
 from sqlalchemy import select
 
@@ -75,6 +76,14 @@ async def apply_proposal(bot_id: str, decision: dict) -> tuple[bool, str]:
 
             if gap_type == "service":
                 name = details.get("name", "")
+                try:
+                    price = int(float(details.get("price") or 0))
+                except (TypeError, ValueError):
+                    return False, "neispravna cena"
+                try:
+                    duration_minutes = int(details.get("duration_minutes") or 30)
+                except (TypeError, ValueError):
+                    return False, "neispravno trajanje"
                 exists = await session.execute(
                     select(Service).where(
                         Service.owner_id == owner_id, Service.name == name
@@ -86,8 +95,8 @@ async def apply_proposal(bot_id: str, decision: dict) -> tuple[bool, str]:
                     Service(
                         owner_id=owner_id,
                         name=name,
-                        duration_minutes=int(details.get("duration_minutes") or 30),
-                        price=int(details.get("price") or 0),
+                        duration_minutes=duration_minutes,
+                        price=price,
                     )
                 )
             elif gap_type == "location":
@@ -105,11 +114,25 @@ async def apply_proposal(bot_id: str, decision: dict) -> tuple[bool, str]:
                     )
                 )
             elif gap_type == "schedule_override":
-                day = details.get("day")
+                try:
+                    day_raw = details.get("day")
+                    override_date = (
+                        day_raw
+                        if isinstance(day_raw, date)
+                        else date.fromisoformat(str(day_raw))
+                    )
+                    start_raw = details.get("start")
+                    end_raw = details.get("end")
+                    start_time = (
+                        time.fromisoformat(str(start_raw)) if start_raw else None
+                    )
+                    end_time = time.fromisoformat(str(end_raw)) if end_raw else None
+                except (TypeError, ValueError):
+                    return False, "neispravan format termina"
                 exists = await session.execute(
                     select(ScheduleOverride).where(
                         ScheduleOverride.owner_id == owner_id,
-                        ScheduleOverride.override_date == day,
+                        ScheduleOverride.override_date == override_date,
                     )
                 )
                 if exists.scalar_one_or_none():
@@ -117,10 +140,10 @@ async def apply_proposal(bot_id: str, decision: dict) -> tuple[bool, str]:
                 session.add(
                     ScheduleOverride(
                         owner_id=owner_id,
-                        override_date=day,
+                        override_date=override_date,
                         is_closed=False,
-                        start_time=details.get("start"),
-                        end_time=details.get("end"),
+                        start_time=start_time,
+                        end_time=end_time,
                     )
                 )
             elif gap_type == "kb_answer":
