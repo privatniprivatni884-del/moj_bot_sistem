@@ -313,3 +313,9 @@ async def _handle_working_day_time(update: Update, context: ContextTypes.DEFAULT
     return True
 
 
+
+async def _schedule_time_guard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from telegram.ext import ApplicationHandlerStop
+
+    if await handle_schedule_time_input(update, context):
+        raise ApplicationHandlerStop

@@ -41,7 +41,7 @@ from src.handlers.import_appointments import handle_import_appointment_callback_
 from src.handlers.online_payment import handle_payment_choice
 from src.handlers.promotion import promotion_callback_handler
 from src.handlers.questions import kb_caching_handler, question_reply_handler
-from src.handlers.schedule_override import handle_schedule_time_input
+from src.handlers.schedule_override import _schedule_time_guard
 from src.handlers.schedule_period import handle_period_confirm_callback
 
 
@@ -101,7 +101,10 @@ def build_app(bot_id: str) -> Application:
         MessageHandler(filters.TEXT & ~filters.COMMAND, handle_wizard_text),
         group=-1,
     )
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_schedule_time_input))
+    app.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, _schedule_time_guard),
+        group=-3,
+    )
     app.add_handler(guidance_text_handler)
     app.add_handler(fallback_handler)
     app.add_handler(question_reply_handler)

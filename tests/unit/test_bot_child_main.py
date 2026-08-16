@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.bot.child.main import build_app
 
@@ -80,3 +80,64 @@ def test_edit_reason_text_not_shadowed_by_catchall_text_handler():
     assert edit_groups, "edit_reason_text_handler not registered"
     group = edit_groups[0]
     assert group < 0, f"edit_reason_text_handler must be in a negative group, got {group}"
+
+
+def test_schedule_time_input_guard_in_negative_group():
+    from telegram.ext import MessageHandler
+
+    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        app = build_app("test")
+
+    from src.handlers.schedule_override import _schedule_time_guard
+
+    groups = [
+        group
+        for group, handlers in app.handlers.items()
+        for h in handlers
+        if isinstance(h, MessageHandler) and h.callback is _schedule_time_guard
+    ]
+    assert groups, "_schedule_time_guard not registered"
+    assert groups[0] < 0, f"_schedule_time_guard must be in a negative group, got {groups[0]}"
+
+
+def test_schedule_time_guard_raises_stop_when_handled():
+    import asyncio
+
+    from telegram.ext import ApplicationHandlerStop
+
+    from src.handlers.schedule_override import _schedule_time_guard
+
+    async def run():
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {"_await_schedule_input": "working_day_time"}
+        with patch(
+            "src.handlers.schedule_override.handle_schedule_time_input",
+            new=AsyncMock(return_value=True),
+        ):
+            try:
+                await _schedule_time_guard(update, context)
+            except ApplicationHandlerStop:
+                return True
+        return False
+
+    assert asyncio.run(run()) is True
+
+
+def test_schedule_time_guard_passes_when_not_handled():
+    import asyncio
+
+    from src.handlers.schedule_override import _schedule_time_guard
+
+    async def run():
+        update = MagicMock()
+        context = MagicMock()
+        context.user_data = {}
+        with patch(
+            "src.handlers.schedule_override.handle_schedule_time_input",
+            new=AsyncMock(return_value=False),
+        ):
+            await _schedule_time_guard(update, context)
+        return True
+
+    assert asyncio.run(run()) is True
