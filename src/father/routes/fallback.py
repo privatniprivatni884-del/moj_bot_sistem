@@ -164,8 +164,20 @@ _ROLE_PROMPTS = {
 }
 
 
-async def _ask_llm(bot_id: str, text: str, context: str, role: str = "client") -> dict:
+def _suggestion_instructions(help_enabled: bool) -> str:
+    if not help_enabled:
+        return ""
+    return (
+        "5. SVAKI odgovor mora da zavrsi SUGESTIJOM sledece akcije "
+        "(npr. '/help', '/setup', 'zakazi preko menija', ili konkretan korak).\n"
+    )
+
+
+async def _ask_llm(
+    bot_id: str, text: str, context: str, role: str = "client", help_enabled: bool = True
+) -> dict:
     role_section = _ROLE_PROMPTS.get(role, _ROLE_PROMPTS["client"])
+    instructions = _suggestion_instructions(help_enabled)
     system_prompt = (
         "Ti si asistent za biznis chat bot. Odgovaras na SRPSKOM.\n"
         f"{role_section}\n"
@@ -174,12 +186,13 @@ async def _ask_llm(bot_id: str, text: str, context: str, role: str = "client") -
         "2. Ako je pitanje opste (datum, vreme, pozdrav) -> odgovori prirodno\n"
         "3. Ako ne znas odgovor -> vrati: 'Nemam te informacije, potrudicu se da ih za vas dobavim!'\n"
         "4. Ako je pitanje van domena -> 'To pitanje je van mog domena. Mozda vam mogu pomoci oko zakazivanja termina?'\n"
-        "5. SVAKI odgovor mora da zavrsi SUGESTIJOM sledece akcije (npr. '/help', '/setup', 'zakazi preko menija', ili konkretan korak).\n"
+        f"{instructions}"
         f"\nKontekst bota (bot_id: {bot_id}):\n{context}"
     )
+    answer_label = "odgovor sa sugestijom" if help_enabled else "odgovor"
     user_msg = (
         f'Korisnik pita: "{text}"\n\n'
-        'Odgovori u JSON formatu: {"type": "answer"|"unknown"|"out_of_domain", "text": "odgovor sa sugestijom"}'
+        f'Odgovori u JSON formatu: {{"type": "answer"|"unknown"|"out_of_domain", "text": "{answer_label}"}}'
     )
 
     raw = await chat_completion(system_prompt, user_msg, temperature=0.3)
@@ -205,6 +218,11 @@ def _maybe_append_suggestion(text: str, role: str, help_enabled: bool) -> str:
         "client": "\n\nSlede\u0107a akcija: /help ili zakazivanje preko menija",
     }.get(role, "\n\nSlede\u0107a akcija: /help")
     return f"{text}{suggestion}"
+
+
+def _strip_suggestion(text: str) -> str:
+    # Remove trailing "Sledeća akcija: ..." (or "...sugestija...") block
+    return re.sub(r"\n\s*Slede[cć]a akcija:[^\n]*$", "", text).rstrip()
 
 
 @asynccontextmanager
@@ -236,9 +254,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
     sender_id = data.get("sender_id")
 
     if not _rate_limiter.allow(bot_id):
-        return web.json_response(
-            {"error": "rate limit exceeded for bot"}, status=429
-        )
+        return web.json_response({"error": "rate limit exceeded for bot"}, status=429)
 
     if _is_circuit_open(bot_id):
         logger.info("Circuit breaker open — skipping LLM for %s", bot_id)
@@ -279,10 +295,11 @@ async def fallback_handler(request: web.Request) -> web.Response:
         if kb_match:
             kb_match.usage_count += 1
             await session.commit()
+            kb_answer = _strip_suggestion(kb_match.answer) if not help_enabled else kb_match.answer
             return web.json_response(
                 {
                     "type": "answer",
-                    "text": _maybe_append_suggestion(kb_match.answer, role, help_enabled),
+                    "text": _maybe_append_suggestion(kb_answer, role, help_enabled),
                 }
             )
 
@@ -297,7 +314,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
         t0 = time.time()
         try:
-            llm_result = await _ask_llm(bot_id, text, context, role=role)
+            llm_result = await _ask_llm(bot_id, text, context, role=role, help_enabled=help_enabled)
             duration_ms = int((time.time() - t0) * 1000)
             _daily_budget.allow(bot_id)
             _record_success(bot_id)
@@ -335,6 +352,8 @@ async def fallback_handler(request: web.Request) -> web.Response:
         await fs.commit()
 
     answer_text = _maybe_append_suggestion(answer_text, role, help_enabled)
+    if not help_enabled:
+        answer_text = _strip_suggestion(answer_text)
 
     return web.json_response(
         {

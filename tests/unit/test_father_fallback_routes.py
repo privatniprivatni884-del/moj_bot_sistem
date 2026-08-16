@@ -358,7 +358,9 @@ class TestFallbackEndpoint:
         return_value='{"type": "unknown", "text": "Nemam te informacije"}',
     )
     @patch("src.father.routes.fallback.get_sessionmaker")
-    async def test_unknown_returns_escalate_and_context(self, mock_sm, mock_chat, mock_budget, mock_cb):
+    async def test_unknown_returns_escalate_and_context(
+        self, mock_sm, mock_chat, mock_budget, mock_cb
+    ):
         owner = MagicMock()
         owner.id = 1
         mock_session, sm = _mock_session_wiring(scalar_one_or_none=owner)
@@ -461,7 +463,11 @@ class TestFallbackEndpoint:
             result = await _run()
 
         system_prompt = mock_chat.call_args.args[0].lower()
-        assert "sugestij" in system_prompt or "sugestiju" in system_prompt or "sledeću akciju" in system_prompt
+        assert (
+            "sugestij" in system_prompt
+            or "sugestiju" in system_prompt
+            or "sledeću akciju" in system_prompt
+        )
         assert result["text"]
 
     @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
@@ -527,6 +533,56 @@ class TestFallbackEndpoint:
         assert resp.status == 200
         body = json.loads(resp.body)
         assert "Slede" not in body["text"] and "slede" not in body["text"]
+
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "answer", "text": "Cena sisanja je 500 RSD"}',
+    )
+    async def test_prompt_omits_suggestion_when_help_off(self, mock_chat):
+        from src.father.routes.fallback import _ask_llm
+
+        await _ask_llm("test-123", "pitanje", "kontekst", role="client", help_enabled=False)
+        system_prompt = mock_chat.call_args.args[0]
+        user_msg = mock_chat.call_args.args[1]
+        assert "SUGESTIJOM" not in system_prompt
+        assert "sa sugestijom" not in user_msg
+
+        await _ask_llm("test-123", "pitanje", "kontekst", role="client", help_enabled=True)
+        system_prompt_on = mock_chat.call_args.args[0]
+        user_msg_on = mock_chat.call_args.args[1]
+        assert "SUGESTIJOM" in system_prompt_on
+        assert "sa sugestijom" in user_msg_on
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_kb_hit_strips_suggestion_when_help_off(self, mock_sm, mock_budget, mock_cb):
+        kb = MagicMock()
+        kb.answer = "Radimo od 9 do 17.\n\nSledeća akcija: /help"
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=kb),
+            patch("src.father.routes.fallback._ask_llm") as mock_llm,
+        ):
+            request = _make_post_request(
+                b'{"bot_id": "test-123", "text": "Pitanje", "help_enabled": false}'
+            )
+            resp = await fallback_handler(request)
+        mock_llm.assert_not_called()
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert body["type"] == "answer"
+        assert "Sledeća akcija" not in body["text"]
+        assert body["text"] == "Radimo od 9 do 17."
 
     @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
     @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
