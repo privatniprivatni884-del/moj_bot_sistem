@@ -8,6 +8,7 @@ from telegram import Update
 from telegram.ext import ContextTypes, MessageHandler, filters
 
 from src.config import load_config
+from src.services.help import is_help_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     "sender_id": user.id,
                     "sender_name": user.full_name or "",
                     "role": role,
+                    "help_enabled": is_help_enabled(context),
                 },
                 headers=headers,
             )

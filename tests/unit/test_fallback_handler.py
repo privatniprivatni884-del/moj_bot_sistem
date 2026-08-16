@@ -196,6 +196,36 @@ class TestHandleFallback:
         mock_esc.assert_not_awaited()
         mock_update.message.reply_text.assert_awaited_once_with("Trenutno ne mogu da odgovorim.")
 
+    async def test_sends_help_enabled_in_payload(self, mock_context):
+        from unittest.mock import AsyncMock, MagicMock
+
+        from src.handlers.fallback import handle_fallback
+
+        update = MagicMock()
+        update.message = MagicMock()
+        update.message.text = "koliko kosta sisanje?"
+        update.effective_user = MagicMock()
+        update.effective_user.id = 123
+        update.message.reply_text = AsyncMock()
+
+        mock_context.bot_data = {"_bot_id": "config", "_sessionmaker": None}
+        mock_context.user_data = {"help_enabled": False}
+
+        with patch(
+            "src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()
+        ), patch("src.handlers.fallback.load_config") as mock_cfg, patch(
+            "src.handlers.fallback.httpx.AsyncClient"
+        ) as mock_client:
+            mock_cfg.return_value.bot.owner_id = 999
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {"type": "answer", "text": "odgovor"}
+            mock_client.return_value.__aenter__.return_value.post.return_value = resp
+            await handle_fallback(update, mock_context)
+
+        sent_json = mock_client.return_value.__aenter__.return_value.post.call_args.kwargs["json"]
+        assert sent_json["help_enabled"] is False
+
 
 class TestSenderRole:
     async def test_owner(self):
