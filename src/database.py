@@ -86,6 +86,41 @@ async def init_schema(engine: AsyncEngine, schema: str) -> None:
         await conn.execute(text(f"SET search_path TO {quoted}"))
 
 
+async def drop_recurring_rule_appointment_id(conn, schema: str) -> None:
+    if conn.dialect.name == "sqlite":
+        return
+    constraint = "recurring_rules_appointment_id_fkey"
+    exists = await conn.scalar(
+        text(
+            "SELECT 1 FROM pg_constraint c"
+            " JOIN pg_namespace n ON n.oid = c.connamespace"
+            " WHERE n.nspname = :schema AND c.conname = :name"
+        ),
+        {"schema": schema, "name": constraint},
+    )
+    if exists:
+        await conn.execute(
+            text(
+                f"ALTER TABLE {schema}.recurring_rules"
+                f" DROP CONSTRAINT {constraint}"
+            )
+        )
+    column_exists = await conn.scalar(
+        text(
+            "SELECT 1 FROM information_schema.columns"
+            " WHERE table_schema = :schema AND table_name = 'recurring_rules'"
+            " AND column_name = 'appointment_id'"
+        ),
+        {"schema": schema},
+    )
+    if column_exists:
+        await conn.execute(
+            text(
+                f"ALTER TABLE {schema}.recurring_rules DROP COLUMN appointment_id"
+            )
+        )
+
+
 async def close_all() -> None:
     for engine in _engines.values():
         await engine.dispose()
