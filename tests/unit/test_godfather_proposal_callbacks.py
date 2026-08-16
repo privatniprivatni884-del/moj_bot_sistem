@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from telegram.ext import ConversationHandler, MessageHandler
 
 from src.godfather.telegram.proposal_callbacks import (
@@ -11,6 +14,28 @@ from src.godfather.telegram.proposal_callbacks import (
     gap_edit_text_handler,
     gap_reject_handler,
 )
+
+
+@pytest.fixture
+async def sm():
+    from src.models.base import Base
+
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    original_schemas = {}
+    for t in Base.metadata.tables.values():
+        if t.schema:
+            original_schemas[t.name] = t.schema
+            t.schema = None
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        _sm = async_sessionmaker(engine, expire_on_commit=False)
+        yield _sm
+    finally:
+        await engine.dispose()
+        for t in Base.metadata.tables.values():
+            if t.name in original_schemas:
+                t.schema = original_schemas[t.name]
 
 
 def _mk_update(callback_data: str | None = None, text: str | None = None, user_id: int = 123):
@@ -335,3 +360,114 @@ def test_gap_text_handler_registered_after_conversation_handlers():
     assert msg_indexes[0] > max(conv_indexes), (
         "gap_edit_text_handler mora biti registrovan POSLE svih ConversationHandler-a"
     )
+
+
+@pytest.mark.asyncio
+async def test_approve_already_processed_not_reapplied():
+    update = _mk_update(callback_data="gap_approve:5")
+    context = _mk_context()
+    decision = _decision()
+    decision["status"] = "applied"
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._load_decision",
+            AsyncMock(return_value=decision),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.apply_proposal",
+            AsyncMock(),
+        ) as mock_apply,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.update_decision_status",
+            AsyncMock(),
+        ) as mock_status,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.log_decision_event",
+            AsyncMock(),
+        ) as mock_log,
+    ):
+        await gap_approve_handler(update, context)
+
+    mock_apply.assert_not_awaited()
+    mock_status.assert_not_awaited()
+    mock_log.assert_not_awaited()
+    text = update.callback_query.message.reply_text.await_args.args[0]
+    assert "ve\u0107 obra\u0111en" in text
+
+
+@pytest.mark.asyncio
+async def test_approve_notified_pending_still_applies():
+    update = _mk_update(callback_data="gap_approve:5")
+    context = _mk_context()
+    decision = _decision()
+    decision["status"] = "pending"
+
+    with (
+        patch("src.godfather.telegram.proposal_callbacks.require_owner"),
+        patch(
+            "src.godfather.telegram.proposal_callbacks._load_decision",
+            AsyncMock(return_value=decision),
+        ),
+        patch(
+            "src.godfather.telegram.proposal_callbacks.apply_proposal",
+            AsyncMock(return_value=(True, "podatak dodat")),
+        ) as mock_apply,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.update_decision_status",
+            AsyncMock(),
+        ) as mock_status,
+        patch(
+            "src.godfather.telegram.proposal_callbacks.log_decision_event",
+            AsyncMock(),
+        ),
+    ):
+        await gap_approve_handler(update, context)
+
+    mock_apply.assert_awaited_once()
+    assert mock_status.await_args.args[2] == "applied"
+
+
+@pytest.mark.asyncio
+async def test_update_decision_details_recomputes_gap_key(sm, monkeypatch):
+    from src.godfather.telegram.proposal_callbacks import _update_decision_details
+    from src.models.father import AiDecision
+
+    async with sm() as session:
+        dec = AiDecision(
+            decision_type="content_gap",
+            status="pending",
+            summary="predlog",
+            details=json.dumps(
+                {"gap_type": "service", "name": "bojenje", "source_bot_id": "frizer-1"}
+            ),
+            gap_key="frizer-1:service:bojenje",
+        )
+        session.add(dec)
+        await session.commit()
+        decision_id = dec.id
+
+    app = MagicMock()
+    app.bot_data = {"db_cfg": MagicMock()}
+    context = MagicMock()
+    context.application = app
+    monkeypatch.setattr(
+        "src.godfather.telegram.proposal_callbacks.get_sessionmaker", lambda _cfg: sm
+    )
+
+    new_details = {
+        "gap_type": "service",
+        "name": "farbanje",
+        "price": 2000,
+        "duration_minutes": 60,
+        "source_bot_id": "frizer-1",
+    }
+    await _update_decision_details(context, decision_id, new_details)
+
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == decision_id))
+        ).scalar_one()
+        assert json.loads(dec.details)["name"] == "farbanje"
+        assert dec.gap_key == "frizer-1:service:farbanje"

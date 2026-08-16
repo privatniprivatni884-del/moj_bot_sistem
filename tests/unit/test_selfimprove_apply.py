@@ -153,3 +153,38 @@ async def test_apply_service_invalid_price(child_sm):
     ok, msg = await apply_proposal("test-123", decision)
     assert ok is False
     assert "neispravna cena" in msg
+
+
+async def test_apply_service_missing_price_rejected(child_sm):
+    decision = _decision("service", name="bojenje", duration_minutes=60)
+    ok, msg = await apply_proposal("test-123", decision)
+    assert ok is False
+    assert "nedostaje cena" in msg
+
+
+async def test_apply_service_missing_duration_rejected(child_sm):
+    decision = _decision("service", name="bojenje", price=1800)
+    ok, msg = await apply_proposal("test-123", decision)
+    assert ok is False
+    assert "nedostaje trajanje" in msg
+
+
+async def test_apply_service_missing_name_rejected(child_sm):
+    decision = _decision("service", price=1800, duration_minutes=60)
+    ok, msg = await apply_proposal("test-123", decision)
+    assert ok is False
+    assert "nedostaje naziv" in msg
+
+
+async def test_apply_location_missing_address_rejected(child_sm):
+    decision = _decision("location", name="Lokacija")
+    ok, msg = await apply_proposal("test-123", decision)
+    assert ok is False
+    assert "nedostaje adresa" in msg
+
+
+async def test_apply_schedule_missing_day_rejected(child_sm):
+    decision = _decision("schedule_override", start="10:00", end="12:00")
+    ok, msg = await apply_proposal("test-123", decision)
+    assert ok is False
+    assert "nedostaje termin" in msg

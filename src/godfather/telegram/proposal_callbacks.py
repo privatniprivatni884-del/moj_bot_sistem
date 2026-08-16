@@ -41,6 +41,12 @@ async def _update_decision_details(context, decision_id: int, details: dict) -> 
         dec = await session.get(AiDecision, decision_id)
         if dec:
             dec.details = json.dumps(details)
+            if dec.decision_type == "content_gap":
+                name = details.get("name") or details.get("question") or ""
+                bot_id = details.get("source_bot_id") or ""
+                gap_key = f"{bot_id}:{details.get('gap_type')}:{name}"
+                if gap_key != dec.gap_key:
+                    dec.gap_key = gap_key
             await session.commit()
 
 
@@ -75,6 +81,9 @@ async def gap_approve_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
     decision = await _load_decision(context, decision_id)
     if not decision:
         await query.message.reply_text("Predlog ne postoji.")
+        return
+    if decision.get("status") != "pending":
+        await query.message.reply_text("Predlog je ve\u0107 obra\u0111en.")
         return
     bot_id = decision["source_bot_id"]
     if not bot_id:

@@ -113,4 +113,114 @@ async def test_content_gap_llm_error_still_returns_enriched_analysis():
 
     assert "enriched_analysis" in result
     assert result["enriched_analysis"].get("additional_insight") == "Greska u analizi"
-    assert result["enriched_analysis"]["gap_validation"]["verdict"] == "recommended"
+    assert result["enriched_analysis"]["gap_validation"]["verdict"] == "risk"
+
+
+@pytest.mark.asyncio
+async def test_content_gap_string_price_no_typeerror():
+    escalation = {
+        "decision_type": "content_gap",
+        "summary": "dodaj uslugu bojenje",
+        "details": json.dumps(
+            {"gap_type": "service", "name": "bojenje", "price": "1800", "duration_minutes": "60"}
+        ),
+    }
+    with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=_mock_llm("{}")):
+        result = await run_analysis(escalation)
+
+    gap_validation = result["enriched_analysis"]["gap_validation"]
+    assert gap_validation["verdict"] == "recommended"
+
+
+@pytest.mark.asyncio
+async def test_content_gap_string_price_non_numeric_does_not_crash():
+    escalation = {
+        "decision_type": "content_gap",
+        "summary": "dodaj uslugu bojenje",
+        "details": json.dumps(
+            {"gap_type": "service", "name": "bojenje", "price": "abc", "duration_minutes": "60"}
+        ),
+    }
+    with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=_mock_llm("{}")):
+        result = await run_analysis(escalation)
+
+    gap_validation = result["enriched_analysis"]["gap_validation"]
+    assert gap_validation["verdict"] == "risk"
+
+
+@pytest.mark.asyncio
+async def test_content_gap_missing_price_is_risk():
+    escalation = {
+        "decision_type": "content_gap",
+        "summary": "dodaj uslugu bojenje",
+        "details": json.dumps(
+            {"gap_type": "service", "name": "bojenje", "duration_minutes": 60}
+        ),
+    }
+    with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=_mock_llm("{}")):
+        result = await run_analysis(escalation)
+
+    gap_validation = result["enriched_analysis"]["gap_validation"]
+    assert gap_validation["verdict"] == "risk"
+    assert "nedostaje cena" in gap_validation["reasons"]
+
+
+@pytest.mark.asyncio
+async def test_content_gap_missing_duration_is_risk():
+    escalation = {
+        "decision_type": "content_gap",
+        "summary": "dodaj uslugu bojenje",
+        "details": json.dumps({"gap_type": "service", "name": "bojenje", "price": 500}),
+    }
+    with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=_mock_llm("{}")):
+        result = await run_analysis(escalation)
+
+    gap_validation = result["enriched_analysis"]["gap_validation"]
+    assert gap_validation["verdict"] == "risk"
+    assert "nedostaje trajanje" in gap_validation["reasons"]
+
+
+@pytest.mark.asyncio
+async def test_content_gap_location_missing_address_is_risk():
+    escalation = {
+        "decision_type": "content_gap",
+        "summary": "klijent pita gde se nalazite",
+        "details": json.dumps({"gap_type": "location", "name": "Lokacija"}),
+    }
+    with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=_mock_llm("{}")):
+        result = await run_analysis(escalation)
+
+    gap_validation = result["enriched_analysis"]["gap_validation"]
+    assert gap_validation["verdict"] == "risk"
+    assert "nedostaje adresa" in gap_validation["reasons"]
+
+
+@pytest.mark.asyncio
+async def test_content_gap_schedule_missing_day_is_risk():
+    escalation = {
+        "decision_type": "content_gap",
+        "summary": "klijent pita za radno vreme",
+        "details": json.dumps({"gap_type": "schedule_override"}),
+    }
+    with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=_mock_llm("{}")):
+        result = await run_analysis(escalation)
+
+    gap_validation = result["enriched_analysis"]["gap_validation"]
+    assert gap_validation["verdict"] == "risk"
+    assert "nedostaje termin" in gap_validation["reasons"]
+
+
+@pytest.mark.asyncio
+async def test_content_gap_location_with_address_recommended():
+    escalation = {
+        "decision_type": "content_gap",
+        "summary": "klijent pita gde se nalazite",
+        "details": json.dumps(
+            {"gap_type": "location", "name": "Lokacija", "address": "Ulica 1"}
+        ),
+    }
+    with patch("src.crews.godfather.analyst.godfather_get_llm", return_value=_mock_llm("{}")):
+        result = await run_analysis(escalation)
+
+    gap_validation = result["enriched_analysis"]["gap_validation"]
+    assert gap_validation["verdict"] == "recommended"

@@ -23,12 +23,12 @@ def _suggestion_text(proposal: GapProposal) -> str:
     return " / ".join(f"{k}: {v}" for k, v in s.items() if v)
 
 
-async def notify_owner_proposal(app, decision_id: int, proposal: GapProposal, verdict: str) -> None:
+async def notify_owner_proposal(app, decision_id: int, proposal: GapProposal, verdict: str) -> bool:
     bot = app.get("_telegram_bot")
     owner_id = app.get("_owner_id")
     if not bot or not owner_id:
         logger.warning("Godfather bot/owner not ready — cannot notify proposal %d", decision_id)
-        return
+        return False
 
     repeats = proposal.suggestion.get("repeat_count", 1)
     plural = "" if repeats == 1 else f" ({repeats} klijenta pitalo isto)"
@@ -44,3 +44,4 @@ async def notify_owner_proposal(app, decision_id: int, proposal: GapProposal, ve
         [InlineKeyboardButton("\u274c Odbaci", callback_data=f"gap_reject:{decision_id}")],
     ])
     await bot.send_message(chat_id=owner_id, text=text, reply_markup=kb)
+    return True

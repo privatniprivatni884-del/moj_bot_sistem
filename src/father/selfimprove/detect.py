@@ -49,7 +49,7 @@ async def detect_gap(bot_id: str, text: str, business_context: str) -> GapPropos
             return GapProposal(
                 gap_type="location",
                 summary="klijent pita gde se nalazite, a lokacija nije definisana",
-                suggestion={},
+                suggestion={"name": "Lokacija"},
             )
         return None
 
@@ -58,7 +58,7 @@ async def detect_gap(bot_id: str, text: str, business_context: str) -> GapPropos
             return GapProposal(
                 gap_type="schedule_override",
                 summary="klijent pita za radno vreme, a ono nije definisano",
-                suggestion={},
+                suggestion={"day": None},
             )
         return None
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -15,8 +16,18 @@ from src.models.father import AiDecision
 
 logger = logging.getLogger(__name__)
 
+# Konfiguracija (spec §8): mogu se overrajdovati preko env varova,
+# inače padaju na module konstante (defaulti) ispod.
 MAX_PROPOSALS_PER_BOT_DAY = 5
 PROPOSAL_TTL_DAYS = 7
+NOTIFY_CLIENT_ON_APPLY = False
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
 
 
 def _gap_key(bot_id: str, proposal: GapProposal) -> str:
@@ -47,12 +58,14 @@ async def _bump_existing(db_cfg: DatabaseConfig, gap_key: str) -> None:
 async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal: GapProposal) -> int | None:
     sm = get_sessionmaker(db_cfg)
     gap_key = _gap_key(bot_id, proposal)
+    max_per_day = _env_int("SELFIMPROVE_MAX_PROPOSALS_PER_BOT_DAY", MAX_PROPOSALS_PER_BOT_DAY)
+    ttl_days = _env_int("SELFIMPROVE_PROPOSAL_TTL_DAYS", PROPOSAL_TTL_DAYS)
 
     async with sm() as session:
         now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
 
         # TTL: expire stale pending za isti gap
-        cutoff = now_naive - timedelta(days=PROPOSAL_TTL_DAYS)
+        cutoff = now_naive - timedelta(days=ttl_days)
         stale = await session.execute(
             select(AiDecision).where(
                 AiDecision.decision_type == "content_gap",
@@ -73,7 +86,7 @@ async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal:
             )
         )
         today_count = len(today.scalars().all())
-        if today_count >= MAX_PROPOSALS_PER_BOT_DAY:
+        if today_count >= max_per_day:
             logger.info("Daily cap reached for %s (%d)", bot_id, today_count)
             return None
 

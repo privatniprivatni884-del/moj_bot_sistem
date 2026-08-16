@@ -70,6 +70,21 @@ async def update_decision_status(
     )
 
 
+async def mark_proposal_notified(db_cfg: DatabaseConfig, decision_id: int, verdict: str) -> None:
+    """Označi content_gap predlog kao dostavljen vlasniku (details.notified)."""
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        if dec is None:
+            return
+        details = _safe_json(dec.details)
+        details["notified"] = True
+        details["notified_at"] = datetime.now(timezone.utc).isoformat()
+        details["notified_verdict"] = verdict
+        dec.details = json.dumps(details)
+        await session.commit()
+
+
 async def has_weekly_review_run_this_week(db_cfg: DatabaseConfig) -> bool:
     from src.models.father import AiDecisionLog
 

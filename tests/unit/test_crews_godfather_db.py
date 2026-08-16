@@ -1,18 +1,73 @@
 from __future__ import annotations
 
 import datetime
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.config import DatabaseConfig
 from src.crews.godfather.db import (
     get_decisions_for_weekly_review,
     get_pending_escalations,
     has_weekly_review_run_this_week,
+    mark_proposal_notified,
     save_cost_log,
     update_decision_status,
 )
+
+
+@pytest.fixture
+async def sm():
+    from src.models.base import Base
+
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    original_schemas = {}
+    for t in Base.metadata.tables.values():
+        if t.schema:
+            original_schemas[t.name] = t.schema
+            t.schema = None
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        _sm = async_sessionmaker(engine, expire_on_commit=False)
+        yield _sm
+    finally:
+        await engine.dispose()
+        for t in Base.metadata.tables.values():
+            if t.name in original_schemas:
+                t.schema = original_schemas[t.name]
+
+
+@pytest.mark.asyncio
+async def test_mark_proposal_notified(sm, monkeypatch):
+    from src.models.father import AiDecision
+
+    async with sm() as session:
+        dec = AiDecision(
+            decision_type="content_gap",
+            status="pending",
+            summary="predlog",
+            details=json.dumps({"gap_type": "service", "name": "bojenje"}),
+        )
+        session.add(dec)
+        await session.commit()
+        decision_id = dec.id
+
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    monkeypatch.setattr("src.crews.godfather.db.get_sessionmaker", lambda _cfg: sm)
+    await mark_proposal_notified(db_cfg, decision_id, "risk")
+
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == decision_id))
+        ).scalar_one()
+        details = json.loads(dec.details)
+        assert details["notified"] is True
+        assert details["notified_verdict"] == "risk"
+        assert dec.status == "pending"
 
 
 @pytest.mark.asyncio

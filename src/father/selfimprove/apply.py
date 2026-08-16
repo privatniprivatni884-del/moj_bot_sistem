@@ -76,12 +76,18 @@ async def apply_proposal(bot_id: str, decision: dict) -> tuple[bool, str]:
 
             if gap_type == "service":
                 name = details.get("name", "")
+                if not name:
+                    return False, "nedostaje naziv"
+                if details.get("price") in (None, ""):
+                    return False, "nedostaje cena"
                 try:
-                    price = int(float(details.get("price") or 0))
+                    price = int(float(details.get("price")))
                 except (TypeError, ValueError):
                     return False, "neispravna cena"
+                if details.get("duration_minutes") in (None, ""):
+                    return False, "nedostaje trajanje"
                 try:
-                    duration_minutes = int(details.get("duration_minutes") or 30)
+                    duration_minutes = int(float(details.get("duration_minutes")))
                 except (TypeError, ValueError):
                     return False, "neispravno trajanje"
                 exists = await session.execute(
@@ -101,6 +107,8 @@ async def apply_proposal(bot_id: str, decision: dict) -> tuple[bool, str]:
                 )
             elif gap_type == "location":
                 address = details.get("address", "")
+                if not address:
+                    return False, "nedostaje adresa"
                 exists = await session.execute(
                     select(Location).where(Location.owner_id == owner_id)
                 )
@@ -114,8 +122,10 @@ async def apply_proposal(bot_id: str, decision: dict) -> tuple[bool, str]:
                     )
                 )
             elif gap_type == "schedule_override":
+                day_raw = details.get("day")
+                if day_raw in (None, ""):
+                    return False, "nedostaje termin"
                 try:
-                    day_raw = details.get("day")
                     override_date = (
                         day_raw
                         if isinstance(day_raw, date)

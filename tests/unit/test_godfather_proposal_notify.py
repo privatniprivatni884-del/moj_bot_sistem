@@ -27,3 +27,27 @@ async def test_notify_sends_message_with_buttons():
     assert any("Potvrdi" in b for b in buttons)
     assert any("Izmeni" in b for b in buttons)
     assert any("Odbaci" in b for b in buttons)
+
+
+@pytest.mark.asyncio
+async def test_notify_returns_true_when_sent():
+    app = {
+        "_telegram_bot": MagicMock(),
+        "_owner_id": 5718409587,
+    }
+    app["_telegram_bot"].send_message = AsyncMock()
+    proposal = GapProposal("service", "test", {"name": "bojenje", "price": 1800, "duration_minutes": 60})
+
+    result = await notify_owner_proposal(app, 123, proposal, "recommended")
+
+    assert result is True
+
+
+@pytest.mark.asyncio
+async def test_notify_returns_false_when_bot_not_ready():
+    app = {"_owner_id": 5718409587}
+    proposal = GapProposal("service", "test", {"name": "bojenje"})
+
+    result = await notify_owner_proposal(app, 123, proposal, "recommended")
+
+    assert result is False

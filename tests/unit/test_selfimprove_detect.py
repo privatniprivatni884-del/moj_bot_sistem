@@ -19,10 +19,22 @@ async def test_heuristic_location():
     assert result.gap_type == "location"
 
 
+async def test_heuristic_location_has_name_placeholder():
+    result = await detect_gap("test-123", "gde se nalazite?", "")
+    assert result is not None
+    assert result.suggestion.get("name") == "Lokacija"
+
+
 async def test_heuristic_schedule():
     result = await detect_gap("test-123", "koje je vase radno vreme?", "")
     assert result is not None
     assert result.gap_type == "schedule_override"
+
+
+async def test_heuristic_schedule_has_day_none():
+    result = await detect_gap("test-123", "koje je vase radno vreme?", "")
+    assert result is not None
+    assert result.suggestion.get("day") is None
 
 
 async def test_known_topic_not_gap():

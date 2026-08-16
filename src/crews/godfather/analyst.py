@@ -17,6 +17,15 @@ Dodatna analiza — sta jos treba uzeti u obzir? JSON odgovor.
 """
 
 
+def _as_number(value) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def _validate_content_gap(escalation: dict) -> dict:
     details = escalation.get("details") or "{}"
     try:
@@ -24,17 +33,27 @@ def _validate_content_gap(escalation: dict) -> dict:
     except Exception:
         details = {}
     gap_type = details.get("gap_type")
-    name = details.get("name") or details.get("question") or ""
     reasons = []
     if gap_type == "service":
-        price = details.get("price")
-        duration = details.get("duration_minutes")
-        if price is not None and price <= 0:
+        name = details.get("name")
+        if not name:
+            reasons.append("nedostaje naziv")
+        price = _as_number(details.get("price"))
+        if price is None:
+            reasons.append("nedostaje cena")
+        elif price <= 0:
             reasons.append("cena mora biti pozitivna")
-        if duration is not None and duration <= 0:
+        duration = _as_number(details.get("duration_minutes"))
+        if duration is None:
+            reasons.append("nedostaje trajanje")
+        elif duration <= 0:
             reasons.append("trajanje mora biti pozitivno")
-    if not name:
-        reasons.append("nedostaje naziv")
+    elif gap_type == "location":
+        if not details.get("address"):
+            reasons.append("nedostaje adresa")
+    elif gap_type == "schedule_override":
+        if not details.get("day"):
+            reasons.append("nedostaje termin")
     verdict = "recommended" if not reasons else "risk"
     return {"verdict": verdict, "reasons": reasons or ["podatak ne postoji, format validan"]}
 

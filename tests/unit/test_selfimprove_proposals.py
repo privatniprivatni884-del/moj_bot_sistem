@@ -209,3 +209,32 @@ async def test_ttl_expires_after_ttl_window(sm, db_cfg):
             await session.execute(select(AiDecision).where(AiDecision.id == first))
         ).scalar_one()
         assert dec.status == "expired"
+
+
+async def test_daily_cap_reads_env(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_MAX_PROPOSALS_PER_BOT_DAY", "2")
+    for i in range(2):
+        decision_id = await create_or_bump_proposal(
+            db_cfg, "test-123", _make_proposal(name=f"usluga-{i}")
+        )
+        assert decision_id is not None
+    blocked = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="kap"))
+    assert blocked is None
+
+
+async def test_ttl_days_reads_env(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_PROPOSAL_TTL_DAYS", "14")
+    first = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="staro"))
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == first))
+        ).scalar_one()
+        dec.created_at = datetime.now() - timedelta(days=10)
+        await session.commit()
+    dup = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal(name="staro"))
+    assert dup is None
+    async with sm() as session:
+        dec = (
+            await session.execute(select(AiDecision).where(AiDecision.id == first))
+        ).scalar_one()
+        assert dec.status == "pending"
