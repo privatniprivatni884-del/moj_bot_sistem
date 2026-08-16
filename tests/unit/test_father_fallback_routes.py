@@ -463,3 +463,80 @@ class TestFallbackEndpoint:
         system_prompt = mock_chat.call_args.args[0].lower()
         assert "sugestij" in system_prompt or "sugestiju" in system_prompt or "sledeću akciju" in system_prompt
         assert result["text"]
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "answer", "text": "Cena sisanja je 500 RSD"}',
+    )
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_help_on_appends_suggestion(self, mock_sm, mock_chat, mock_budget, mock_cb):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch(
+                "src.father.routes.fallback._query_knowledge_base",
+                return_value=None,
+            ),
+        ):
+            request = _make_post_request(
+                b'{"bot_id": "test-123", "text": "koliko kosta sisanje?", "role": "client", "help_enabled": true}'
+            )
+            resp = await fallback_handler(request)
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert "Slede" in body["text"] or "slede" in body["text"]
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch(
+        "src.father.routes.fallback.chat_completion",
+        return_value='{"type": "answer", "text": "Cena sisanja je 500 RSD"}',
+    )
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_help_off_no_suggestion(self, mock_sm, mock_chat, mock_budget, mock_cb):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch(
+                "src.father.routes.fallback._query_knowledge_base",
+                return_value=None,
+            ),
+        ):
+            request = _make_post_request(
+                b'{"bot_id": "test-123", "text": "koliko kosta sisanje?", "role": "client", "help_enabled": false}'
+            )
+            resp = await fallback_handler(request)
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert "Slede" not in body["text"] and "slede" not in body["text"]
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_help_off_no_suggestion_for_llm(self, mock_sm, mock_budget, mock_cb):
+        """Direktan test _maybe_append_suggestion."""
+        from src.father.routes.fallback import _maybe_append_suggestion
+
+        assert _maybe_append_suggestion("Cena je 500 RSD", "client", False) == "Cena je 500 RSD"
+        assert "Slede" in _maybe_append_suggestion("Cena je 500 RSD", "client", True)
+        assert _maybe_append_suggestion("Odgovor\n\nSledeća akcija: /help", "client", True) == (
+            "Odgovor\n\nSledeća akcija: /help"
+        )

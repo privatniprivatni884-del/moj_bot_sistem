@@ -194,6 +194,19 @@ async def _ask_llm(bot_id: str, text: str, context: str, role: str = "client") -
     return result
 
 
+def _maybe_append_suggestion(text: str, role: str, help_enabled: bool) -> str:
+    if not help_enabled:
+        return text
+    if re.search(r"\n?\s*(slede[cć]a akcija:|sugestij)", text, re.IGNORECASE):
+        return text
+    suggestion = {
+        "owner": "\n\nSlede\u0107a akcija: /setup ili /help",
+        "employee": "\n\nSlede\u0107a akcija: proverite svoj raspored preko menija",
+        "client": "\n\nSlede\u0107a akcija: /help ili zakazivanje preko menija",
+    }.get(role, "\n\nSlede\u0107a akcija: /help")
+    return f"{text}{suggestion}"
+
+
 @asynccontextmanager
 async def _child_session(request: web.Request, bot_id: str):
     father_cfg = request.app["db_cfg"]
@@ -212,6 +225,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
     bot_id = data.get("bot_id")
     text = data.get("text", "")
     role = data.get("role", "client")
+    help_enabled = data.get("help_enabled", True)
 
     if not bot_id or not text:
         return web.json_response({"error": "bot_id and text required"}, status=400)
@@ -265,18 +279,10 @@ async def fallback_handler(request: web.Request) -> web.Response:
         if kb_match:
             kb_match.usage_count += 1
             await session.commit()
-            answer = kb_match.answer
-            if not re.search(r"\n\s*Slede\u0107a akcija:|sugestij", answer, re.IGNORECASE):
-                suggestion = {
-                    "owner": "\n\nSlede\u0107a akcija: /setup ili /help",
-                    "employee": "\n\nSlede\u0107a akcija: proverite svoj raspored preko menija",
-                    "client": "\n\nSlede\u0107a akcija: /help ili zakazivanje preko menija",
-                }.get(role, "\n\nSlede\u0107a akcija: /help")
-                answer = f"{answer}{suggestion}"
             return web.json_response(
                 {
                     "type": "answer",
-                    "text": answer,
+                    "text": _maybe_append_suggestion(kb_match.answer, role, help_enabled),
                 }
             )
 
@@ -327,6 +333,8 @@ async def fallback_handler(request: web.Request) -> web.Response:
     async with father_sm() as fs:
         await _log_cost(fs, FALLBACK_MODEL, duration_ms, True)
         await fs.commit()
+
+    answer_text = _maybe_append_suggestion(answer_text, role, help_enabled)
 
     return web.json_response(
         {
