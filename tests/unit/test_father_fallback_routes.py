@@ -266,7 +266,90 @@ class TestFallbackEndpoint:
         assert resp.status == 200
         body = json.loads(resp.body)
         assert body["type"] == "answer"
-        assert body["text"] == "Odgovor iz KB"
+        assert body["text"] == (
+            "Odgovor iz KB\n\nSledeća akcija: /help ili zakazivanje preko menija"
+        )
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_kb_hit_appends_client_suggestion(self, mock_sm, mock_budget, mock_cb):
+        kb = MagicMock()
+        kb.answer = "Radimo od 9 do 17."
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=kb),
+            patch("src.father.routes.fallback._ask_llm") as mock_llm,
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        mock_llm.assert_not_called()
+        body = json.loads(resp.body)
+        assert body["type"] == "answer"
+        assert body["text"] == (
+            "Radimo od 9 do 17.\n\nSledeća akcija: /help ili zakazivanje preko menija"
+        )
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_kb_hit_appends_owner_suggestion(self, mock_sm, mock_budget, mock_cb):
+        kb = MagicMock()
+        kb.answer = "Raspored je podešen."
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=kb),
+        ):
+            request = _make_post_request(
+                b'{"bot_id": "test-123", "text": "Pitanje", "role": "owner"}'
+            )
+            resp = await fallback_handler(request)
+        body = json.loads(resp.body)
+        assert body["type"] == "answer"
+        assert body["text"] == "Raspored je podešen.\n\nSledeća akcija: /setup ili /help"
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_kb_hit_does_not_double_append_suggestion(self, mock_sm, mock_budget, mock_cb):
+        kb = MagicMock()
+        kb.answer = "Radimo od 9 do 17.\n\nSledeća akcija: /help ili zakazivanje preko menija"
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=kb),
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        body = json.loads(resp.body)
+        assert body["type"] == "answer"
+        assert body["text"] == kb.answer
 
     @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
     @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)

@@ -169,6 +169,25 @@ class TestEscalateQuestion:
         assert await escalate_question(ctx, _user(), "Pitanje", {}) is False
 
     @pytest.mark.asyncio
+    async def test_owner_does_not_self_escalate(self):
+        owner = MagicMock()
+        owner.id = 1
+        session = _make_session(
+            _result_owner(owner),
+            _result_scalars([]),
+            _result_scalars([]),
+        )
+        sm = MagicMock(return_value=session)
+        ctx = _ctx(sm)
+
+        with patch("src.handlers.questions.send_event_to_father") as mock_event:
+            ok = await escalate_question(ctx, _user(client_id=123), "Šta radite?", {})
+
+        assert ok is False
+        session.add.assert_not_called()
+        mock_event.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_returns_false_without_owner_in_db(self):
         session = _make_session(_result_owner(None))
         sm = MagicMock(return_value=session)

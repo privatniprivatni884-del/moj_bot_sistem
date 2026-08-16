@@ -74,6 +74,10 @@ async def escalate_question(context, user, text: str, result: dict) -> bool:
     if not owner_id:
         return False
 
+    if user.id == owner_id:
+        logger.info("Skipping escalation for owner (user_id=%s)", user.id)
+        return False
+
     normalized = normalize_question(text)
     member = {"telegram_id": user.id, "name": user.full_name or ""}
 

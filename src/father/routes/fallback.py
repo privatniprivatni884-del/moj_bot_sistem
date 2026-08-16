@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -264,10 +265,18 @@ async def fallback_handler(request: web.Request) -> web.Response:
         if kb_match:
             kb_match.usage_count += 1
             await session.commit()
+            answer = kb_match.answer
+            if not re.search(r"\n\s*Slede\u0107a akcija:|sugestij", answer, re.IGNORECASE):
+                suggestion = {
+                    "owner": "\n\nSlede\u0107a akcija: /setup ili /help",
+                    "employee": "\n\nSlede\u0107a akcija: proverite svoj raspored preko menija",
+                    "client": "\n\nSlede\u0107a akcija: /help ili zakazivanje preko menija",
+                }.get(role, "\n\nSlede\u0107a akcija: /help")
+                answer = f"{answer}{suggestion}"
             return web.json_response(
                 {
                     "type": "answer",
-                    "text": kb_match.answer,
+                    "text": answer,
                 }
             )
 
