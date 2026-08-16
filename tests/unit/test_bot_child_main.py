@@ -209,3 +209,9 @@ def test_import_pattern_does_not_match_appointment():
 
     assert re.match(r"^import_(?!appointment_)", "import_appointment_confirm") is None
     assert re.match(r"^import_(?!appointment_)", "import_confirm") is not None
+
+    from src.handlers.bulk_import import import_callback_handler
+
+    handler_pattern = import_callback_handler.pattern.pattern
+    assert re.match(handler_pattern, "import_appointment_confirm") is None
+    assert re.match(handler_pattern, "import_confirm") is not None
