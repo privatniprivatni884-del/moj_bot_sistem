@@ -1,1 +1,60 @@
-Generic single-database configuration.
+# Alembic migrations — Moj Bot Sistem
+
+## Kako se poziva na PostgreSQL
+
+Alembic **ne čita** `DATABASE_URL` iz `.env` (to bi izazvalo test pollution u
+`tests/unit/test_alembic.py`). Umesto toga, `DATABASE_URL` se prosleđuje inline:
+
+```bash
+DATABASE_URL="postgresql+asyncpg://bot:<DB_PASSWORD>@127.0.0.1:5432/moj_bot_sistem" \
+  .venv/bin/alembic upgrade head
+```
+
+Primeri:
+```bash
+# Prikaz trenutne revizije
+DATABASE_URL="..." .venv/bin/alembic current
+
+# Pokreni migracije do najnovije
+DATABASE_URL="..." .venv/bin/alembic upgrade head
+
+# Vrati jednu reviziju (SAMO na kopiji baze, ne na produkciji)
+DATABASE_URL="..." .venv/bin/alembic downgrade -1
+```
+
+## Kako se čuva alembic_version
+
+- `alembic_version` tabela živi u **`father`** šemi (postavljeno kroz
+  `version_table_schema=FATHER_SCHEMA` u `env.py`, i `SET search_path TO father`).
+- Alembic na PG zahteva eksplicitan `await connection.commit()` u
+  `run_async_migrations` (async engine + NullPool sam ne commit-uje stamp/upgrade).
+
+## Odnos sa `create_all`
+
+Baza se u produkciji prvenstveno održava kroz `create_all` pri startu servisa
+(child seme per-bot u `startup.py`, father u `father.py`, godfather u `godfather.py`).
+Alembic služi za **evoluciju postojećih tabela** (dodavanje kolona, npr. `gap_key`).
+
+Važno: **ne koristi se `alembic upgrade head` za osnovne CREATE TABLE migracije**
+koje bi se duplirale sa `create_all` (→ `DuplicateTableError`). Stanje baze je
+već `stamp`-ovano na head reviziju `a4b5c6d7e8f0` (pošto create_all već ima sve
+tabele).
+
+## Poznate šeme
+
+Baza ima više šema (zbog istorijskog `create_all` kroz sve šeme):
+- `frizer_e276ed25` — **child bot podaci** (appointments, employees, ...)
+- `father` — father servis podaci (`f_ai_decisions`, ...)
+- `godfather` — godfather servis podaci (`system_reports`, ...)
+- `config` — default config podaci (`owners` seed)
+
+**Pravi podaci su u `frizer_e276ed25`, `father`, `godfather`, `config`.**
+`alembic_version` ide u `father`. Alembic migracije moraju koristiti
+`FATHER_SCHEMA` za father tabele; child tabele se ne diraju alembic-om
+(per-bot, `create_all` ih kreira).
+
+## Testovi
+
+`tests/unit/test_alembic.py` radi na SQLite (bez šema) — `alembic.ini` default
+`sqlite+aiosqlite:///test.db`. Ne postavljaj `DATABASE_URL` u `.env` da testovi
+ne bi koristili PG.
