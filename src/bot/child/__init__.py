@@ -18,9 +18,6 @@ from src.bot.child.handlers import (  # noqa: F401
     health,
     on_menu_text,
     show_owner_appointments,
-    show_owner_reports,
-    show_owner_services_menu,
-    show_owner_settings,
     start,
 )
 from src.bot.child.main import build_app, main  # noqa: F401

@@ -8,9 +8,6 @@ from src.bot.child import (
     MENU_HANDLERS,
     on_menu_text,
     show_owner_appointments,
-    show_owner_reports,
-    show_owner_services_menu,
-    show_owner_settings,
 )
 from src.bot.child.owner_menus import (
     _owner_podesavanja_keyboard,
@@ -410,55 +407,23 @@ class TestOwnerMenuTexts:
         update.message.reply_text = AsyncMock()
         return update
 
-    async def test_services_menu(self, update_msg):
-        context = MagicMock()
-        context.bot_data = {}
-        await show_owner_services_menu(update_msg, context)
-        text = update_msg.message.reply_text.call_args[0][0]
-        assert "/lista_usluga" in text
-        assert "/dodaj_usluga" in text
-        assert "/obrisi_usluga" in text
-        assert "Nema aktivnih usluga" in text
-
-    async def test_services_menu_lists_current_services(self, update_msg):
-        mock_service = MagicMock()
-        mock_service.name = "Šišanje"
-        mock_service.id = 1
-        mock_service.duration_minutes = 30
-        mock_service.price = 15.0
-        mock_result = MagicMock()
-        mock_result.scalars.return_value.all.return_value = [mock_service]
-        mock_session = MagicMock()
-        mock_session.execute = AsyncMock(return_value=mock_result)
-        mock_sessionmaker = MagicMock()
-        mock_sessionmaker.return_value.__aenter__.return_value = mock_session
-        context = MagicMock()
-        context.bot_data = {
-            "_sessionmaker": mock_sessionmaker,
-            "_owner_db_id": 1,
-        }
-        await show_owner_services_menu(update_msg, context)
-        text = update_msg.message.reply_text.call_args[0][0]
-        assert "Šišanje" in text
-        assert "ID: 1" in text
-        assert "30 min" in text
-
     async def test_reports_menu(self, update_msg):
         context = MagicMock()
-        await show_owner_reports(update_msg, context)
+        from src.bot.child.handlers import _show_owner_section
+
+        await _show_owner_section(update_msg, context, "izvestaji")
         kwargs = update_msg.message.reply_text.call_args[1]
         buttons = [
             btn.callback_data for row in kwargs["reply_markup"].inline_keyboard for btn in row
         ]
         assert "cmdw:exec:daily_report" in buttons
 
-    async def test_settings_menu(self, update_msg):
-        context = MagicMock()
-        await show_owner_settings(update_msg, context)
-        text = update_msg.message.reply_text.call_args[0][0]
-        assert "/dodaj_zaposlenog" in text
-        assert "/blokiraj" in text
-        assert "/neradni_dan" in text
+    async def test_settings_menu(self):
+        buttons = [
+            btn.callback_data for row in _owner_podesavanja_keyboard().inline_keyboard for btn in row
+        ]
+        assert "sub:zaposleni" in buttons
+        assert "sub:raspored" in buttons
 
 
 class TestOwnerMenuLayout:
@@ -532,7 +497,6 @@ class TestOwnerSubmenuHelpers:
         assert _owner_categories("zaposleni") == ["zaposleni", "lokacije"]
         assert _owner_categories("raspored") == ["raspored"]
         assert _owner_categories("uvoz") == ["uvoz"]
-        assert _owner_categories("blokade") == ["blacklist"]
         assert _owner_categories("sistemsko") == ["sistem", "profil", "blacklist"]
         assert _owner_categories("nepoznato") == []
 

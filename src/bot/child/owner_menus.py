@@ -16,7 +16,6 @@ _OWNER_CATEGORIES = {
     "zaposleni": ["zaposleni", "lokacije"],
     "raspored": ["raspored"],
     "uvoz": ["uvoz"],
-    "blokade": ["blacklist"],
     "sistemsko": ["sistem", "profil", "blacklist"],
 }
 

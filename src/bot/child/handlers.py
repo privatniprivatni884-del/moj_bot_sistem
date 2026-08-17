@@ -17,9 +17,6 @@ from src.bot.child.owner_views import (  # noqa: F401
     _OWNER_SUBMENU_TITLE,
     _owner_commands_text,
     _show_owner_section,
-    show_owner_reports,
-    show_owner_services_menu,
-    show_owner_settings,
 )
 from src.models.child import Employee, Service
 from src.services.auth import UserScope, resolve_scope
