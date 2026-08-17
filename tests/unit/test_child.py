@@ -568,7 +568,7 @@ class TestBuildApp:
         for i, h in enumerate(handlers):
             if isinstance(h, MessageHandler):
                 filts = str(h.filters)
-                if "📋 Usluge" in filts or "📅 Zakaži termin" in filts:
+                if "🛠 Usluge" in filts or "📅 Zakaži termin" in filts:
                     menu_idx = i
                 if "guidance" in str(h.callback) or "handle_guidance_text" in str(h.callback):
                     guidance_idx = i

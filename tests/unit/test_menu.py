@@ -82,7 +82,7 @@ class TestOnMenuText:
 
     async def test_routes_usluge(self, update_context):
         update, context = update_context
-        update.message.text = "📋 Usluge"
+        update.message.text = "🛠 Usluge"
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_services") as mock,
@@ -180,17 +180,18 @@ class TestOnMenuText:
         kwargs = update.message.reply_text.call_args[1]
         assert isinstance(kwargs["reply_markup"], InlineKeyboardMarkup)
 
-    async def test_routes_usluge_blocked_for_client(self, update_context):
+    async def test_routes_usluge_for_client_opens_services(self, update_context):
         update, context = update_context
         update.message.reply_text = AsyncMock()
         update.message.text = "🛠 Usluge"
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.handlers._show_owner_section") as mock,
+            patch("src.bot.child.show_services") as mock_services,
         ):
             await _run_menu(update, context)
         mock.assert_not_awaited()
-        update.message.reply_text.assert_not_called()
+        mock_services.assert_awaited_once_with(update, context)
 
     async def test_routes_izvestaji_blocked_for_client(self, update_context):
         update, context = update_context
@@ -296,7 +297,7 @@ class TestOnMenuText:
 
     async def test_en_label_routes_booking(self, update_context):
         update, context = update_context
-        update.message.text = "📅 Book appointment"
+        update.message.text = "📅 Book"
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_services_for_booking") as mock,
@@ -304,9 +305,9 @@ class TestOnMenuText:
             await _run_menu(update, context)
         mock.assert_awaited_once_with(update, context)
 
-    async def test_en_label_routes_services(self, update_context):
+    async def test_en_label_routes_usluge(self, update_context):
         update, context = update_context
-        update.message.text = "📋 Services"
+        update.message.text = "🛠 Services"
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
             patch("src.bot.child.show_services") as mock,
@@ -330,7 +331,7 @@ class TestOnMenuText:
 
     async def test_employee_services_blocked(self, update_context):
         update, context = update_context
-        update.message.text = "📋 Usluge"
+        update.message.text = "🛠 Usluge"
         update.message.reply_text = AsyncMock()
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
@@ -477,7 +478,7 @@ def test_client_menu_layout_is_3x2():
     from src.commands.spec_data import MENU_LABELS, MENU_LAYOUT
 
     assert MENU_LAYOUT["client"] == [
-        ["services", "book"],
+        ["usluge", "book"],
         ["cancel_apt", "my_appts"],
         ["info", "language"],
     ]

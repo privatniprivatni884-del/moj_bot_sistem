@@ -279,7 +279,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     from telegram.ext import ApplicationHandlerStop
 
-    if action in ("book", "services"):
+    if action in ("book", "usluge"):
         role = await resolve_role(update, context)
         if role == "employee":
             from src.commands.languages import get_user_language
@@ -294,8 +294,11 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await _child.show_services_for_booking(update, context)
     elif action == "cancel_apt":
         await _child.show_my_appointments(update, context)
-    elif action == "services":
-        await _child.show_services(update, context)
+    elif action == "usluge":
+        if await resolve_role(update, context) == "owner":
+            await _show_owner_section(update, context, "usluge")
+        else:
+            await _child.show_services(update, context)
     elif action in ("my_appts", "termini"):
         role = await resolve_role(update, context)
         if role == "employee":
@@ -309,9 +312,9 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 await _child.show_owner_appointments(update, context)
         else:
             await _child.show_my_appointments_view(update, context)
-    elif action in ("usluge", "izvestaji"):
+    elif action == "izvestaji":
         if await resolve_role(update, context) == "owner":
-            await _show_owner_section(update, context, action)
+            await _show_owner_section(update, context, "izvestaji")
     elif action == "podesavanja":
         if await resolve_role(update, context) == "owner":
             await update.message.reply_text(

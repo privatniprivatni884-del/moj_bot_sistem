@@ -31,8 +31,8 @@ def test_help_text_filters_owner_commands():
 
 def test_menu_inverse_maps_all_labels():
     inv = registry.menu_inverse()
-    assert inv[MENU_LABELS["sr"]["services"]] == "services"
-    assert inv[MENU_LABELS["en"]["services"]] == "services"
+    assert inv[MENU_LABELS["sr"]["usluge"]] == "usluge"
+    assert inv[MENU_LABELS["en"]["usluge"]] == "usluge"
     assert inv[MENU_LABELS["sr"]["book"]] == "book"
     assert inv[MENU_LABELS["en"]["podesavanja"]] == "podesavanja"
 
