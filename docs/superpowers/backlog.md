@@ -30,10 +30,10 @@
 
 ## Meniji — nelogičnosti u navigaciji i labelima (UX) — 2026-08-17
 
-**Checklista:** `[ ] Meniji — nelogičnosti u navigaciji i labelima (UX)`
+**Checklista:** `[x] Meniji — nelogičnosti u navigaciji i labelima (UX)`
 **Zabeleženo:** 2026-08-17
 **Prioritet:** NAKON merge-a (čeka merge grane `klijenti-id-meni`)
-**Status:** Auditored 2026-08-17; samo beleška, ništa menjano u kodu.
+**Status:** Auditored 2026-08-17; svi fixevi (1-6) implementirani u grani `feat/vlasnicki-meniji-ux`.
 
 **Opis:** Pregledom svih menija (vlasnik, zaposleni, klijent, `/pomoc`, submenu-ovi)
 nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manje).
@@ -76,14 +76,14 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
   komanda (samo u toku wizard-a), a realno se zakazuje/otkazuje preko menija.
 
 **Potebran fix (obim, za posle merge-a):**
-- [ ] 1: dugme "Predstojeći termini" povezati sa stvarnim prikazom termina (ili preimenovati
+- [x] 1: dugme "Predstojeći termini" povezati sa stvarnim prikazom termina (ili preimenovati
       u nešto što odgovara klijentskim komandama)
-- [ ] 2: "Nazad" iz svake sekcije voditi na stvarno roditeljsko mesto (glavni meni / termini)
-- [ ] 3: employee /pomoc "Moji termini" → `show_employee_appointments`
-- [ ] 4: ukloniti mrtvi kod i `blokade` kategoriju
-- [ ] 5: uskladiti/objediniti labele (jedan izvor istine)
-- [ ] 6: uskladiti help tekst sa stvarnom navigacijom
-- [ ] Testovi za novo stanje; ruff čist; ceo suite zelen
+- [x] 2: "Nazad" iz svake sekcije voditi na stvarno roditeljsko mesto (glavni meni / termini)
+- [x] 3: employee /pomoc "Moji termini" → `show_employee_appointments`
+- [x] 4: ukloniti mrtvi kod i `blokade` kategoriju
+- [x] 5: uskladiti/objediniti labele (jedan izvor istine)
+- [x] 6: uskladiti help tekst sa stvarnom navigacijom
+- [x] Testovi za novo stanje; ruff čist; ceo suite zelen
 
 ---
 
