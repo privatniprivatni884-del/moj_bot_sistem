@@ -5,6 +5,29 @@
 
 ---
 
+## Klijenti — ID nije vidljiv kroz meni (UX rupa) — 2026-08-17
+
+**Checklista:** `[ ] Klijenti — ID vidljiv kroz meni`
+**Zabeleženo:** 2026-08-17
+**Prioritet:** PRVI (vlasnik tražio da se reši odmah)
+
+**Opis:** Vlasnik kroz meni ne može da sazna Telegram ID klijenta:
+- `cmd_my_clients` (`/moji_klijenti`, `src/handlers/client_commands.py:85`) prikazuje samo
+  `• Ime — N poseta (cena)` — **bez ID-a**.
+- Jedini način da se ID vidi je `cmd_client_search` (`/klijent_pretraga`) koji ispisuje
+  `• Ime (@<telegram_id>)` — ali sa `@` prefiksom ispred broja (zbunjujuće).
+- `cmd_client` (`/klijent`) u help-u kaže "Uzima: <ime ili id>" ali **prima samo
+  numerički telegram ID** (`int(args[0])`, `client_commands.py:42`) — ime vraća
+  "ID mora biti broj." Help je netačan.
+- `/blokiraj` takođe traži `telegram_id`, a korisnik nema odakle da ga vidi.
+
+**Potebran fix (obim):**
+- [ ] `/moji_klijenti` prikazati i Telegram ID (kao što pretraga već radi)
+- [ ] `/klijent` podrška za ime (bez argumenata → interaktivno) ili uskladiti help
+- [ ] Testovi za novo stanje; ruff čist; ceo suite zelen
+
+---
+
 ## Faza 5 — Preostale stavke
 
 ### 1. Online plaćanje — placeholder
