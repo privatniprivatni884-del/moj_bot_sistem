@@ -225,6 +225,21 @@ async def handle_owner_submenu_callback(update, context):
 
     await query.answer()
     section = data.split(":", 1)[1]
+    if section == "list_termini":
+        from src.bot.child.owner_appointments import _owner_appointments_text
+        from src.bot.child.ui_labels import close_markup
+
+        sm = context.bot_data.get("_sessionmaker")
+        owner_id = context.bot_data.get("_owner_db_id")
+        if not sm or not owner_id:
+            await query.edit_message_text("Baza nije dostupna.", reply_markup=close_markup())
+            return
+        text = await _owner_appointments_text(sm, owner_id, None)
+        if text is None:
+            await query.edit_message_text("Nema predstojećih termina.", reply_markup=close_markup())
+            return
+        await query.edit_message_text(text, reply_markup=close_markup())
+        return
     if section.startswith("back"):
         origin = section.split(":", 1)[1] if ":" in section else "podesavanja"
         kb = _termini_keyboard() if origin == "termini" else _owner_podesavanja_keyboard()

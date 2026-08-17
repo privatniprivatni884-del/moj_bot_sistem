@@ -802,6 +802,77 @@ def test_termini_has_close():
     assert "sub:close" in _data(kb)
 
 
+def test_termini_keyboard_has_clients_and_list_buttons():
+    kb = _termini_keyboard()
+    data = _data(kb)
+    assert "sub:list_termini" in data
+    assert "sub:termini" in data
+
+
+async def test_sub_list_termini_db_unavailable():
+    from src.bot.child.handlers import handle_owner_submenu_callback
+
+    q = MagicMock()
+    q.answer = AsyncMock()
+    q.edit_message_text = AsyncMock()
+    update = MagicMock()
+    update.callback_query = q
+    update.callback_query.data = "sub:list_termini"
+    context = MagicMock()
+    context.bot_data = {"_sessionmaker": None}
+    with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+        await handle_owner_submenu_callback(update, context)
+    text = q.edit_message_text.call_args[0][0]
+    assert "Baza nije dostupna." in text
+
+
+async def test_sub_list_termini_no_appointments():
+    from src.bot.child.handlers import handle_owner_submenu_callback
+
+    q = MagicMock()
+    q.answer = AsyncMock()
+    q.edit_message_text = AsyncMock()
+    update = MagicMock()
+    update.callback_query = q
+    update.callback_query.data = "sub:list_termini"
+    context = MagicMock()
+    context.bot_data = {"_sessionmaker": MagicMock(), "_owner_db_id": 1}
+    with (
+        patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+        patch(
+            "src.bot.child.owner_appointments._owner_appointments_text",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        await handle_owner_submenu_callback(update, context)
+    text = q.edit_message_text.call_args[0][0]
+    assert "Nema predstojećih termina." in text
+
+
+async def test_sub_list_termini_renders_appointments():
+    from src.bot.child.handlers import handle_owner_submenu_callback
+
+    q = MagicMock()
+    q.answer = AsyncMock()
+    q.edit_message_text = AsyncMock()
+    update = MagicMock()
+    update.callback_query = q
+    update.callback_query.data = "sub:list_termini"
+    context = MagicMock()
+    context.bot_data = {"_sessionmaker": MagicMock(), "_owner_db_id": 1}
+    with (
+        patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+        patch(
+            "src.bot.child.owner_appointments._owner_appointments_text",
+            new=AsyncMock(return_value="📋 Predstojeći termini:\n• 15.08.2026 10:00 — Marko"),
+        ),
+    ):
+        await handle_owner_submenu_callback(update, context)
+    args = q.edit_message_text.call_args
+    assert "📋 Predstojeći termini:" in args[0][0]
+    assert args[1]["reply_markup"] is not None
+
+
 async def test_submenu_shows_command_buttons():
     from src.bot.child.handlers import handle_owner_submenu_callback
 

@@ -31,7 +31,8 @@ def _label(key: str, lang: str = "sr") -> str:
 
 def _termini_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📅 Predstojeći termini", callback_data="sub:termini")],
+        [InlineKeyboardButton("📅 Predstojeći termini", callback_data="sub:list_termini")],
+        [InlineKeyboardButton("👤 Klijenti", callback_data="sub:termini")],
         [InlineKeyboardButton("🗓 Kalendar termina", callback_data="calv_appt:open")],
         [InlineKeyboardButton(_label("close"), callback_data="sub:close")],
     ])
