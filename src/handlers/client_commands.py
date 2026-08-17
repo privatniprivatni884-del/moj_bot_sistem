@@ -32,17 +32,17 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
-                "/klijent <telegram_id>",
-                "/klijent 123456789",
+                "/klijent <ime ili ID>",
+                "/klijent Marko",
             )
         )
         return
 
+    lookup = " ".join(args)
     try:
-        target_id = int(args[0])
+        criteria = ClientHistory.client_telegram_id == int(lookup)
     except ValueError:
-        await update.message.reply_text("ID mora biti broj.")
-        return
+        criteria = ClientHistory.client_name.ilike(f"%{lookup}%")
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -58,7 +58,7 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         result = await session.execute(
             select(ClientHistory).where(
                 ClientHistory.owner_id == owner_id,
-                ClientHistory.client_telegram_id == target_id,
+                criteria,
             )
         )
         ch = result.scalar_one_or_none()
