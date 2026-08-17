@@ -38,6 +38,21 @@ def _confirm_keyboard() -> InlineKeyboardMarkup:
     )
 
 
+def _command_intro(spec) -> str:
+    help_text = (spec.help.get("sr") or "").strip()
+    if not help_text:
+        return ""
+    lines = help_text.splitlines()
+    out = [f"📌 {lines[0].strip()}"]
+    for line in lines[1:]:
+        line = line.strip()
+        if line.startswith("Uzima:") and spec.params:
+            out.append(f"Sledeći korak: {line[len('Uzima:'):].strip()}")
+        elif line.startswith("Primer:"):
+            out.append(f"Primer: {line[len('Primer:'):].strip()}")
+    return "\n".join(out)
+
+
 async def start_command_wizard(update, context, command_id: str) -> None:
     if update.callback_query is not None and await resolve_role(update, context) != "owner":
         await update.callback_query.answer("Nedovoljne privilegije.")

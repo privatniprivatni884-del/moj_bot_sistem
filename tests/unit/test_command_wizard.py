@@ -1,6 +1,51 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.handlers.command_wizard import start_command_wizard
+
+
+def _intro_spec(help_sr: str, params: list) -> SimpleNamespace:
+    return SimpleNamespace(help={"sr": help_sr}, params=params)
+
+
+def test_command_intro_full():
+    from src.handlers.command_wizard import _command_intro
+
+    spec = _intro_spec(
+        "Dodaje novu uslugu u ponudu.\nUzima: <naziv> <trajanje_min> <cena> [opis]\nPrimer: /dodaj_uslugu Šišanje 30 1500",
+        [1, 2, 3, 4],
+    )
+    assert _command_intro(spec) == (
+        "📌 Dodaje novu uslugu u ponudu.\n"
+        "Sledeći korak: <naziv> <trajanje_min> <cena> [opis]\n"
+        "Primer: /dodaj_uslugu Šišanje 30 1500"
+    )
+
+
+def test_command_intro_description_only():
+    from src.handlers.command_wizard import _command_intro
+
+    spec = _intro_spec("Prikazuje listu klijenata.", [])
+    assert _command_intro(spec) == "📌 Prikazuje listu klijenata."
+
+
+def test_command_intro_empty_help_returns_empty():
+    from src.handlers.command_wizard import _command_intro
+
+    assert _command_intro(_intro_spec("", [1])) == ""
+
+
+def test_command_intro_skips_uzima_without_params_keeps_primer():
+    from src.handlers.command_wizard import _command_intro
+
+    spec = _intro_spec(
+        "Postavlja period neradnih dana.\nUzima: <od> <do>\nPrimer: /neradni_period 2026-08-15 2026-08-20",
+        [],
+    )
+    assert _command_intro(spec) == (
+        "📌 Postavlja period neradnih dana.\n"
+        "Primer: /neradni_period 2026-08-15 2026-08-20"
+    )
 
 
 async def test_wizard_1arg_asks_directly():
