@@ -40,10 +40,14 @@ Tekst se uzima iz postojećih `spec.help["sr"]` — ne pišu se novi opisi.
 | `src/handlers/command_wizard.py` | ulaz za sve meni klikove; dodaje intro poruku | `CommandSpec.help` |
 | `_command_intro(spec)` | gradi tekst iz `spec.help["sr"]` | — |
 
-**Jedino mesto izmene:** `src/handlers/command_wizard.py`. Ovo pokriva **sve**
+**Glavno mesto izmene:** `src/handlers/command_wizard.py`. Ovo pokriva **sve**
 sekcije vlasničkog menija jer je `start_command_wizard`/`_exec_command` jedini ulaz
-za `cmdw:` dugmad (owner_menus.py:70-71). Meni (`owner_menus.py`) i
-`spec_data_child.py` se **ne menjaju**.
+za `cmdw:` dugmad (owner_menus.py:70-71). Meni (`owner_menus.py`) se **ne menja**.
+
+**Drugi (manji) izmena:** `spec_data_child.py` — dodavanje `params` na
+`modify_day` (datum, od, do), da i on ude u wizard kao `working_day`/`non_working_day`
+i nestane "Neispravan format." pri kliku. (Do sada `modify_day` nema `params`,
+pa klik ulazi u `_exec_command` sa `args=[]` i handler odmah javlja grešku.)
 
 ### 4.2 Builder `_command_intro(spec) -> str`
 
@@ -65,6 +69,13 @@ Pravila:
 - linija koja počinje `Primer:` → `Primer: <ostatak>`.
 - Linije koje ne postoje se izostavljaju (npr. `lista_usluga` — samo opis).
 
+**Uslov za `Sledeći korak` (linija `Uzima:`):** prikazuje se **samo** za komande koje
+imaju `params` (idu kroz wizard i traže unos za svako polje). Komande bez `params`
+(same ispisuju listu, ili otvaraju kalendar/meni — npr. `non_working_period`,
+`import`, `import_appointments`) prikazuju samo `📌 <opis>` (+ `Primer:`), **bez**
+`Sledeći korak:` — jer korisnik tu ne unosi argumente, već klikte na dugmad ili
+otvori kalendar; `Uzima:` iz help-a (npr. "Uzima <od> <do>") bi lagao korisnika.
+
 ### 4.3 Primena
 
 **Komande sa parametrima (wizard):** u `_ask_field` (command_wizard.py:61), kad
@@ -81,7 +92,8 @@ dodaje samo za `step == 0`, tako da `cmdw:backstep` (koji ponovo poziva
 `_ask_field` sa `step = len(params)-1`, command_wizard.py:148-149) ne ponavlja intro.
 
 **Komande bez parametara (exec):** pre poziva handler-a, `_exec_command` šalje intro
-kao zasebnu poruku (`reply_text`), pa handler ispisuje rezultat. Meni ostaje netaknut.
+**(samo `📌 opis` + `Primer:`, bez `Sledeći korak:`)** kao zasebnu poruku
+(`reply_text`), pa handler ispisuje rezultat. Meni ostaje netaknut.
 
 ## 5. Tok
 
@@ -93,6 +105,10 @@ Vlasnik klikne "➕ Dodaj uslugu":
 Vlasnik klikne "📋 Moji klijenti":
   → "📌 Prikazuje listu klijenata."
   → lista klijenata
+
+Vlasnik klikne "✏️ Izmeni dan":
+  → "📌 Menja radno vreme za dan.\nSledeći korak: <datum> <od> <do>\nPrimer: ...\n\nDatum (YYYY-MM-DD):"
+  → "Vreme od (HH:MM):" → "Vreme do (HH:MM):" → "✅ Potvrdi / ◀️ Nazad / ❌ Odustani"
 ```
 
 ## 6. Testovi
@@ -101,13 +117,17 @@ Vlasnik klikne "📋 Moji klijenti":
   prazan help.
 - Wizard: prva poruka sadrži intro + labelu prvog polja; druga polja bez intro-a.
 - Exec: intro poruka pre rezultata; meni (originalna poruka) nepromenjen.
+- `modify_day` sa novim `params`: klik → wizard pita datum/od/do → handler pozvan sa
+  `context.args` = [datum, od, do] (nema više "Neispravan format." pri kliku).
 - Nema regresije za postojeće tokove (`cmdw:cancel`/`confirm`/`backstep`, run kroz
   `_run_command`).
 - ruff čist; ceo suite zelen.
 
 ## 7. Van opsega
 
-- Ne menjaju se labele dugmadi, `spec_data_child.py`, niti help tekstovi.
-- `/izmeni_dan` i `/statistika` (pogrešne akcije iz meni-audita) — zaseban nalog.
+- Ne menjaju se labele dugmadi (`owner_menus.py`), ni help tekstovi.
+- `modify_day` dobija `params` (vidi 4.1) — ali to rešava samo klik u meniju;
+  poziv `/izmeni_dan` direktno tekstom i dalje traži format argumenata.
+- `/statistika` (pogrešna akcija iz meni-audita) — zaseban nalog.
 - Komande koje koriste `/setup` wizard (`start_owner_wizard`) — zaseban tok, nije deo
   `cmdw:` menija.
