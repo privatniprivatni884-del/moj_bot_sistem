@@ -48,6 +48,30 @@ def test_command_intro_skips_uzima_without_params_keeps_primer():
     )
 
 
+async def test_wizard_first_field_includes_intro():
+    update = MagicMock()
+    update.effective_message.reply_text = AsyncMock()
+    context = MagicMock()
+    context.user_data = {}
+    spec = MagicMock(
+        params=[
+            {"name": "ime", "label": {"sr": "Ime", "en": "Name"}, "required": True, "type": "text"},
+            {"name": "tg", "label": {"sr": "Telegram", "en": "Telegram"}, "required": False, "type": "telegram_id"},
+        ],
+        help={"sr": "Dodaje zaposlenog.\nUzima: <ime> <tg>\nPrimer: /dodaj_zaposlenog Marko 123"},
+    )
+    with (
+        patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
+        patch("src.handlers.command_wizard._spec_for", return_value=spec),
+    ):
+        await start_command_wizard(update, context, "add_employee")
+    text = update.effective_message.reply_text.call_args[0][0]
+    assert "📌 Dodaje zaposlenog." in text
+    assert "Sledeći korak: <ime> <tg>" in text
+    assert text.endswith("Ime:")
+    assert "\n\n" in text
+
+
 async def test_wizard_1arg_asks_directly():
     update = MagicMock()
     update.effective_message.reply_text = AsyncMock()
@@ -57,7 +81,7 @@ async def test_wizard_1arg_asks_directly():
         patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
         patch(
             "src.handlers.command_wizard._spec_for",
-            return_value=MagicMock(params=[{"name": "id", "label": {"sr": "ID", "en": "ID"}, "required": True, "type": "int"}]),
+            return_value=MagicMock(params=[{"name": "id", "label": {"sr": "ID", "en": "ID"}, "required": True, "type": "int"}], help={"sr": "Opis."}),
         ),
     ):
         await start_command_wizard(update, context, "remove_service")
@@ -77,7 +101,7 @@ async def test_wizard_2args_asks_first_field():
             return_value=MagicMock(params=[
                 {"name": "ime", "label": {"sr": "Ime", "en": "Name"}, "required": True, "type": "text"},
                 {"name": "tg", "label": {"sr": "Telegram", "en": "Telegram"}, "required": False, "type": "telegram_id"},
-            ]),
+            ], help={"sr": "Opis."}),
         ),
     ):
         await start_command_wizard(update, context, "add_employee")

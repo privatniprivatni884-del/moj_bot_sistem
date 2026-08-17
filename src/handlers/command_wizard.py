@@ -70,14 +70,17 @@ async def start_command_wizard(update, context, command_id: str) -> None:
         "step": 0,
         "params": spec.params,
     }
-    await _ask_field(update, context, spec.params[0])
+    await _ask_field(update, context, spec.params[0], _command_intro(spec))
 
 
-async def _ask_field(update, context, param: dict) -> None:
+async def _ask_field(update, context, param: dict, intro: str = "") -> None:
     label = param["label"].get("sr", param["name"])
     optional = "" if param.get("required", True) else " (opciono)"
+    text = f"{label}{optional}:"
+    if intro:
+        text = f"{intro}\n\n{text}"
     await update.effective_message.reply_text(
-        f"{label}{optional}:",
+        text,
         reply_markup=_wizard_keyboard(),
     )
 
