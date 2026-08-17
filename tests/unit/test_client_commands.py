@@ -87,10 +87,60 @@ class TestCmdClient:
         assert "Koristite: /klijent" in msg
         assert "Primer: /klijent" in msg
 
-    async def test_rejects_non_numeric(self):
-        update, context = _make_update(user_id=5718409587, args=["abc"])
+    async def test_lookup_by_name(self):
+        ch = ClientHistory(
+            owner_id=1,
+            client_telegram_id=12345,
+            client_name="Marko",
+            total_visits=5,
+            total_spent=75.0,
+            first_visit=datetime(2026, 1, 15),
+            last_visit=datetime(2026, 7, 20, 14, 30),
+        )
+        owner_r = _make_owner_result(1)
+        ch_r = MagicMock()
+        ch_r.scalars.return_value.first.return_value = ch
+
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[owner_r, ch_r])
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm, cm]
+
+        update, context = _make_update(user_id=5718409587, args=["Marko"])
+        context.bot_data["_sessionmaker"] = sm
+
         await cmd_client(update, context)
-        update.message.reply_text.assert_awaited_once_with("ID mora biti broj.")
+
+        text = update.message.reply_text.call_args[0][0]
+        assert "Marko" in text
+        assert "Telegram ID: 12345" in text
+
+    async def test_lookup_by_name_with_spaces(self):
+        ch = ClientHistory(
+            owner_id=1,
+            client_telegram_id=999,
+            client_name="Marko Markovic",
+            total_visits=2,
+            total_spent=30.0,
+        )
+        owner_r = _make_owner_result(1)
+        ch_r = MagicMock()
+        ch_r.scalars.return_value.first.return_value = ch
+
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[owner_r, ch_r])
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm, cm]
+
+        update, context = _make_update(user_id=5718409587, args=["Marko", "Markovic"])
+        context.bot_data["_sessionmaker"] = sm
+
+        await cmd_client(update, context)
+
+        text = update.message.reply_text.call_args[0][0]
+        assert "Marko Markovic" in text
 
     async def test_shows_client_info(self):
         ch = ClientHistory(
@@ -104,7 +154,7 @@ class TestCmdClient:
         )
         owner_r = _make_owner_result(1)
         ch_r = MagicMock()
-        ch_r.scalar_one_or_none.return_value = ch
+        ch_r.scalars.return_value.first.return_value = ch
 
         session = AsyncMock()
         session.execute = AsyncMock(side_effect=[owner_r, ch_r])
@@ -126,7 +176,7 @@ class TestCmdClient:
     async def test_not_found(self):
         owner_r = _make_owner_result(1)
         ch_r = MagicMock()
-        ch_r.scalar_one_or_none.return_value = None
+        ch_r.scalars.return_value.first.return_value = None
 
         session = AsyncMock()
         session.execute = AsyncMock(side_effect=[owner_r, ch_r])
@@ -139,6 +189,33 @@ class TestCmdClient:
 
         await cmd_client(update, context)
         update.message.reply_text.assert_awaited_once_with("Klijent nije pronađen.")
+
+    async def test_multiple_matches_returns_first(self):
+        first = ClientHistory(
+            owner_id=1,
+            client_telegram_id=10001,
+            client_name="Marko",
+            total_visits=3,
+            total_spent=45.0,
+        )
+        owner_r = _make_owner_result(1)
+        ch_r = MagicMock()
+        ch_r.scalars.return_value.first.return_value = first
+
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[owner_r, ch_r])
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm, cm]
+
+        update, context = _make_update(user_id=5718409587, args=["Marko"])
+        context.bot_data["_sessionmaker"] = sm
+
+        await cmd_client(update, context)
+
+        text = update.message.reply_text.call_args[0][0]
+        assert "Marko" in text
+        assert "Telegram ID: 10001" in text
 
 
 class TestCmdMyClients:
@@ -171,7 +248,10 @@ class TestCmdMyClients:
 
     async def test_shows_client_list(self):
         clients = [
-            ClientHistory(owner_id=1, client_name="Ana", total_visits=3, total_spent=45.0),
+            ClientHistory(
+                owner_id=1, client_name="Ana", total_visits=3,
+                total_spent=45.0, client_telegram_id=1001,
+            ),
             ClientHistory(owner_id=1, client_name="Bojan", total_visits=1, total_spent=15.0),
         ]
         owner_r = _make_owner_result(1)
@@ -193,6 +273,8 @@ class TestCmdMyClients:
         assert "Ana" in text
         assert "Bojan" in text
         assert "45 RSD" in text
+        assert "(ID: 1001)" in text
+        assert "Bojan (ID:" not in text
 
     async def test_empty_list(self):
         owner_r = _make_owner_result(1)
@@ -406,6 +488,9 @@ class TestCmdClientSearch:
         assert "Marko" in text
         assert "Marija" in text
         assert "45 RSD" in text
+        assert "Marko (ID: 123)" in text
+        assert "Marija (ID:" not in text
+        assert "@123" not in text
 
     async def test_no_results(self):
         owner_r = _make_owner_result(1)

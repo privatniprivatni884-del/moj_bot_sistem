@@ -32,17 +32,17 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
-                "/klijent <telegram_id>",
-                "/klijent 123456789",
+                "/klijent <ime ili ID>",
+                "/klijent Marko",
             )
         )
         return
 
+    lookup = " ".join(args)
     try:
-        target_id = int(args[0])
+        criteria = ClientHistory.client_telegram_id == int(lookup)
     except ValueError:
-        await update.message.reply_text("ID mora biti broj.")
-        return
+        criteria = ClientHistory.client_name.ilike(f"%{lookup}%")
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -58,10 +58,10 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         result = await session.execute(
             select(ClientHistory).where(
                 ClientHistory.owner_id == owner_id,
-                ClientHistory.client_telegram_id == target_id,
+                criteria,
             )
         )
-        ch = result.scalar_one_or_none()
+        ch = result.scalars().first()
 
     if not ch:
         await update.message.reply_text("Klijent nije pronađen.")
@@ -109,7 +109,8 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     for c in clients:
         spent_text = await format_price(c.total_spent, cfg)
-        line = f"• {c.client_name} — {c.total_visits} poseta ({spent_text})"
+        tg = f" (ID: {c.client_telegram_id})" if c.client_telegram_id else ""
+        line = f"• {c.client_name}{tg} — {c.total_visits} poseta ({spent_text})"
         lines.append(line)
 
     await update.message.reply_text("\n".join(lines))
@@ -211,7 +212,7 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     lines = [f"📋 Rezultati pretrage za '{search_term}':", ""]
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     for c in clients:
-        tg = f" (@{c.client_telegram_id})" if c.client_telegram_id else ""
+        tg = f" (ID: {c.client_telegram_id})" if c.client_telegram_id else ""
         spent_text = await format_price(c.total_spent, cfg)
         lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({spent_text})")
     await update.message.reply_text("\n".join(lines))
