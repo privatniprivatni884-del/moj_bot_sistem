@@ -393,6 +393,13 @@ async def test_wizard_callback_exec_non_owner_denied():
     query.answer.assert_awaited_once_with("Nedovoljne privilegije.")
 
 
+async def test_modify_day_spec_has_params():
+    from src.commands.spec_data_child import CHILD_COMMANDS
+
+    spec = next(s for s in CHILD_COMMANDS if s.id == "modify_day")
+    assert [p["name"] for p in spec.params] == ["datum", "od", "do"]
+
+
 async def test_wizard_callback_wizard_non_owner_denied():
     from src.handlers.command_wizard import handle_wizard_callback
 

@@ -582,6 +582,14 @@ class TestOwnerSubmenuHelpers:
 
         assert _owner_command_keyboard("nepoznato") is None
 
+    def test_raspored_modify_day_uses_wizard(self):
+        from src.bot.child.owner_menus import _owner_command_keyboard
+
+        kb = _owner_command_keyboard("raspored")
+        data = [btn.callback_data for row in kb.inline_keyboard for btn in row]
+        assert "cmdw:modify_day" in data
+        assert "cmdw:exec:modify_day" not in data
+
 
 class TestOwnerSubmenuCallback:
     @pytest.fixture

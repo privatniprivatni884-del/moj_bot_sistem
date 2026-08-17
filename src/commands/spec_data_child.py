@@ -257,6 +257,11 @@ CHILD_COMMANDS: list[CommandSpec] = [
     CommandSpec(id="modify_day", bot="child", handler=cmd_modify_day,
                 names={"sr": "izmeni_dan", "en": "modify_day"}, owner_only=True,
                 category="raspored",
+                params=[
+                    {"name": "datum", "label": {"sr": "Datum (YYYY-MM-DD)", "en": "Date (YYYY-MM-DD)"}, "required": True, "type": "date"},
+                    {"name": "od", "label": {"sr": "Vreme od (HH:MM)", "en": "Start time (HH:MM)"}, "required": True, "type": "time"},
+                    {"name": "do", "label": {"sr": "Vreme do (HH:MM)", "en": "End time (HH:MM)"}, "required": True, "type": "time"},
+                ],
                 help={"sr": "Menja radno vreme za dan.\nUzima: <datum> <od> <do>\nPrimer: /izmeni_dan 2026-08-15 08:00 13:00",
                       "en": "Changes working hours for a day.\nTakes: <date> <from> <to>\nExample: /modify_day 2026-08-15 08:00 13:00"}),
     CommandSpec(id="schedule_override", bot="child", handler=cmd_list_overrides,
