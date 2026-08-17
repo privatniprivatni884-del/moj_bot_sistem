@@ -28,6 +28,65 @@
 
 ---
 
+## Meniji — nelogičnosti u navigaciji i labelima (UX) — 2026-08-17
+
+**Checklista:** `[ ] Meniji — nelogičnosti u navigaciji i labelima (UX)`
+**Zabeleženo:** 2026-08-17
+**Prioritet:** NAKON merge-a (čeka merge grane `klijenti-id-meni`)
+**Status:** Auditored 2026-08-17; samo beleška, ništa menjano u kodu.
+
+**Opis:** Pregledom svih menija (vlasnik, zaposleni, klijent, `/pomoc`, submenu-ovi)
+nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manje).
+
+**1. Vlasnik — dugme "📅 Predstojeći termini" otvara klijentske komande, ne termine**
+- `_termini_keyboard()` (owner_menus.py:32) — dugme "📅 Predstojeći termini" šalje
+  `sub:termini` → `handle_owner_submenu_callback` → `_owner_command_keyboard("termini")`,
+  a `_OWNER_CATEGORIES["termini"] = ["klijenti"]` (owner_menus.py:13) → otvara listu
+  **klijentskih komandi** (Moji klijenti, Klijent, pretraga, označi dolazak, neostvareni
+  zahtevi), ne predstojeće termine.
+- Pravi predstojeći termini se vide samo kroz "🗓 Kalendar termina" (`calv_appt:open`)
+  ili `/pomoc → Termini` (`_owner_appointments_text`).
+
+**2. Vlasnik — "◀️ Nazad" iz Usluge/Izveštaji vodi na Podešavanja, ne na glavni meni**
+- `_owner_command_keyboard("usluge")` ima dugme `sub:back:usluge`; handler (handlers.py:228-231):
+  ako origin **nije "termini"** → `_owner_podesavanja_keyboard()` (⚙️ Podešavanja).
+  Jedino iz "termini" ide korektno nazad; iz "usluge"/"izvestaji" vodi na pogrešno mesto.
+
+**3. Zaposleni — `/pomoc → "📅 Moji termini"` koristi klijentski (cancel) tok**
+- guidance.py:266-269 — employee action "appointments" poziva `show_my_appointments`
+  (cancel.py:139) koji filtrira `Appointment.client_telegram_id == user.id`. To je tok za
+  KLIJENTA; zaposleni u glavnom meniju "📅 Moji termini" (`show_employee_appointments`) vidi
+  termine dodeljene njemu. Kroz /pomoc vidi klijentsku (najverovatnije praznu) listu.
+
+**4. Mrtav kod / mrtvi mapinzi**
+- `show_owner_services_menu`, `show_owner_settings`, `show_owner_reports`
+  (owner_views.py) — u `src/` ih niko ne zove (samo import u handlers.py:18-19 + re-export
+  u `src/bot/child/__init__.py`); koriste ih samo testovi (test_menu.py:416-457).
+- `_OWNER_CATEGORIES["blokade"] = ["blacklist"]` (owner_menus.py:19) — nema dugmeta koje
+  vodi na sekciju "blokade"; blacklist je dostižan kroz "sistemsko".
+
+**5. Duplirani izvori labela (rizik drifta)**
+- MENU_LABELS (spec_data.py) i BUTTON_LABELS (ui_labels.py) oba definišu overlapping
+  ključeve ("services"/"usluge", "my_appts"/"my_appointments", "book", "cancel"...)
+  sa različitim tekstovima istih pojmova (npr. "📋 Usluge" vs "🛠 Usluge").
+
+**6. Klijent /pomoc tekst ne odgovara stvarnoj navigaciji**
+- guidance.py:278-281 — `help:client:book` kaže "Pošaljite /start da započnete
+  zakazivanje."; `help:client:cancel` kaže "Pošaljite /otkazi". Ali `/otkazi` je **hidden**
+  komanda (samo u toku wizard-a), a realno se zakazuje/otkazuje preko menija.
+
+**Potebran fix (obim, za posle merge-a):**
+- [ ] 1: dugme "Predstojeći termini" povezati sa stvarnim prikazom termina (ili preimenovati
+      u nešto što odgovara klijentskim komandama)
+- [ ] 2: "Nazad" iz svake sekcije voditi na stvarno roditeljsko mesto (glavni meni / termini)
+- [ ] 3: employee /pomoc "Moji termini" → `show_employee_appointments`
+- [ ] 4: ukloniti mrtvi kod i `blokade` kategoriju
+- [ ] 5: uskladiti/objediniti labele (jedan izvor istine)
+- [ ] 6: uskladiti help tekst sa stvarnom navigacijom
+- [ ] Testovi za novo stanje; ruff čist; ceo suite zelen
+
+---
+
 ## Faza 5 — Preostale stavke
 
 ### 1. Online plaćanje — placeholder
