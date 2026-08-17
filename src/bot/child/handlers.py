@@ -9,6 +9,7 @@ from telegram.ext import ContextTypes
 import src.bot.child as _child
 from src.bot.child.owner_menus import (
     _owner_command_keyboard,
+    _owner_glavni_keyboard,
     _owner_podesavanja_keyboard,
     _termini_keyboard,
 )
@@ -242,9 +243,30 @@ async def handle_owner_submenu_callback(update, context):
         return
     if section.startswith("back"):
         origin = section.split(":", 1)[1] if ":" in section else "podesavanja"
-        kb = _termini_keyboard() if origin == "termini" else _owner_podesavanja_keyboard()
-        title = "📅 Termini:" if origin == "termini" else "⚙️ Podešavanja:"
+        if origin == "termini":
+            kb, title = _termini_keyboard(), "📅 Termini:"
+        elif origin in ("usluge", "izvestaji"):
+            kb, title = _owner_glavni_keyboard(), "🏠 Glavni meni:"
+        else:
+            kb, title = _owner_podesavanja_keyboard(), "⚙️ Podešavanja:"
         await query.edit_message_text(title, reply_markup=kb)
+        return
+    if section.startswith("glavni"):
+        target = section.split(":", 1)[1]
+        if target == "termini":
+            await query.edit_message_text("📅 Termini:", reply_markup=_termini_keyboard())
+            return
+        if target == "podesavanja":
+            await query.edit_message_text(
+                "⚙️ Podešavanja:", reply_markup=_owner_podesavanja_keyboard()
+            )
+            return
+        kb = _owner_command_keyboard(target)
+        if kb is None:
+            await query.edit_message_text("Nema komandi u ovoj sekciji.")
+            return
+        title = _OWNER_SUBMENU_TITLE.get(target, target)
+        await query.edit_message_text(f"{title}:", reply_markup=kb)
         return
     kb = _owner_command_keyboard(section)
     if kb is None:

@@ -665,12 +665,77 @@ class TestOwnerSubmenuCallback:
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await handle_owner_submenu_callback(update, context)
         query.edit_message_text.assert_awaited_once()
+
+    async def test_back_from_usluge_renders_glavni(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:back:usluge"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
         args = query.edit_message_text.call_args
-        assert "Podešavanja" in args[0][0]
+        assert "🏠 Glavni meni:" in args[0][0]
+        buttons = [
+            btn.callback_data for row in args[1]["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert "sub:glavni:usluge" in buttons
+        assert "sub:glavni:termini" in buttons
+
+    async def test_back_from_izvestaji_renders_glavni(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:back:izvestaji"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        args = query.edit_message_text.call_args
+        assert "🏠 Glavni meni:" in args[0][0]
+
+    async def test_back_from_zaposleni_still_renders_podesavanja(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:back:zaposleni"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        args = query.edit_message_text.call_args
+        assert "⚙️ Podešavanja:" in args[0][0]
+
+    async def test_glavni_podesavanja_opens_podesavanja(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:glavni:podesavanja"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        args = query.edit_message_text.call_args
         buttons = [
             btn.callback_data for row in args[1]["reply_markup"].inline_keyboard for btn in row
         ]
         assert "sub:zaposleni" in buttons
+
+    async def test_glavni_usluge_opens_usluge(self, query):
+        from src.bot.child.handlers import handle_owner_submenu_callback
+
+        update = MagicMock()
+        update.callback_query = query
+        update.callback_query.data = "sub:glavni:usluge"
+        context = MagicMock()
+        with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
+            await handle_owner_submenu_callback(update, context)
+        args = query.edit_message_text.call_args
+        buttons = [
+            btn.callback_data for row in args[1]["reply_markup"].inline_keyboard for btn in row
+        ]
+        assert any(b.startswith("cmdw:add_service") for b in buttons)
 
     async def test_sub_back_from_termini_renders_termini_menu(self, query):
         from src.bot.child.handlers import handle_owner_submenu_callback

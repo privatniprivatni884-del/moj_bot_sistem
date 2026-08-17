@@ -47,6 +47,16 @@ def _owner_podesavanja_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
+def _owner_glavni_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(_label("appointments"), callback_data="sub:glavni:termini"),
+         InlineKeyboardButton(_label("services"), callback_data="sub:glavni:usluge")],
+        [InlineKeyboardButton(_label("reports"), callback_data="sub:glavni:izvestaji"),
+         InlineKeyboardButton(_label("settings"), callback_data="sub:glavni:podesavanja")],
+        [InlineKeyboardButton(_label("close"), callback_data="sub:close")],
+    ])
+
+
 _LABEL_KEY_BY_COMMAND_ID = {
     "toggle_owner_worker": "owner_is_worker",
 }
