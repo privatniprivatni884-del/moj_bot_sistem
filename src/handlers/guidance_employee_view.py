@@ -132,18 +132,25 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def show_employee_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    def _reply(
+        text: str, reply_markup: InlineKeyboardMarkup | None = None
+    ) -> Coroutine[Any, Any, Message | None]:
+        if update.callback_query:
+            return update.callback_query.edit_message_text(text, reply_markup=reply_markup)
+        return update.message.reply_text(text, reply_markup=reply_markup)
+
     from datetime import date, timedelta
 
     today = date.today()
     tomorrow = today + timedelta(days=1)
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
-        await update.message.reply_text("Baza nije dostupna.")
+        await _reply("Baza nije dostupna.")
         return
     async with sm() as session:
         worker = await _resolve_worker_identity(update, context, session)
         if not worker:
-            await update.message.reply_text("Niste prepoznati kao zaposleni.")
+            await _reply("Niste prepoznati kao zaposleni.")
             return
         worker_scope = (
             Appointment.owner_id == worker.id
@@ -161,9 +168,7 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
         )
         apts = result.scalars().all()
     if not apts:
-        await update.message.reply_text(
-            "Nemate predstojećih termina.", reply_markup=_close_markup()
-        )
+        await _reply("Nemate predstojećih termina.", reply_markup=_close_markup())
         return
     lines = ["📅 Vaši termini:", ""]
     current_label = None
@@ -182,7 +187,7 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
                 lines.append(f"{label}:")
             current_label = label
         lines.append(f"  • {a.start_time.strftime('%H:%M')} — {a.client_name}")
-    await update.message.reply_text("\n".join(lines), reply_markup=_close_markup())
+    await _reply("\n".join(lines), reply_markup=_close_markup())
 
 
 async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

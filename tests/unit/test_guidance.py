@@ -659,9 +659,9 @@ class TestEmployeeHelpActionSchedule:
 
 
 class TestEmployeeHelpActionAppointments:
-    """Cover lines 187-190 — _handle_employee_help_action / appointments."""
+    """Cover _handle_employee_help_action / appointments -> employee view."""
 
-    @patch("src.handlers.cancel.show_my_appointments")
+    @patch("src.handlers.guidance.show_employee_appointments")
     async def test_appointments_delegates(self, mock_show, mock_context):
         update = MagicMock()
         update.callback_query = AsyncMock()
@@ -768,6 +768,7 @@ class TestShowEmployeeAppointments:
     def update(self):
         u = MagicMock()
         u.message.reply_text = AsyncMock()
+        u.callback_query = None
         u.effective_user.id = 456
         return u
 
@@ -777,7 +778,34 @@ class TestShowEmployeeAppointments:
         context = MagicMock()
         context.bot_data = {"_sessionmaker": None}
         await show_employee_appointments(update, context)
-        update.message.reply_text.assert_awaited_once_with("Baza nije dostupna.")
+        update.message.reply_text.assert_awaited_once_with("Baza nije dostupna.", reply_markup=None)
+
+    async def test_callback_context_edits_message(self):
+        from src.handlers.guidance import show_employee_appointments
+
+        emp = MagicMock()
+        emp.id = 1
+        r1 = MagicMock()
+        r1.scalars.return_value.first.return_value = emp
+        r2 = MagicMock()
+        r2.scalars.return_value.all.return_value = []
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[r1, r2])
+        sm = MagicMock()
+        sm.return_value.__aenter__.return_value = session
+
+        update = MagicMock()
+        update.effective_user.id = 456
+        update.callback_query = MagicMock()
+        update.callback_query.edit_message_text = AsyncMock()
+        update.message = None
+        context = MagicMock()
+        context.bot_data = {"_sessionmaker": sm}
+        await show_employee_appointments(update, context)
+        update.callback_query.edit_message_text.assert_awaited_once()
+        assert update.callback_query.edit_message_text.call_args[0][0] == (
+            "Nemate predstojećih termina."
+        )
 
     async def test_no_appointments(self, update):
         from src.handlers.guidance import show_employee_appointments

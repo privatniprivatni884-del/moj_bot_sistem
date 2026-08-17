@@ -264,9 +264,7 @@ async def _handle_employee_help_action(
             lines.append(f"  {day_name}: {s} — {es}")
         await query.edit_message_text("\n".join(lines))
     elif action == "appointments":
-        from src.handlers.cancel import show_my_appointments
-
-        await show_my_appointments(update, context)
+        await show_employee_appointments(update, context)
     elif action == "services":
         await show_employee_services(update, context)
 
