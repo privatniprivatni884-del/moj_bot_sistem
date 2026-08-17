@@ -371,7 +371,7 @@ class TestHandleHelpCallbackRoles:
 
         await handle_help_callback(mock_update, mock_context)
         mock_update.callback_query.edit_message_text.assert_awaited_once_with(
-            "Pošaljite /start da započnete zakazivanje."
+            "Pritisnite 📅 'Zakaži termin' u meniju ispod."
         )
 
 
@@ -1141,7 +1141,7 @@ class TestClientHelpAction:
 
         await _handle_client_help_action(update, MagicMock(), "book")
         update.callback_query.edit_message_text.assert_awaited_once_with(
-            "Pošaljite /start da započnete zakazivanje."
+            "Pritisnite 📅 'Zakaži termin' u meniju ispod."
         )
 
     async def test_cancel(self, update):
@@ -1149,7 +1149,7 @@ class TestClientHelpAction:
 
         await _handle_client_help_action(update, MagicMock(), "cancel")
         update.callback_query.edit_message_text.assert_awaited_once_with(
-            "Pošaljite /otkazi da otkažete termin."
+            "Pritisnite ❌ 'Otkaži termin' u meniju ispod."
         )
 
     @patch("src.handlers.cancel.show_my_appointments")

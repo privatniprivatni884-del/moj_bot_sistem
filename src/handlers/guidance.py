@@ -274,9 +274,9 @@ async def _handle_client_help_action(
 ) -> None:
     query = update.callback_query
     if action == "book":
-        await query.edit_message_text("Pošaljite /start da započnete zakazivanje.")
+        await query.edit_message_text("Pritisnite 📅 'Zakaži termin' u meniju ispod.")
     elif action == "cancel":
-        await query.edit_message_text("Pošaljite /otkazi da otkažete termin.")
+        await query.edit_message_text("Pritisnite ❌ 'Otkaži termin' u meniju ispod.")
     elif action == "my_appointments":
         from src.handlers.cancel import show_my_appointments
 
