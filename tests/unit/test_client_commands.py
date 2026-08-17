@@ -99,7 +99,7 @@ class TestCmdClient:
         )
         owner_r = _make_owner_result(1)
         ch_r = MagicMock()
-        ch_r.scalar_one_or_none.return_value = ch
+        ch_r.scalars.return_value.first.return_value = ch
 
         session = AsyncMock()
         session.execute = AsyncMock(side_effect=[owner_r, ch_r])
@@ -126,7 +126,7 @@ class TestCmdClient:
         )
         owner_r = _make_owner_result(1)
         ch_r = MagicMock()
-        ch_r.scalar_one_or_none.return_value = ch
+        ch_r.scalars.return_value.first.return_value = ch
 
         session = AsyncMock()
         session.execute = AsyncMock(side_effect=[owner_r, ch_r])
@@ -154,7 +154,7 @@ class TestCmdClient:
         )
         owner_r = _make_owner_result(1)
         ch_r = MagicMock()
-        ch_r.scalar_one_or_none.return_value = ch
+        ch_r.scalars.return_value.first.return_value = ch
 
         session = AsyncMock()
         session.execute = AsyncMock(side_effect=[owner_r, ch_r])
@@ -176,7 +176,7 @@ class TestCmdClient:
     async def test_not_found(self):
         owner_r = _make_owner_result(1)
         ch_r = MagicMock()
-        ch_r.scalar_one_or_none.return_value = None
+        ch_r.scalars.return_value.first.return_value = None
 
         session = AsyncMock()
         session.execute = AsyncMock(side_effect=[owner_r, ch_r])
@@ -189,6 +189,33 @@ class TestCmdClient:
 
         await cmd_client(update, context)
         update.message.reply_text.assert_awaited_once_with("Klijent nije pronađen.")
+
+    async def test_multiple_matches_returns_first(self):
+        first = ClientHistory(
+            owner_id=1,
+            client_telegram_id=10001,
+            client_name="Marko",
+            total_visits=3,
+            total_spent=45.0,
+        )
+        owner_r = _make_owner_result(1)
+        ch_r = MagicMock()
+        ch_r.scalars.return_value.first.return_value = first
+
+        session = AsyncMock()
+        session.execute = AsyncMock(side_effect=[owner_r, ch_r])
+        cm = _make_cm(session)
+        sm = MagicMock()
+        sm.side_effect = [cm, cm]
+
+        update, context = _make_update(user_id=5718409587, args=["Marko"])
+        context.bot_data["_sessionmaker"] = sm
+
+        await cmd_client(update, context)
+
+        text = update.message.reply_text.call_args[0][0]
+        assert "Marko" in text
+        assert "Telegram ID: 10001" in text
 
 
 class TestCmdMyClients:

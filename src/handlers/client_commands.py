@@ -61,7 +61,7 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 criteria,
             )
         )
-        ch = result.scalar_one_or_none()
+        ch = result.scalars().first()
 
     if not ch:
         await update.message.reply_text("Klijent nije pronađen.")
