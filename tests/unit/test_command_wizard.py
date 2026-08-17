@@ -158,6 +158,35 @@ async def test_wizard_last_field_shows_confirm_instead_of_executing():
     assert "Odustani" in reply
 
 
+async def test_wizard_exec_sends_intro_before_handler():
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    query = MagicMock()
+    query.answer = AsyncMock()
+    query.message = MagicMock()
+    query.message.reply_text = AsyncMock()
+    query.from_user = MagicMock()
+    update = MagicMock()
+    update.update_id = 1
+    update.callback_query = query
+    update.callback_query.data = "cmdw:exec:list_services"
+    context = MagicMock()
+    context.user_data = {}
+    spec = MagicMock(
+        params=[],
+        handler=AsyncMock(),
+        help={"sr": "Prikazuje listu aktivnih usluga."},
+    )
+    with (
+        patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
+        patch("src.handlers.command_wizard._spec_for", return_value=spec),
+    ):
+        await handle_wizard_callback(update, context)
+    query.message.reply_text.assert_awaited_once_with("📌 Prikazuje listu aktivnih usluga.")
+    spec.handler.assert_awaited_once()
+    assert context.args == []
+
+
 async def test_wizard_confirm_runs_handler_with_collected_args():
     from src.handlers.command_wizard import handle_wizard_callback
 
@@ -261,6 +290,7 @@ async def test_wizard_callback_exec_runs_handler_directly():
     query = MagicMock()
     query.answer = AsyncMock()
     query.message = MagicMock()
+    query.message.reply_text = AsyncMock()
     query.from_user = MagicMock()
     update = MagicMock()
     update.update_id = 1
@@ -271,6 +301,7 @@ async def test_wizard_callback_exec_runs_handler_directly():
     spec = MagicMock()
     spec.params = []
     spec.handler = AsyncMock()
+    spec.help = {"sr": "Opis"}
     with (
         patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
         patch("src.handlers.command_wizard._spec_for", return_value=spec),

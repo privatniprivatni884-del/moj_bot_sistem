@@ -61,6 +61,9 @@ async def start_command_wizard(update, context, command_id: str) -> None:
     if not spec or not spec.params:
         handler = spec.handler if spec else None
         if handler:
+            intro = _command_intro(spec) if spec else ""
+            if intro:
+                await update.effective_message.reply_text(intro)
             context.args = []
             await handler(update, context)
         return
@@ -135,6 +138,9 @@ async def _exec_command(update, context, command_id: str) -> None:
     spec = _spec_for(command_id)
     if not spec:
         return
+    intro = _command_intro(spec)
+    if intro:
+        await update.callback_query.message.reply_text(intro)
     context.args = []
     await spec.handler(_message_update(update), context)
 
