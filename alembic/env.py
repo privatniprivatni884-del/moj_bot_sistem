@@ -31,6 +31,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         render_as_batch=True,
+        version_table_schema=FATHER_SCHEMA if "postgresql" in database_url else None,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -46,6 +47,7 @@ def do_run_migrations(connection):
         connection=connection,
         target_metadata=target_metadata,
         render_as_batch=is_sqlite,
+        version_table_schema=FATHER_SCHEMA if not is_sqlite else None,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -61,6 +63,7 @@ async def run_async_migrations() -> None:
     )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
+        await connection.commit()
     await connectable.dispose()
 
 
