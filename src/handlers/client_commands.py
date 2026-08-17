@@ -109,7 +109,8 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     for c in clients:
         spent_text = await format_price(c.total_spent, cfg)
-        line = f"• {c.client_name} — {c.total_visits} poseta ({spent_text})"
+        tg = f" (ID: {c.client_telegram_id})" if c.client_telegram_id else ""
+        line = f"• {c.client_name}{tg} — {c.total_visits} poseta ({spent_text})"
         lines.append(line)
 
     await update.message.reply_text("\n".join(lines))

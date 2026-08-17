@@ -171,7 +171,10 @@ class TestCmdMyClients:
 
     async def test_shows_client_list(self):
         clients = [
-            ClientHistory(owner_id=1, client_name="Ana", total_visits=3, total_spent=45.0),
+            ClientHistory(
+                owner_id=1, client_name="Ana", total_visits=3,
+                total_spent=45.0, client_telegram_id=1001,
+            ),
             ClientHistory(owner_id=1, client_name="Bojan", total_visits=1, total_spent=15.0),
         ]
         owner_r = _make_owner_result(1)
@@ -193,6 +196,8 @@ class TestCmdMyClients:
         assert "Ana" in text
         assert "Bojan" in text
         assert "45 RSD" in text
+        assert "(ID: 1001)" in text
+        assert "Bojan (ID:" not in text
 
     async def test_empty_list(self):
         owner_r = _make_owner_result(1)
