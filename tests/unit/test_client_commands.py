@@ -461,6 +461,9 @@ class TestCmdClientSearch:
         assert "Marko" in text
         assert "Marija" in text
         assert "45 RSD" in text
+        assert "Marko (ID: 123)" in text
+        assert "Marija (ID:" not in text
+        assert "@123" not in text
 
     async def test_no_results(self):
         owner_r = _make_owner_result(1)

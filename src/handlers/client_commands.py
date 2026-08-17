@@ -212,7 +212,7 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     lines = [f"📋 Rezultati pretrage za '{search_term}':", ""]
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     for c in clients:
-        tg = f" (@{c.client_telegram_id})" if c.client_telegram_id else ""
+        tg = f" (ID: {c.client_telegram_id})" if c.client_telegram_id else ""
         spent_text = await format_price(c.total_spent, cfg)
         lines.append(f"• {c.client_name}{tg} — {c.total_visits} poseta ({spent_text})")
     await update.message.reply_text("\n".join(lines))
