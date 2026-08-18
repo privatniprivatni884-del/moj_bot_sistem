@@ -144,6 +144,62 @@ class TestGetScope:
         assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
+    async def test_start_client_sends_visit_event(self, mock_load, start_context):
+        update, context = start_context
+        update.effective_user.id = 456
+        update.effective_user.first_name = "Milena"
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        from src.bot.child.handlers import start as start_fn
+
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+        ):
+            await start_fn(update, context)
+        mock_ev.assert_awaited_once()
+        call = mock_ev.await_args
+        assert call.args[1] == "client_visit"
+        payload = call.args[2]
+        assert payload["client_telegram_id"] == 456
+        assert payload["client_name"] == "Milena"
+        assert payload["date"] == datetime.now(timezone.utc).date().isoformat()
+
+    @patch("src.bot.child.load_config")
+    async def test_start_client_does_not_resend_same_day(self, mock_load, start_context):
+        update, context = start_context
+        update.effective_user.id = 456
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        context.user_data["_client_visit_date"] = datetime.now(timezone.utc).date().isoformat()
+        from src.bot.child.handlers import start as start_fn
+
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+        ):
+            await start_fn(update, context)
+        mock_ev.assert_not_awaited()
+
+    @patch("src.bot.child.load_config")
+    async def test_start_owner_does_not_send_visit_event(self, mock_load, start_context):
+        update, context = start_context
+        update.effective_user.id = 123
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        from src.bot.child.handlers import start as start_fn
+
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
+            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+        ):
+            await start_fn(update, context)
+        mock_ev.assert_not_awaited()
+
+    @patch("src.bot.child.load_config")
     async def test_start_activates_employee_invite(self, mock_load, start_context):
         from src.commands.registry import registry
 

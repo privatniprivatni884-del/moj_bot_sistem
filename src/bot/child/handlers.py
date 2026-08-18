@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
@@ -119,6 +120,25 @@ async def _activate_employee_invite(
     )
 
 
+async def _send_client_visit_event(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not user or user.id is None:
+        return
+    today = datetime.now(timezone.utc).date().isoformat()
+    if context.user_data.get("_client_visit_date") == today:
+        return
+    context.user_data["_client_visit_date"] = today
+    await send_event_to_father(
+        context.bot_data.get("_bot_id", "config"),
+        "client_visit",
+        {
+            "client_telegram_id": user.id,
+            "client_name": user.first_name or "",
+            "date": today,
+        },
+    )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
     owner_id = context.bot_data.get("_owner_id") or cfg.bot.owner_id
@@ -148,6 +168,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=build_role_keyboard(lang, "employee"),
         )
     else:
+        await _send_client_visit_event(update, context)
         text = "Dobrodošli! Izaberite opciju:"
         if role == "client":
             from src.handlers.guidance import _append_promotions_text
