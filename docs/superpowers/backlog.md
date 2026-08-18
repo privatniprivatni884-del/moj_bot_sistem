@@ -234,6 +234,7 @@ instaliran jedino u `.venv/bin/ruff`.
 
 ### 7. Client metrics u mesečni izveštaj
 **Opis:** Integrisati per-bot metriku iz `GET /api/client-metrics` (`clients_with_bookings`, `clients_with_cancellations`, `cancellation_rate`) u `MonthlyReport`/_format_report — vlasnik dobija i broj klijenata sa zakazanim i otkazanim uslugama u Telegram izveštaju.
+**Status:** [x] Delimično (Plan B) — 2026-08-18: MonthlyReport kolone (questions, clients_with_bookings/cancellations, cancellation_rate, visited_not_booked) + agregacija u mesečni izveštaj. (Plan C: D-8 još nije.)
 
 ### 8. Dnevni pregled pitanja (deo spec-a Faza D §9.4)
 **Opis:** Dnevni pregled eskaliranih pitanja klijenata (`client_question`/`question_answered` event-i iz Faze C) agregiran po botu, u uniformnom parsabilnom formatu kao `/api/client-metrics`.
