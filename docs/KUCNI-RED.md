@@ -90,6 +90,14 @@ Vlasnik odobrava (agent ne):
 - **Ne prikazuj pretpostavku kao potvrđenu činjenicu** — uvek označi nivo verifikacije u odgovoru.
 - Pre tvrdnje o konfiguraciji/environmentu: proveriti stvarno stanje (npr. env procesa, učitani fajlovi), ne samo izvesti zaključak iz parcijalnih dokaza.
 
+### 2.8 Obavezna analiza pre implementacije (reper odluka)
+Pre početka/potvrde bilo kog plana ili veće izmene izvršiti eksplicitnu **analizu konzistentnosti** i zabeležiti je kao "reper" u relevantni dokument (plan/spec):
+- proveriti stanje šeme/migracija — nova kolona na postojeću tabelu zahteva guarded-ALTER (create_all ne dodaje kolone);
+- proveriti da li spec/docs/kod nisu u kontradikciji sa planiranom izmenom — zastarele sekcije se koriguju istim commit-om, ne puštaju se da ostanu netačne;
+- identifikovati i zabeležiti ključne dizajn odluke i **zašto** — ne pretpostavljati;
+- označiti nivo verifikacije tvrdnji (vidi 2.7);
+- "reper" (obrazloženje) ide u isti fajl kao plan/spec, uz ažuriranje backlog-a; ne uvoditi novi dokument osim ako se eksplicitno planira.
+
 ## 3. Enforcement (kako se primenjuje)
 
 - `scripts/check_house_rules.sh`:
