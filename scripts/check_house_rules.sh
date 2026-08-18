@@ -76,8 +76,22 @@ else
 fi
 
 # 6. Ruff čisto
-if command -v ruff >/dev/null 2>&1; then
-    if ruff check src/ tests/ >/dev/null 2>&1; then
+# Trazi ruff redom: RUFF_BIN (env) -> PATH -> .venv/bin -> python -m ruff
+RUFF_CMD=""
+if [ -n "${RUFF_BIN:-}" ] && [ -x "$RUFF_BIN" ]; then
+    RUFF_CMD="$RUFF_BIN check"
+elif command -v ruff >/dev/null 2>&1; then
+    RUFF_CMD="ruff check"
+elif [ -x "$DIR/.venv/bin/ruff" ]; then
+    RUFF_CMD="$DIR/.venv/bin/ruff check"
+elif [ -x "$DIR/.venv/bin/python" ] && "$DIR/.venv/bin/python" -m ruff --version >/dev/null 2>&1; then
+    RUFF_CMD="$DIR/.venv/bin/python -m ruff check"
+elif command -v python >/dev/null 2>&1 && python -m ruff --version >/dev/null 2>&1; then
+    RUFF_CMD="python -m ruff check"
+fi
+
+if [ -n "$RUFF_CMD" ]; then
+    if $RUFF_CMD src/ tests/ >/dev/null 2>&1; then
         check "Ruff čist" "yes"
     else
         check "Ruff čist" "no"
