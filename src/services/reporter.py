@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from src.config import load_config
-from src.models.child import Appointment, ClientHistory, FeatureRequest, UnmetDemand
+from src.models.child import Appointment, BotQuestion, ClientHistory, FeatureRequest, UnmetDemand
 from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
@@ -70,6 +70,15 @@ async def daily_report_loop(app: Application) -> None:
             continue
 
         await _send_owner_message(app.bot, owner_id, result.text)
+        try:
+            review = await generate_daily_questions_review(
+                app.bot_data["_sessionmaker"],
+                app.bot_data.get("_owner_db_id"),
+            )
+            if review:
+                await _send_owner_message(app.bot, owner_id, review)
+        except Exception:
+            logger.exception("Daily questions review failed")
         try:
             from src.services.registry_client import send_report_to_father
 
@@ -236,3 +245,40 @@ async def generate_daily_report(
         new_clients=new_clients_today,
         revenue=total_spent,
     )
+
+
+async def generate_daily_questions_review(
+    sm: async_sessionmaker[AsyncSession],
+    owner_id: int | None,
+    today: date | None = None,
+) -> str | None:
+    if not sm or not owner_id:
+        return None
+    today = today or date.today()
+
+    async with sm() as session:
+        result = await session.execute(
+            select(
+                BotQuestion.normalized_text,
+                func.count(BotQuestion.id),
+                func.sum(case((BotQuestion.status == "answered", 1), else_=0)),
+            )
+            .where(
+                BotQuestion.owner_id == owner_id,
+                func.date(BotQuestion.created_at) == today,
+                BotQuestion.normalized_text != "",
+            )
+            .group_by(BotQuestion.normalized_text)
+            .order_by(func.count(BotQuestion.id).desc())
+        )
+        rows = result.all()
+
+    if not rows:
+        return None
+
+    lines = [f"📥 Pregled pitanja — {today.strftime('%d.%m.%Y')}", ""]
+    for text, count, answered in rows:
+        answered = int(answered or 0)
+        status = f" ({answered} odgovoreno)" if answered else ""
+        lines.append(f"  • {count}x „{text}“{status}")
+    return "\n".join(lines)
