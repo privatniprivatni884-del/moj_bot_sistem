@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
+
+from sqlalchemy.sql.elements import BinaryExpression
 
 from src.father.visit_metrics import (
     aggregate_visit_metrics,
@@ -73,3 +75,22 @@ class TestComputeVisitMetrics:
 
         metrics = await compute_visit_metrics(sm, date(2026, 8, 1), date(2026, 8, 18))
         assert metrics["totals"]["visited_not_booked"] == 2
+
+        query = session.execute.await_args.args[0]
+        where = query._where_criteria
+        assert any(
+            isinstance(c, BinaryExpression)
+            and c.left.key == "event_type"
+            and c.right.value == ["client_visit", "appointment_booked"]
+            for c in where
+        )
+        created_at_bounds = [
+            c.right.value
+            for c in where
+            if isinstance(c, BinaryExpression) and c.left.key == "created_at"
+        ]
+        assert datetime(2026, 8, 1, 0, 0, tzinfo=timezone.utc) in created_at_bounds
+        assert (
+            datetime(2026, 8, 18, 23, 59, 59, 999999, tzinfo=timezone.utc)
+            in created_at_bounds
+        )

@@ -4,21 +4,12 @@ from datetime import date, datetime, time, timezone
 
 from sqlalchemy import select
 
+from src.father.client_metrics import _parse_payload
 from src.models.father import BotEvent
 
 VISIT_EVENT = "client_visit"
 BOOKED_EVENT = "appointment_booked"
 RELEVANT_EVENTS = (VISIT_EVENT, BOOKED_EVENT)
-
-
-def _parse_payload(raw: str) -> dict:
-    import json
-
-    try:
-        data = json.loads(raw)
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
 
 
 def aggregate_visit_metrics(rows: list[tuple[str, str, dict]]) -> dict:
