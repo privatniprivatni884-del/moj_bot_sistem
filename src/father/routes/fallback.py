@@ -279,6 +279,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
             {
                 "type": "unknown",
                 "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
+                "escalate": True,
             }
         )
 
@@ -326,6 +327,8 @@ async def fallback_handler(request: web.Request) -> web.Response:
                 {
                     "type": "unknown",
                     "text": "Nemam te informacije, potrudicu se da ih za vas dobavim!",
+                    "escalate": True,
+                    "context": context,
                 }
             )
 
@@ -346,6 +349,8 @@ async def fallback_handler(request: web.Request) -> web.Response:
                 {
                     "type": "unknown",
                     "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
+                    "escalate": True,
+                    "context": context,
                 }
             )
 

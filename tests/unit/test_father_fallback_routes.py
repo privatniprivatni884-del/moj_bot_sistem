@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiohttp.streams import StreamReader
 from aiohttp.test_utils import make_mocked_request
+from groq import APIError
 
 from src.father.routes.fallback import (
     _build_business_context,
@@ -674,3 +675,71 @@ class TestFallbackModelConstant:
         from src.father.routes.fallback import FALLBACK_MODEL
 
         assert FALLBACK_MODEL == DEFAULT_GROQ_MODEL
+
+
+class TestFallbackEscalateOnError:
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=10)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_api_error_returns_escalate_true(self, mock_sm, mock_budget, mock_cb):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+            patch(
+                "src.father.routes.fallback.chat_completion",
+                side_effect=APIError("model not found 404", request=None, body=None),
+            ),
+            patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Dobar dan"}')
+            resp = await fallback_handler(request)
+        assert resp.status == 200
+        body = json.loads(resp.body)
+        assert body["type"] == "unknown"
+        assert body["escalate"] is True
+        assert body["context"] != ""
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=False)
+    @patch("src.father.routes.fallback._daily_budget.remaining", return_value=0)
+    @patch("src.father.routes.fallback._client_limiter.allow", return_value=True)
+    @patch("src.father.routes.fallback.get_sessionmaker")
+    async def test_budget_exhausted_returns_escalate_true(
+        self, mock_sm, mock_client, mock_budget, mock_cb
+    ):
+        mock_session, sm = _mock_session_wiring()
+        mock_sm.return_value = sm
+
+        from src.father.routes.fallback import fallback_handler
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+            patch(
+                "src.father.routes.fallback.child_session",
+                return_value=_mock_child_session(mock_session),
+            ),
+        ):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        body = json.loads(resp.body)
+        assert body["type"] == "unknown"
+        assert body["escalate"] is True
+        assert body["context"] != ""
+
+    @patch("src.father.routes.fallback._is_circuit_open", return_value=True)
+    async def test_circuit_open_returns_escalate_true(self, mock_cb):
+        from src.father.routes.fallback import fallback_handler
+
+        with patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}):
+            request = _make_post_request(b'{"bot_id": "test-123", "text": "Pitanje"}')
+            resp = await fallback_handler(request)
+        body = json.loads(resp.body)
+        assert body["type"] == "unknown"
+        assert body["escalate"] is True
