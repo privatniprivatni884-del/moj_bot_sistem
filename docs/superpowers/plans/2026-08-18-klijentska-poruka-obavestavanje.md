@@ -495,6 +495,42 @@ class TestOwnerNotification:
             await handle_fallback(mock_update, notify_context)
 
         assert notify_context.bot.send_message.await_count == 1
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_owner_notice_throttled_per_client_day(
+        self, mock_client_cls, mock_load, mock_update, mock_cfg
+    ):
+        from src.handlers.fallback import MAX_OWNER_NOTICES_PER_CLIENT_DAY
+
+        session = AsyncMock()
+        session.scalar = AsyncMock(return_value=MAX_OWNER_NOTICES_PER_CLIENT_DAY)
+        cm = AsyncMock()
+        cm.__aenter__.return_value = session
+        sm = MagicMock()
+        sm.return_value = cm
+
+        ctx = MagicMock(spec=ContextTypes.DEFAULT_TYPE)
+        ctx.bot_data = {
+            "_bot_id": "test-bot",
+            "_sessionmaker": sm,
+            "_owner_id": mock_cfg.bot.owner_id,
+        }
+        ctx.bot = AsyncMock()
+        mock_load.return_value = mock_cfg
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={"type": "answer", "text": "OK"})
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+
+        with patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()):
+            await handle_fallback(mock_update, ctx)
+
+        assert not ctx.bot.send_message.called
+        assert not session.commit.called
 ```
 
 - [ ] **Step 2: Run testove da potvrdiš da padaju**
@@ -507,6 +543,9 @@ Expected: FAIL — `notify_context.bot.send_message` nije pozvan (trenutno nema 
 U `src/handlers/fallback.py` dodati pomoćne funkcije (posle `_UNAVAILABLE_TEXT` / `_resolve_role`):
 
 ```python
+MAX_OWNER_NOTICES_PER_CLIENT_DAY = 5
+
+
 def _owner_notice(
     client_name: str | None, client_id: int | None, text: str, bot_answer: str = ""
 ) -> str:
@@ -524,20 +563,32 @@ async def _notify_owner(context, user, text: str, bot_answer: str = "") -> bool:
     bot = getattr(context, "bot", None)
     if bot is None:
         return False
-    notice = _owner_notice(user.full_name or "", user.id, text, bot_answer)
-    try:
-        await bot.send_message(chat_id=owner_id, text=notice)
-    except Exception:
-        logger.exception("Failed to notify owner about fallback message")
-        return False
     sm = context.bot_data.get("_sessionmaker")
     if sm is not None:
         try:
-            from sqlalchemy import select
+            from datetime import datetime, timezone
+
+            from sqlalchemy import func, select
 
             from src.models.child import UnmetDemand
 
+            start_of_day = datetime.now(timezone.utc).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
             async with sm() as session:
+                notified = (
+                    await session.scalar(
+                        select(func.count(UnmetDemand.id)).where(
+                            UnmetDemand.client_telegram_id == user.id,
+                            UnmetDemand.is_notified.is_(True),
+                            UnmetDemand.created_at >= start_of_day,
+                        )
+                    )
+                    or 0
+                )
+                if notified >= MAX_OWNER_NOTICES_PER_CLIENT_DAY:
+                    logger.info("Owner notice throttled for client %s", user.id)
+                    return False
                 result = await session.execute(
                     select(UnmetDemand)
                     .where(
@@ -548,12 +599,26 @@ async def _notify_owner(context, user, text: str, bot_answer: str = "") -> bool:
                     .limit(1)
                 )
                 demand = result.scalars().first()
+                notice = _owner_notice(user.full_name or "", user.id, text, bot_answer)
+                try:
+                    await bot.send_message(chat_id=owner_id, text=notice)
+                except Exception:
+                    logger.exception("Failed to notify owner about fallback message")
+                    return False
                 if demand is not None:
                     demand.is_notified = True
-                    await session.commit()
+                await session.commit()
+                return True
         except Exception:
-            logger.exception("Failed to mark UnmetDemand notified")
-    return True
+            logger.exception("Failed to notify owner about fallback message")
+            return False
+    notice = _owner_notice(user.full_name or "", user.id, text, bot_answer)
+    try:
+        await bot.send_message(chat_id=owner_id, text=notice)
+        return True
+    except Exception:
+        logger.exception("Failed to notify owner about fallback message")
+        return False
 ```
 
 Promeniti `handle_fallback`:
@@ -712,6 +777,7 @@ Zatim ručna provera na Telegramu: klijent pošalje neprepoznatu poruku → vlas
 - S4 (naslov izveštaja) → Task 4. ✓
 - S5 (testovi za sve + cela suita/coverage/ruff) → Task 1-5. ✓
 - Egde-case „propala eskalacija → B isporuči" → Task 3 (`escalate_question` False → `_notify_owner`). ✓
+- Zaštita od preplavljivanja B (max 5/klijent/dan) → Task 3 (`MAX_OWNER_NOTICES_PER_CLIENT_DAY`, `test_owner_notice_throttled_per_client_day`). ✓
 
 **Placeholder scan:** nema TBD/TODO; svaki korak ima kompletan kod i komandu.
 
