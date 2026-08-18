@@ -526,10 +526,11 @@ def _create_missing_tables(conn, is_sqlite: bool) -> None:
 
         target = MetaData()
         for t in father_tables + godfather_tables:
+            # to_metadata automatski registruje tabelu u `target.tables`
+            # pod kljucem (ime, schema). NE pozivaj _add_table rucno — to bi
+            # bacilo duplikat. Preskoci ako isto ime vec postoji.
             tt = t.to_metadata(target, schema=None)
-            if tt.name in target.tables:
-                continue
-            target._add_table(tt.name, None, tt, set())
+            continue
         target.create_all(bind=conn, checkfirst=True)
     else:
         FatherBase.metadata.create_all(bind=conn, tables=father_tables, checkfirst=True)
@@ -674,20 +675,18 @@ def _cfg(db: str, postgres_url: str | None = None) -> Config:
 
 
 def _create_child_tables(db: str) -> None:
-    """Kreira child tabele iz modela (schema=None) — isto sto runtime create_all."""
-    import asyncio
+    """Kreira SAMO child tabele koje migracije NE kreiraju, a referenciraju ih.
 
-    from sqlalchemy.ext.asyncio import create_async_engine
+    Migracija 14b931c19143 pravi FK na 'appointments' a nijedna migracija je ne
+    kreira — child tabele u produkciji kreira runtime create_all u per-bot
+    schemаma. Zato ovaj test kreira isti podskup kao postojeci fixture
+    `_create_child_tables` u tests/unit/test_alembic.py (owners, services,
+    employees, appointments, client_history, import_logs) — NIJE ceo metadata
+    (to bi kreirap i father/godfather tabele pa bi upgrade head pao).
+    """
+    from tests.unit.test_alembic import _create_child_tables as _create_child_tables_fixture
 
-    from src.models.child import Base as ChildBase
-
-    async def _run() -> None:
-        engine = create_async_engine(f"sqlite+aiosqlite:///{db}")
-        async with engine.begin() as conn:
-            await conn.run_sync(ChildBase.metadata.create_all)
-        await engine.dispose()
-
-    asyncio.run(_run())
+    _create_child_tables_fixture(db)
 
 
 def _check_sqlite(db: str) -> tuple[set[str], set[str], set[str]]:
