@@ -114,7 +114,7 @@ CHILD_COMMANDS: list[CommandSpec] = [
     CommandSpec(id="client", bot="child", handler=cmd_client,
                 names={"sr": "klijent", "en": "client"}, owner_only=True, category="klijenti",
                 params=[
-                    {"name": "telegram_id", "label": {"sr": "Telegram ID klijenta", "en": "Client Telegram ID"}, "required": True, "type": "telegram_id"},
+                    {"name": "telegram_id", "label": {"sr": "Ime ili Telegram ID klijenta", "en": "Client name or Telegram ID"}, "required": True, "type": "telegram_id"},
                 ],
                 help={"sr": "Prikazuje profil klijenta.\nUzima: <ime ili id>\nPrimer: /klijent Marko",
                       "en": "Shows client profile.\nTakes: <name or id>\nExample: /client Marko"}),

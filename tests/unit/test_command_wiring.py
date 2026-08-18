@@ -72,6 +72,28 @@ async def test_cmd_unknown_replies_localized():
     assert "Nepoznata komanda" in text
 
 
+async def test_param_commands_route_through_wizard():
+    from unittest.mock import patch
+
+    update = MagicMock()
+    context = MagicMock()
+    context.user_data = {}
+    with (
+        patch("src.commands.wiring.require_owner", side_effect=lambda f: f),
+        patch("src.handlers.command_wizard.start_command_wizard", new=AsyncMock()) as mock_start,
+    ):
+        app = FakeApp()
+        register_commands(app, "child")
+        by_name = {}
+        for handler, _ in app.handlers:
+            for name in handler.commands:
+                by_name[name] = handler
+        client = registry.get("client")
+        assert by_name["klijent"].callback is not client.handler
+        await by_name["klijent"].callback(update, context)
+    mock_start.assert_awaited_once_with(update, context, "client")
+
+
 def test_register_unknown_command_in_group_10():
     app = FakeApp()
     register_unknown_command(app)

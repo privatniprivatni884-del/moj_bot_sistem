@@ -7,9 +7,20 @@ from src.commands.spec_data import registry
 from src.decorators.owner_check import require_owner
 
 
+def _wizard_handler(spec):
+    async def handler(update, context):
+        from src.handlers.command_wizard import start_command_wizard
+
+        await start_command_wizard(update, context, spec.id)
+
+    return handler
+
+
 def _mk_handler(spec):
     names = [spec.names[lang] for lang in SUPPORTED_LANGUAGES] + spec.aliases
     handler = spec.handler
+    if spec.params:
+        handler = _wizard_handler(spec)
     if spec.owner_only:
         handler = require_owner(handler)
     return CommandHandler(names, handler)

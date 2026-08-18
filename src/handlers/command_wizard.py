@@ -67,13 +67,27 @@ async def start_command_wizard(update, context, command_id: str) -> None:
             context.args = []
             await handler(update, context)
         return
+    inline_args = []
+    if update.callback_query is None and isinstance(getattr(context, "args", None), list):
+        inline_args = context.args
+    required = [p for p in spec.params if p.get("required", True)]
+    if len(inline_args) >= len(required):
+        context.user_data.pop(STATE_KEY, None)
+        await spec.handler(update, context)
+        return
+
+    values = {}
+    for i, param in enumerate(spec.params):
+        if i < len(inline_args):
+            values[param["name"]] = inline_args[i]
+    step = len(values)
     context.user_data[STATE_KEY] = {
         "command_id": command_id,
-        "values": {},
-        "step": 0,
+        "values": values,
+        "step": step,
         "params": spec.params,
     }
-    await _ask_field(update, context, spec.params[0], _command_intro(spec))
+    await _ask_field(update, context, spec.params[step], _command_intro(spec))
 
 
 async def _ask_field(update, context, param: dict, intro: str = "") -> None:

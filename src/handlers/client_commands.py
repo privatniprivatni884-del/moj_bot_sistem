@@ -56,16 +56,29 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     async with sm() as session:
         result = await session.execute(
-            select(ClientHistory).where(
+            select(ClientHistory)
+            .where(
                 ClientHistory.owner_id == owner_id,
                 criteria,
             )
+            .order_by(ClientHistory.last_visit.desc().nullslast())
         )
-        ch = result.scalars().first()
+        matches = list(result.scalars().all())
 
-    if not ch:
+    if not matches:
         await update.message.reply_text("Klijent nije pronađen.")
         return
+
+    if len(matches) > 1:
+        lines = [f"🔎 Pronađeno više klijenata za '{lookup}':", ""]
+        for i, c in enumerate(matches, start=1):
+            tg = f" (ID: {c.client_telegram_id})" if c.client_telegram_id else ""
+            lines.append(f"{i}. {c.client_name}{tg} — {c.total_visits} poseta")
+        lines += ["", "Upišite /klijent <ID> za tačan profil."]
+        await update.message.reply_text("\n".join(lines))
+        return
+
+    ch = matches[0]
 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     spent_text = await format_price(ch.total_spent, cfg)

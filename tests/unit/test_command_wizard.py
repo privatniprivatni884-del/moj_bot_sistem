@@ -110,7 +110,63 @@ async def test_wizard_2args_asks_first_field():
     assert context.user_data["cmdw"]["step"] == 0
 
 
-async def test_start_command_wizard_callback_non_owner_denied():
+async def test_start_wizard_all_inline_args_runs_handler_directly():
+    update = MagicMock()
+    update.effective_message.reply_text = AsyncMock()
+    update.callback_query = None
+    context = MagicMock()
+    context.user_data = {}
+    context.args = ["Šišanje", "30", "1500", "opis"]
+    spec = MagicMock(
+        params=[
+            {"name": "naziv", "label": {"sr": "Naziv", "en": "Name"}, "required": True, "type": "text"},
+            {"name": "trajanje_min", "label": {"sr": "Trajanje", "en": "Duration"}, "required": True, "type": "int"},
+            {"name": "cena", "label": {"sr": "Cena", "en": "Price"}, "required": True, "type": "int"},
+            {"name": "opis", "label": {"sr": "Opis", "en": "Description"}, "required": False, "type": "text"},
+        ],
+        help={"sr": "Dodaje uslugu.\nUzima: <naziv> <trajanje_min> <cena> [opis]\nPrimer: /dodaj_uslugu Šišanje 30 1500"},
+    )
+    spec.handler = AsyncMock()
+    with (
+        patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
+        patch("src.handlers.command_wizard._spec_for", return_value=spec),
+    ):
+        await start_command_wizard(update, context, "add_service")
+    spec.handler.assert_awaited_once()
+    assert context.args == ["Šišanje", "30", "1500", "opis"]
+    assert context.user_data == {}
+    update.effective_message.reply_text.assert_not_awaited()
+
+
+async def test_start_wizard_partial_inline_args_seeds_and_asks_missing():
+    update = MagicMock()
+    update.effective_message.reply_text = AsyncMock()
+    update.callback_query = None
+    context = MagicMock()
+    context.user_data = {}
+    context.args = ["Šišanje"]
+    spec = MagicMock(
+        params=[
+            {"name": "naziv", "label": {"sr": "Naziv", "en": "Name"}, "required": True, "type": "text"},
+            {"name": "trajanje_min", "label": {"sr": "Trajanje", "en": "Duration"}, "required": True, "type": "int"},
+        ],
+        help={"sr": "Dodaje uslugu.\nUzima: <naziv> <trajanje_min>\nPrimer: /dodaj_uslugu Šišanje 30"},
+    )
+    spec.handler = AsyncMock()
+    with (
+        patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
+        patch("src.handlers.command_wizard._spec_for", return_value=spec),
+    ):
+        await start_command_wizard(update, context, "add_service")
+    state = context.user_data["cmdw"]
+    assert state["values"] == {"naziv": "Šišanje"}
+    assert state["step"] == 1
+    reply = update.effective_message.reply_text.call_args[0][0]
+    assert "Trajanje" in reply
+    spec.handler.assert_not_awaited()
+
+
+async def test_start_wizard_callback_non_owner_denied():
     update = MagicMock()
     update.callback_query = MagicMock()
     update.callback_query.answer = AsyncMock()
