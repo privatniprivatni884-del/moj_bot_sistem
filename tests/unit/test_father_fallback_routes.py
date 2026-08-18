@@ -666,3 +666,11 @@ class TestFallbackEndpoint:
             resp = await fallback_handler(request)
         assert resp.status == 200
         mock_run.assert_not_called()
+
+
+class TestFallbackModelConstant:
+    def test_fallback_model_matches_default(self):
+        from src.father.groq_client import DEFAULT_GROQ_MODEL
+        from src.father.routes.fallback import FALLBACK_MODEL
+
+        assert FALLBACK_MODEL == DEFAULT_GROQ_MODEL

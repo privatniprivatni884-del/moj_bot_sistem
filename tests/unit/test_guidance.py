@@ -1201,3 +1201,39 @@ class TestGuidanceTextHandlerFullCoverage:
         result = await handle_guidance_text(mock_update, mock_context)
         assert result is False
         mock_update.message.reply_text.assert_not_called()
+
+
+class TestAiGuidanceModel:
+    @pytest.mark.asyncio
+    async def test_ai_guidance_uses_default_model(self):
+        from unittest.mock import AsyncMock, MagicMock
+
+        from src.father.groq_client import DEFAULT_GROQ_MODEL
+        from src.handlers.guidance import _ai_guidance
+
+        class FakeContent:
+            content = "odgovor"
+
+        class FakeChoice:
+            message = FakeContent()
+
+        class FakeResponse:
+            choices = [FakeChoice()]
+
+        client = AsyncMock()
+        client.chat.completions.create = AsyncMock(return_value=FakeResponse())
+        update = MagicMock()
+        update.message.text = "pitanje"
+        update.message.reply_text = AsyncMock()
+        context = MagicMock()
+        context.user_data = {"_ai_help_count": 0}
+
+        with (
+            patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}),
+            patch("groq.AsyncGroq", return_value=client),
+        ):
+            result = await _ai_guidance(update, context)
+
+        assert result is True
+        assert client.chat.completions.create.call_args.kwargs["model"] == DEFAULT_GROQ_MODEL
+        assert client.chat.completions.create.call_args.kwargs["model"] != "llama-3.3-70b-versatile"

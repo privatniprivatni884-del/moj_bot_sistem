@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 
+from src.father.groq_client import DEFAULT_GROQ_MODEL
+
 GROQ_MODEL_PRICING: dict[str, tuple[float, float]] = {
     "llama-3.3-70b-versatile": (0.59, 0.79),
     "llama-3.1-8b-instant": (0.05, 0.08),
@@ -35,7 +37,7 @@ class FakeLLM:
 
 
 def father_get_llm() -> FakeLLM:
-    model = os.environ.get("FATHER_AI_MODEL", "llama-3.3-70b-versatile")
+    model = os.environ.get("FATHER_AI_MODEL", DEFAULT_GROQ_MODEL)
     return FakeLLM(model=model)
 
 

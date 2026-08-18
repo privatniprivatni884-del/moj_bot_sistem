@@ -7,6 +7,8 @@ from groq import AsyncGroq
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+
 
 def get_groq_client() -> AsyncGroq:
     api_key = os.environ.get("GROQ_API_KEY")
@@ -18,7 +20,7 @@ def get_groq_client() -> AsyncGroq:
 async def chat_completion(
     system_prompt: str,
     user_message: str,
-    model: str = "llama-3.3-70b-versatile",
+    model: str = DEFAULT_GROQ_MODEL,
     temperature: float = 0.1,
 ) -> str:
     client = get_groq_client()

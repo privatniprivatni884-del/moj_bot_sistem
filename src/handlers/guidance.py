@@ -9,6 +9,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes, MessageHandler, fil
 
 from src.bot.child.ui_labels import close_markup
 from src.config import load_config
+from src.father.groq_client import DEFAULT_GROQ_MODEL
 from src.handlers.guidance_employee_view import (
     DAY_NAMES_REVERSE,
     show_employee_appointments,
@@ -301,7 +302,7 @@ async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bo
         text = update.message.text.strip()
         client = AsyncGroq(api_key=api_key)
         response = await client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model=DEFAULT_GROQ_MODEL,
             messages=[
                 {
                     "role": "system",

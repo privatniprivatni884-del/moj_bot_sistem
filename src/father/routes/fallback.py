@@ -15,7 +15,7 @@ from sqlalchemy import text as sa_text
 
 from src.database import child_session, get_sessionmaker
 from src.father.auth import require_auth
-from src.father.groq_client import chat_completion
+from src.father.groq_client import DEFAULT_GROQ_MODEL, chat_completion
 from src.father.rate_limit import FixedWindowLimiter, PerBotCircuitBreaker
 from src.father.routes import routes
 from src.father.validation import is_valid_bot_id
@@ -32,7 +32,7 @@ from src.models.father import AiCostLog
 
 logger = logging.getLogger(__name__)
 
-FALLBACK_MODEL = "llama-3.3-70b-versatile"
+FALLBACK_MODEL = DEFAULT_GROQ_MODEL
 FALLBACK_RATE_PER_MIN = 60
 FALLBACK_BUDGET_CALLS_PER_DAY = 50
 FALLBACK_CLIENT_CALLS_PER_DAY = 10

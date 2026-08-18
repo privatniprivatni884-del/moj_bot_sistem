@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from src.crews.godfather.config import godfather_get_llm
+from src.father.groq_client import DEFAULT_GROQ_MODEL
 
 
 def test_godfather_llm_defaults():
     llm = godfather_get_llm()
     assert llm is not None
-    assert "llama" in llm.model
+    assert llm.model == DEFAULT_GROQ_MODEL
 
 
 def test_godfather_llm_uses_env(monkeypatch):

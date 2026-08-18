@@ -5,12 +5,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.crews.father.config import estimate_cost, father_get_llm
+from src.father.groq_client import DEFAULT_GROQ_MODEL
 
 
 def test_father_llm_defaults():
     llm = father_get_llm()
     assert llm is not None
-    assert "llama" in llm.model
+    assert llm.model == DEFAULT_GROQ_MODEL
 
 
 def test_father_llm_uses_env(monkeypatch):
