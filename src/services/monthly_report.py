@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from calendar import monthrange
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -10,6 +11,7 @@ from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.models.father import BotRegistry, DailyReport, MonthlyReport
 from src.security import decrypt_token
+from src.services.monthly_metrics import compute_monthly_metrics
 from src.services.telegram_sender import send_telegram
 
 logger = logging.getLogger(__name__)
@@ -18,6 +20,7 @@ CHECK_INTERVAL = 3600
 
 
 def _format_report(report: MonthlyReport, business_name: str) -> str:
+    rate = f"{report.cancellation_rate:.1%}" if report.cancellation_rate is not None else "—"
     return (
         f"📊 *MESEČNI IZVEŠTAJ* — {business_name}\n"
         f"Period: {report.month}\n\n"
@@ -25,6 +28,11 @@ def _format_report(report: MonthlyReport, business_name: str) -> str:
         f"  Ukupno termina: {report.total_appointments}\n"
         f"  Novih klijenata: {report.new_clients}\n"
         f"  Povratnih klijenata: {report.returning_clients}\n\n"
+        f"💬 Pitanja: {report.questions_total} (odgovoreno {report.questions_answered})\n"
+        f"  Klijenata sa zakazivanjem: {report.clients_with_bookings}\n"
+        f"  Klijenata sa otkazom: {report.clients_with_cancellations}\n"
+        f"  Stopa otkaza: {rate}\n"
+        f"  Ušli, nisu zakazali: {report.visited_not_booked}\n\n"
         f"💰 Prihod: {report.total_revenue:.0f} RSD"
     )
 
@@ -63,14 +71,27 @@ async def _aggregate_and_save(
 
         returning = max(0, total - new_clients)
 
-        report = MonthlyReport(
-            bot_id=bot.bot_id,
-            month=month_str,
-            total_appointments=total,
-            total_revenue=revenue,
-            new_clients=new_clients,
-            returning_clients=returning,
-        )
+    from datetime import date as _date
+
+    start = _date(year, month, 1)
+    end = _date(year, month, monthrange(year, month)[1])
+    metrics = await compute_monthly_metrics(sm, bot.bot_id, start, end)
+
+    report = MonthlyReport(
+        bot_id=bot.bot_id,
+        month=month_str,
+        total_appointments=total,
+        total_revenue=revenue,
+        new_clients=new_clients,
+        returning_clients=returning,
+        questions_total=metrics["questions_total"],
+        questions_answered=metrics["questions_answered"],
+        clients_with_bookings=metrics["clients_with_bookings"],
+        clients_with_cancellations=metrics["clients_with_cancellations"],
+        cancellation_rate=metrics["cancellation_rate"],
+        visited_not_booked=metrics["visited_not_booked"],
+    )
+    async with sm() as session:
         session.add(report)
         await session.commit()
 

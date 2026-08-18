@@ -30,6 +30,46 @@ def test_monthly_report_has_metric_columns():
         assert name in cols, name
 
 
+def test_format_report_shows_metrics():
+    report = MagicMock(spec=MonthlyReport)
+    report.month = "2026-07"
+    report.total_appointments = 48
+    report.total_revenue = 38400.0
+    report.new_clients = 12
+    report.returning_clients = 36
+    report.questions_total = 9
+    report.questions_answered = 7
+    report.clients_with_bookings = 20
+    report.clients_with_cancellations = 5
+    report.cancellation_rate = 0.25
+    report.visited_not_booked = 6
+
+    text = _format_report(report, "Salon Ana")
+    assert "Pitanja: 9 (odgovoreno 7)" in text
+    assert "Klijenata sa zakazivanjem: 20" in text
+    assert "Klijenata sa otkazom: 5" in text
+    assert "Stopa otkaza: 25.0%" in text
+    assert "Ušli, nisu zakazali: 6" in text
+
+
+def test_format_report_cancellation_rate_none_uses_dash():
+    report = MagicMock(spec=MonthlyReport)
+    report.month = "2026-07"
+    report.total_appointments = 0
+    report.total_revenue = 0.0
+    report.new_clients = 0
+    report.returning_clients = 0
+    report.questions_total = 0
+    report.questions_answered = 0
+    report.clients_with_bookings = 0
+    report.clients_with_cancellations = 0
+    report.cancellation_rate = None
+    report.visited_not_booked = 0
+
+    text = _format_report(report, "Salon Ana")
+    assert "Stopa otkaza: —" in text
+
+
 def test_format_report():
     report = MagicMock(spec=MonthlyReport)
     report.month = "2026-07"
@@ -37,6 +77,12 @@ def test_format_report():
     report.total_revenue = 38400.0
     report.new_clients = 12
     report.returning_clients = 36
+    report.questions_total = 0
+    report.questions_answered = 0
+    report.clients_with_bookings = 0
+    report.clients_with_cancellations = 0
+    report.cancellation_rate = None
+    report.visited_not_booked = 0
 
     text = _format_report(report, "Salon Ana")
     assert "MESEČNI IZVEŠTAJ" in text
@@ -102,6 +148,17 @@ async def test_generate_and_send_aggregates_and_sends():
     with (
         patch("src.services.monthly_report.get_sessionmaker", return_value=sm),
         patch("src.services.monthly_report.send_telegram", return_value=True) as mock_send,
+        patch(
+            "src.services.monthly_report.compute_monthly_metrics",
+            new=AsyncMock(return_value={
+                "questions_total": 2,
+                "questions_answered": 1,
+                "clients_with_bookings": 3,
+                "clients_with_cancellations": 1,
+                "cancellation_rate": 1 / 3,
+                "visited_not_booked": 4,
+            }),
+        ),
         patch.dict("os.environ", {"BOT_MASTER_KEY": "aa" * 32}),
     ):
         bot.token_encrypted = encrypt_token("real-token-123")
@@ -144,6 +201,17 @@ async def test_generate_and_send_failed_delivery():
     with (
         patch("src.services.monthly_report.get_sessionmaker", return_value=sm),
         patch("src.services.monthly_report.send_telegram", return_value=False) as mock_send,
+        patch(
+            "src.services.monthly_report.compute_monthly_metrics",
+            new=AsyncMock(return_value={
+                "questions_total": 2,
+                "questions_answered": 1,
+                "clients_with_bookings": 3,
+                "clients_with_cancellations": 1,
+                "cancellation_rate": 1 / 3,
+                "visited_not_booked": 4,
+            }),
+        ),
         patch.dict("os.environ", {"BOT_MASTER_KEY": "aa" * 32}),
     ):
         bot.token_encrypted = encrypt_token("real-token-123")
