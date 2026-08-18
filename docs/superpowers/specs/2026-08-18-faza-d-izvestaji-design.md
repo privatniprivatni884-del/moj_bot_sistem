@@ -98,22 +98,28 @@ Vlasnik kroz izveštaje dobija kompletnu sliku aktivnosti bota:
 - Deo `monthly_report.py` (ili `monthly_metrics.py`) — odlučuje se na planu.
 
 **Quiet hours:**
-- Proveriti da li `daily_report_loop` već poštuje quiet hours; ako ne —
-  dnevni pregled pitanja se ne šalje u quiet window (predlog 22h–9h), već čeka
-  početak radnog vremena. Usklađuje se sa postojećim mehanizmom
-  (`src/services/question_utils.py`).
+- **Reper odluke (2026-08-18, Plan C): izabrana opcija B** — **nema nove**
+  quiet-hours kapije na dnevni pregled pitanja. Obrazloženje: `daily_report_loop`
+  već šalje izveštaj u 22h; quiet-hours kapija već postoji za eskalacije u
+  `questions_loop` (`src/services/question_utils.py`). Pregled se šalje kao
+  odvojena poruka odmah uz postojeći dnevni izveštaj, bez dodatnog odlaganja.
 
 ## Redosled implementacije (3 plana)
 
-1. **Plan A** — D-9: `client_visit` (child event + father agregacija + ruta). Samostalno.
-2. **Plan B** — D-7: `MonthlyReport` kolone + agregacija + format.
-3. **Plan C** — D-8: dnevni pregled + mesečni presek + quiet hours.
+1. **Plan A** — D-9: `client_visit` (child event + father agregacija + ruta). Samostalno. ✅ Završeno.
+2. **Plan B** — D-7: `MonthlyReport` kolone + agregacija + format. ✅ Završeno.
+3. **Plan C** — D-8: dnevni pregled + mesečni presek + quiet hours. ✅ Završeno (2026-08-18).
 
 Svaki plan: TDD, ruff čist, coverage ≥90%, ledger/health-score ažuriranje.
 
 ## Otvorena pitanja (razrešava se na planu, ne menjaju dizajn)
 
-- Tačan mehanizam dedup-a `client_visit` (user_data marker vs child šema).
+- Tačan mehanizam dedup-a `client_visit`
+  (user_data marker vs child šema). → **Razrešeno (Plan A):** marker u
+  `context.user_data` uz vremenski pečat (jedan event po klijentu po danu).
 - Da li `visit-metrics` ide kao nova ruta ili proširenje `client-metrics`.
+  → **Razrešeno (Plan A):** nova ruta `GET /api/visit-metrics`.
 - Format `cancellation_rate` u Telegram poruci (procenat vs decimalni).
+  → **Razrešeno (Plan B):** procenat (`.1%`).
 - Da li se mesečni presek šalje kroz postojeći Telegram send (`send_telegram`).
+  → **Razrešeno (Plan C):** da, kroz `send_telegram` kao odvojena poruka.
