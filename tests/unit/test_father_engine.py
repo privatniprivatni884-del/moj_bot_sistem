@@ -238,21 +238,21 @@ class TestInitDb:
     async def test_init_db_adds_missing_columns(self):
         from src.bot.father import _init_db
 
-        conn = self._make_conn([None] * 4 + [1])
+        conn = self._make_conn([None] * 10 + [1])
         app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
             await _init_db(app)
 
         texts = self._alter_texts(conn)
-        assert sum("ADD COLUMN" in t for t in texts) == 4
+        assert sum("ADD COLUMN" in t for t in texts) == 10
         assert any("last_event_at" in t for t in texts)
         assert any("processed" in t for t in texts)
 
     async def test_init_db_skips_existing_columns(self):
         from src.bot.father import _init_db
 
-        conn = self._make_conn([1] * 5)
+        conn = self._make_conn([1] * 11)
         app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
@@ -278,7 +278,7 @@ class TestInitDb:
     async def test_init_db_skips_constraint_when_present(self):
         from src.bot.father import _init_db
 
-        conn = self._make_conn([1] * 5)
+        conn = self._make_conn([1] * 11)
         app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:

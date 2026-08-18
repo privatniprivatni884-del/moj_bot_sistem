@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from calendar import monthrange
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import func, select
 
@@ -28,11 +28,11 @@ def _format_report(report: MonthlyReport, business_name: str) -> str:
         f"  Ukupno termina: {report.total_appointments}\n"
         f"  Novih klijenata: {report.new_clients}\n"
         f"  Povratnih klijenata: {report.returning_clients}\n\n"
-        f"💬 Pitanja: {report.questions_total} (odgovoreno {report.questions_answered})\n"
-        f"  Klijenata sa zakazivanjem: {report.clients_with_bookings}\n"
-        f"  Klijenata sa otkazom: {report.clients_with_cancellations}\n"
+        f"💬 Pitanja: {report.questions_total or 0} (odgovoreno {report.questions_answered or 0})\n"
+        f"  Klijenata sa zakazivanjem: {report.clients_with_bookings or 0}\n"
+        f"  Klijenata sa otkazom: {report.clients_with_cancellations or 0}\n"
         f"  Stopa otkaza: {rate}\n"
-        f"  Ušli, nisu zakazali: {report.visited_not_booked}\n\n"
+        f"  Ušli, nisu zakazali: {report.visited_not_booked or 0}\n\n"
         f"💰 Prihod: {report.total_revenue:.0f} RSD"
     )
 
@@ -71,10 +71,8 @@ async def _aggregate_and_save(
 
         returning = max(0, total - new_clients)
 
-    from datetime import date as _date
-
-    start = _date(year, month, 1)
-    end = _date(year, month, monthrange(year, month)[1])
+    start = date(year, month, 1)
+    end = date(year, month, monthrange(year, month)[1])
     metrics = await compute_monthly_metrics(sm, bot.bot_id, start, end)
 
     report = MonthlyReport(

@@ -7,13 +7,6 @@ from unittest.mock import AsyncMock, MagicMock
 from src.services.monthly_metrics import compute_monthly_metrics
 
 
-def _scalar_result(value):
-    r = MagicMock()
-    r.return_value = value
-    # session.scalar(...) -> value
-    return value
-
-
 class TestComputeMonthlyMetrics:
     async def test_aggregates_all_metrics_for_bot(self):
         # session.scalar -> question counts; session.execute -> BotEvent rows
