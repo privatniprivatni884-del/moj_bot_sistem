@@ -5,11 +5,11 @@ import logging
 from calendar import monthrange
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.models.father import BotRegistry, DailyReport, MonthlyReport
+from src.models.father import BotQuestion, BotRegistry, DailyReport, MonthlyReport
 from src.security import decrypt_token
 from src.services.monthly_metrics import compute_monthly_metrics
 from src.services.telegram_sender import send_telegram
@@ -35,6 +35,43 @@ def _format_report(report: MonthlyReport, business_name: str) -> str:
         f"  Ušli, nisu zakazali: {report.visited_not_booked or 0}\n\n"
         f"💰 Prihod: {report.total_revenue:.0f} RSD"
     )
+
+
+async def _format_monthly_presek(
+    sm, bot_id: str, year: int, month: int
+) -> str | None:
+    start_dt = datetime(year, month, 1, 0, 0, tzinfo=timezone.utc)
+    end_dt = datetime(
+        year, month, monthrange(year, month)[1], 23, 59, 59, tzinfo=timezone.utc
+    )
+
+    async with sm() as session:
+        result = await session.execute(
+            select(
+                BotQuestion.question,
+                func.count(BotQuestion.id),
+                func.sum(case((BotQuestion.answered.is_(True), 1), else_=0)),
+            )
+            .where(
+                BotQuestion.bot_id == bot_id,
+                BotQuestion.created_at >= start_dt,
+                BotQuestion.created_at <= end_dt,
+                BotQuestion.question != "",
+            )
+            .group_by(BotQuestion.question)
+            .order_by(func.count(BotQuestion.id).desc())
+        )
+        rows = result.all()
+
+    if not rows:
+        return None
+
+    lines = [f"📥 Mesečni pregled pitanja — {year}-{month:02d}", ""]
+    for question, count, answered in rows:
+        answered = int(answered or 0)
+        status = f" ({answered} odgovoreno)" if answered else ""
+        lines.append(f"  • {count}x „{question}“{status}")
+    return "\n".join(lines)
 
 
 async def _aggregate_and_save(
@@ -112,6 +149,17 @@ async def generate_and_send_monthly(
     )
     if ok:
         logger.info("Monthly report sent to %s for %s", bot.bot_id, report.month)
+        try:
+            sm = get_sessionmaker(db_cfg)
+            presek = await _format_monthly_presek(sm, bot.bot_id, year, month)
+            if presek:
+                await send_telegram(
+                    decrypt_token(bot.token_encrypted),
+                    bot.owner_telegram_id,
+                    presek,
+                )
+        except Exception:
+            logger.exception("Monthly questions presek failed")
         return report.month
     logger.warning("Failed to send monthly report to %s", bot.bot_id)
     return None

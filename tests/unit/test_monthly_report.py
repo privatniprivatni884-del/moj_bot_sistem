@@ -11,6 +11,7 @@ from src.config import DatabaseConfig
 from src.models.father import BotRegistry, MonthlyReport
 from src.security import encrypt_token
 from src.services.monthly_report import (
+    _format_monthly_presek,
     _format_report,
     generate_and_send_monthly,
     monthly_report_loop,
@@ -159,6 +160,10 @@ async def test_generate_and_send_aggregates_and_sends():
                 "visited_not_booked": 4,
             }),
         ),
+        patch(
+            "src.services.monthly_report._format_monthly_presek",
+            new=AsyncMock(return_value=None),
+        ),
         patch.dict("os.environ", {"BOT_MASTER_KEY": "aa" * 32}),
     ):
         bot.token_encrypted = encrypt_token("real-token-123")
@@ -211,6 +216,10 @@ async def test_generate_and_send_failed_delivery():
                 "cancellation_rate": 1 / 3,
                 "visited_not_booked": 4,
             }),
+        ),
+        patch(
+            "src.services.monthly_report._format_monthly_presek",
+            new=AsyncMock(return_value=None),
         ),
         patch.dict("os.environ", {"BOT_MASTER_KEY": "aa" * 32}),
     ):
@@ -322,3 +331,37 @@ async def test_monthly_report_loop_continues_on_exception():
             await task
         except asyncio.CancelledError:
             pass
+
+
+async def test_format_monthly_presek_groups_and_counts():
+    rows = [
+        ("kada imate slobodan termin", 3, 2),
+        ("koliko kosta sisanje", 1, 0),
+    ]
+    result = MagicMock()
+    result.all.return_value = rows
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    session.execute = AsyncMock(return_value=result)
+    sm = MagicMock(return_value=session)
+
+    text = await _format_monthly_presek(sm, "test-bot", 2026, 7)
+
+    assert text is not None
+    assert "Mesečni pregled pitanja" in text
+    assert "2026-07" in text
+    assert "3x" in text and "kada imate slobodan termin" in text
+    assert "2 odgovoreno" in text
+    assert "1x" in text and "koliko kosta sisanje" in text
+
+
+async def test_format_monthly_presek_none_when_no_rows():
+    result = MagicMock()
+    result.all.return_value = []
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    session.execute = AsyncMock(return_value=result)
+    sm = MagicMock(return_value=session)
+
+    text = await _format_monthly_presek(sm, "test-bot", 2026, 7)
+    assert text is None
