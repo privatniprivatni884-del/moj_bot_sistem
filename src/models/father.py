@@ -128,6 +128,13 @@ class MonthlyReport(Base, IdentifiedMixin, TimestampMixin):
     new_clients: Mapped[int] = mapped_column(Integer, default=0)
     returning_clients: Mapped[int] = mapped_column(Integer, default=0)
 
+    questions_total: Mapped[int] = mapped_column(Integer, default=0)
+    questions_answered: Mapped[int] = mapped_column(Integer, default=0)
+    clients_with_bookings: Mapped[int] = mapped_column(Integer, default=0)
+    clients_with_cancellations: Mapped[int] = mapped_column(Integer, default=0)
+    cancellation_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    visited_not_booked: Mapped[int] = mapped_column(Integer, default=0)
+
 
 class BotDeployment(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_deployments"

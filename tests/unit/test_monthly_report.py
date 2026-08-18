@@ -17,6 +17,19 @@ from src.services.monthly_report import (
 )
 
 
+def test_monthly_report_has_metric_columns():
+    cols = {c.name for c in MonthlyReport.__table__.columns}
+    for name in (
+        "questions_total",
+        "questions_answered",
+        "clients_with_bookings",
+        "clients_with_cancellations",
+        "cancellation_rate",
+        "visited_not_booked",
+    ):
+        assert name in cols, name
+
+
 def test_format_report():
     report = MagicMock(spec=MonthlyReport)
     report.month = "2026-07"

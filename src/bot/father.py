@@ -78,6 +78,12 @@ async def _init_db(app: web.Application) -> None:
             ("bot_registry", "last_analyzed_at", "TIMESTAMPTZ"),
             ("bot_events", "event_key", "VARCHAR(64)"),
             ("bot_events", "processed", "BOOLEAN"),
+            ("monthly_reports", "questions_total", "INTEGER"),
+            ("monthly_reports", "questions_answered", "INTEGER"),
+            ("monthly_reports", "clients_with_bookings", "INTEGER"),
+            ("monthly_reports", "clients_with_cancellations", "INTEGER"),
+            ("monthly_reports", "cancellation_rate", "FLOAT"),
+            ("monthly_reports", "visited_not_booked", "INTEGER"),
         ):
             column_exists = await conn.scalar(
                 text(
