@@ -83,7 +83,11 @@ async def test_daily_report_loop_sends_message():
 
     with (
         patch("src.services.reporter.generate_daily_report", return_value=report_data),
-        patch("src.services.reporter.generate_daily_questions_review", return_value=None),
+        patch(
+            "src.services.reporter.generate_daily_questions_review",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
         patch("src.services.reporter.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
         patch("src.services.registry_client.send_report_to_father", new_callable=AsyncMock),
     ):
@@ -160,7 +164,11 @@ async def test_daily_report_loop_sends_to_father_when_owner_message_fails():
 
     with (
         patch("src.services.reporter.generate_daily_report", return_value=report_data),
-        patch("src.services.reporter.generate_daily_questions_review", return_value=None),
+        patch(
+            "src.services.reporter.generate_daily_questions_review",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
         patch("src.services.reporter.asyncio.sleep", side_effect=[None, asyncio.CancelledError()]),
         patch(
             "src.services.registry_client.send_report_to_father",
