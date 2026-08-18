@@ -9,6 +9,34 @@ from telegram.ext import ContextTypes
 from src.handlers.fallback import fallback_handler, handle_fallback
 
 
+@pytest.fixture
+def mock_update():
+    user = MagicMock(spec=User)
+    user.id = 12345
+    user.full_name = "Petar"
+    msg = MagicMock(spec=Message)
+    msg.text = "Koji je danas dan?"
+    update = MagicMock(spec=Update)
+    update.message = msg
+    update.effective_user = user
+    return update
+
+
+@pytest.fixture
+def mock_context():
+    ctx = MagicMock(spec=ContextTypes.DEFAULT_TYPE)
+    ctx.bot_data = {"_bot_id": "test-bot", "_sessionmaker": None}
+    ctx.user_data = {}
+    return ctx
+
+
+@pytest.fixture
+def mock_cfg():
+    cfg = MagicMock()
+    cfg.bot.owner_id = 999
+    return cfg
+
+
 class TestFallbackHandlerRegistration:
     def test_handler_is_message_handler(self):
         from telegram.ext import MessageHandler
@@ -25,31 +53,6 @@ class TestFallbackHandlerRegistration:
 
 
 class TestHandleFallback:
-    @pytest.fixture
-    def mock_update(self):
-        user = MagicMock(spec=User)
-        user.id = 12345
-        user.full_name = "Petar"
-        msg = MagicMock(spec=Message)
-        msg.text = "Koji je danas dan?"
-        update = MagicMock(spec=Update)
-        update.message = msg
-        update.effective_user = user
-        return update
-
-    @pytest.fixture
-    def mock_context(self):
-        ctx = MagicMock(spec=ContextTypes.DEFAULT_TYPE)
-        ctx.bot_data = {"_bot_id": "test-bot", "_sessionmaker": None}
-        ctx.user_data = {}
-        return ctx
-
-    @pytest.fixture
-    def mock_cfg(self):
-        cfg = MagicMock()
-        cfg.bot.owner_id = 999
-        return cfg
-
     @patch("src.handlers.fallback.load_config")
     @patch("src.handlers.fallback.httpx.AsyncClient")
     async def test_calls_father_with_auth_and_sender(
@@ -291,3 +294,155 @@ class TestOwnerNotSkipped:
         mock_client.return_value.__aenter__.return_value.post.assert_awaited_once()
         sent_json = mock_client.return_value.__aenter__.return_value.post.call_args.kwargs["json"]
         assert sent_json["role"] == "owner"
+
+
+class TestOwnerNotification:
+    @pytest.fixture
+    def notify_context(self, mock_context, mock_cfg):
+        mock_context.bot_data["_owner_id"] = mock_cfg.bot.owner_id
+        mock_context.bot = AsyncMock()
+        return mock_context
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_notifies_owner_when_answer(
+        self, mock_client_cls, mock_load, mock_update, notify_context, mock_cfg
+    ):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={"type": "answer", "text": "Danas je lep dan."})
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+        mock_load.return_value = mock_cfg
+
+        with patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()):
+            await handle_fallback(mock_update, notify_context)
+
+        sent = notify_context.bot.send_message.await_args
+        assert sent.kwargs["chat_id"] == 999
+        assert "Koji je danas dan?" in sent.kwargs["text"]
+        assert notify_context.bot.send_message.await_count == 1
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_skips_notification_for_owner_message(
+        self, mock_client_cls, mock_load, mock_update, notify_context, mock_cfg
+    ):
+        mock_update.effective_user.id = mock_cfg.bot.owner_id
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={"type": "answer", "text": "Pomoc: /setup"})
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+        mock_load.return_value = mock_cfg
+
+        with patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()):
+            await handle_fallback(mock_update, notify_context)
+
+        assert not notify_context.bot.send_message.called
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_notifies_owner_when_escalation_fails(
+        self, mock_client_cls, mock_load, mock_update, notify_context, mock_cfg
+    ):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(
+            return_value={"type": "unknown", "text": "Nemam te informacije", "escalate": True}
+        )
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+        mock_load.return_value = mock_cfg
+
+        with (
+            patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()),
+            patch("src.handlers.questions.escalate_question", new=AsyncMock(return_value=False)),
+        ):
+            await handle_fallback(mock_update, notify_context)
+
+        assert notify_context.bot.send_message.await_count == 1
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_no_notification_when_escalated(
+        self, mock_client_cls, mock_load, mock_update, notify_context, mock_cfg
+    ):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(
+            return_value={"type": "unknown", "text": "Nemam te informacije", "escalate": True}
+        )
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+        mock_load.return_value = mock_cfg
+
+        with (
+            patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()),
+            patch("src.handlers.questions.escalate_question", new=AsyncMock(return_value=True)),
+        ):
+            await handle_fallback(mock_update, notify_context)
+
+        assert not notify_context.bot.send_message.called
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_notifies_owner_on_connection_error(
+        self, mock_client_cls, mock_load, mock_update, notify_context, mock_cfg
+    ):
+        import httpx
+
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(side_effect=httpx.ConnectError("refused"))
+        mock_client_cls.return_value = mock_client
+        mock_load.return_value = mock_cfg
+
+        with patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()):
+            await handle_fallback(mock_update, notify_context)
+
+        assert notify_context.bot.send_message.await_count == 1
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_owner_notice_throttled_per_client_day(
+        self, mock_client_cls, mock_load, mock_update, mock_cfg
+    ):
+        from src.handlers.fallback import MAX_OWNER_NOTICES_PER_CLIENT_DAY
+
+        session = AsyncMock()
+        session.scalar = AsyncMock(return_value=MAX_OWNER_NOTICES_PER_CLIENT_DAY)
+        cm = AsyncMock()
+        cm.__aenter__.return_value = session
+        sm = MagicMock()
+        sm.return_value = cm
+
+        ctx = MagicMock(spec=ContextTypes.DEFAULT_TYPE)
+        ctx.bot_data = {
+            "_bot_id": "test-bot",
+            "_sessionmaker": sm,
+            "_owner_id": mock_cfg.bot.owner_id,
+        }
+        ctx.bot = AsyncMock()
+        mock_load.return_value = mock_cfg
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={"type": "answer", "text": "OK"})
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+
+        with patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()):
+            await handle_fallback(mock_update, ctx)
+
+        assert not ctx.bot.send_message.called
+        assert not session.commit.called

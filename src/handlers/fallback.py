@@ -42,6 +42,84 @@ async def _resolve_role(user_id: int, owner_id: int, sm) -> str:
     return "client"
 
 
+MAX_OWNER_NOTICES_PER_CLIENT_DAY = 5
+
+
+def _owner_notice(
+    client_name: str | None, client_id: int | None, text: str, bot_answer: str = ""
+) -> str:
+    name = client_name or f"klijent #{client_id or '?'}"
+    lines = ["👤 Nova poruka klijenta:", f"Od: {name} (#{client_id})", f"💬 {text}"]
+    if bot_answer:
+        lines.append(f"🤖 Odgovor: {bot_answer}")
+    return "\n".join(lines)
+
+
+async def _notify_owner(context, user, text: str, bot_answer: str = "") -> bool:
+    owner_id = context.bot_data.get("_owner_id")
+    if owner_id is None or user.id == owner_id:
+        return False
+    bot = getattr(context, "bot", None)
+    if bot is None:
+        return False
+    sm = context.bot_data.get("_sessionmaker")
+    if sm is not None:
+        try:
+            from datetime import datetime, timezone
+
+            from sqlalchemy import func, select
+
+            from src.models.child import UnmetDemand
+
+            start_of_day = datetime.now(timezone.utc).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            async with sm() as session:
+                notified = (
+                    await session.scalar(
+                        select(func.count(UnmetDemand.id)).where(
+                            UnmetDemand.client_telegram_id == user.id,
+                            UnmetDemand.is_notified.is_(True),
+                            UnmetDemand.created_at >= start_of_day,
+                        )
+                    )
+                    or 0
+                )
+                if notified >= MAX_OWNER_NOTICES_PER_CLIENT_DAY:
+                    logger.info("Owner notice throttled for client %s", user.id)
+                    return False
+                result = await session.execute(
+                    select(UnmetDemand)
+                    .where(
+                        UnmetDemand.client_telegram_id == user.id,
+                        UnmetDemand.client_message == text,
+                    )
+                    .order_by(UnmetDemand.id.desc())
+                    .limit(1)
+                )
+                demand = result.scalars().first()
+                notice = _owner_notice(user.full_name or "", user.id, text, bot_answer)
+                try:
+                    await bot.send_message(chat_id=owner_id, text=notice)
+                except Exception:
+                    logger.exception("Failed to notify owner about fallback message")
+                    return False
+                if demand is not None:
+                    demand.is_notified = True
+                await session.commit()
+                return True
+        except Exception:
+            logger.exception("Failed to notify owner about fallback message")
+            return False
+    notice = _owner_notice(user.full_name or "", user.id, text, bot_answer)
+    try:
+        await bot.send_message(chat_id=owner_id, text=notice)
+        return True
+    except Exception:
+        logger.exception("Failed to notify owner about fallback message")
+        return False
+
+
 async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text
     if not text:
@@ -84,15 +162,18 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             if resp.status_code != 200:
                 logger.warning("Father returned status %d for %s", resp.status_code, bot_id)
                 await update.message.reply_text(_UNAVAILABLE_TEXT)
+                await _notify_owner(context, user, text.strip())
                 return
             result = resp.json()
     except httpx.ConnectError:
         logger.warning("Father fallback unreachable (bot_id=%s)", bot_id)
         await update.message.reply_text(_UNAVAILABLE_TEXT)
+        await _notify_owner(context, user, text.strip())
         return
     except Exception:
         logger.exception("Father fallback error (bot_id=%s)", bot_id)
         await update.message.reply_text(_UNAVAILABLE_TEXT)
+        await _notify_owner(context, user, text.strip())
         return
 
     response_text = result.get("text", "")
@@ -106,14 +187,14 @@ async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         except Exception:
             logger.exception("Failed to escalate question (bot_id=%s)", bot_id)
             escalated = False
-        if escalated:
-            await update.message.reply_text(
-                "Prosleđujem vaše pitanje vlasniku, javićemo se. 🙌"
-            )
-            return
+        if not escalated:
+            await _notify_owner(context, user, text.strip())
+        await update.message.reply_text("Prosleđujem vaše pitanje vlasniku, javićemo se. 🙌")
+        return
 
     if response_text:
         await update.message.reply_text(response_text)
+    await _notify_owner(context, user, text.strip(), response_text)
 
 
 fallback_handler = MessageHandler(
