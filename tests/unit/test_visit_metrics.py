@@ -57,6 +57,21 @@ class TestAggregateVisitMetrics:
         metrics = aggregate_visit_metrics(rows)
         assert metrics["per_bot"] == []
 
+    def test_skips_client_visit_without_telegram_id(self):
+        rows = [("frizer-1", "client_visit", {"client_name": "x"})]
+        metrics = aggregate_visit_metrics(rows)
+        assert metrics["per_bot"] == [
+            {
+                "bot_id": "frizer-1",
+                "visited_clients": 0,
+                "booked_clients": 0,
+                "visited_not_booked": 0,
+            }
+        ]
+        totals = metrics["totals"]
+        assert totals["visited_clients"] == 0
+        assert totals["visited_not_booked"] == 0
+
 
 class TestComputeVisitMetrics:
     async def test_queries_events_and_aggregates(self):

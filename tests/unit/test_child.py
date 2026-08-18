@@ -144,6 +144,24 @@ class TestGetScope:
         assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
     @patch("src.bot.child.load_config")
+    async def test_start_client_no_user_skips_visit_event(self, mock_load, start_context):
+        update, context = start_context
+        update.effective_user = None
+        mock_cfg = MagicMock()
+        mock_cfg.bot.owner_id = 123
+        mock_load.return_value = mock_cfg
+        from src.bot.child.handlers import start as start_fn
+
+        with (
+            patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
+            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+        ):
+            await start_fn(update, context)
+        mock_ev.assert_not_awaited()
+        args, kwargs = update.message.reply_text.call_args
+        assert "Izaberite opciju" in args[0]
+
+    @patch("src.bot.child.load_config")
     async def test_start_client_sends_visit_event(self, mock_load, start_context):
         update, context = start_context
         update.effective_user.id = 456

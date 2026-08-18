@@ -168,7 +168,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=build_role_keyboard(lang, "employee"),
         )
     else:
-        await _send_client_visit_event(update, context)
+        try:
+            await _send_client_visit_event(update, context)
+        except Exception:
+            logger.exception("client_visit event failed")
         text = "Dobrodošli! Izaberite opciju:"
         if role == "client":
             from src.handlers.guidance import _append_promotions_text

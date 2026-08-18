@@ -240,7 +240,7 @@ instaliran jedino u `.venv/bin/ruff`.
 
 ### 9. Client_visit metrika (spec Faza D §9.4)
 **Opis:** `client_visit` metrika iz spec-a — broj poseta klijenata po botu, agregacija + izveštaj.
-**Status:** [x] Završeno (2026-08-18, Faza D Plan A): child `client_visit` event pri /start (dedup po danu) + father agregacija `visited_not_booked` + `GET /api/visit-metrics`.
+**Status:** [x] Delimično (Plan A) — 2026-08-18 — child `client_visit` event pri /start (dedup po danu) + father agregacija `visited_not_booked` + `GET /api/visit-metrics`. (Plan B: D-7, Plan C: D-8 još nisu.)
 
 
 ---
