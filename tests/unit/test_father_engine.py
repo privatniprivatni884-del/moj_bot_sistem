@@ -263,7 +263,7 @@ class TestInitDb:
     async def test_init_db_dedupes_and_adds_constraint_when_missing(self):
         from src.bot.father import _init_db
 
-        conn = self._make_conn([1] * 4 + [None])
+        conn = self._make_conn([1] * 10 + [None])
         app, ctx, drop_mock = self._make_app(conn)
 
         with ctx[0], ctx[1]:
