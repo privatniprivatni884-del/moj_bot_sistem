@@ -31,6 +31,20 @@ Analiza je takođe otkrila ozbiljnije stanje od opisanog u backlog-u:
 - **Alembic placement bug**: `SET search_path TO father` u `alembic/env.py`
   znači da bi ne-kvalifikovane unqualified child tabele u novim migracijama
   završile u `father` šemi.
+- **`.venv-py314-backup/` (160MB) u radnom stablu** — legacy venv copy; NE
+  uključuje se u git zbog internog `.gitignore` (`*`), ali je 160MB mrtvog
+  prostora na disku i lako ga zapaziti kao "još jedan venv". Treba ga ukloniti
+  iz radnog stabla (nije potreban — aktivni je `.venv/`).
+- **`monitors/` je legacy dead code**: skripte (`monitor_code.sh`,
+  `monitor_father.sh`, `monitor_db.py`, `summary.py`) su git-tracked ali ih
+  NIŠTA ne poziva (bez crontab/timer/reference) — zamengta ih ali treba ih
+  ukloniti ili označiti deprecated (44MB `.log` izlaza je već ignorisano).
+- **`tests/e2e/test_frizer_smoke.py` hardkodira `BOT_ID = "frizer-e276ed25"`**
+  — krši princip "bez hardkodovanja bota"; e2e treba da čita `BOT_ID` iz env
+  (default po potrebi) da bi CI mogao da testira bilo koji bot/template.
+- **Backup pokriva samo PostgreSQL** — `.env` (BOT_MASTER_KEY, DB_PASSWORD) i
+  `config/*.toml` (tokeni) se NE backup-uju; restore na novu mašinu bez njih
+  ne može da dešifruje tokene.
 
 ## Cilj
 
@@ -107,6 +121,9 @@ je migracija po botu neizvodljiva).
 6. **Fix `scripts/check_system.sh`:** servisi se enumerišu iz
    `systemctl --user list-units` za `child-bot@*` + `father-bot` +
    `godfather-bot`; health provera čita poruku iz `/health` (sadrži DB status).
+7. **Repo hygiene:** ukloniti `.venv-py314-backup/` iz radnog stabla (160MB,
+   legacy, aktivni je `.venv/`); ukloniti legacy `monitors/` skripte (ili
+   označiti deprecated i ukloniti u sledećoj fazi) jer ih ništa ne poziva.
 
 ### E2 — CI (P1-3) GitHub Actions
 
@@ -116,6 +133,10 @@ je migracija po botu neizvodljiva).
   `bash scripts/check_house_rules.sh merge` → `python scripts/verify_commands.py`.
   PostgreSQL service container (16-alpine) za e2e/fresh-install.
 - Lokalni `scripts/ci.sh` koji poziva iste komande (single source of truth).
+- **Generalizovati e2e:** `tests/e2e/test_frizer_smoke.py` čita `BOT_ID` iz env
+  (umesto hardkodovanog `frizer-e276ed25`); CI postavlja `BOT_ID` sa test
+  template-a. Na taj način e2e radi za bilo koji template i ne zavisi od
+  postojećeg razvojnog bota.
 
 ### E3 — Monitoring / alerting (P2-4, stavka 11)
 
@@ -154,7 +175,9 @@ je migracija po botu neizvodljiva).
 - **`scripts/deploy.sh`:** podrška za child (`<bot-id>`),
   father, godfather (argument ili interaktivno), restart servisa.
 - **Backup:** uz postojeći PG (`scripts/backup.sh`) dodati i config/token backup
-  (`config/*.toml` gzip + rotacija 14) — jer tokeni su u config, ne samo DB.
+  (`config/*.toml` + `.env` gzip + rotacija 14) — jer tokeni su u config, a
+  `BOT_MASTER_KEY`/`DB_PASSWORD` u `.env`; bez njih restore na novu mašinu ne
+  može da dešifruje tokene. Dokumentovati restore proceduru koja uključuje oba.
 
 ### E6 — Pre-commit hook / ruff (stavka 15)
 
@@ -180,3 +203,5 @@ Svaki korak: zaseban plan sa TDD, ruff, coverage, house-rules, commit.
 - Da li health-alert da se pokreće kao systemd timer ili unutar father loop-a?
 - Da li je `config` šema ikad korišćena od strane stvarnog bota (potvrđeno da
   je legacy, ali provera da `config/config.toml` nije u upotrebi pre drop-a).
+- `monitors/` legacy skripte: ukloniti odmah ili deprecate pa ukloniti u sledećoj
+  fazi?
