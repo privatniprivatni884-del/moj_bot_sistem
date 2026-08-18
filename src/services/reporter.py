@@ -219,7 +219,7 @@ async def generate_daily_report(
         lines.extend(
             [
                 "",
-                "⚠️  Nepročitano:",
+                "📥 Neprepoznate poruke:",
             ]
         )
         if unmet:

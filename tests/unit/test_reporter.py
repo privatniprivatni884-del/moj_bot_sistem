@@ -134,3 +134,12 @@ async def test_daily_report_loop_sends_to_father_when_owner_message_fails():
 
     report_mock.assert_awaited_once()
     bot_mock.send_message.assert_awaited()
+
+
+async def test_report_warnings_use_new_label():
+    sm = await _make_sm([0, 0, 0, 0, 0.0, 0, 1, 0])
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert isinstance(result, ReportData)
+    assert "📥 Neprepoznate poruke:" in result.text
+    assert "Nepročitano" not in result.text
