@@ -216,6 +216,16 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - [ ] Razmotriti da li `ClientCrew` treba LLM uopšte — "prikupljanje i čuvanje poruka" ne zahteva LLM; LLM služi za razumevanje/odgovaranje
 - [ ] Testovi za novo stanje
 
+### 15. Pre-commit hook blokira commit kad `ruff` nije na PATH
+**Zabeleženo:** 2026-08-18
+**Problem:** `.pre-commit-config.yaml` → `scripts/check_house_rules.sh` koristi
+`command -v ruff` (check_house_rules.sh:79); ako `ruff` nije globalno na PATH, hook
+„kucni-red" pada sa `FAIL Ruff čist (ruff nije instaliran)` i blokira merge. Ruff je
+instaliran jedino u `.venv/bin/ruff`.
+**Potrebno:**
+- [ ] Uspostaviti pouzdan način da hook nađe ruff (npr. koristiti `python -m ruff`
+      kad binarni fajl nije na PATH, ili pozivati kroz venv)
+- [ ] Verifikovati da `git commit` prolazi bez ručnog `PATH="$PWD/.venv/bin:$PATH"`
 
 ---
 
