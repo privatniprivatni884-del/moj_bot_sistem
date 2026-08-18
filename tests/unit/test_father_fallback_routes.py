@@ -743,3 +743,4 @@ class TestFallbackEscalateOnError:
         body = json.loads(resp.body)
         assert body["type"] == "unknown"
         assert body["escalate"] is True
+        assert "context" not in body

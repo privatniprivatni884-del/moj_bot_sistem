@@ -110,7 +110,6 @@ async def _notify_owner(context, user, text: str, bot_answer: str = "") -> bool:
                 return True
         except Exception:
             logger.exception("Failed to notify owner about fallback message")
-            return False
     notice = _owner_notice(user.full_name or "", user.id, text, bot_answer)
     try:
         await bot.send_message(chat_id=owner_id, text=notice)

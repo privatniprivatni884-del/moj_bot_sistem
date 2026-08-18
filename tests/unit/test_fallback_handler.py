@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 from telegram import Message, Update, User
@@ -446,3 +446,39 @@ class TestOwnerNotification:
 
         assert not ctx.bot.send_message.called
         assert not session.commit.called
+
+    @patch("src.handlers.fallback.load_config")
+    @patch("src.handlers.fallback.httpx.AsyncClient")
+    async def test_owner_notice_marks_demand_and_commits(
+        self, mock_client_cls, mock_load, mock_update, notify_context, mock_cfg
+    ):
+        session = AsyncMock()
+        session.scalar = AsyncMock(return_value=0)
+        demand = MagicMock()
+        demand.is_notified = False
+        result = MagicMock()
+        result.scalars.return_value.first.return_value = demand
+        session.execute = AsyncMock(return_value=result)
+        cm = AsyncMock()
+        cm.__aenter__.return_value = session
+        sm = MagicMock()
+        sm.return_value = cm
+        notify_context.bot_data["_sessionmaker"] = sm
+
+        mock_load.return_value = mock_cfg
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json = MagicMock(return_value={"type": "answer", "text": "OK"})
+        mock_client = AsyncMock()
+        mock_client.__aenter__.return_value = mock_client
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_client_cls.return_value = mock_client
+
+        with patch("src.handlers.unmet_demand.log_unmet_demand", new=AsyncMock()):
+            await handle_fallback(mock_update, notify_context)
+
+        notify_context.bot.send_message.assert_awaited_once_with(
+            chat_id=mock_cfg.bot.owner_id, text=ANY
+        )
+        assert demand.is_notified is True
+        session.commit.assert_awaited_once()
