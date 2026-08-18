@@ -234,14 +234,15 @@ instaliran jedino u `.venv/bin/ruff`.
 
 ### 7. Client metrics u mesečni izveštaj
 **Opis:** Integrisati per-bot metriku iz `GET /api/client-metrics` (`clients_with_bookings`, `clients_with_cancellations`, `cancellation_rate`) u `MonthlyReport`/_format_report — vlasnik dobija i broj klijenata sa zakazanim i otkazanim uslugama u Telegram izveštaju.
-**Status:** [x] Delimično (Plan B) — 2026-08-18: MonthlyReport kolone (questions, clients_with_bookings/cancellations, cancellation_rate, visited_not_booked) + agregacija u mesečni izveštaj. (Plan C: D-8 još nije.)
+**Status:** [x] Završeno (2026-08-18, Plan B + Plan C): MonthlyReport kolone (questions, clients_with_bookings/cancellations, cancellation_rate, visited_not_booked) + agregacija u mesečni izveštaj + mesečni presek poruka uz izveštaj.
 
 ### 8. Dnevni pregled pitanja (deo spec-a Faza D §9.4)
 **Opis:** Dnevni pregled eskaliranih pitanja klijenata (`client_question`/`question_answered` event-i iz Faze C) agregiran po botu, u uniformnom parsabilnom formatu kao `/api/client-metrics`.
+**Status:** [x] Završeno (2026-08-18, Faza D Plan C): dnevni pregled pitanja uz dnevni izveštaj + mesečni presek poruka uz mesečni izveštaj. Quiet hours provera — kapija nije dodata na pregled (izveštaj već u 22h); eskalacije i dalje kapijane u questions_loop.
 
 ### 9. Client_visit metrika (spec Faza D §9.4)
 **Opis:** `client_visit` metrika iz spec-a — broj poseta klijenata po botu, agregacija + izveštaj.
-**Status:** [x] Delimično (Plan A) — 2026-08-18 — child `client_visit` event pri /start (dedup po danu) + father agregacija `visited_not_booked` + `GET /api/visit-metrics`. (Plan B: D-7, Plan C: D-8 još nisu.)
+**Status:** [x] Završeno (2026-08-18, Plan A + Plan C): child `client_visit` event pri /start (dedup po danu) + father agregacija `visited_not_booked` + `GET /api/visit-metrics` + metrika u mesečnom izveštaju.
 
 
 ---
@@ -293,14 +294,14 @@ instaliran jedino u `.venv/bin/ruff`.
 **P3 — feature (takođe u backlog-u):**
 7. **Faza E — konsolidacija** (spec §9.5): uklanjanje starog stacka/mrtvog koda (npr. ClientCrew),
    auth verifikacija na svim rutama uklj. godfather.
-8. **Nedovršena Faza D**: dnevni pregled pitanja, client metrics u mesečni izveštaj,
-   `client_visit` metrika (stavke 7–9 gore).
+8. **Faza D završena**: dnevni pregled pitanja, client metrics u mesečni izveštaj,
+   `client_visit` metrika (stavke 7–9 gore) — sve Završeno (Plan A/B/C, 2026-08-18).
 
 ### Preporučen redosled
 1. P1-1 migracije (jedini tihi rizik — ne primećuje se dok se ne deploy-a na novu mašinu)
 2. P1-2 systemd za sva tri nivoa
 3. P1-3 CI
-pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E + ostatak Faze D).
+pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E; Faza D je završena).
 
 
 ---
