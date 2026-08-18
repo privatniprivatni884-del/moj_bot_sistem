@@ -303,3 +303,70 @@ class TestAlembicMigration:
 
         assert dup_blocked, "second pending row with same gap_key must be rejected"
 
+    def test_align_migration_adds_child_bot_question_columns(self, tmp_db):
+        _create_child_tables(tmp_db)
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "a4b5c6d7e8f0")
+        upgrade(cfg, "c7d8e9f0a1b2")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+        cur = conn.execute("PRAGMA table_info(child_bot_questions)")
+        cols = {row[1] for row in cur.fetchall()}
+        conn.close()
+
+        expected = {
+            "client_telegram_id",
+            "client_name",
+            "normalized_text",
+            "context_text",
+            "member_json",
+            "reply_mode",
+            "reply_expires_at",
+            "answered_to_client_at",
+            "reminded_at",
+        }
+        assert expected.issubset(cols), f"Fale kolone: {expected - cols}"
+
+    def test_align_migration_adds_father_columns(self, tmp_db):
+        _create_child_tables(tmp_db)
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "a4b5c6d7e8f0")
+        upgrade(cfg, "c7d8e9f0a1b2")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+
+        def _cols(table):
+            return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+        assert {"last_event_at", "last_analyzed_at"}.issubset(_cols("bot_registry"))
+        assert {"event_key", "processed"}.issubset(_cols("bot_events"))
+        assert {
+            "questions_total",
+            "questions_answered",
+            "clients_with_bookings",
+            "clients_with_cancellations",
+            "cancellation_rate",
+            "visited_not_booked",
+        }.issubset(_cols("monthly_reports"))
+        conn.close()
+
+    def test_align_migration_creates_godfather_tables(self, tmp_db):
+        _create_child_tables(tmp_db)
+        cfg = _alembic_cfg(tmp_db)
+        upgrade(cfg, "a4b5c6d7e8f0")
+        upgrade(cfg, "c7d8e9f0a1b2")
+
+        import sqlite3
+
+        conn = sqlite3.connect(tmp_db)
+        tables = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        conn.close()
+
+        for t in ("father_registry", "system_reports", "feature_request_logs"):
+            assert t in tables, f"Fali godfather tabela {t}"
+
