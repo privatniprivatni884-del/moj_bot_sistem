@@ -333,6 +333,63 @@ async def test_monthly_report_loop_continues_on_exception():
             pass
 
 
+@pytest.mark.asyncio
+async def test_generate_and_send_presek_failure_logs_warning():
+    db = DatabaseConfig(
+        host="localhost",
+        port=5432,
+        user="bot",
+        password="test",
+        database="test_db",
+    )
+    bot = MagicMock(spec=BotRegistry)
+    bot.bot_id = "test-bot"
+    bot.owner_telegram_id = 12345
+
+    first = MagicMock()
+    first.scalar_one_or_none.return_value = None
+    second = MagicMock()
+    second.one.return_value = (10, 5000.0, 3)
+
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    session.execute = AsyncMock(side_effect=[first, second])
+
+    sm = MagicMock(return_value=session)
+
+    with (
+        patch("src.services.monthly_report.get_sessionmaker", return_value=sm),
+        patch(
+            "src.services.monthly_report.send_telegram",
+            side_effect=[True, False],
+        ) as mock_send,
+        patch(
+            "src.services.monthly_report.compute_monthly_metrics",
+            new=AsyncMock(return_value={
+                "questions_total": 2,
+                "questions_answered": 1,
+                "clients_with_bookings": 3,
+                "clients_with_cancellations": 1,
+                "cancellation_rate": 1 / 3,
+                "visited_not_booked": 4,
+            }),
+        ),
+        patch(
+            "src.services.monthly_report._format_monthly_presek",
+            new=AsyncMock(return_value="presek text"),
+        ),
+        patch("src.services.monthly_report.logger") as log_mock,
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "aa" * 32}),
+    ):
+        bot.token_encrypted = encrypt_token("real-token-123")
+        result = await generate_and_send_monthly(db, bot, 2026, 7)
+
+    assert result == "2026-07"
+    assert mock_send.await_count == 2
+    assert log_mock.warning.called
+    assert any("presek" in str(args) for args in log_mock.warning.call_args_list)
+
+
 async def test_format_monthly_presek_groups_and_counts():
     rows = [
         ("kada imate slobodan termin", 3, 2),

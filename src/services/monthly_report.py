@@ -153,11 +153,15 @@ async def generate_and_send_monthly(
             sm = get_sessionmaker(db_cfg)
             presek = await _format_monthly_presek(sm, bot.bot_id, year, month)
             if presek:
-                await send_telegram(
+                presek_ok = await send_telegram(
                     decrypt_token(bot.token_encrypted),
                     bot.owner_telegram_id,
                     presek,
                 )
+                if not presek_ok:
+                    logger.warning(
+                        "Failed to send monthly questions presek to %s", bot.bot_id
+                    )
         except Exception:
             logger.exception("Monthly questions presek failed")
         return report.month
