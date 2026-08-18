@@ -7,9 +7,10 @@
 
 ## Klijenti — ID nije vidljiv kroz meni (UX rupa) — 2026-08-17
 
-**Checklista:** `[ ] Klijenti — ID vidljiv kroz meni`
+**Checklista:** `[x] Klijenti — ID vidljiv kroz meni`
 **Zabeleženo:** 2026-08-17
 **Prioritet:** PRVI (vlasnik tražio da se reši odmah)
+**Status:** Završeno (grane `feat/klijenti-id-meni` merge `d13b1dc`; disambiguation + wizard 2026-08-18, `03af45c`).
 
 **Opis:** Vlasnik kroz meni ne može da sazna Telegram ID klijenta:
 - `cmd_my_clients` (`/moji_klijenti`, `src/handlers/client_commands.py:85`) prikazuje samo
@@ -22,9 +23,9 @@
 - `/blokiraj` takođe traži `telegram_id`, a korisnik nema odakle da ga vidi.
 
 **Potebran fix (obim):**
-- [ ] `/moji_klijenti` prikazati i Telegram ID (kao što pretraga već radi)
-- [ ] `/klijent` podrška za ime (bez argumenata → interaktivno) ili uskladiti help
-- [ ] Testovi za novo stanje; ruff čist; ceo suite zelen
+- [x] `/moji_klijenti` prikazati i Telegram ID (kao što pretraga već radi)
+- [x] `/klijent` podrška za ime (bez argumenata → interaktivno) ili uskladiti help
+- [x] Testovi za novo stanje; ruff čist; ceo suite zelen
 
 ---
 
