@@ -14,6 +14,7 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     forwarder,  # noqa: F401
     health,  # noqa: F401
     publisher,  # noqa: F401
+    visit_metrics,  # noqa: F401
 )
 
 __all__ = ["routes"]
