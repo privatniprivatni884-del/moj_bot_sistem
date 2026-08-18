@@ -97,7 +97,7 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 ### 2. Admin panel / Godfather dashboard (spojeno)
 **Checklista:** `[ ] Admin panel (ti vidiš sve botove i analitiku)`
 **Opis:** Pregled svih botova u sistemu sa analitikom. Ovo se preklapa sa Godfather engine dashboard-om — predlog je da se odmah implementira kao deo Godfather-a, a ne kao zaseban F5 feature.
-**Status:** Deo Godfather engine-a (vidi dole — dashboard endpointi postoje, UI fali).
+**Status:** Deo Godfather engine-a — vidi stavku 4 ispod (dashboard + web UI rade).
 
 ---
 
@@ -123,38 +123,52 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - Zatvoren krug: Father forwarder → Godfather API → DB → Dashboard/Analytics
 
 ### 4. Godfather engine — dashboard
-**Checklista:** `[ ] Godfather engine (globalni dashboard)`
-**Stvarni status:** ~45% urađeno (data forward radi, dashboard endpointi postoje).
-**Već postoji:**
-- `src/godfather/auth.py` — HMAC auth
-- `src/godfather/services.py` — template listing, system report handling
+**Checklista:** `[x] Godfather engine (globalni dashboard)` — ~85% urađeno (verifikovano 2026-08-18).
+**Već postoji (prošireno od prvobitnog 45%):**
+- `src/godfather/auth.py` — HMAC auth (login + session)
+- `src/godfather/services.py` — template listing, system report handling, `propagate_template`
 - `src/godfather/routes/bots.py` — list fathers, details, takeover, system-report endpoints
-- `src/godfather/routes/auth.py` — dashboard, cross-analytics, system-report-summary endpoints
-- `src/godfather/routes/settings.py` — feature-request, template, feature-management endpoints
-- `src/godfather/routes/health.py`
-- HTTP server sa svim rutama
-**Nedostaje:**
-- Dashboard UI/prikaz (da li kroz Telegram bot ili web?)
-- Agregacija analitike sa svih Father-a (endpointi postoje, testirani)
-- Pregled child botova kroz Father-e
+- `src/godfather/routes/auth.py` — dashboard, cross-analytics (`/api/cross-analytics`), system-report-summary
+- `src/godfather/routes/settings.py` — feature-request, template, feature-management
+- `src/godfather/routes/health.py` + `src/godfather/routes/ai.py`
+- `src/godfather/routes/web_ui.py` + `src/godfather/templates/` — **web UI radi**: login, dashboard, fathers, father_detail, templates, features, create_bot, publish_profile, profile_view
+- `src/godfather/telegram/` — **Godfather Telegram bot radi**: komande kreiranje bota, publikovanje profila, pregled, toggle_father, propagate; proposal callbacks (approve/edit/reject), feature alerts (`notify_feature_request`)
+- `src/services/bot_publisher.py` — `create_bot`, `generate_bot_id`, `publish_profile`, `get_profile`
+- `src/godfather/services.py` — `propagate_template`
+**Nedostaje (procena ~15%):**
+- Pregled child botova kroz Father-e (detalji na father_detail postoje, produbiti)
+- Agregacija analitike sa svih Father-a u jedan globalni pogled (?)
+- Testovi za web UI flow (pokriveni delom kroz unit, nema UI testa)
 
 ### 5. Template management — master template-ovi i propagacija
-**Checklista:** `[ ] Template management — master template-ovi i propagacija`
+**Checklista:** `[x] Template management — master template-ovi i propagacija` (~60%)
 **Opis:** Godfather čuva master template-e po delatnostima (frizer.toml, zubar.toml...), ažurira ih i propagira izmene na sve Father-e → Child botove.
-**Zavisnost:** Zahteva #4 (engine) da postoji.
+**Status (verifikovano 2026-08-18):**
+- `src/godfather/services.py` — `list_templates`, `load_template`, `propagate_template` (rade)
+- web UI: stranica `templates.html` + POST propagacija
+- **Fali:** automatska propagacija na sve Father-e (trenutno ručno kroz web UI/comandu), master template repo po delatnostima nije struktuiran u config-u.
 
 ### 6. Feature propagation — Godfather → Father → Child
-**Checklista:** `[ ] Feature propagation — Godfather → Father → Child`
+**Checklista:** `[x] Feature propagation — Godfather → Father → Child` (~60%)
 **Opis:** Godfather prima FeatureRequest-e agregirane od Father-a, predlaže tebi da dodaš feature, i ako odobriš — propagira kroz hijerarhiju.
-**Postoji osnova:** FeatureRequest sistem u child/father već radi.
+**Status (verifikovano 2026-08-18):**
+- Father → Godfather FeatureRequest API + DB fallback radi (data forward, stavka 3).
+- Godfather Telegram: `notify_feature_request` šalje predlog vlasniku; proposal callbacks (approve/edit/reject) u `src/godfather/telegram/proposal_callbacks.py`.
+- Godfather AI (analyst) detektuje content gap (`src/godfather/routes/ai.py` + `src/godfather/analyst`).
+- **Fali:** kraj propagacije odobrenog feature-a na Father → Child (trenutno samo predlog + odluka vlasnika).
 
 ### 7. Cross-Father analitika i predlozi
-**Checklista:** `[ ] Cross-Father analitika i predlozi`
+**Checklista:** `[ ] Cross-Father analitika i predlozi` (~40%)
 **Opis:** "60% child botova u kategoriji 'frizer' ima zahtev za masažom", "Isti klijent blokiran na 2 child bota", template optimizacija.
+**Status (verifikovano 2026-08-18):**
+- `/api/cross-analytics` endpoint postoji (father agregacija preko godfather_client).
+- Godfather AI analyst radi content-gap detekciju.
+- **Fali:** agregacija preko svih father-a po kategoriji, displej na dashboard-u, konkretni predlozi (LLM ili heuristika).
 
 ### 8. Father Bot orkestracija
 **Checklista:** `[ ] Father Bot orkestracija (kreiranje, takeover)`
 **Opis:** Godfather kreira novog Father-a kad jedan dostigne limit, prati stanje, preuzima ako padne.
+**Status:** Otvoreno. `src/godfather/routes/bots.py` ima takeover endpoint, ali automatska orkestracija (kreiranje pri limitu, praćenje stanja) nije implementirana.
 
 ---
 
@@ -171,24 +185,39 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 
 ### 9. Deployment skripte za Father i Godfather
 **Opis:** `create_bot.sh` postoji samo za child bot. Nedostaju skripte za deployment Father bota i Godfather bota.
+**Status (verifikovano 2026-08-18):**
+- Child: `scripts/deploy.sh <bot-id>` + systemd `child-bot@` template + `create_bot.sh`/`create_bot.py`.
+- Father/Godfather: systemd user servisi (`father-bot.service`, `godfather-bot.service`) rade u runtime-u, ali NISU u repou (u `~/.config/systemd/user/`) — nedostaje repo template + setup korak (`scripts/create_bot.py` nema father/godfather opciju).
+- **Fali:** repo `scripts/systemd/father-bot.service` + `godfather-bot.service`, dorada `setup-system.sh`, koraci u ops dokumentaciji.
 
 ### 10. e2e i integration testovi
-**Opis:** `tests/e2e/` i `tests/integration/` postoje ali su prazni (samo `__init__.py`).
-**Potrebno:**
-- Integration testovi za booking flow (child → db → .ics → Telegram)
-- Integration testovi za Father → child komunikaciju
-- e2e testovi za kompletne flows
+**Opis:** `tests/e2e/` i `tests/integration/` — ranije prazni (samo `__init__.py`).
+**Status (verifikovano 2026-08-18):** više nisu prazni:
+- `tests/e2e/test_frizer_smoke.py` — smoke tok (health, start, usluge, booking, export, zaposleni, import...), zahteva pravu bazu, auto-skip ako nedostaje.
+- `tests/integration/test_publisher_e2e.py` — publiciranje profila (bot_publisher), SQLite in-memory.
+- Izvršavanje: `pytest tests/e2e/ tests/integration/` → prošlo.
+**Potrebno (nastavak):**
+- Integration za kompletan booking flow (child → db → .ics → Telegram)
+- Integration za child → father → godfather komunikaciju
+- e2e za kompletne meni tokove sa pravim Telegram mokom
 
 ### 11. Monitoring
 **Opis:** Plan.md poglavlje 8 definiše monitoring (systemd, health check, log rotation), ali nije eksplicitna stavka ni u jednoj fazi.
+**Status (verifikovano 2026-08-18):**
+- ✅ systemd unit-i za sva 3 nivoa rade (vidi P1-2).
+- ✅ Health check endpointi postoje: `src/father/routes/health.py`, `src/godfather/routes/health.py`.
+- ✅ `scripts/check_system.sh` — ručna provera (gate).
+- ❌ Dnevni health check izveštaj — nema (monitoring dashboard/live servis ne rade).
+- ❌ Log rotacija (7 dana) — nije konfigurisana (logging ide na stderr preko systemd journal-a; `/tmp/bot_*.log` iz starih inkarnacija ne rotiraju).
+- ❌ Alerting (obaveštenje kad father/godfather padnu) — nema automatskog.
 **Potrebno:**
-- systemd jedinice za sva 3 nivoa (child, father, godfather)
-- Health check endpointi
-- Dnevni health check izveštaj
-- Log rotacija (7 dana)
+- Dnevni health check izveštaj + alerting
+- Log rotacija (logrotate ili systemd journal opcije)
+- Dashboard za live status
 
 ### 12. Godfather Telegram bot — token konfiguracija
-**Opis:** Godfather Telegram bot (vlasničke komande /dashboard, /fathers, /features, /toggle_father, /propagiraj) se ne pokreće jer je `[godfather].token_encrypted` prazan u `config/config.toml`. Web API na 8002 radi; Telegram polling ne startuje (`src/bot/godfather.py:79`).
+**Opis:** Godfather Telegram bot (vlasničke komande /dashboard, /fathers, /features, /toggle_father, /propagiraj) postoji (`src/godfather/telegram/`), ali se ne pokreće dok je `[godfather].token_encrypted` prazan u `config/config.toml`. Web API na 8002 radi; Telegram polling ne startuje.
+**Status (verifikovano 2026-08-18):** `token_encrypted` je i dalje prazan (`config/config.toml:4`). Telegram bot handler-i su kodirani (create_bot, publish_profile, toggle_father, propagate, proposal callbacks) ali ne rade u praksi dok se token ne unese.
 **Potrebno:**
 - [ ] Uneti token godfather bota (od @BotFather, čist token) u `[godfather].token_encrypted` — `src/bot/godfather.py:45` koristi token direktno, bez `decrypt_token`
 - [ ] Restartovati godfather i verifikovati `Application started` + vlasničke komande
@@ -207,12 +236,14 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 ### 14. Konsolidacija obrade klijent poruka: ClientCrew / fallback / Supervisor
 **Zabeleženo:** 2026-08-05
 **Problem:** Dve stvari dupliraju (i jedna je mrtva) ideju "prikupljanje poruka + čuvanje pitanja/zahteva + LLM odgovor":
-- **`src/father/client_crew.py`** — `analyze_and_save()` (scope filter + LLM → klasifikacija, odgovor, `save_decision`/`save_question`) se **nikad ne poziva**; u `_crew_loop` (`src/bot/father.py:116-123`) se samo instancira i loguje "ready" → mrtav/skeleton kod.
+- **`src/father/client_crew.py`** — `ClientCrew.analyze_and_save()` se **nikad ne poziva**; u `_crew_loop` (`src/bot/father.py:192-196`) se samo instancira i loguje "ready" → mrtav/skeleton kod.
 - **`src/father/routes/fallback.py`** (`POST /api/fallback`) — stvarno obrađuje klijent poruke: business kontekst, KB lookup, LLM odgovor, `_log_question`, `_save_to_knowledge_base`, `_log_cost`. To je pravi tok.
 - **`src/father/supervisor_crew.py`** — dnevna analiza (24h) generiše preporuke LLM-om ali sa **generičkim promptom** koji ne čita nijednu poruku/pitanje/odluku iz baze → kontura.
-
+**Status (verifikovano 2026-08-18):**
+- `src/crews/father/monitor.py` sada koristi `analyze_clients` iz `src/crews/father/client_crew.py` (novi modul, LLM preko `father_get_llm`) — novi tok delimično zamenjuje stari.
+- Stari `ClientCrew` skeleton (`src/father/client_crew.py`) i `_crew_loop` u `src/bot/father.py` i dalje postoje (instanciraju se, loguju "ready", ne rade analizu).
 **Potrebno odlučiti/urađeno:**
-- [ ] Izabrati: obrisati mrtvi `ClientCrew` (fallback je dovoljan) ili ga povezati sa fallback handler-om u jedinstveni tok
+- [ ] Obrisati stari mrtvi `ClientCrew` skeleton i `_crew_loop` (ili ih povezati sa monitor/fallback tokom)
 - [ ] Dati `SupervisorCrew._generate_recommendations` stvarni kontekst (učitati pitanja, odluke, feature request-e iz baze pre LLM poziva)
 - [ ] Razmotriti da li `ClientCrew` treba LLM uopšte — "prikupljanje i čuvanje poruka" ne zahteva LLM; LLM služi za razumevanje/odgovaranje
 - [ ] Testovi za novo stanje
@@ -223,6 +254,8 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 `command -v ruff` (check_house_rules.sh:79); ako `ruff` nije globalno na PATH, hook
 „kucni-red" pada sa `FAIL Ruff čist (ruff nije instaliran)` i blokira merge. Ruff je
 instaliran jedino u `.venv/bin/ruff`.
+**Status (verifikovano 2026-08-18):** i dalje otvoreno — `check_house_rules.sh:79` koristi
+`command -v ruff` bez `.venv` fallback-a.
 **Potrebno:**
 - [ ] Uspostaviti pouzdan način da hook nađe ruff (npr. koristiti `python -m ruff`
       kad binarni fajl nije na PATH, ili pozivati kroz venv)
@@ -255,30 +288,39 @@ instaliran jedino u `.venv/bin/ruff`.
 
 ### Trenutno stanje (potvrđeno)
 - **Radi uživo na ovoj mašini:** father (port 8001), godfather (port 8002), jedan child bot
-  (`frizer-e276ed25`). DB: PostgreSQL 16 u kontejneru, `restart: always`, nightly backup
-  (rotacija 14), restore skripta.
-- **Testovi:** 1698 zelenih, coverage 93.5%, ruff čist, house-rules PASS=6, health-score gate,
-  pre-commit. Load-test baseline 1000 botova (Faza B).
+  (`frizer-e276ed25`) — svi pod systemd user servisima (aktivan+enabled). DB: PostgreSQL 16 u
+  kontejneru, `restart: always`, nightly backup (rotacija 14), restore skripta.
+- **Testovi:** 2263 zelenih (2026-08-18), coverage ≥90% (per-module gledano), ruff čist,
+  house-rules PASS=7, health-score gate, pre-commit. Load-test baseline 1000 botova (Faza B).
 
 ### Nalazi (po prioritetu)
 
 **P1 — blokeri za širenje na više botova:**
 1. **Schema migracije = dva konkurentna mehanizma (najveći rizik).**
-   - Alembic ima 7 migracija, ali su **stale** — npr. `child_bot_questions` migracija
+   - Alembic ima migracije, ali i dalje **stale** — npr. `child_bot_questions` migracija
      (`a1b2c3d4e5f6`) nema 8 kolona koje je Faza C dodala modelu
      (client_telegram_id, client_name, normalized_text, context_text, member_json,
-     reply_mode, reply_expires_at, answered_to_client_at, reminded_at).
+     reply_mode, reply_expires_at, answered_to_client_at, reminded_at) — verifikovano 2026-08-18.
    - Pravi mehanizam u runtime-u je `create_all` + guarded `ALTER TABLE ADD COLUMN`
      (`src/bot/child/startup.py:23-47`, `src/bot/father.py:67-91`).
    - Na **svežem** deploymentu `alembic upgrade head` ne bi napravio te kolone; sistem se
      trenutno oslanja na self-heal ALTER-om pri startu.
    - **Zadatak:** jedan izvor istine za šemu + test "sveža instalacija" (prazna DB → migracija → suite zelen).
+   - **Status:** i dalje otvoreno (najveći rizik za novu mašinu).
 
 2. **Father i godfather nisu pod systemd-om.**
    - Pokrenuti kao manuelni background procesi (`python -m src.bot.godfather`,
      `python -c from src.bot.father import main`); `systemctl --user is-active` ih ne vidi.
    - Child ima template `scripts/systemd/child-bot@.service`; father/godfather nemaju.
    - **Zadatak:** systemd unit-i za sva tri nivoa + restart-on-crash + enable na boot.
+   - **Status: [x] Završeno (2026-08-18, verifikovano na runtime-u)** — svi nivoi rade pod systemd-om i
+     enabled na boot: `child-bot@frizer-e276ed25.service`, `father-bot.service`, `godfather-bot.service`
+     (unit fajlovi u `~/.config/systemd/user/`, `Restart=always`, `StartLimitBurst=3`).
+     **Naknada:** unit fajlovi za father/godfather NISU u repou — treba ih ili dodati u repo
+     (npr. `scripts/systemd/`) ili automatski generisati kroz setup-skriptu; repo template
+     `child-bot@.service` je zastareo (pokazuje na `/opt/...` i korisnika `bot`, a runtime koristi
+     dev putanju i korisnika `dju`).
+   - **Preostali deo:** uklopiti ovaj nalaz u P2-6 (ops dokumentacija/deploy procedura).
 
 3. **Nema CI.**
    - Postoji samo pre-commit + ručni skriptovi (`scripts/check_house_rules.sh`, `benchmark.sh`).
@@ -286,10 +328,11 @@ instaliran jedino u `.venv/bin/ruff`.
 
 **P2 — pouzdanost u stvarnom okruženju:**
 4. **Monitoring/alerting** — `check_system.sh` je ručni; nema obaveštenja kad father/godfather padnu.
-   Zadatak: uptime alerting + log agregacija.
+   Zadatak: uptime alerting + log agregacija. (vidi i stavku 11)
 5. **TLS/reverse proxy** — sve na `127.0.0.1` (Tailscale pomenut u setup-system.sh); nema
    nginx/caddy config-a za javni web UI (8002).
-6. **Ops dokumentacija** — runbook, checklist za novi bot na produkciji, procedura restore-a.
+6. **Ops dokumentacija** — runbook, checklist za novi bot na produkciji, procedura restore-a
+   (uključiti systemd deployment father/godfather — vidi P1-2 naknadu).
 
 **P3 — feature (takođe u backlog-u):**
 7. **Faza E — konsolidacija** (spec §9.5): uklanjanje starog stacka/mrtvog koda (npr. ClientCrew),
@@ -299,9 +342,9 @@ instaliran jedino u `.venv/bin/ruff`.
 
 ### Preporučen redosled
 1. P1-1 migracije (jedini tihi rizik — ne primećuje se dok se ne deploy-a na novu mašinu)
-2. P1-2 systemd za sva tri nivoa
-3. P1-3 CI
-pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E; Faza D je završena).
+2. P1-3 CI
+3. P2 (monitoring/alerting → TLS → ops docs; P1-2 systemd je Završeno)
+pa P3 (Faza E; Faza D je završena).
 
 
 ---
@@ -334,34 +377,33 @@ pa P2 (monitoring → TLS → ops docs), zatim P3 (Faza E; Faza D je završena).
   pokriva svakodnevne analize).
 - **Status:** LLM analiza rezervisana preko `FATHER_AI_ENABLED` (default `false`).
   Heurističke provere rade u međuvremenu (vidi design `2026-08-07-heuristic-monitor-loop-design.md`).
-  Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
-  Stari `_crew_loop` u `src/bot/father.py` i dalje poziva Groq svakih ~60s bezuslovno —
-  treba ga ugasiti ili prebaciti na flag. Čeka odluku vlasnika o Groq tier-u/modelu.
+Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
+   Stari `_crew_loop` u `src/bot/father.py` i dalje poziva Groq svakih ~60s bezuslovno —
+   treba ga ugasiti ili prebaciti na flag. Čeka odluku vlasnika o Groq tier-u/modelu.
 
 **B3. Child — DNS flaping + father ga smatra "tihim" — SREDNJI (ops)**
 - 18× `NetworkError`/16× `ConnectError` (`Temporary failure in name resolution`), 07.08.
-  06:33–11:10, plus ranije 06.08. 12:29. Obara polling, reminders i daily report.
+   06:33–11:10, plus ranije 06.08. 12:29. Obara polling, reminders i daily report.
 - Posledica: father smatra child "tihim" (14× `Silent bot` upozorenje), daily report ne
-  stiže od 05.08. 20:00 UTC.
+   stiže od 05.08. 20:00 UTC.
 - 2× `Conflict` (05.08. i 06.08.) — moguće je postojao drugi instance istog tokena.
 - **Fix (ops, ne kod):** proveriti sistemski DNS/resolver; uveriti se da je samo jedan
-  process po tokenu; restart bota.
+   process po tokenu; restart bota.
 - **Status: ZATVORENO (08.08.2026).** Restart izvršen na Python 3.12 (Tasks 1-2 migracije
-  merged). Sistem migriran na Python 3.12. Supervisor (dnevno/nedeljno/mesečno) aktivan,
-  LLM putanja rezervisana iza `FATHER_AI_ENABLED`. Stari father `_crew_loop` (Groq) i dalje
-  radi — čeka odluku vlasnika (backlog B2).
+   merged). Sistem migriran na Python 3.12. Supervisor (dnevno/nedeljno/mesečno) aktivan,
+   LLM putanja rezervisana iza `FATHER_AI_ENABLED`. Stari father `_crew_loop` (Groq) i dalje
+   radi — čeka odluku vlasnika (backlog B2).
 
 ### Povezano (otkriveno pri dijagnozi)
-- Child/father/godfather pokrenuti **ručno** (background procesi), NISU pod systemd-om —
-  poklapa se sa postojećom P1-2 stavkom (systemd za sva tri nivoa).
-- `/tmp/bot_*.log` se ne rotiraju (child log je 1.3 GB — 5.2M error linija iz ranije
-  inkarnacije).
+- Child/father/godfather su sada pod systemd user servisima (vidi P1-2 — Završeno).
+- `/tmp/bot_*.log` se ne rotiraju (child log je bio 1.3 GB — 5.2M error linija iz ranije
+  inkarnacije). Preostalo za sistemd journal/rotacija (vidi stavku 11 monitoring).
 
 
 ---
 
 ## Napomene
 
-- **Godfather status je pogrešno prikazan u context.md:** piše samo "PostgreSQL modeli", a zapravo ima kompletan HTTP API sa auth-om, rutama i servisima (~40% gotov).
-- **Admin panel (F5) i Godfather dashboard (F6) su isti feature** — predlog da se rade kao jedno.
-- **Redosled izvođenja** se definiše po potrebi, ali logičan početak je Online plaćanje placeholder (mali feature) pa Godfather engine.
+- **Godfather status je pogrešno prikazan u context.md:** piše samo "PostgreSQL modeli", a zapravo ima kompletan HTTP API sa auth-om, rutama i servisima (~85% gotov, vidi stavku 4).
+- **Admin panel (F5) i Godfather dashboard (F6) su isti feature** — rade se kao jedno (vidi stavku 2/4).
+- **Redosled izvođenja** se definiše po potrebi, ali logičan početak je P1-1 (schema migracije — tihi rizik za novu mašinu) pa P1-3 (CI) pa P2 (monitoring/alerting, TLS, ops docs).
