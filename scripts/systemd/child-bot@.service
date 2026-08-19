@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 User=bot
 WorkingDirectory=/opt/moj_bot_sistem
-Environment=PATH=/opt/moj_bot_sistem/.venv/bin:%(ENV_PATH)s
+Environment=PATH=/opt/moj_bot_sistem/.venv/bin
 EnvironmentFile=/opt/moj_bot_sistem/.env
 ExecStart=/opt/moj_bot_sistem/.venv/bin/python -m src.bot.child %i
 Restart=always

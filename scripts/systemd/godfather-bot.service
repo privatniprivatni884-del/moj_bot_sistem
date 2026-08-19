@@ -1,0 +1,19 @@
+[Unit]
+Description=Moj Bot Sistem - godfather-bot (web UI + AI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bot
+WorkingDirectory=/opt/moj_bot_sistem
+Environment=PATH=/opt/moj_bot_sistem/.venv/bin
+EnvironmentFile=/opt/moj_bot_sistem/.env
+ExecStart=/opt/moj_bot_sistem/.venv/bin/python -m src.bot.godfather
+Restart=always
+RestartSec=5
+StartLimitInterval=300
+StartLimitBurst=3
+
+[Install]
+WantedBy=multi-user.target
