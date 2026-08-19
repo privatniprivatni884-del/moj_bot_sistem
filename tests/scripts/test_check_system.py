@@ -1,4 +1,3 @@
-# ruff: noqa: N999  (doticni .sh sufiks u imenu fajla je nameran — brief Faza E)
 from __future__ import annotations
 
 from pathlib import Path
