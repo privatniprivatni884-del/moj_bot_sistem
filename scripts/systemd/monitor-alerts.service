@@ -1,0 +1,9 @@
+[Unit]
+Description=Monitor alerts za Moj Bot Sistem
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/opt/moj_bot_sistem
+EnvironmentFile=/opt/moj_bot_sistem/.env
+ExecStart=/opt/moj_bot_sistem/.venv/bin/python /opt/moj_bot_sistem/scripts/monitor_alerts.py
