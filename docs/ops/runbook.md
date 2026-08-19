@@ -1,0 +1,77 @@
+# Operativni prirucnik — Moj Bot Sistem
+
+## Arhitektura
+
+Sistem ima 3 nivoa:
+
+| Nivo | Servis | Port | Uloga |
+|------|--------|------|-------|
+| 1    | child-bot@<bot_id> | — (Telegram polling) | Per-bot main handler; svaki bot ima svoju DB schemу |
+| 2    | father-bot | 8001 | AI supervisor, agregacija, feature request pull |
+| 3    | godfather-bot | 8002 (nginx 8443) | Web UI + cross-analytics |
+
+Svi servisi su systemd user servisi (ili system servisi na proizvodnom serveru).
+Logovi: `journalctl --user -u <service> -f` ili `journalctl -u <service> -f`.
+Log rotacija: journald rotira automatski; fajl logovi se ne pisu (samo stdout).
+
+## Deploy
+
+Svaki deploy koristi `scripts/deploy.sh`:
+
+```bash
+scripts/deploy.sh father
+scripts/deploy.sh godfather
+scripts/deploy.sh child <bot-id>
+```
+
+Pre deploy-a: obavezno prolazi `bash scripts/ci.sh` lokalno.
+
+## Novi bot (bilo koji template)
+
+1. Generiši bot: `scripts/create_bot.sh --template <template> --owner-id <telegram_id> --token <BOT_TOKEN>` (ili `create_bot.py`).
+2. Upiši config u `father.bot_registry` (create_bot to radi).
+3. Podigni servis: `systemctl enable --now child-bot@<bot-id>`.
+4. Proveri: `scripts/check_system.sh` pokazuje child-bot@* kao OK.
+
+Templates: depilacija, fitness_trener, frizer, kozmeticki_salon, manikir_pedikir, masaza, piercing, profesor, sminka, tetovaza, zubar. Nema hardkodovanja na bilo koji template.
+
+## Backup
+
+`scripts/backup.sh` izvršava kompletno backup:
+
+1. PostgreSQL dump (PG container).
+2. `config/*.toml` + `.env` (tokeni + tajne) u `*.config.tgz`.
+Rotacija: 14 dana. Bez `.env`/`config` restore nije moguć (BOT_MASTER_KEY).
+
+Restore baze:
+```bash
+podman exec -i <container> psql -U bot <db> < <backup>.sql.gz
+```
+Restore config-a:
+```bash
+tar xzf <backup>.config.tgz -C /  # pa prepisivanje u /opt/moj_bot_sistem
+```
+
+## Troubleshooting
+
+| Simptom | Provera |
+|---------|---------|
+| Bot ne odgovara | `systemctl status child-bot@<id>`; `journalctl -u child-bot@<id> -n 50` |
+| Father down | `curl http://127.0.0.1:8001/health` — status i db |
+| Godfather down | `curl http://127.0.0.1:8002/health` ili `https://localhost:8443` |
+| DB problemi | `pg_isready -h 127.0.0.1 -p 5432`; `scripts/check_system.sh` |
+| Struktura šeme | `scripts/cleanup_orphan_schemas.py --dry-run` |
+
+## Disaster recovery
+
+1. Instaliraj osnovno: `scripts/setup-system.sh`.
+2. Obnovi `.env` + `config/*.toml` iz poslednjeg `*.config.tgz`.
+3. Obnovi DB iz poslednjeg `*.sql.gz`.
+4. Podigni servise; izvrši `scripts/check_system.sh`.
+
+## Schemе i migracije
+
+- Izvor istine: SQLAlchemy modeli (`src/models/`).
+- `father`+`godfather` statične šeme: Alembic (`alembic upgrade head`).
+- Per-bot child šeme: runtime `create_all` + guarded ALTER (dinamične).
+- Drift-test: `tests/unit/test_schema_alignment.py`; fresh-install: `tests/unit/test_fresh_install.py`.
