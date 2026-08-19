@@ -28,6 +28,10 @@ if str(ROOT) not in sys.path:
 RESERVED = {"father", "godfather", "public"}
 
 
+class RegistryUnavailableError(RuntimeError):
+    """father.bot_registry nije dostupan — ne mogu se utvrditi validne sheme."""
+
+
 def _is_reserved(schema: str) -> bool:
     return (
         schema in RESERVED
@@ -48,7 +52,7 @@ async def list_schemas(db_url: str) -> list[str]:
         await engine.dispose()
 
 
-async def get_registered_bot_ids(db_url: str) -> set[str]:
+async def get_registered_bot_ids(db_url: str) -> set[str] | None:
     engine = create_async_engine(db_url)
     try:
         async with engine.connect() as conn:
@@ -57,7 +61,7 @@ async def get_registered_bot_ids(db_url: str) -> set[str]:
             )
             return {r[0].replace("-", "_") for r in res.all()}
     except Exception:
-        return set()
+        return None
     finally:
         await engine.dispose()
 
@@ -65,6 +69,10 @@ async def get_registered_bot_ids(db_url: str) -> set[str]:
 async def discover_orphan_schemas(db_url: str) -> list[str]:
     all_schemas = await list_schemas(db_url)
     valid = await get_registered_bot_ids(db_url)
+    if valid is None:
+        raise RegistryUnavailableError(
+            "father.bot_registry nije dostupan — ne mogu odrediti validne sheme."
+        )
     return [
         s
         for s in all_schemas
@@ -103,7 +111,12 @@ async def main(argv: list[str] | None = None) -> int:
     if not (args.execute or args.dry_run):
         args.dry_run = True  # bezbedno po defaultu
 
-    orphans = await discover_orphan_schemas(args.db_url)
+    try:
+        orphans = await discover_orphan_schemas(args.db_url)
+    except RegistryUnavailableError as exc:
+        log.error("%s Obustavljam (bez brisanja).", exc)
+        return 2
+
     if not orphans:
         log.info("Nema sirotih shema. Sve je cisto.")
         return 0
