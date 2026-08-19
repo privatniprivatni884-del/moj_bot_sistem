@@ -2257,11 +2257,11 @@ StartLimitBurst=3
 WantedBy=multi-user.target
 ```
 
-`scripts/systemd/father-bot.service`:
+`scripts/systemd/father-bot.service` (NAPOMENA: Description koristi lowercase `father-bot` jer test `test_father_unit_exists_and_points_to_main` assertuje tekst "father-bot" — plan-verbatim prose-style "Father bot" bi pao na testu):
 
 ```ini
 [Unit]
-Description=Moj Bot Sistem - Father bot (AI supervisor)
+Description=Moj Bot Sistem - father-bot (AI supervisor)
 After=network-online.target
 Wants=network-online.target
 
@@ -2281,11 +2281,11 @@ StartLimitBurst=3
 WantedBy=multi-user.target
 ```
 
-`scripts/systemd/godfather-bot.service`:
+`scripts/systemd/godfather-bot.service` (ISTA NAPOMENA kao father — Description lowercase `godfather-bot` zbog test asserta):
 
 ```ini
 [Unit]
-Description=Moj Bot Sistem - Godfather bot (web UI + AI)
+Description=Moj Bot Sistem - godfather-bot (web UI + AI)
 After=network-online.target
 Wants=network-online.target
 
