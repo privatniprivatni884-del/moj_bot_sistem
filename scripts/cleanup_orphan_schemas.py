@@ -1,0 +1,123 @@
+""":mod:`scripts.cleanup_orphan_schemas`
+
+Genericko ciscenje sirotih DB shemа.
+
+Izvor istine za validne sheme:
+  - reserverane sheme: father, godfather, public, pg_*, information_schema
+  - sheme generisane iz bot_id-jeva u 'father.bot_registry'
+    (shema = bot_id.replace('-', '_'))
+
+Koristi iste config klase kao aplikacija (src.config.load_config('config')).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+from pathlib import Path
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+RESERVED = {"father", "godfather", "public"}
+
+
+def _is_reserved(schema: str) -> bool:
+    return (
+        schema in RESERVED
+        or schema.startswith("pg_")
+        or schema == "information_schema"
+    )
+
+
+async def list_schemas(db_url: str) -> list[str]:
+    engine = create_async_engine(db_url)
+    try:
+        async with engine.connect() as conn:
+            res = await conn.execute(
+                text("SELECT schema_name FROM information_schema.schemata ORDER BY schema_name")
+            )
+            return [r[0] for r in res.all()]
+    finally:
+        await engine.dispose()
+
+
+async def get_registered_bot_ids(db_url: str) -> set[str]:
+    engine = create_async_engine(db_url)
+    try:
+        async with engine.connect() as conn:
+            res = await conn.execute(
+                text("SELECT bot_id FROM father.bot_registry")
+            )
+            return {r[0].replace("-", "_") for r in res.all()}
+    except Exception:
+        return set()
+    finally:
+        await engine.dispose()
+
+
+async def discover_orphan_schemas(db_url: str) -> list[str]:
+    all_schemas = await list_schemas(db_url)
+    valid = await get_registered_bot_ids(db_url)
+    return [
+        s
+        for s in all_schemas
+        if not _is_reserved(s) and s not in valid
+    ]
+
+
+async def drop_schemas(db_url: str, schemas: list[str]) -> None:
+    engine = create_async_engine(db_url)
+    try:
+        async with engine.begin() as conn:
+            for s in schemas:
+                await conn.execute(text(f'DROP SCHEMA IF EXISTS "{s}" CASCADE'))
+    finally:
+        await engine.dispose()
+
+
+async def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db-url", default="", help="Async DB URL (default: iz config/config.toml)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Prikuplja listu i stampa je, ali ne brise (default)")
+    parser.add_argument("--execute", action="store_true", help="Zaista brise utvrdjene sheme")
+    parser.add_argument("--verbose", action="store_true")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO)
+    log = logging.getLogger("cleanup_orphan_schemas")
+
+    if not args.db_url:
+        from src.config import load_config
+
+        cfg = load_config("config")
+        args.db_url = cfg.database.url
+
+    if not (args.execute or args.dry_run):
+        args.dry_run = True  # bezbedno po defaultu
+
+    orphans = await discover_orphan_schemas(args.db_url)
+    if not orphans:
+        log.info("Nema sirotih shema. Sve je cisto.")
+        return 0
+
+    log.info("Pronadjeno %d sirotih shema: %s", len(orphans), ", ".join(orphans))
+
+    if args.execute:
+        log.warning("Brisem %d shema...", len(orphans))
+        await drop_schemas(args.db_url, orphans)
+        log.info("Obrisano.")
+    else:
+        log.info("Dry-run: nista nije obrisano. Pokreni sa --execute da obrises.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
