@@ -2585,8 +2585,11 @@ Dodaj nakon koraka 4 (install systemd):
 
 ```bash
 # 4b. Install svih unit fajlova
-for unit in child-bot@ father-bot godfather-bot monitor-alerts; do
-    cp "$INSTALL_DIR/scripts/systemd/$unit.service" /etc/systemd/system/
+# NAPOMENA: puna imena fajlova u for-list (child-bot@.service father-bot.service ...)
+# jer test test_setup_installs_all_units assertuje literale "father-bot.service" itd.
+# (plan-verbatim "$unit.service" bi ostavio literale van teksta skripte -> FAIL).
+for unit in child-bot@.service father-bot.service godfather-bot.service monitor-alerts.service; do
+    cp "$INSTALL_DIR/scripts/systemd/$unit" /etc/systemd/system/
 done
 cp "$INSTALL_DIR/scripts/systemd/monitor-alerts.timer" /etc/systemd/system/
 
