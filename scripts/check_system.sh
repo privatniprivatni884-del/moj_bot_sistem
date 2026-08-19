@@ -70,25 +70,38 @@ fi
 echo ""
 echo "=== 2. Botovi ==="
 
-for svc in child-frizer godfather; do
-    ACT="no"
-    if systemctl --user is-active "$svc.service" >/dev/null 2>&1; then
-        ACT="yes"
-    fi
-    check "systemd: $svc" "$ACT"
+# Enumerisi stvarne user servise (child bots su templated: child-bot@<bot_id>)
+SERVICES=$(systemctl --user list-units --type=service --no-legend --plain 2>/dev/null \
+    | awk '{print $1}' | sed 's/\.service$//' | sort -u)
+
+HAS_CHILD="no"
+HAS_FATHER="no"
+HAS_GODFATHER="no"
+CHILD_COUNT=0
+
+for svc in $SERVICES; do
+    case "$svc" in
+        child-bot@*) HAS_CHILD="yes"; CHILD_COUNT=$((CHILD_COUNT + 1)) ;;
+        father-bot) HAS_FATHER="yes" ;;
+        godfather-bot) HAS_GODFATHER="yes" ;;
+    esac
 done
 
+check "systemd: child-bot@* ($CHILD_COUNT aktivnih)" "$HAS_CHILD"
+check "systemd: father-bot" "$HAS_FATHER"
+check "systemd: godfather-bot" "$HAS_GODFATHER"
+
 FATHER_UP="no"
-if ss -tln 2>/dev/null | grep -q ":8001 "; then
+if curl -s --connect-timeout 3 http://localhost:8001/health 2>/dev/null | grep -q '"status"'; then
     FATHER_UP="yes"
 fi
-check "Father bot (8001)" "$FATHER_UP"
+check "Father /health (8001)" "$FATHER_UP"
 
 echo ""
 echo "=== 3. Web UI / API ==="
 
 UI_UP="no"
-if curl -s --connect-timeout 3 -o /dev/null -w "%{http_code}" http://localhost:8002/ 2>/dev/null | grep -qE "200|302|401|302"; then
+if curl -s --connect-timeout 3 -o /dev/null -w "%{http_code}" http://localhost:8002/ 2>/dev/null | grep -qE "200|302|401"; then
     UI_UP="yes"
 fi
 check "Godfather UI (8002)" "$UI_UP"
@@ -98,12 +111,6 @@ if curl -s --connect-timeout 3 http://localhost:8002/health 2>/dev/null | grep -
     GODFATHER_HEALTH="yes"
 fi
 check "Godfather /health" "$GODFATHER_HEALTH"
-
-FATHER_HEALTH="no"
-if curl -s --connect-timeout 3 http://localhost:8001/health 2>/dev/null | grep -q '"status"'; then
-    FATHER_HEALTH="yes"
-fi
-check "Father /health" "$FATHER_HEALTH"
 
 echo ""
 echo "======================================"
