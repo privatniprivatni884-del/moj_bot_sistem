@@ -1642,7 +1642,7 @@ class AlertsMonitor:
 
         result = subprocess.run(
             ["systemctl", "--user", "list-units", "--type=service",
-             "--no-legend", "--plain"],
+             "--all", "--no-legend", "--plain"],
             capture_output=True,
             text=True,
             timeout=10,
@@ -1656,10 +1656,10 @@ class AlertsMonitor:
             parts = line.split()
             if not parts:
                 continue
-            name, state = parts[0], (parts[3] if len(parts) > 3 else "")
+            name, state = parts[0], (parts[2] if len(parts) > 2 else "")
             if not any(name.startswith(p) for p in expected_patterns):
                 continue
-            if state not in ("active", "running", "activating"):
+            if state not in ("active", "activating"):
                 down.append(name)
         return down
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -44,3 +45,22 @@ async def test_run_once_with_no_failures(monkeypatch):
     monkeypatch.setattr(mon, "send_alert", lambda text, **kw: messages.append(text))
     await mon.run_once()
     assert messages == []
+
+
+def test_check_services_uses_active_column_and_all(monkeypatch):
+    monkeypatch.setattr(
+        "src.monitoring.alerts.subprocess.run",
+        lambda *a, **kw: subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=(
+                "father-bot.service loaded active running\n"
+                "godfather-bot.service loaded active exited\n"
+                "child-bot@abc.service loaded failed failed\n"
+                "child-bot@def.service loaded inactive dead\n"
+                "unrelated.service loaded active running\n"
+            ),
+        ),
+    )
+    down = AlertsMonitor().check_services()
+    assert down == ["child-bot@abc.service", "child-bot@def.service"]
