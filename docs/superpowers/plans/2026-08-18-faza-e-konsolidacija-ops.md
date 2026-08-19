@@ -1145,7 +1145,7 @@ git commit -m "feat(ops): genericki cleanup sirotih shema (bez hardkodovanja bot
 
 **Files:**
 - Modify: `scripts/check_system.sh:70-116`
-- Create: `tests/scripts/test_check_system.sh.py`
+- Create: `tests/scripts/test_check_system.py`
 
 **Interfaces:**
 - Consumes: postojeće strukture `check()`, `ss`, `curl`.
@@ -1155,7 +1155,7 @@ git commit -m "feat(ops): genericki cleanup sirotih shema (bez hardkodovanja bot
 
 - [ ] **Step 1: Napiši failing test**
 
-Kreiraj `tests/scripts/test_check_system.sh.py`:
+Kreiraj `tests/scripts/test_check_system.py`:
 
 ```python
 from __future__ import annotations
@@ -1182,7 +1182,7 @@ def test_check_system_reads_health_json():
 
 - [ ] **Step 2: Run test da verifikuješ FAIL**
 
-Run: `.venv/bin/pytest tests/scripts/test_check_system.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_check_system.py -v`
 Expected: FAIL — `child-frizer` je u izvoru (linija 73) i nema `systemctl --user list-units`.
 
 - [ ] **Step 3: Izmeni `scripts/check_system.sh` blok "2. Botovi"**
@@ -1248,7 +1248,7 @@ exit 0
 
 - [ ] **Step 4: Run test da verifikuješ PASS**
 
-Run: `.venv/bin/pytest tests/scripts/test_check_system.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_check_system.py -v`
 Expected: PASS (obe asertacije).
 
 - [ ] **Step 5: Smoke provera na live sistemu**
@@ -1263,7 +1263,7 @@ sistemu bez systemd servisa, "Nema aktivnih" je ispravno.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add scripts/check_system.sh tests/scripts/test_check_system.sh.py
+git add scripts/check_system.sh tests/scripts/test_check_system.py
 git commit -m "fix(ops): check_system.sh enumerise systemd unit-e i /health, bez laznih FAIL"
 ```
 
