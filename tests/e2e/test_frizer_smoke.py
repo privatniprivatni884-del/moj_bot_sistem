@@ -10,6 +10,7 @@ automatski ako baza nije dostupna.
 
 from __future__ import annotations
 
+import os
 from datetime import date, time, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,7 +20,10 @@ from src.config import load_config
 from src.database import get_sessionmaker
 from src.models.child import Service
 
-BOT_ID = "frizer-e276ed25"
+BOT_ID = os.environ.get("BOT_ID", "")
+if not BOT_ID:
+    # conftest skip-uje pre def_ora; ovde samo zaštita od AI import pogreške
+    BOT_ID = ""
 OWNER_ID = 5718409587
 
 
