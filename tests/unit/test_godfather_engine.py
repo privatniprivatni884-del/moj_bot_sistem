@@ -28,7 +28,10 @@ class TestGodfatherRoutes:
         resp = await client.get("/health")
         assert resp.status == 200
         data = await resp.json()
-        assert data == {"status": "ok"}
+        assert data["status"] == "ok"
+        assert "db" in data
+        assert "uptime_s" in data
+        assert data["version"] == "0.1.0"
 
     async def test_health_method_not_allowed(self, aiohttp_client, godfather_app):
         client = await aiohttp_client(godfather_app)
