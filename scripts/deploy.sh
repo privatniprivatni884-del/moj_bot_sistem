@@ -1,35 +1,62 @@
 #!/usr/bin/env bash
+# deploy.sh - restart/deploy servisa za Moj Bot Sistem
+# Usage:
+#   ./deploy.sh
+#       Interaktivno: izbor targeta (father / godfather / child)
+#   ./deploy.sh father
+#   ./deploy.sh godfather
+#   ./deploy.sh child <bot-id>
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
 
-BOT_ID="${1:-}"
-if [ -z "$BOT_ID" ]; then
-    echo "Usage: $0 <bot-id>"
-    echo "Example: $0 frizer-abc123"
-    exit 1
-fi
+TARGET="${1:-}"
+BOT_ID="${2:-}"
 
-echo "=== Deploy: $BOT_ID ==="
+deploy_father() {
+    echo "Deploy father..."
+    sudo systemctl restart father-bot || systemctl --user restart father-bot
+    sudo systemctl status father-bot --no-pager || systemctl --user status father-bot --no-pager
+}
 
-if [ -d .git ]; then
-    echo "Pulling latest code..."
-    git pull
-fi
+deploy_godfather() {
+    echo "Deploy godfather..."
+    sudo systemctl restart godfather-bot || systemctl --user restart godfather-bot
+    sudo systemctl status godfather-bot --no-pager || systemctl --user status godfather-bot --no-pager
+}
 
-echo "Installing dependencies..."
-.venv/bin/pip install -e . --quiet
+deploy_child() {
+    if [ -z "$BOT_ID" ]; then
+        echo "Greska: za child potreban bot-id: ./deploy.sh child <bot-id>" >&2
+        exit 1
+    fi
+    echo "Deploy child: $BOT_ID"
+    sudo systemctl restart "child-bot@$BOT_ID" || systemctl --user restart "child-bot@$BOT_ID"
+    sudo systemctl status "child-bot@$BOT_ID" --no-pager || systemctl --user status "child-bot@$BOT_ID" --no-pager
+}
 
-echo "Running migrations..."
-.venv/bin/alembic upgrade head 2>/dev/null || echo "No migrations yet"
-
-if systemctl --user is-active "child-bot@$BOT_ID" &>/dev/null; then
-    echo "Restarting service..."
-    systemctl --user restart "child-bot@$BOT_ID"
-else
-    echo "Service not running. Start with:"
-    echo "  systemctl --user enable --now child-bot@$BOT_ID"
-fi
-
-echo "=== Deploy complete ==="
+case "$TARGET" in
+    father)    deploy_father ;;
+    godfather) deploy_godfather ;;
+    child)     deploy_child ;;
+    "")
+        echo "Izaberi target:"
+        select t in father godfather child; do
+            case "$t" in
+                father) deploy_father; break ;;
+                godfather) deploy_godfather; break ;;
+                child)
+                    read -r -p "Bot id: " BOT_ID
+                    deploy_child
+                    break
+                    ;;
+            esac
+        done
+        ;;
+    *)
+        echo "Nepoznat target: $TARGET" >&2
+        echo "Koristi: father | godfather | child <bot-id>" >&2
+        exit 1
+        ;;
+esac
