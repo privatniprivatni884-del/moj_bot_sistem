@@ -28,7 +28,7 @@ Pre deploy-a: obavezno prolazi `bash scripts/ci.sh` lokalno.
 
 ## Novi bot (bilo koji template)
 
-1. Generiši bot: `scripts/create_bot.sh --template <template> --owner-id <telegram_id> --token <BOT_TOKEN>` (ili `create_bot.py`).
+1. Generiši bot: `create_bot.sh --template <template> --owner-id <telegram_id> --token <BOT_TOKEN>` (ili `create_bot.py`).
 2. Upiši config u `father.bot_registry` (create_bot to radi).
 3. Podigni servis: `systemctl enable --now child-bot@<bot-id>`.
 4. Proveri: `scripts/check_system.sh` pokazuje child-bot@* kao OK.
