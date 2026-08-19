@@ -2321,7 +2321,7 @@ git commit -m "feat(ops): systemd unit fajlovi u repou — child/father/godfathe
 
 **Files:**
 - Modify: `scripts/backup.sh`
-- Create: `tests/scripts/test_backup_script.sh.py`
+- Create: `tests/scripts/test_backup_script.py`
 
 **Interfaces:**
 - Consumes: postojeći `scripts/backup.sh` (PG dump).
@@ -2329,7 +2329,7 @@ git commit -m "feat(ops): systemd unit fajlovi u repou — child/father/godfathe
 
 - [ ] **Step 1: Napiši failing test**
 
-Kreiraj `tests/scripts/test_backup_script.sh.py`:
+Kreiraj `tests/scripts/test_backup_script.py`:
 
 ```python
 from __future__ import annotations
@@ -2350,7 +2350,7 @@ def test_backup_includes_env():
 
 - [ ] **Step 2: Run test da verifikuješ FAIL**
 
-Run: `.venv/bin/pytest tests/scripts/test_backup_script.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_backup_script.py -v`
 Expected: FAIL — `*.toml` nije u skripti; `.env` jeste (kao source) ali test target-a je BST.
 
 - [ ] **Step 3: Izmeni `scripts/backup.sh`**
@@ -2402,7 +2402,7 @@ echo "  Restore config: tar xzf ${BASE}.config.tgz"
 
 - [ ] **Step 4: Run test da verifikuješ PASS**
 
-Run: `.venv/bin/pytest tests/scripts/test_backup_script.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_backup_script.py -v`
 Expected: PASS.
 
 - [ ] **Step 5: Smoke provera (ne sme da pukne lokalno)**
@@ -2416,7 +2416,7 @@ Expected: ili izvrši PG dump (ako postoji container) ili jasna greška vezana z
 - [ ] **Step 6: Commit**
 
 ```bash
-git add scripts/backup.sh tests/scripts/test_backup_script.sh.py
+git add scripts/backup.sh tests/scripts/test_backup_script.py
 git commit -m "feat(ops): backup ukljucuje config/*.toml + .env sa rotacijom 14 dana (P2-6)"
 ```
 
@@ -2424,7 +2424,7 @@ git commit -m "feat(ops): backup ukljucuje config/*.toml + .env sa rotacijom 14 
 
 **Files:**
 - Create: `scripts/deploy.sh`
-- Create: `tests/scripts/test_deploy_script.sh.py`
+- Create: `tests/scripts/test_deploy_script.py`
 
 **Interfaces:**
 - Consumes: Task 15 unit fajlove.
@@ -2432,7 +2432,7 @@ git commit -m "feat(ops): backup ukljucuje config/*.toml + .env sa rotacijom 14 
 
 - [ ] **Step 1: Napiši failing test**
 
-Kreiraj `tests/scripts/test_deploy_script.sh.py`:
+Kreiraj `tests/scripts/test_deploy_script.py`:
 
 ```python
 from __future__ import annotations
@@ -2455,7 +2455,7 @@ def test_deploy_restarts_systemd():
 
 - [ ] **Step 2: Run test da verifikuješ FAIL**
 
-Run: `.venv/bin/pytest tests/scripts/test_deploy_script.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_deploy_script.py -v`
 Expected: FAIL — `scripts/deploy.sh` ne postoji.
 
 - [ ] **Step 3: Kreiraj `scripts/deploy.sh`**
@@ -2527,14 +2527,14 @@ esac
 
 - [ ] **Step 4: Run test da verifikuješ PASS**
 
-Run: `.venv/bin/pytest tests/scripts/test_deploy_script.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_deploy_script.py -v`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
 chmod +x scripts/deploy.sh
-git add scripts/deploy.sh tests/scripts/test_deploy_script.sh.py
+git add scripts/deploy.sh tests/scripts/test_deploy_script.py
 git commit -m "feat(ops): deploy.sh za child/father/godfather (stavka 9)"
 ```
 
@@ -2542,7 +2542,7 @@ git commit -m "feat(ops): deploy.sh za child/father/godfather (stavka 9)"
 
 **Files:**
 - Modify: `scripts/setup-system.sh`
-- Create: `tests/scripts/test_setup_system.sh.py`
+- Create: `tests/scripts/test_setup_system.py`
 
 **Interfaces:**
 - Consumes: Task 14 nginx conf, Task 15 unit, Task 10 timer.
@@ -2550,7 +2550,7 @@ git commit -m "feat(ops): deploy.sh za child/father/godfather (stavka 9)"
 
 - [ ] **Step 1: Napiši failing test**
 
-Kreiraj `tests/scripts/test_setup_system.sh.py`:
+Kreiraj `tests/scripts/test_setup_system.py`:
 
 ```python
 from __future__ import annotations
@@ -2576,7 +2576,7 @@ def test_setup_installs_monitor_timer():
 
 - [ ] **Step 2: Run test da verifikuješ FAIL**
 
-Run: `.venv/bin/pytest tests/scripts/test_setup_system.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_setup_system.py -v`
 Expected: FAIL — nginx/monitor-alerts nisu u skripti.
 
 - [ ] **Step 3: Izmeni `scripts/setup-system.sh`**
@@ -2611,13 +2611,13 @@ systemctl daemon-reload
 
 - [ ] **Step 4: Run test da verifikuješ PASS**
 
-Run: `.venv/bin/pytest tests/scripts/test_setup_system.sh.py -v`
+Run: `.venv/bin/pytest tests/scripts/test_setup_system.py -v`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/setup-system.sh tests/scripts/test_setup_system.sh.py
+git add scripts/setup-system.sh tests/scripts/test_setup_system.py
 git commit -m "feat(ops): setup-system.sh instalira sve nivoe + nginx TLS + monitor timer (P2-5)"
 ```
 
