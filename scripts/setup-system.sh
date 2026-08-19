@@ -19,7 +19,7 @@ fi
 # 2. Copy code to install directory
 echo "Copying to $INSTALL_DIR..."
 mkdir -p "$INSTALL_DIR"
-cp -r "$REPO_DIR/src" "$REPO_DIR/scripts" "$REPO_DIR/create_bot.sh" "$REPO_DIR/pyproject.toml" "$INSTALL_DIR/"
+cp -r "$REPO_DIR/src" "$REPO_DIR/scripts" "$REPO_DIR/config" "$REPO_DIR/create_bot.sh" "$REPO_DIR/pyproject.toml" "$INSTALL_DIR/"
 cp "$REPO_DIR/.env.example" "$INSTALL_DIR/.env"
 
 # 3. Setup venv
@@ -30,6 +30,30 @@ echo "Setting up Python venv..."
 # 4. Install systemd service
 echo "Installing systemd service..."
 cp "$INSTALL_DIR/scripts/systemd/child-bot@.service" /etc/systemd/system/
+systemctl daemon-reload
+
+# 4b. Install svih unit fajlova
+for unit in child-bot@.service father-bot.service godfather-bot.service monitor-alerts.service; do
+    cp "$INSTALL_DIR/scripts/systemd/$unit" /etc/systemd/system/
+done
+cp "$INSTALL_DIR/scripts/systemd/monitor-alerts.timer" /etc/systemd/system/
+
+# 4c. Nginx instalacija + reverse proxy konfig
+if command -v nginx >/dev/null 2>&1; then
+    echo "Installing nginx TLS config..."
+    mkdir -p /etc/nginx/ssl
+    if [ ! -f /etc/nginx/ssl/godfather.crt ] || [ ! -f /etc/nginx/ssl/godfather.key ]; then
+        openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+            -keyout /etc/nginx/ssl/godfather.key \
+            -out /etc/nginx/ssl/godfather.crt \
+            -subj "/CN=godfather.local" 2>/dev/null
+    fi
+    cp "$INSTALL_DIR/config/nginx/godfather.conf" /etc/nginx/conf.d/godfather.conf
+    systemctl restart nginx 2>/dev/null || true
+else
+    echo "nginx nije instaliran — preskacem TLS setup (pogledaj docs/ops/runbook.md)"
+fi
+
 systemctl daemon-reload
 
 # 5. Permissions
