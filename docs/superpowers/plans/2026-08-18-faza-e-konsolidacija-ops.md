@@ -1271,7 +1271,7 @@ git commit -m "fix(ops): check_system.sh enumerise systemd unit-e i /health, bez
 
 **Files:**
 - Modify: `.gitignore`
-- Modify: `scripts/monitor_father.sh`, `scripts/monitor_code.sh` (deprecate banner)
+- Modify: `monitors/monitor_father.sh`, `monitors/monitor_code.sh` (deprecate banner)
 
 **Interfaces:**
 - Consumes: nalaze iz spec-a.
@@ -1307,7 +1307,7 @@ Potvrdi da aktivni `.venv/` radi: `.venv/bin/python --version` → 3.12.x.
 
 - [ ] **Step 4: Označi `monitors/` kao deprecated**
 
-U `scripts/monitor_father.sh` i `scripts/monitor_code.sh` dodaj na vrh
+U `monitors/monitor_father.sh` i `monitors/monitor_code.sh` dodaj na vrh
 (posle shebang linije):
 
 ```bash
@@ -1331,7 +1331,7 @@ Expected: PASS; `.venv-py314-backup` više nije u radnom stablu.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add .gitignore scripts/monitor_father.sh scripts/monitor_code.sh
+git add .gitignore monitors/monitor_father.sh monitors/monitor_code.sh
 git commit -m "chore(repo): deprecate monitors/, ukloni .venv-py314-backup iz radnog stabla"
 ```
 
