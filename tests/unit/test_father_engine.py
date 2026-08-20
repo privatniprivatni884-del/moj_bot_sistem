@@ -99,7 +99,7 @@ class TestFatherAppFactory:
                     await handler(app)
 
             bg_tasks = app.get("_bg_tasks", [])
-            assert len(bg_tasks) == 7
+            assert len(bg_tasks) == 6
             assert all(isinstance(t, asyncio.Task) for t in bg_tasks)
             assert not any(t.done() for t in bg_tasks)
 
