@@ -23,7 +23,7 @@ def upgrade() -> None:
     with op.batch_alter_table('owners') as batch_op:
         batch_op.add_column(
             sa.Column('is_worker', sa.Boolean(), nullable=False,
-                      server_default=sa.text('0'))
+                      server_default=sa.false())
         )
 
 

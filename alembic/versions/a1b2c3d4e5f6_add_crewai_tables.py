@@ -25,7 +25,7 @@ def upgrade() -> None:
         sa.Column("severity", sa.String(20), server_default="info", nullable=False),
         sa.Column("title", sa.String(255), server_default="", nullable=False),
         sa.Column("message", sa.Text(), server_default="", nullable=False),
-        sa.Column("action_required", sa.Boolean(), server_default="0", nullable=False),
+        sa.Column("action_required", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column("dismissed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column(
@@ -52,7 +52,7 @@ def upgrade() -> None:
         sa.Column("solution", sa.Text(), server_default="{}", nullable=False),
         sa.Column("reviewed_by", sa.String(50), server_default="father", nullable=False),
         sa.Column("escalated_to", sa.String(50), nullable=True),
-        sa.Column("human_override", sa.Boolean(), server_default="0", nullable=False),
+        sa.Column("human_override", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column("risk_level", sa.String(20), server_default="info", nullable=False),
         sa.Column("executed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
@@ -79,7 +79,7 @@ def upgrade() -> None:
         sa.Column("output_tokens", sa.Integer(), server_default="0", nullable=False),
         sa.Column("cost", sa.Float(), server_default="0", nullable=False),
         sa.Column("duration_ms", sa.Integer(), server_default="0", nullable=False),
-        sa.Column("success", sa.Boolean(), server_default="1", nullable=False),
+        sa.Column("success", sa.Boolean(), server_default=sa.true(), nullable=False),
         sa.Column("error_message", sa.Text(), nullable=True),
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column(

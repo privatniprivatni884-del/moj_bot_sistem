@@ -65,7 +65,7 @@ def upgrade() -> None:
         sa.Column("bot_id", sa.String(255), nullable=False),
         sa.Column("target", sa.String(20), nullable=False),
         sa.Column("question", sa.Text(), nullable=False),
-        sa.Column("answered", sa.Boolean(), server_default="0", nullable=False),
+        sa.Column("answered", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column("answer_text", sa.Text(), server_default="", nullable=False),
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column(
