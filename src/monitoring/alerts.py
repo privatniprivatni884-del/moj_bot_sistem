@@ -58,18 +58,37 @@ class AlertsMonitor:
     def check_services(self) -> list[str]:
         """Vraca listu down servisa (imena)."""
 
-        result = subprocess.run(
-            ["systemctl", "--user", "list-units", "--type=service",
-             "--all", "--no-legend", "--plain"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        if result.returncode != 0:
-            logger.warning("systemctl nije dostupan: %s", result.stderr.strip())
+        expected_patterns = ("father-bot", "godfather-bot", "child-bot@")
+
+        def _probe(scope: list[str]) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["systemctl", *scope, "list-units", "--type=service",
+                 "--all", "--no-legend", "--plain"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+
+        def _has_bots(stdout: str) -> bool:
+            return any(
+                parts and parts[0].startswith(expected_patterns)
+                for line in stdout.splitlines()
+                for parts in [line.split()]
+            )
+
+        # Botovi mogu biti u user ili system scope; koristi onaj gde su prisutni.
+        result = None
+        for scope in (["--user"], []):
+            res = _probe(scope)
+            if res.returncode != 0:
+                logger.warning("systemctl nije dostupan: %s", res.stderr.strip())
+                continue
+            if _has_bots(res.stdout):
+                result = res
+                break
+        if result is None:
             return []
         down = []
-        expected_patterns = ("father-bot", "godfather-bot", "child-bot@")
         for line in result.stdout.splitlines():
             parts = line.split()
             if not parts:

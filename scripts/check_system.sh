@@ -70,9 +70,20 @@ fi
 echo ""
 echo "=== 2. Botovi ==="
 
-# Enumerisi stvarne user servise (child bots su templated: child-bot@<bot_id>)
-SERVICES=$(systemctl --user list-units --type=service --no-legend --plain 2>/dev/null \
-    | awk '{print $1}' | sed 's/\.service$//' | sort -u)
+# Bot unit-ovi mogu biti u user scope (korisnik ih pokrece) ili u system
+# scope (/etc/systemd/system, kako to radi setup-system.sh). Enumerisi stvarni
+# scope u kojem su bot unit-ovi prisutni i proveravaj u tom scope-u.
+SERVICES=""
+BOT_SCOPE=""
+for probe_scope in "--user" ""; do
+    probe=$(systemctl $probe_scope list-units --type=service --all --no-legend --plain 2>/dev/null \
+        | awk '{print $1}' | sed 's/\.service$//' | sort -u)
+    if printf '%s\n' "$probe" | grep -qE '^(child-bot@|father-bot|godfather-bot)$'; then
+        SERVICES="$probe"
+        BOT_SCOPE="$probe_scope"
+        break
+    fi
+done
 
 HAS_CHILD="no"
 HAS_FATHER="no"
@@ -87,7 +98,7 @@ for svc in $SERVICES; do
     esac
 done
 
-check "systemd: child-bot@* ($CHILD_COUNT aktivnih)" "$HAS_CHILD"
+check "systemd: child-bot@* ($CHILD_COUNT u scope:${BOT_SCOPE:-system})" "$HAS_CHILD"
 check "systemd: father-bot" "$HAS_FATHER"
 check "systemd: godfather-bot" "$HAS_GODFATHER"
 

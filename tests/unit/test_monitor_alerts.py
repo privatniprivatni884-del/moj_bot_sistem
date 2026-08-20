@@ -64,3 +64,32 @@ def test_check_services_uses_active_column_and_all(monkeypatch):
     )
     down = AlertsMonitor().check_services()
     assert down == ["child-bot@abc.service", "child-bot@def.service"]
+
+
+def test_check_services_falls_back_to_system_scope(monkeypatch):
+    """Ako user scope nema botove, mora da proba system scope (/etc/systemd/system)."""
+    calls = []
+
+    def _fake_run(args, **kw):
+        calls.append(args)
+        if "--user" in args:
+            return subprocess.CompletedProcess(
+                args=[],
+                returncode=0,
+                stdout="unrelated.service loaded active running\n",
+            )
+        return subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=(
+                "father-bot.service loaded active running\n"
+                "godfather-bot.service loaded failed failed\n"
+            ),
+        )
+
+    monkeypatch.setattr("src.monitoring.alerts.subprocess.run", _fake_run)
+    down = AlertsMonitor().check_services()
+    assert down == ["godfather-bot.service"]
+    # mora da je probao oba scope-a: --user pa system (bez --user)
+    assert any("--user" in args for args in calls)
+    assert any("--user" not in args for args in calls)
