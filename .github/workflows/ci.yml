@@ -63,3 +63,6 @@ jobs:
 
       - name: Verify commands
         run: python scripts/verify_commands.py
+
+      - name: Check labels
+        run: python scripts/check_labels.py
