@@ -12,10 +12,9 @@
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji |
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji |
-| F5-14 | ClientCrew/Supervisor konsolidacija (+ stari `_crew_loop` Groq) | Srednji |
 | F5-11 | Monitoring: dnevni summary izveštaj, live dashboard (opciono) | Nizak |
 | F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak |
-| B2 | Odluka vlasnika o Groq tier-u/modelu (pre nego LLM uključen) | Odluka |
+| B2 | Odluka vlasnika o Groq tier-u/modelu (pre nego LLM uključen) — `_crew_loop` deo rešen 2026-08-20 | Odluka |
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
 
@@ -266,6 +265,10 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - [ ] Dati `SupervisorCrew._generate_recommendations` stvarni kontekst (učitati pitanja, odluke, feature request-e iz baze pre LLM poziva)
 - [ ] Razmotriti da li `ClientCrew` treba LLM uopšte — "prikupljanje i čuvanje poruka" ne zahteva LLM; LLM služi za razumevanje/odgovaranje
 - [ ] Testovi za novo stanje
+- **Status: Završeno (2026-08-20).** Commit: `61eeef2..6e56b58`. Stari `_crew_loop` uklonjen iz
+  father background taskova; stari moduli (owner_crew, client_crew, scope_filter, crew_db) i
+  5 test fajlova obrisani; regresioni test sprečava povratak. Design:
+  `docs/superpowers/specs/2026-08-20-father-crew-konsolidacija-design.md`.
 
 ### 15. Pre-commit hook blokira commit kad `ruff` nije na PATH
 **Zabeleženo:** 2026-08-18
@@ -412,9 +415,9 @@ pa P3 (Faza E; Faza D je završena).
 - **Status:** LLM analiza rezervisana preko `FATHER_AI_ENABLED` (default `false`).
   Heurističke provere rade u međuvremenu (vidi design `2026-08-07-heuristic-monitor-loop-design.md`).
   Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
-   Stari `_crew_loop` u `src/bot/father.py` i dalje poziva Groq svakih ~60s bezuslovno —
-   treba ga ugasiti ili prebaciti na flag. Čeka odluku vlasnika o Groq tier-u/modelu.
-   **Povezano:** stavka 14 (ClientCrew/Supervisor konsolidacija) pokriva i ovo.
+   Stari `_crew_loop` u `src/bot/father.py` **uklonjen** (2026-08-20, `00b653b`/`6e56b58`) —
+   više ne poziva Groq bezuslovno; `ai_monitor_loop` je jedini crew/insight tok.
+   **Povezano:** stavka 14 (ClientCrew/Supervisor konsolidacija) — F5-14 Završeno.
 
 **B3. Child — DNS flaping + father ga smatra "tihim" — SREDNJI (ops)**
 - 18× `NetworkError`/16× `ConnectError` (`Temporary failure in name resolution`), 07.08.
@@ -426,8 +429,8 @@ pa P3 (Faza E; Faza D je završena).
    process po tokenu; restart bota.
 - **Status: ZATVORENO (08.08.2026).** Restart izvršen na Python 3.12 (Tasks 1-2 migracije
    merged). Sistem migriran na Python 3.12. Supervisor (dnevno/nedeljno/mesečno) aktivan,
-   LLM putanja rezervisana iza `FATHER_AI_ENABLED`. Stari father `_crew_loop` (Groq) i dalje
-   radi — čeka odluku vlasnika (backlog B2).
+   LLM putanja rezervisana iza `FATHER_AI_ENABLED`. Stari father `_crew_loop` (Groq)
+   uklonjen (2026-08-20, `00b653b`/`6e56b58`) — `ai_monitor_loop` je jedini tok.
 
 ### Povezano (otkriveno pri dijagnozi)
 - Child/father/godfather su sada pod systemd user servisima (vidi P1-2 — Završeno).
