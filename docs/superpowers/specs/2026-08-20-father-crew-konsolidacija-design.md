@@ -52,6 +52,20 @@ Oba toka se pokreću paralelno u `_start_background_tasks` (`src/bot/father.py:3
 - Testovi `tests/unit/test_crews_client.py`, `test_crews_owner.py`, `test_crews_father_monitor.py` — koriste NOVE module `src/crews/father/...`.
 - `src/crews/father/db.py` već ima `get_owners_with_changes` / `get_clients_with_changes` (sa `db_cfg` parametrom) — zamena za stare iz `crew_db.py`; korišćeni samo u uklonjenom `_crew_loop`.
 
+### Ažurira se (postojeći test)
+
+- `tests/unit/test_father_engine.py::test_background_tasks_start_and_stop` — očekuje
+  `len(bg_tasks) == 7`; posle uklanjanja `_crew_loop` biće **6** taskova. Ažurirati na 6.
+
+### Dodaje se (novi regresioni test)
+
+- Novi test (u `tests/unit/test_father_engine.py`): pokreće `_start_background_tasks`
+  i proverava da je skup imena pozadinskih korutina tačno:
+  `_check_silent_bots`, `supervisor_loop`, `monthly_report_loop`,
+  `_feature_request_pull_loop`, `_godfather_forward_loop`, `ai_monitor_loop` —
+  i da **`_crew_loop` ne postoji** među njima.
+- Ovaj test štiti da se stari tok ne vrati (ako se vrati, i broj i imena pucaju).
+
 ### Van obima
 
 - Godfather/selfimprove tok — nepovezan, ostaje netaknut.
@@ -66,11 +80,24 @@ Uticaj na operacije: `_crew_loop` je trčao svakih ~60s zovući Groq bez `FATHER
 ## Testiranje / verifikacija
 
 1. **Baseline:** pokrenuti celu test suite pre brisanja (~2317 passed, 7 skipped).
-2. **Posle brisanja:** pokrenuti celu test suite — očekivani rezultat: tačno 5 uklonjenih test fajlova manje; sve ostalo prođe.
-3. `bash -n` na izmenjenim fajlovima (provera sintakse).
-4. Ruff na izmenjenim Python fajlovima.
-5. House-rules quick check (treba ostati PASS).
-6. `git diff` pregled — potvrditi da su uklonjeni tačno navedeni fajlovi.
+2. **Posle brisanja:** pokrenuti celu test suite — očekivani rezultat: ~40 uklonjenih
+   testova (5 fajlova) + 1 dodati regresioni test; sve ostalo prođe.
+3. **Regresioni test** — verifikovati da puca ako se `_crew_loop` vrati (ručno dodavanje privremenog taska, pa uklanjanje).
+4. `bash -n` na izmenjenim fajlovima (provera sintakse).
+5. Ruff na izmenjenim Python fajlovima.
+6. House-rules quick check (treba ostati PASS).
+7. `git diff` pregled — potvrditi da su uklonjeni tačno navedeni fajlovi.
+
+## Neto uticaj na testove
+
+| | Broj | Šta |
+|---|---|---|
+| **Brišemo** | 40 (5 fajlova) | Testovi mrtvog `_crew_loop` + starih modula (owner_crew 7, client_crew 10, scope_filter 9, crew_db 10, father_crew 4) |
+| **Ažuriramo** | 1 | `test_background_tasks_start_and_stop`: 7 → 6 taskova |
+| **Dodajemo** | 1 | Regresioni test: skup imena bg taskova bez `_crew_loop` |
+
+Neto: 39 testova manje, ali svaki izbrisani testira kod koji se uklanja — bez gubitka
+pokrivenosti živog ponašanja. Novi tok (`ai_monitor_loop`) ima svoju pokrivenost (~50 testova).
 
 ## Zabeleženo u backlogu
 
