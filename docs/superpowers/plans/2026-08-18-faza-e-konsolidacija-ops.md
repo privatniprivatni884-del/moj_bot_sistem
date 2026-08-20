@@ -2836,3 +2836,237 @@ git commit -m "docs(health): azuriran health-score nakon Faze E (CI, monitoring,
 - `BOT_ID` env var — jedini env koji e2e čita (Task 11); bez njega conftest skip-uje. Task 13 ne pokreće e2e u CI.
 - Task 3 migracija koristi modele iz `src/models/father.py`/`godfather.py` (create_all iz metadate) umesto ručnih `_FATHER_CREATE`— Task 4 i Task 13 je pokrivaju kroz upgrade head.
 - `_CHILD_QUESTION_COLUMNS`/`_IMPORT_LOG_COLUMNS`/`_DRIFT_COLUMNS` — samo u Task 3, reference su unutar iste migracije.
+
+---
+
+## PRILOG: DODATNE PROVERE LABELA
+
+> Ovaj prilog dodaje eksplicitne provere za **UI labele** (
+> `src/bot/child/ui_labels.py`) i njihovu upotrebu u kodu. Labele su
+> ključ-vrednost parovi (srpski/UI tekstovi) koje child bot renderuje u
+> menijima i porukama. Do sada nije bilo automatske provere da:
+> (a) svaki ključ koji kod koristi postoji u rečniku, i
+> (b) da u rečniku nema mrtvih (nekorišćenih) ključeva.
+> Ove provere se ugrađuju u `check_house_rules.sh` (quick mod) i `scripts/ci.sh`.
+
+### Task P1: `scripts/check_labels.py` — provera referenciranih UI labela
+
+**Files:**
+- Create: `scripts/check_labels.py`
+- Create: `tests/unit/test_check_labels.py`
+- Modify: `scripts/check_house_rules.sh` (dodati poziv u quick mod)
+- Modify: `scripts/ci.sh` (dodati poziv)
+
+**Interfaces:**
+- Consumes: `src/bot/child/ui_labels.py` (rečnik), `src/bot/child/**/*.py` (izvori).
+- Produces: skript `scripts/check_labels.py` koji vraća izlazni kod 0 ako su
+  labele konzistentne, 1 inače; ispisuje listu problema. Integrisan u
+  house-rules quick mod i CI.
+
+**Semantika provere:**
+1. **Referencirani ključevi postoje**: svaki parčetasti `labels["..."]` /
+   `ui_labels["..."]` u `src/bot/child/` mora imati ključ u `ui_labels.py`.
+2. **Nema mrtvih ključeva**: svaki ključ u `ui_labels.py` mora biti
+   korišćen barem jednom u `src/bot/child/` (OSIM ako je u dozvoljenoj listi,
+   npr. ključevi koje koristi samo template/js — vidi konstanta `ALLOW_UNUSED`).
+3. **Sortiranje**: ključevi u `ui_labels.py` su sortirani (a-z) — radi lakšeg
+   održavanja i gita.
+
+- [ ] **Step 1: Napiši failing test**
+
+Kreiraj `tests/unit/test_check_labels.py`:
+
+```python
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def _run() -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["python", "scripts/check_labels.py"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_check_labels_script_runs_clean():
+    """Na trenutnom repou skript mora da prolazi (0) — inače imamo drift."""
+    result = _run()
+    assert result.returncode == 0, result.stdout[-2000:]
+    assert "OK" in result.stdout or "Nema problema" in result.stdout
+
+
+def test_check_labels_detects_missing_key():
+    """Skript mora da detektuje ključ koji ne postoji u rečniku."""
+    # Privremeni test fajl koji referencira nepostojeći label
+    probe = ROOT / "src" / "bot" / "child" / "_label_probe_tmp.py"
+    probe.write_text(
+        "from src.bot.child import _child\n"
+        "x = _child.ui_labels['ne_postoji_ovaj_kljuc']\n"
+    )
+    try:
+        result = _run()
+        assert result.returncode == 1
+        assert "ne_postoji_ovaj_kljuc" in result.stdout
+    finally:
+        probe.unlink()
+```
+
+- [ ] **Step 2: Proveri da test FAIL**
+
+Run: `.venv/bin/pytest tests/unit/test_check_labels.py -v`
+Expected: FAIL — `ModuleNotFoundError: No module named 'scripts.check_labels'`.
+
+- [ ] **Step 3: Kreiraj `scripts/check_labels.py`**
+
+```python
+""":mod:`scripts.check_labels`
+
+Proverava konzistentnost UI labela (src/bot/child/ui_labels.py):
+  1. svaki referencirani ključ (labels[...] / ui_labels[...]) postoji u rečniku
+  2. nema mrtvih ključeva (svaki ključ je korišćen u src/bot/child/)
+  3. ključevi su sortirani (a-z)
+
+Izlazni kod: 0 = čisto, 1 = ima problema.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LABELS_PATH = ROOT / "src" / "bot" / "child" / "ui_labels.py"
+SRC_GLOB = ROOT / "src" / "bot" / "child" / "*.py"
+
+# Ključevi koji su namerno nekorišćeni u Python kodu (npr. koristi ih JS/template)
+ALLOW_UNUSED = {"start_title", "booking_hint"}
+
+
+MISSING: list[str] = []
+DEAD: list[str] = []
+
+
+def load_labels() -> dict[str, str]:
+    """Učitava dict iz ui_labels.py kao literal eval (bez importa)."""
+    source = LABELS_PATH.read_text(encoding="utf-8")
+    module = ast.parse(source)
+    labels: dict[str, str] = {}
+    for node in ast.walk(module):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "ui_labels":
+                    labels = ast.literal_eval(node.value)
+    if not labels:
+        raise SystemExit(f"Greška: ui_labels nije pronađen u {LABELS_PATH}")
+    return labels
+
+
+def referenced_keys() -> set[str]:
+    """Skup ključeva koje kod koristi kao labels['key'] ili ui_labels['key']."""
+    keys: set[str] = set()
+    pattern = re.compile(r"(?:labels|ui_labels)\[(['\"])([a-z_0-9]+)\1\]")
+    for path in SRC_GLOB.parent.glob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for m in pattern.finditer(text):
+            keys.add(m.group(2))
+    return keys
+
+
+def check() -> int:
+    labels = load_labels()
+    used = referenced_keys()
+
+    # 1. Referencirani ključevi postoje
+    for key in sorted(used - set(labels)):
+        MISSING.append(f"Referenciran ali ne postoji: {key}")
+
+    # 2. Mrtvi ključevi
+    for key in sorted(set(labels) - used - ALLOW_UNUSED):
+        DEAD.append(f"Nekorišćen ključ: {key}")
+
+    # 3. Sortiranost
+    keys = list(labels)
+    if keys != sorted(keys):
+        MISSING.append("Ključevi nisu sortirani (a-z)")
+
+    for msg in MISSING:
+        print(f"  [FAIL] {msg}")
+    for msg in DEAD:
+        print(f"  [WARN] {msg}")
+
+    if MISSING:
+        print("Labele: PROBLEMI (fatal)")
+        return 1
+    if DEAD:
+        print("Labele: upozorenja (nekorišćeni ključevi)")
+        return 0
+    print("Labele: OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(check())
+```
+
+- [ ] **Step 4: Run testove da verifikuješ PASS**
+
+Run: `.venv/bin/pytest tests/unit/test_check_labels.py -v`
+Expected: PASS (oba testa).
+
+Ako `test_check_labels_detects_missing_key` ostane FAIL, proveri da regex
+hvata `_child.ui_labels['...']` — dodaj varijantu u `referenced_keys()`.
+
+- [ ] **Step 5: Integriši u house-rules (quick mod)**
+
+U `scripts/check_house_rules.sh`, posle bloka "Ruff čisto" (Task 1), dodaj:
+
+```bash
+# 7. UI labele — konzistentnost (PRILOG: DODATNE PROVERE LABELA)
+if [ -x "$DIR/.venv/bin/python" ]; then
+    if "$DIR/.venv/bin/python" scripts/check_labels.py >/dev/null 2>&1; then
+        check "UI labele (check_labels.py)" "yes"
+    else
+        check "UI labele (check_labels.py)" "no"
+    fi
+else
+    if python scripts/check_labels.py >/dev/null 2>&1; then
+        check "UI labele (check_labels.py)" "yes"
+    else
+        check "UI labele (check_labels.py)" "no"
+    fi
+fi
+```
+
+Napomena: numeraciju provera u skripti (komentarima) uskladi sa stvarnim
+redosledom nakon izmene — ne sme biti duplih brojeva.
+
+- [ ] **Step 6: Integriši u `scripts/ci.sh`**
+
+Dodaj u `scripts/ci.sh` (posle `verify_commands` koraka):
+
+```bash
+echo "--- check_labels (PRILOG) ---"
+"$ROOT/.venv/bin/python" scripts/check_labels.py
+```
+
+- [ ] **Step 7: Run house-rules quick**
+
+Run: `bash scripts/check_house_rules.sh quick`
+Expected: `[OK]   UI labele (check_labels.py)` u izlazu i `>>> Kućni red zadovoljen.`
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add scripts/check_labels.py tests/unit/test_check_labels.py scripts/check_house_rules.sh scripts/ci.sh
+git commit -m "feat(labels): PRILOG - dodatne provere UI labela (check_labels.py) u house-rules i CI"
+```
+
