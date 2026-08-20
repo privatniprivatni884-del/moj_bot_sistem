@@ -3,6 +3,22 @@
 > Sve što je ostalo da se uradi, zabeleženo 2026-07-27.
 > Prioriteti i redosled se definišu po potrebi.
 
+## Otvorene stavke (stanje 2026-08-20)
+
+| # | Stavka | Prioritet |
+|---|--------|-----------|
+| F6-7 | Cross-Father analitika i predlozi (~40%) | Srednji |
+| F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak |
+| F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
+| F5-10 | e2e/integration testovi (nastavak) | Srednji |
+| F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji |
+| F5-14 | ClientCrew/Supervisor konsolidacija (+ stari `_crew_loop` Groq) | Srednji |
+| F5-11 | Monitoring: dnevni summary izveštaj, live dashboard (opciono) | Nizak |
+| F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak |
+| B2 | Odluka vlasnika o Groq tier-u/modelu (pre nego LLM uključen) | Odluka |
+
+Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
+
 ---
 
 ## Klijenti — ID nije vidljiv kroz meni (UX rupa) — 2026-08-17
@@ -185,10 +201,13 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 
 ### 9. Deployment skripte za Father i Godfather
 **Opis:** `create_bot.sh` postoji samo za child bot. Nedostaju skripte za deployment Father bota i Godfather bota.
-**Status (verifikovano 2026-08-18):**
+**Status (verifikovano 2026-08-18, Faza E5):**
 - Child: `scripts/deploy.sh <bot-id>` + systemd `child-bot@` template + `create_bot.sh`/`create_bot.py`.
-- Father/Godfather: systemd user servisi (`father-bot.service`, `godfather-bot.service`) rade u runtime-u, ali NISU u repou (u `~/.config/systemd/user/`) — nedostaje repo template + setup korak (`scripts/create_bot.py` nema father/godfather opciju).
-- **Fali:** repo `scripts/systemd/father-bot.service` + `godfather-bot.service`, dorada `setup-system.sh`, koraci u ops dokumentaciji.
+- Father/Godfather: **repo systemd unit-i dodati** (`scripts/systemd/father-bot.service`,
+  `godfather-bot.service`, child/father/godfather) — `d1e036d`. `deploy.sh` podržava sva tri nivoa — `b38ec7b`.
+- `setup-system.sh` instalira unit-e + nginx TLS + monitor timer — `3e56317`; runbook dokumentuje — `525e2eb`.
+- **Preostalo:** `create_bot.py` nema father/godfather opciju (kreiranje/instalacija novog bota
+  ide kroz deploy.sh + setup-system.sh umesto create_bot.py). Nizak prioritet.
 
 ### 10. e2e i integration testovi
 **Opis:** `tests/e2e/` i `tests/integration/` — ranije prazni (samo `__init__.py`).
@@ -203,17 +222,17 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 
 ### 11. Monitoring
 **Opis:** Plan.md poglavlje 8 definiše monitoring (systemd, health check, log rotation), ali nije eksplicitna stavka ni u jednoj fazi.
-**Status (verifikovano 2026-08-18):**
+**Status (verifikovano 2026-08-18/20, Faza E3):**
 - ✅ systemd unit-i za sva 3 nivoa rade (vidi P1-2).
-- ✅ Health check endpointi postoje: `src/father/routes/health.py`, `src/godfather/routes/health.py`.
-- ✅ `scripts/check_system.sh` — ručna provera (gate).
-- ❌ Dnevni health check izveštaj — nema (monitoring dashboard/live servis ne rade).
-- ❌ Log rotacija (7 dana) — nije konfigurisana (logging ide na stderr preko systemd journal-a; `/tmp/bot_*.log` iz starih inkarnacija ne rotiraju).
-- ❌ Alerting (obaveštenje kad father/godfather padnu) — nema automatskog.
+- ✅ Health check endpointi postoje: `src/father/routes/health.py`, `src/godfather/routes/health.py` (`28763fc`).
+- ✅ `scripts/check_system.sh` — ručna provera (gate), dual-scope user/system (`d146a50`).
+- ✅ Alerting: `monitor_alerts.py` sa dedup + Telegram obaveštavanjem (`9105b1b`), systemd timer svakih 5 min (`7304438`), setup `enable --now` (`00ac9bf`).
+- ✅ Log rotacija: logovi idu na stderr kroz systemd journal (automatska rotacija); dokumentovano u runbook (`525e2eb`).
+- ❌ Dnevni health check izveštaj (email/poruka sa agregacijom) — nema; timer pokreće alerts samo pri DOWN, nema dnevni summary.
+- ❌ Live status dashboard — nema (web UI na 8002 prikazuje botove; nema sistemskih health metrika).
 **Potrebno:**
-- Dnevni health check izveštaj + alerting
-- Log rotacija (logrotate ili systemd journal opcije)
-- Dashboard za live status
+- Dnevni summary izveštaj (opciono; nizak prioritet)
+- Dashboard za live status sistema (opciono; nizak prioritet)
 
 ### 12. Godfather Telegram bot — token konfiguracija
 **Opis:** Godfather Telegram bot (vlasničke komande /dashboard, /fathers, /features, /toggle_father, /propagiraj) postoji (`src/godfather/telegram/`), ali se ne pokreće dok je `[godfather].token_encrypted` prazan u `config/config.toml`. Web API na 8002 radi; Telegram polling ne startuje.
@@ -254,12 +273,9 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 `command -v ruff` (check_house_rules.sh:79); ako `ruff` nije globalno na PATH, hook
 „kucni-red" pada sa `FAIL Ruff čist (ruff nije instaliran)` i blokira merge. Ruff je
 instaliran jedino u `.venv/bin/ruff`.
-**Status (verifikovano 2026-08-18):** i dalje otvoreno — `check_house_rules.sh:79` koristi
-`command -v ruff` bez `.venv` fallback-a.
-**Potrebno:**
-- [ ] Uspostaviti pouzdan način da hook nađe ruff (npr. koristiti `python -m ruff`
-      kad binarni fajl nije na PATH, ili pozivati kroz venv)
-- [ ] Verifikovati da `git commit` prolazi bez ručnog `PATH="$PWD/.venv/bin:$PATH"`
+**Status: [x] Završeno.** `check_house_rules.sh` traži ruff redom: `RUFF_BIN` (env) →
+PATH → `.venv/bin/ruff` → `python -m ruff` — `.venv` fallback već postoji (linije 80-91).
+Verifikovano 2026-08-20: `git commit` prolazi bez ručnog PATH setup-a.
 
 ---
 
@@ -306,7 +322,10 @@ instaliran jedino u `.venv/bin/ruff`.
    - Na **svežem** deploymentu `alembic upgrade head` ne bi napravio te kolone; sistem se
      trenutno oslanja na self-heal ALTER-om pri startu.
    - **Zadatak:** jedan izvor istine za šemu + test "sveža instalacija" (prazna DB → migracija → suite zelen).
-   - **Status:** i dalje otvoreno (najveći rizik za novu mašinu).
+   - **Status: [x] Završeno (2026-08-18, Faza E1).** Idempotentna alembic migracija
+     usklađuje modele sa šemom (`0f21933`), fresh-install + drift testovi (`913056d`),
+     generički cleanup sirotih šema (`a16bca6`). 2026-08-20: PG-kompatibilni boolean
+     default-i + `test_fresh_install_pg` umesto tihog skip-a (`662d80d`).
 
 2. **Father i godfather nisu pod systemd-om.**
    - Pokrenuti kao manuelni background procesi (`python -m src.bot.godfather`,
@@ -316,27 +335,42 @@ instaliran jedino u `.venv/bin/ruff`.
    - **Status: [x] Završeno (2026-08-18, verifikovano na runtime-u)** — svi nivoi rade pod systemd-om i
      enabled na boot: `child-bot@frizer-e276ed25.service`, `father-bot.service`, `godfather-bot.service`
      (unit fajlovi u `~/.config/systemd/user/`, `Restart=always`, `StartLimitBurst=3`).
-     **Naknada:** unit fajlovi za father/godfather NISU u repou — treba ih ili dodati u repo
-     (npr. `scripts/systemd/`) ili automatski generisati kroz setup-skriptu; repo template
-     `child-bot@.service` je zastareo (pokazuje na `/opt/...` i korisnika `bot`, a runtime koristi
-     dev putanju i korisnika `dju`).
-   - **Preostali deo:** uklopiti ovaj nalaz u P2-6 (ops dokumentacija/deploy procedura).
+   - **Naknada (2026-08-18, Faza E5):** unit fajlovi dodati u repo `scripts/systemd/`
+     (child/father/godfather + monitor-alerts.service/timer) — `d1e036d`. `setup-system.sh`
+     ih instalira; runbook dokumentuje (`525e2eb`, `5458276`). `deploy.sh` za sva tri nivoa (`b38ec7b`).
 
 3. **Nema CI.**
    - Postoji samo pre-commit + ručni skriptovi (`scripts/check_house_rules.sh`, `benchmark.sh`).
    - **Zadatak:** CI koji na push pokreće suite + coverage ≥90 + house-rules gate.
+   - **Status: [x] Završeno (2026-08-18, Faza E2).** `scripts/ci.sh` single source of truth
+     (`43d9834`), e2e BOT_ID iz env (`91f52b8`), GitHub Actions workflow sa PG service
+     container (`82248d3`).
 
 **P2 — pouzdanost u stvarnom okruženju:**
 4. **Monitoring/alerting** — `check_system.sh` je ručni; nema obaveštenja kad father/godfather padnu.
    Zadatak: uptime alerting + log agregacija. (vidi i stavku 11)
+   - **Status: [x] Završeno (2026-08-18, Faza E3).** Health endpoint-i sa DB statusom,
+     uptime i verzijom (`28763fc`); alerts monitor sa dedup i Telegram obaveštavanjem
+     (`9105b1b`); `check_services` ACTIVE kolona + `--all` (`abad8c6`); systemd timer svakih
+     5 min (`7304438`). 2026-08-20: setup omogućava timer `enable --now` (`00ac9bf`),
+     dual-scope user/system provera (`d146a50`). Log rotacija kroz journald dokumentovana u runbook (`525e2eb`).
 5. **TLS/reverse proxy** — sve na `127.0.0.1` (Tailscale pomenut u setup-system.sh); nema
    nginx/caddy config-a za javni web UI (8002).
+   - **Status: [x] Završeno (2026-08-18, Faza E4).** nginx reverse proxy za godfather UI sa
+     self-signed TLS (`2e11cd2`); `setup-system.sh` instalira nginx + TLS + monitor timer (`3e56317`).
 6. **Ops dokumentacija** — runbook, checklist za novi bot na produkciji, procedura restore-a
    (uključiti systemd deployment father/godfather — vidi P1-2 naknadu).
+   - **Status: [x] Završeno (2026-08-18, Faza E5).** Kompletan runbook — deploy, backup,
+     restore, troubleshooting, DR (`525e2eb`); ispravljena putanja create_bot.sh (`5458276`);
+     DR za monitor-alerts.timer (`00ac9bf`).
 
 **P3 — feature (takođe u backlog-u):**
 7. **Faza E — konsolidacija** (spec §9.5): uklanjanje starog stacka/mrtvog koda (npr. ClientCrew),
    auth verifikacija na svim rutama uklj. godfather.
+   - **Status: [x] Završeno (2026-08-18/20, Faza E).** Tasks 1-7 (repo hygiene, check_system,
+     schema, health, monitor_alerts, timer, runbook). 2026-08-20 PRILOG: `scripts/check_labels.py`
+     — provera referenciranih UI labela (dugmad + glavni meni) u house-rules i CI (`499bce9`).
+     Napomena: ClientCrew konsolidacija nije deo Faze E — vidi stavku 14.
 8. **Faza D završena**: dnevni pregled pitanja, client metrics u mesečni izveštaj,
    `client_visit` metrika (stavke 7–9 gore) — sve Završeno (Plan A/B/C, 2026-08-18).
 
@@ -377,9 +411,10 @@ pa P3 (Faza E; Faza D je završena).
   pokriva svakodnevne analize).
 - **Status:** LLM analiza rezervisana preko `FATHER_AI_ENABLED` (default `false`).
   Heurističke provere rade u međuvremenu (vidi design `2026-08-07-heuristic-monitor-loop-design.md`).
-Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
+  Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
    Stari `_crew_loop` u `src/bot/father.py` i dalje poziva Groq svakih ~60s bezuslovno —
    treba ga ugasiti ili prebaciti na flag. Čeka odluku vlasnika o Groq tier-u/modelu.
+   **Povezano:** stavka 14 (ClientCrew/Supervisor konsolidacija) pokriva i ovo.
 
 **B3. Child — DNS flaping + father ga smatra "tihim" — SREDNJI (ops)**
 - 18× `NetworkError`/16× `ConnectError` (`Temporary failure in name resolution`), 07.08.
@@ -396,8 +431,8 @@ Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
 
 ### Povezano (otkriveno pri dijagnozi)
 - Child/father/godfather su sada pod systemd user servisima (vidi P1-2 — Završeno).
-- `/tmp/bot_*.log` se ne rotiraju (child log je bio 1.3 GB — 5.2M error linija iz ranije
-  inkarnacije). Preostalo za sistemd journal/rotacija (vidi stavku 11 monitoring).
+- `/tmp/bot_*.log` se ne rotiraju — rešeno: logovi idu na stderr kroz systemd journal
+  (automatska rotacija); dokumentovano u runbook (vidi stavku 11 monitoring — Završeno).
 
 
 ---
@@ -406,4 +441,5 @@ Preostaje: odluka vlasnika o Groq tier-u/modelu kad se LLM ponovo uključi.
 
 - **Godfather status je pogrešno prikazan u context.md:** piše samo "PostgreSQL modeli", a zapravo ima kompletan HTTP API sa auth-om, rutama i servisima (~85% gotov, vidi stavku 4).
 - **Admin panel (F5) i Godfather dashboard (F6) su isti feature** — rade se kao jedno (vidi stavku 2/4).
-- **Redosled izvođenja** se definiše po potrebi, ali logičan početak je P1-1 (schema migracije — tihi rizik za novu mašinu) pa P1-3 (CI) pa P2 (monitoring/alerting, TLS, ops docs).
+- **Redosled izvođenja** — P1-1 (migracije), P1-3 (CI), P2 (monitoring, TLS, ops docs), P3 (Faza E)
+  su svi Završeno (2026-08-18/20). Preostale otvorene stavke su navedene na vrhu ovog fajla.
