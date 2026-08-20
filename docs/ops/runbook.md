@@ -64,7 +64,7 @@ tar xzf <backup>.config.tgz -C /  # pa prepisivanje u /opt/moj_bot_sistem
 
 ## Disaster recovery
 
-1. Instaliraj osnovno: `scripts/setup-system.sh`.
+1. Instaliraj osnovno: `scripts/setup-system.sh` (uključuje `systemctl enable --now monitor-alerts.timer`).
 2. Obnovi `.env` + `config/*.toml` iz poslednjeg `*.config.tgz`.
 3. Obnovi DB iz poslednjeg `*.sql.gz`.
 4. Podigni servise; izvrši `scripts/check_system.sh`.

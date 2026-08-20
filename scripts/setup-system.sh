@@ -37,6 +37,7 @@ for unit in child-bot@.service father-bot.service godfather-bot.service monitor-
     cp "$INSTALL_DIR/scripts/systemd/$unit" /etc/systemd/system/
 done
 cp "$INSTALL_DIR/scripts/systemd/monitor-alerts.timer" /etc/systemd/system/
+systemctl enable --now monitor-alerts.timer
 
 # 4c. Nginx instalacija + reverse proxy konfig
 if command -v nginx >/dev/null 2>&1; then

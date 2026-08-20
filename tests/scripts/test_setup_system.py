@@ -17,3 +17,4 @@ def test_setup_installs_nginx():
 
 def test_setup_installs_monitor_timer():
     assert "monitor-alerts" in SCRIPT
+    assert "enable --now monitor-alerts.timer" in SCRIPT
