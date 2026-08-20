@@ -109,6 +109,36 @@ class TestFatherAppFactory:
 
             assert all(t.done() for t in bg_tasks)
 
+    async def test_background_tasks_exclude_crew_loop(self):
+        with (
+            patch("src.bot.father.get_engine"),
+            patch("src.bot.father._load_db_config"),
+        ):
+            from src.bot.father import create_app
+
+            app = create_app()
+
+            for handler in app.on_startup:
+                if handler.__name__ == "_start_background_tasks":
+                    await handler(app)
+
+            bg_tasks = app.get("_bg_tasks", [])
+            task_names = {t.get_coro().__qualname__ for t in bg_tasks}
+
+            assert "_crew_loop" not in task_names
+            assert task_names == {
+                "_check_silent_bots",
+                "supervisor_loop",
+                "monthly_report_loop",
+                "_feature_request_pull_loop",
+                "_godfather_forward_loop",
+                "ai_monitor_loop",
+            }
+
+            for handler in app.on_cleanup:
+                if handler.__name__ == "_stop_background_tasks":
+                    await handler(app)
+
     async def test_silent_bot_check_runs_one_iteration(self):
         scalars_result = MagicMock()
         scalars_result.all.return_value = []
