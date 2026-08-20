@@ -328,6 +328,10 @@ Alembic je u zavisnostima ali nije inicijalizovan (nema alembic.ini, env.py). Bi
 
 **Princip: Ne radi ako nema potrebe.**
 
+> **SUPERSEDED (2026-08-20):** ovaj tok je uklonjen u F5-14.
+> Vidi `ai_monitor_loop` (`src/crews/father/monitor.py`) i
+> `docs/superpowers/specs/2026-08-20-father-crew-konsolidacija-design.md`.
+
 Father u background petlji:
 ```
 while True:

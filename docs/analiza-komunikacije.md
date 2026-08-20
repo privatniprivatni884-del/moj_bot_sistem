@@ -64,6 +64,11 @@ proveri Knowledge Base, inače Groq LLM → odgovor na srpskom
 
 To je jedini živi tok "pitanje → odgovor".
 
+> **SUPERSEDED (2026-08-20):** sekcije 4-5 opisuju stari `_crew_loop` / stare crew
+> module koji su uklonjeni u F5-14. Vidi `ai_monitor_loop`
+> (`src/crews/father/monitor.py`) i
+> `docs/superpowers/specs/2026-08-20-father-crew-konsolidacija-design.md`.
+
 ## 4. Ključne rupe (tokovi)
 
 **A. Proaktivne poruke iz crews nikad ne stignu do vlasnika.** Sve se upiše u
