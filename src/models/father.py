@@ -20,29 +20,6 @@ from src.models.base import Base, IdentifiedMixin, TimestampMixin
 FATHER_SCHEMA = "father"
 
 
-class AIInsight(Base, IdentifiedMixin, TimestampMixin):
-    __tablename__ = "ai_insights"
-    __table_args__ = {"schema": FATHER_SCHEMA}
-
-    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
-    insight_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    severity: Mapped[str] = mapped_column(String(20), default="info")
-    metadata_json: Mapped[str] = mapped_column(Text, default="{}")
-
-
-class AIDecision(Base, IdentifiedMixin, TimestampMixin):
-    __tablename__ = "ai_decisions"
-    __table_args__ = {"schema": FATHER_SCHEMA}
-
-    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    action: Mapped[str] = mapped_column(String(50), nullable=False)
-    target: Mapped[str] = mapped_column(String(20), default="")
-    message: Mapped[str] = mapped_column(Text, nullable=False)
-    severity: Mapped[str] = mapped_column(String(20), default="info")
-    was_helpful: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-
-
 class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_questions"
     __table_args__ = {"schema": FATHER_SCHEMA}
