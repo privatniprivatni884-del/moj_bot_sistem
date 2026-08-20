@@ -92,11 +92,11 @@ Uticaj na operacije: `_crew_loop` je trčao svakih ~60s zovući Groq bez `FATHER
 
 | | Broj | Šta |
 |---|---|---|
-| **Brišemo** | 40 (5 fajlova) | Testovi mrtvog `_crew_loop` + starih modula (owner_crew 7, client_crew 10, scope_filter 9, crew_db 10, father_crew 4) |
+| **Brišemo** | 70 (5 fajlova) | Testovi mrtvog `_crew_loop` + starih modula. Napomena: `test_scope_filter.py` ima 2 parametrizovana testa (20+12 slučajeva) pa se proširuje na 39 kolektovanih — ukupno 70, ne 40 `def test_` linija. |
 | **Ažuriramo** | 1 | `test_background_tasks_start_and_stop`: 7 → 6 taskova |
 | **Dodajemo** | 1 | Regresioni test: skup imena bg taskova bez `_crew_loop` |
 
-Neto: 39 testova manje, ali svaki izbrisani testira kod koji se uklanja — bez gubitka
+Neto: 69 testova manje (70 izbrisanih − 1 dodati regresioni), ali svaki izbrisani testira kod koji se uklanja — bez gubitka
 pokrivenosti živog ponašanja. Novi tok (`ai_monitor_loop`) ima svoju pokrivenost (~50 testova).
 
 ## Zabeleženo u backlogu
