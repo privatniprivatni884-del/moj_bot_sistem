@@ -21,4 +21,7 @@ bash scripts/check_house_rules.sh merge
 echo "--- verify_commands ---"
 "$PY" scripts/verify_commands.py
 
+echo "--- check_labels (PRILOG) ---"
+"$ROOT/.venv/bin/python" scripts/check_labels.py
+
 echo "=== CI OK ==="

@@ -107,6 +107,21 @@ else
     check "Komande dokumentovane (verify_commands)" "no"
 fi
 
+# 8. UI labele — konzistentnost (PRILOG: DODATNE PROVERE LABELA)
+if [ -x "$DIR/.venv/bin/python" ]; then
+    if "$DIR/.venv/bin/python" scripts/check_labels.py >/dev/null 2>&1; then
+        check "UI labele (check_labels.py)" "yes"
+    else
+        check "UI labele (check_labels.py)" "no"
+    fi
+else
+    if python scripts/check_labels.py >/dev/null 2>&1; then
+        check "UI labele (check_labels.py)" "yes"
+    else
+        check "UI labele (check_labels.py)" "no"
+    fi
+fi
+
 echo ""
 echo "=== Rezultat: PASS=$PASS FAIL=$FAIL ==="
 if [ "$FAIL" -gt 0 ]; then
