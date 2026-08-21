@@ -13,6 +13,30 @@
         </button>
     </form>
 </div>
+{% if cross and cross.categories %}
+<h2 style="margin:1.5rem 0 0.75rem;">&#128202; Po kategorijama</h2>
+{% if cross.suggestions %}
+<div class="card" style="margin-bottom:1rem;">
+    <strong>Predlozi:</strong>
+    <ul>
+        {% for s in cross.suggestions %}
+        <li>Dodaj <em>{{ s.request_type }}</em> u template <em>{{ s.template }}</em>
+            — {{ s.bots }} od {{ s.total }} botova</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% for c in cross.categories %}
+<div class="card" style="margin-bottom:1rem;">
+    <strong>{{ c.template }}</strong> ({{ c.total_bots }} botova ukupno)
+    <ul>
+        {% for r in c.requests %}
+        <li>{{ r.request_type }} — {{ r.bots }} od {{ r.total }} botova ({{ r.pct }}%)</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endfor %}
+{% endif %}
 <div class="card">
     <table>
         <tr><th>ID</th><th>Father</th><th>Child</th><th>Tip</th><th>Opis</th><th>Datum</th><th>Status</th><th>Akcija</th></tr>

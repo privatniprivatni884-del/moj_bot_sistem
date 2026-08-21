@@ -13,6 +13,7 @@ from src.godfather.auth import (
 )
 from src.godfather.feature_requests import (
     get_all_features,
+    get_cross_category_analytics,
     mark_all_features_implemented,
     mark_feature_implemented,
 )
@@ -118,7 +119,8 @@ async def features_list(request: web.Request) -> dict:
     elif status == "implemented":
         implemented = True
     features = await get_all_features(request.app["db_cfg"], implemented_filter=implemented)
-    return {"features": features}
+    cross = await get_cross_category_analytics(request.app["db_cfg"])
+    return {"features": features, "cross": cross}
 
 
 @require_web_session
