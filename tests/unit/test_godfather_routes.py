@@ -125,7 +125,9 @@ class TestSettingsRoutes:
         result.scalars.return_value.all.return_value = []
         session.execute.return_value = result
         sm = MagicMock(return_value=session)
-        with patch("src.godfather.services.get_sessionmaker", return_value=sm):
+        with patch(
+            "src.godfather.feature_requests.get_sessionmaker", return_value=sm
+        ):
             client = await aiohttp_client(settings_app_with_db)
             resp = await client.get(
                 "/api/feature-requests?implemented=true",
@@ -154,7 +156,9 @@ class TestSettingsRoutes:
         result.scalar_one_or_none.return_value = None
         session.execute.return_value = result
         sm = MagicMock(return_value=session)
-        with patch("src.godfather.services.get_sessionmaker", return_value=sm):
+        with patch(
+            "src.godfather.feature_requests.get_sessionmaker", return_value=sm
+        ):
             client = await aiohttp_client(settings_app_with_db)
             resp = await client.post(
                 "/api/feature-requests/1/implement",

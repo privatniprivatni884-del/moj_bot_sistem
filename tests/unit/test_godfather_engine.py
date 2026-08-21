@@ -746,6 +746,9 @@ def mock_godfather_db_session():
         patch("src.godfather.routes.settings.get_sessionmaker", return_value=sm_mock),
         patch("src.godfather.routes.auth.get_sessionmaker", return_value=sm_mock),
         patch("src.godfather.services.get_sessionmaker", return_value=sm_mock),
+        patch(
+            "src.godfather.feature_requests.get_sessionmaker", return_value=sm_mock
+        ),
     ):
         yield db_cfg_mock, session_mock
 

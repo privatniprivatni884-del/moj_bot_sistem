@@ -5,7 +5,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from src.database import get_sessionmaker
-from src.godfather.services import get_pending_feature_requests
+from src.godfather.feature_requests import get_pending_feature_requests
 from src.godfather.telegram.auth import require_owner
 from src.godfather.telegram.formatters import (
     format_fathers_list,

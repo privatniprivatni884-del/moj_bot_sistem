@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 
 from src.database import get_sessionmaker
+from src.godfather.feature_requests import get_pending_feature_requests
 from src.godfather.services import (
-    get_pending_feature_requests,
     get_system_report_summary,
     get_template_detail,
     get_template_list,

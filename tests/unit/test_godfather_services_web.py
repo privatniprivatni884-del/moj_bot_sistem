@@ -19,7 +19,12 @@ def mock_db():
     cm = AsyncMock()
     cm.__aenter__.return_value = session
     sm = MagicMock(return_value=cm)
-    with patch("src.godfather.services.get_sessionmaker", return_value=sm):
+    with (
+        patch("src.godfather.services.get_sessionmaker", return_value=sm),
+        patch(
+            "src.godfather.feature_requests.get_sessionmaker", return_value=sm
+        ),
+    ):
         yield sm, cm, session, res
 
 
@@ -208,10 +213,10 @@ class TestGetDashboardData:
 
 class TestGetAllFeatures:
     async def test_delegates_to_pending_feature_requests(self, cfg):
-        from src.godfather.services import get_all_features
+        from src.godfather.feature_requests import get_all_features
 
         with patch(
-            "src.godfather.services.get_pending_feature_requests",
+            "src.godfather.feature_requests.get_pending_feature_requests",
             return_value=[{"id": 1}],
         ) as mock_pfr:
             result = await get_all_features(cfg, implemented_filter=False)
@@ -221,7 +226,7 @@ class TestGetAllFeatures:
 
 class TestMarkAllFeaturesImplemented:
     async def test_marks_all_unimplemented_as_implemented(self, mock_db, cfg):
-        from src.godfather.services import mark_all_features_implemented
+        from src.godfather.feature_requests import mark_all_features_implemented
 
         sm, cm, session, res = mock_db
         f1 = MagicMock()

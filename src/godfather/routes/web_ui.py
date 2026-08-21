@@ -11,14 +11,16 @@ from src.godfather.auth import (
     create_session_cookie,
     require_web_session,
 )
+from src.godfather.feature_requests import (
+    get_all_features,
+    mark_all_features_implemented,
+    mark_feature_implemented,
+)
 from src.godfather.services import (
     get_all_fathers,
-    get_all_features,
     get_dashboard_data,
     get_father_with_report,
     get_template_list,
-    mark_all_features_implemented,
-    mark_feature_implemented,
     propagate_template,
     toggle_father_status,
 )

@@ -6,11 +6,13 @@ from aiohttp import web
 
 from src.database import get_sessionmaker
 from src.godfather.auth import require_auth
-from src.godfather.services import (
+from src.godfather.feature_requests import (
     get_pending_feature_requests,
+    mark_feature_implemented,
+)
+from src.godfather.services import (
     get_template_detail,
     get_template_list,
-    mark_feature_implemented,
     propagate_template,
 )
 from src.godfather.telegram.alerts import notify_feature_request

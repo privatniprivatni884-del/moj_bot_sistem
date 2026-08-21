@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.godfather.services import get_cross_category_analytics
+from src.godfather.feature_requests import get_cross_category_analytics
 
 
 def _num_rows():
@@ -33,7 +33,8 @@ def analytics_db():
     cm = AsyncMock()
     cm.__aenter__.return_value = session
     with patch(
-        "src.godfather.services.get_sessionmaker", return_value=MagicMock(return_value=cm)
+        "src.godfather.feature_requests.get_sessionmaker",
+        return_value=MagicMock(return_value=cm),
     ):
         yield
 
