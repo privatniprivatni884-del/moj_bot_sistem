@@ -23,11 +23,27 @@ GODFATHER_SCHEMA = "godfather"
 
 def upgrade() -> None:
     conn = op.get_bind()
-    existing = {c["name"] for c in sa.inspect(conn).get_columns("feature_request_logs")}
-    if "template" not in existing:
-        with op.batch_alter_table("feature_request_logs") as batch_op:
-            batch_op.add_column(
-                sa.Column("template", sa.String(255), nullable=False, server_default="")
+    if conn.dialect.name == "sqlite":
+        existing = {
+            c["name"] for c in sa.inspect(conn).get_columns("feature_request_logs")
+        }
+        if "template" not in existing:
+            with op.batch_alter_table("feature_request_logs") as batch_op:
+                batch_op.add_column(
+                    sa.Column("template", sa.String(255), nullable=False, server_default="")
+                )
+    else:
+        existing = {
+            c["name"]
+            for c in sa.inspect(conn).get_columns(
+                "feature_request_logs", schema=GODFATHER_SCHEMA
+            )
+        }
+        if "template" not in existing:
+            op.add_column(
+                "feature_request_logs",
+                sa.Column("template", sa.String(255), nullable=False, server_default=""),
+                schema=GODFATHER_SCHEMA,
             )
 
     is_sqlite = conn.dialect.name == "sqlite"
@@ -45,5 +61,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("feature_request_logs") as batch_op:
-        batch_op.drop_column("template")
+    conn = op.get_bind()
+    if conn.dialect.name == "sqlite":
+        with op.batch_alter_table("feature_request_logs") as batch_op:
+            batch_op.drop_column("template")
+    else:
+        op.drop_column(
+            "feature_request_logs", "template", schema=GODFATHER_SCHEMA
+        )
