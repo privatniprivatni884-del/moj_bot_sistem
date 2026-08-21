@@ -44,6 +44,8 @@ tipa "Dodaj masažu u template frizer". Bez LLM-a (B2 i dalje isključen).
   `UPDATE godfather.feature_request_logs SET template = split_part(child_bot_id, '-', 1)`
   (SQLite varijanta za dev/test: `substr(child_bot_id, 1, instr(child_bot_id, '-') - 1)`
   uz čuvanje redova bez '-').
+- Downgrade: `DROP COLUMN template` — gubitak podataka je prihvatljiv jer je
+  vrednost izvodljiva iz prefiksa `child_bot_id`.
 - Model `FeatureRequestLog` (`src/models/godfather.py`) dobija polje
   `template: Mapped[str] = mapped_column(String(255), default="")`.
 
@@ -85,6 +87,14 @@ GROUP BY template;
 - Poređenje: `bots_requesting / bots_total >= 0.5` → predlog.
 - Prazan `template` grupiše se kao "Nepoznata kategorija" u prikazu, ali se
   **isključuje** iz predloga i procentenata.
+- **Pretpostavka (proveriti u planu):** `request_type` vrednosti su
+  kod-generisane konstante (npr. `content_gap`), normalizovane na izvoru —
+  ne slobodan tekst. GROUP BY dakle ne traži dodatnu normalizaciju u V1.
+  Plan mora grep-om potvrditi da su producenti `request_type` konstante.
+- **Vremenski prozor: sve (svesna odluka).** Bez filtera po datumu — zahtev
+  ostaje "važeći" dok se ne označi `is_implemented = true` (tada ispada iz
+  numeratora i predlog automatski nestaje). Za trenutne volumene podataka
+  filter nije potreban.
 - Rezultat: `{"categories": [{template, requests: [{request_type, bots, total, pct}],
   total_bots}], "suggestions": [{template, request_type, bots, total}]}`.
 
@@ -96,6 +106,12 @@ GROUP BY template;
   - kartice predloga ("➕ Dodaj *masažu* u template *frizer*" — 3/4 bota),
   - zatim po template-u blok sa top zahtevima sortiranom po broju botova,
     prikaz "X od Y botova (Z%)".
+- **Prazan state:** ako nema ni jedne kategorije sa podacima, sekcija se
+  potpuno sakriva (bez praznog okvira).
+- **House-rules / check_labels:** novi UI elementi (naslov sekcije, tekst
+  kartica) moraju proći `scripts/check_labels.py` i house-rules suite — ako
+  novi interaktivni elementi uvode labele, registruju se u house-rules
+  fajlovima u istom commit-u.
 
 ### Svesno ograničenje V1
 
@@ -113,7 +129,9 @@ SystemReport v2) idu u backlog kao zasebna buduća stavka.
 - Forwarder: payload sadrži `template` (mock `post_feature_request`).
 - Receive ruta: čuva `template` iz payload-a; fallback na prefiks kad fali.
 - UI smoke: render `features.html` sa fixture kategorijama (uključujući prazan
-  template → "Nepoznata kategorija").
+  template → "Nepoznata kategorija") i prazan state (sekcija sakrivena).
+- Verifikacija: `scripts/check_labels.py` exit 0 i house-rules suite zeleno
+  (usklađeno sa novim CI step-om iz f3f5988).
 
 ## Van opsega
 
@@ -121,3 +139,7 @@ SystemReport v2) idu u backlog kao zasebna buduća stavka.
 - SystemReport promene / tačni denominatori (backlog stavka).
 - Content-gap pipeline (radi nezavisno, ne dira se).
 - Dead-code fix u `godfather_forwarder.py` results bloku (poseban cleanup).
+- Raspodela po father-ima unutar kategorije (YAGNI odluka, 2026-08-21:
+  samo ukupno po kategoriji; raspad kasnije ako zatreba).
+- Normalizacija `request_type` vrednosti (van opsega ako se potvrdi da su
+  konstante na izvoru).
