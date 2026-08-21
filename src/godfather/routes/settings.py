@@ -33,6 +33,9 @@ async def receive_feature_request(request: web.Request) -> web.Response:
     child_bot_id = data.get("child_id", "").strip()
     request_type = data.get("request_type", "").strip()
     description = data.get("description", "").strip()
+    template = data.get("template", "").strip()
+    if not template:
+        template = child_bot_id.split("-", 1)[0] if "-" in child_bot_id else ""
 
     if not father_bot_id or not child_bot_id or not request_type:
         return web.json_response(
@@ -51,6 +54,7 @@ async def receive_feature_request(request: web.Request) -> web.Response:
             child_bot_id=child_bot_id,
             request_type=request_type,
             description=description,
+            template=template,
         )
         session.add(feature)
         await session.commit()
