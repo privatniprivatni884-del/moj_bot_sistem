@@ -3,11 +3,10 @@
 > Sve što je ostalo da se uradi, zabeleženo 2026-07-27.
 > Prioriteti i redosled se definišu po potrebi.
 
-## Otvorene stavke (stanje 2026-08-20)
+## Otvorene stavke (stanje 2026-08-21)
 
 | # | Stavka | Prioritet |
 |---|--------|-----------|
-| F6-7 | Cross-Father analitika i predlozi (~40%) | Srednji |
 | F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji |
@@ -173,12 +172,11 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - **Fali:** kraj propagacije odobrenog feature-a na Father → Child (trenutno samo predlog + odluka vlasnika).
 
 ### 7. Cross-Father analitika i predlozi
-**Checklista:** `[ ] Cross-Father analitika i predlozi` (~40%)
+**Checklista:** `[x] Cross-Father analitika i predlozi`
 **Opis:** "60% child botova u kategoriji 'frizer' ima zahtev za masažom", "Isti klijent blokiran na 2 child bota", template optimizacija.
-**Status (verifikovano 2026-08-18):**
-- `/api/cross-analytics` endpoint postoji (father agregacija preko godfather_client).
-- Godfather AI analyst radi content-gap detekciju.
-- **Fali:** agregacija preko svih father-a po kategoriji, displej na dashboard-u, konkretni predlozi (LLM ili heuristika).
+**Status: [x] Završeno V1 (2026-08-21, grana `feat/f6-7-cross-father-analytics`).** `template` kolona u `feature_request_logs` + Alembic migracija `d8e9f0a1b2c3` sa backfill iz `child_bot_id` prefiksa; receive ruta i forwarder prenose template; SQL agregacija po (template, request_type) sa heuristikom ≥50% (`get_cross_category_analytics`); sekcija "Po kategorijama" sa predlozima na `/features` stranici; refaktor: feature-request funkcije izdvojene u `src/godfather/feature_requests.py` (house-rule ≤400 linija).
+- **Ograničenje V1:** denominator = botovi koji su ikad tražili nešto (godfather nema evidenciju svih botova po template-u); tačni denominatori (SystemReport v2) — vidi stavku ispod.
+- **Za budućnost:** tačni denominatori po kategoriji, "isti klijent blokiran na N botova" analiza.
 
 ### 8. Father Bot orkestracija
 **Checklista:** `[ ] Father Bot orkestracija (kreiranje, takeover)`
