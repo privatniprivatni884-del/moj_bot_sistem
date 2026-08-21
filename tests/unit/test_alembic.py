@@ -370,3 +370,32 @@ class TestAlembicMigration:
         for t in ("father_registry", "system_reports", "feature_request_logs"):
             assert t in tables, f"Fali godfather tabela {t}"
 
+    def test_feature_request_logs_template_backfill(self, tmp_db):
+        import sqlite3
+
+        cfg = _alembic_cfg(tmp_db)
+        _create_child_tables(tmp_db)
+        upgrade(cfg, "c7d8e9f0a1b2")
+
+        conn = sqlite3.connect(tmp_db)
+        conn.execute(
+            "INSERT INTO feature_request_logs "
+            "(father_bot_id, child_bot_id, request_type, description, is_implemented) "
+            "VALUES ('f1', 'frizer-e123', 'masaza', 'd1', 0),"
+            "('f1', 'bot123', 'x', 'd2', 0)"
+        )
+        conn.commit()
+        conn.close()
+
+        upgrade(cfg, "head")
+
+        conn = sqlite3.connect(tmp_db)
+        rows = dict(
+            conn.execute(
+                "SELECT child_bot_id, template FROM feature_request_logs"
+            ).fetchall()
+        )
+        conn.close()
+        assert rows["frizer-e123"] == "frizer"
+        assert rows["bot123"] == ""
+

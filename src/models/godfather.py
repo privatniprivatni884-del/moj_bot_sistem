@@ -43,4 +43,9 @@ class FeatureRequestLog(Base, IdentifiedMixin, TimestampMixin):
     child_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     request_type: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
+    template: Mapped[str] = mapped_column(String(255), default="", server_default="")
     is_implemented: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("template", "")
+        super().__init__(**kwargs)
