@@ -398,4 +398,3 @@ class TestAlembicMigration:
         conn.close()
         assert rows["frizer-e123"] == "frizer"
         assert rows["bot123"] == ""
-
