@@ -374,6 +374,16 @@ Verifikovano 2026-08-20: `git commit` prolazi bez ručnog PATH setup-a.
      schema, health, monitor_alerts, timer, runbook). 2026-08-20 PRILOG: `scripts/check_labels.py`
      — provera referenciranih UI labela (dugmad + glavni meni) u house-rules i CI (`499bce9`).
      Napomena: ClientCrew konsolidacija nije deo Faze E — vidi stavku 14.
+     - 2026-08-20 FOLLOW-UP (minor cleanup, F5-14): orfan modeli
+       `AIInsight`/`AIDecision` uklonjeni (`src/models/father.py`,
+       `src/models/__init__.py`); DB tabele `ai_insights`/`ai_decisions`
+       zadržane (migracije + `test_alembic.py` ih očekuju). SUPERSEDED-note u
+       `docs/crewai-architecture-context.md` i `docs/analiza-komunikacije.md`;
+       spec brojke 40→70 kolektovanih. Design:
+       `specs/2026-08-20-f5-14-minor-cleanup-ci-design.md`. Commits:
+       `684d6b8` (modeli), `fddeaab` (docs note), `1e1cfa3` (spec brojke),
+       `f3f5988` (check_labels step u GH Actions ci.yml — paritet sa ci.sh).
+       Suite: 2247 passed / 8 skipped, coverage 93.00%, house-rules 8/8 PASS.
 8. **Faza D završena**: dnevni pregled pitanja, client metrics u mesečni izveštaj,
    `client_visit` metrika (stavke 7–9 gore) — sve Završeno (Plan A/B/C, 2026-08-18).
 
