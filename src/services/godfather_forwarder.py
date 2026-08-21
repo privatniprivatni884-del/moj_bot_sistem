@@ -112,6 +112,7 @@ async def _insert_feature_request_db(db_cfg, data: dict) -> bool:
                 child_bot_id=data["child_id"],
                 request_type=data["request_type"],
                 description=data.get("description", ""),
+                template=data.get("template", ""),
             )
             session.add(fr)
             await session.commit()
@@ -151,6 +152,11 @@ async def forward_pending_feature_requests(
     results: list[dict] = []
 
     async with sm() as session:
+        registry_result = await session.execute(
+            select(BotRegistry.bot_id, BotRegistry.template)
+        )
+        templates = {row[0]: row[1] or "" for row in registry_result.all()}
+
         result = await session.execute(
             select(FeatureRequest).where(FeatureRequest.is_sent_to_godfather.is_(False))
         )
@@ -162,6 +168,7 @@ async def forward_pending_feature_requests(
                 "child_id": fr.child_bot_id,
                 "request_type": fr.request_type,
                 "description": fr.description,
+                "template": templates.get(fr.child_bot_id, ""),
             }
 
             sent = await post_feature_request(_godfather_api_url, _godfather_api_key, data)
