@@ -118,6 +118,52 @@ class TestLoadConfig:
         with pytest.raises(FileNotFoundError, match="nonexistent"):
             load_config("nonexistent")
 
+    def test_godfather_env_token_over_file(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        cfg_data = {
+            "bot": {"token": "enc_abc123", "owner_id": 1},
+            "godfather": {"token_encrypted": "file_gf_token", "owner_telegram_id": 7},
+        }
+        cfg_path = config_dir / "config.toml"
+        with open(cfg_path, "w") as f:
+            toml.dump(cfg_data, f)
+
+        monkeypatch.setenv("GODFATHER_BOT_TOKEN", "env_gf_token")
+        result = load_config("config")
+        assert result.godfather.token_encrypted == "env_gf_token"
+        assert result.godfather.owner_telegram_id == 7
+
+    def test_godfather_token_from_toml_when_no_env(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("GODFATHER_BOT_TOKEN", raising=False)
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        cfg_data = {
+            "bot": {"token": "enc_abc123", "owner_id": 1},
+            "godfather": {"token_encrypted": "file_gf_token", "owner_telegram_id": 7},
+        }
+        cfg_path = config_dir / "config.toml"
+        with open(cfg_path, "w") as f:
+            toml.dump(cfg_data, f)
+
+        result = load_config("config")
+        assert result.godfather.token_encrypted == "file_gf_token"
+
+    def test_godfather_token_defaults_empty(self, monkeypatch, tmp_path):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("GODFATHER_BOT_TOKEN", raising=False)
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        cfg_data = {"bot": {"token": "enc_abc123", "owner_id": 1}}
+        cfg_path = config_dir / "config.toml"
+        with open(cfg_path, "w") as f:
+            toml.dump(cfg_data, f)
+
+        result = load_config("config")
+        assert result.godfather.token_encrypted == ""
+
     def test_loads_services_from_config(self, monkeypatch, tmp_path):
         monkeypatch.chdir(tmp_path)
         config_dir = tmp_path / "config"

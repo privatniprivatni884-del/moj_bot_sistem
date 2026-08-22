@@ -100,6 +100,9 @@ def load_config(bot_id: str) -> Config:
     godfather_raw["api_key"] = os.environ.get(
         "BOT_MASTER_KEY", godfather_raw.get("api_key", "")
     )
+    godfather_raw["token_encrypted"] = os.environ.get(
+        "GODFATHER_BOT_TOKEN", godfather_raw.get("token_encrypted", "")
+    )
 
     return Config(
         bot=BotConfig(**bot_data),
