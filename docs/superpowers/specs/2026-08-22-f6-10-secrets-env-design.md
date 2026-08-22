@@ -15,15 +15,17 @@ trajno prljavo radno stablo.
 ## 2. Rešenje (4 koraka)
 
 1. **`src/config.py`, `load_config()`** — env fallback po postojećem obrascu:
-   - `GODFATHER_BOT_TOKEN` prepisuje `cfg.godfather.token_encrypted`
-   - `GODFATHER_OWNER_ID` prepisuje `cfg.godfather.owner_telegram_id`
+   `GODFATHER_BOT_TOKEN` prepisuje `cfg.godfather.token_encrypted`.
+   Napomena: `[godfather]` već ima jedan env fallback (`api_key` ← `BOT_MASTER_KEY`,
+   `src/config.py:100`) — ovaj fix nastavlja isti obrazac.
+   Owner ID **ostaje isključivo u TOML-u** (nije sekret; CI nikad ne poziva
+   `load_config`, pa nema razloga za dodatnu env varijablu).
 2. **`.env`** (git-ignorisan; systemd jedinica `godfather-bot.service` već ima
-   `EnvironmentFile=.env`) — upisuje se živi token. Owner ID **ostaje u TOML-u**
-   (nije sekret); `GODFATHER_OWNER_ID` fallback postoji za okruženja bez TOML-a (npr. CI),
-   ali se lokalno ne mora setovati.
+   `EnvironmentFile=.env`) — upisuje se živi token; `.env.example` dobija novi ključ.
 3. **`config/config.toml`** — `[godfather].token_encrypted = ""`,
    `owner_telegram_id` ostaje broj (nije sekret) → fajl se komituje, stablo postaje čisto.
-4. Restart `godfather-bot` + verifikacija (health OK, bot odgovara, testovi zeleni).
+4. Restart `godfather-bot` + verifikacija: log "Application started", `/start`
+   odgovara u Telegramu, testovi zeleni.
 
 ## 3. Pravila koja važe nakon realizacije
 
@@ -36,11 +38,16 @@ trajno prljavo radno stablo.
 ## 4. Testiranje
 
 - Jedinicni testovi za `load_config`: env varijable imaju prednost nad TOML vrednostima;
-  bez env varijabli ponašanje neizmenjeno.
-- Live provera: restart servisa, `getMe` radi, health endpoint OK.
+  bez env varijabli ponašanje neizmenjeno. Obrazac za kopiranje:
+  `tests/unit/test_config.py::test_uses_env_token_over_file`.
+- Live provera: restart servisa, log "Application started", `/start` odgovara.
 
 ## 5. Van opsega
 
 - Rotacija tokena (opciona, vlasnik je radi sam preko @BotFather; menja se samo `.env`)
 - Child-bot konfigi (već koriste šifrovani tok kroz `encrypt_token`/decrypt obrazac)
 - Generalizovani secret-manager (YAGNI dok ne bude potrebe)
+- Runtime upisi u `config/config.toml` (`guidance_owner.py:124-130`,
+  `atomic_toml_write`) — bezbedni su: pišu samo profil-polja iz postojećeg raw
+  dict-a i ne diraju `token_encrypted`; ovde dokumentovano da naslednici ne
+  pretpostave rizik.
