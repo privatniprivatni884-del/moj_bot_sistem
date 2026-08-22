@@ -12,7 +12,7 @@
             <select name="template" required
                     style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
                 {% for t in templates %}
-                <option value="{{ t.name }}">{{ t.name }}</option>
+                <option value="{{ t.name }}">{{ t.display_name }}</option>
                 {% endfor %}
             </select>
         </div>
