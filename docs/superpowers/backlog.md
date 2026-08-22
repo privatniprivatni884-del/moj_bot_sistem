@@ -8,6 +8,7 @@
 | # | Stavka | Prioritet |
 |---|--------|-----------|
 | F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak |
+| F6-9 | Izvoz izveštaja kao fajl (CSV/download) umesto chat poruke | Nizak |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji |
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji |
@@ -182,6 +183,15 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 **Checklista:** `[ ] Father Bot orkestracija (kreiranje, takeover)`
 **Opis:** Godfather kreira novog Father-a kad jedan dostigne limit, prati stanje, preuzima ako padne.
 **Status:** Otvoreno. `src/godfather/routes/bots.py` ima takeover endpoint, ali automatska orkestracija (kreiranje pri limitu, praćenje stanja) nije implementirana.
+
+### 9. Izvoz izveštaja kao fajl
+**Zabeleženo:** 2026-08-22 (predlog vlasnika tokom testiranja godfather Telegram bota)
+**Opis:** `/reports` trenutno ispisuje do 100 izveštaja u chat poruci — kod većeg broja redova poruka se deli na više delova (chunking 3900 znakova, commit `fd01954`). Za pregled velikih količina podataka bolje je preuzeti fajl nego listati u četu.
+**Predlog rešenja:**
+- Opcioni format argument: `/reports <dana> csv` → bot šalje CSV fajl preko Telegram `send_document`
+- Zadržati tekstualni pregled za male opsege (npr. do ~20 redova), iznad toga automatski nuditi fajl
+- Opciono kasnije: PDF ili link ka `/reports` web UI stranici sa download endpointom
+**Status:** Otvoreno.
 
 ---
 
