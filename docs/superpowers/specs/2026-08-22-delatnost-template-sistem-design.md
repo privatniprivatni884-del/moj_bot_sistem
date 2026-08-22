@@ -1,7 +1,7 @@
 # Dizajn: Delatnost / Template sistem
 
 **Datum:** 2026-08-22
-**Status:** Odobreno (vlasnik), u implementaciji
+**Status:** Implementirano (2026-08-22)
 **Povezano:** F6-7 Cross-Father analitika (završeno V1), F6-9 Izvoz izveštaja (backlog)
 
 ## 1. Svrha
