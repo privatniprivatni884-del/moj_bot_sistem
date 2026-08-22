@@ -23,9 +23,14 @@ async def get_template_list() -> list[dict]:
         try:
             data = load_template(name)
             bot = data.get("bot", {})
+            if not bot.get("name"):
+                logger.warning(
+                    "Template %s nema [bot].name polje - koristi se ID kao naziv", name
+                )
             result.append(
                 {
                     "name": name,
+                    "display_name": bot.get("name") or name,
                     "services_count": len(bot.get("services", [])),
                     "schedule_days": len(bot.get("schedule", [])),
                     "timezone": bot.get("timezone", ""),
