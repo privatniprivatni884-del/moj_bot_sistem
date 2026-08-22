@@ -85,8 +85,10 @@ def format_templates(templates: list) -> str:
         return "Nema template-ova."
     lines = ["\U0001f4e6 *TEMPLATE-OVI*\n"]
     for t in templates:
+        display = t.get("display_name") or t["name"]
+        label = f"*{display}*" if display == t["name"] else f"*{display}* ({t['name']})"
         lines.append(
-            f"\u2022 *{t['name']}* \u2014 {t['services_count']} servisa, "
+            f"\u2022 {label} \u2014 {t['services_count']} servisa, "
             f"{t['schedule_days']} dana rasporeda"
         )
     lines.append("\n\u2139\ufe0f /template <ime> za detalje")

@@ -1,5 +1,59 @@
 from __future__ import annotations
 
+from src.godfather.telegram.formatters import (
+    format_template_detail,
+    format_templates,
+)
+
+
+def test_format_templates_shows_display_name_with_id():
+    items = [
+        {
+            "name": "frizer",
+            "display_name": "Frizer",
+            "services_count": 3,
+            "schedule_days": 6,
+        }
+    ]
+    out = format_templates(items)
+    assert "*Frizer* (frizer)" in out
+
+
+def test_format_templates_dedup_when_display_equals_id():
+    items = [
+        {
+            "name": "frizer",
+            "display_name": "frizer",
+            "services_count": 3,
+            "schedule_days": 6,
+        }
+    ]
+    out = format_templates(items)
+    assert "*frizer*" in out
+    assert "(frizer)" not in out
+
+
+def test_format_templates_fallback_without_display_name():
+    items = [{"name": "frizer", "services_count": 3, "schedule_days": 6}]
+    out = format_templates(items)
+    assert "*frizer*" in out
+
+
+def test_detail_prefers_bot_name():
+    data = {"bot": {"template": "frizer", "name": "Frizer"}}
+    assert "*Frizer*" in format_template_detail(data)
+
+
+def test_detail_falls_back_to_id_not_nepoznat():
+    data = {"bot": {"template": "frizer"}}
+    out = format_template_detail(data)
+    assert "*frizer*" in out
+    assert "Nepoznat" not in out
+
+
+def test_detail_last_resort_nepoznat():
+    assert "Nepoznat" in format_template_detail({"bot": {}})
+
 
 class TestFormatDashboard:
     async def test_returns_formatted_string_with_all_stats(self):
