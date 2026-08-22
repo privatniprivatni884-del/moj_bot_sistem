@@ -8,7 +8,7 @@
 | # | Stavka | Prioritet |
 |---|--------|-----------|
 | F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak |
-| F6-9 | Izvoz izveštaja kao fajl (CSV/download) umesto chat poruke | Nizak |
+| F6-9 | Izvoz izveštaja kao fajl (CSV/download) umesto chat poruke | Nizak | ✅ Zatvoren 2026-08-22 |
 | F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji |
@@ -192,7 +192,9 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - Opcioni format argument: `/reports <dana> csv` → bot šalje CSV fajl preko Telegram `send_document`
 - Zadržati tekstualni pregled za male opsege (npr. do ~20 redova), iznad toga automatski nuditi fajl
 - Opciono kasnije: PDF ili link ka `/reports` web UI stranici sa download endpointom
-**Status:** Otvoreno.
+**Status:** Zatvoreno (2026-08-22, grana `feat/f6-9-reports-csv` — `reports_csv.py` modul,
+`/reports [dana] [csv]`, auto-dugme "📄 Preuzmi CSV" iznad 20 redova, callback `rep_csv:<dana>`;
+spec `2026-08-22-f6-9-reports-csv-export-design.md`).
 
 ### 10. Siguran mehanizam za sekrete van git-a
 **Zabeleženo:** 2026-08-22 (vlasnikova odluka nakon pitanja o živom Telegram tokenu u `config/config.toml`)

@@ -1,7 +1,7 @@
 # Dizajn: F6-9 — Izvoz izveštaja kao fajl (CSV)
 
 **Datum:** 2026-08-22
-**Status:** Odobreno (vlasnik), u realizaciji
+**Status:** Realizovano (2026-08-22, grana `feat/f6-9-reports-csv`)
 **Povezano:** backlog F6-9; chunking `fd01954`; `/reports` handler `src/godfather/telegram/handlers.py:129`
 
 ## 1. Problem
