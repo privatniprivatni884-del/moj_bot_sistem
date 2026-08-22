@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -86,11 +87,15 @@ class TestGodfatherAppFactory:
             engine_mock.dispose.assert_called_once()
 
     async def test_background_tasks_start_and_stop(self):
+        cfg_stub = SimpleNamespace(
+            godfather=SimpleNamespace(token_encrypted="", owner_telegram_id=0)
+        )
         with (
             patch("src.bot.godfather.get_engine"),
             patch("src.bot.godfather._load_db_config"),
             patch("src.bot.godfather.init_schema"),
             patch("src.bot.godfather.alerts_check_silent_fathers"),
+            patch("src.bot.godfather.load_config", return_value=cfg_stub),
         ):
             from src.bot.godfather import create_app
 
@@ -112,11 +117,15 @@ class TestGodfatherAppFactory:
             assert bg_tasks[0].done()
 
     async def test_telegram_bot_not_started_without_token(self):
+        cfg_stub = SimpleNamespace(
+            godfather=SimpleNamespace(token_encrypted="", owner_telegram_id=0)
+        )
         with (
             patch("src.bot.godfather.get_engine"),
             patch("src.bot.godfather._load_db_config"),
             patch("src.bot.godfather.init_schema"),
             patch("src.bot.godfather.alerts_check_silent_fathers"),
+            patch("src.bot.godfather.load_config", return_value=cfg_stub),
         ):
             from src.bot.godfather import create_app
 

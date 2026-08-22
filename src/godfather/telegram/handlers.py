@@ -38,8 +38,7 @@ async def cmd_start(update, context):
         "/template <ime> \u2014 detalji template-a\n"
         "/toggle_father <id> \u2014 menja status\n"
         "/propagiraj <template> \u2014 propagira template\n"
-        "/alert \u2014 silent father-ovi",
-        parse_mode="Markdown",
+        "/alert \u2014 silent father-ovi"
     )
 
 

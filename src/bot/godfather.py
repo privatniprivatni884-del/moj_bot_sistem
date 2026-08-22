@@ -95,6 +95,16 @@ async def _stop_background_tasks(app: web.Application) -> None:
                 pass
 
 
+async def _telegram_error_handler(update, context) -> None:
+    logger.error("Telegram handler greska: %s", context.error)
+    msg = getattr(update, "effective_message", None)
+    if msg:
+        try:
+            await msg.reply_text(f"\u26a0\ufe0f Greska: {context.error}")
+        except Exception:
+            logger.exception("Slanje poruke o greski nije uspelo")
+
+
 async def _telegram_bot_task(app: web.Application) -> None:
     from telegram.error import InvalidToken
     from telegram.ext import Application as TGApplication
@@ -112,10 +122,24 @@ async def _telegram_bot_task(app: web.Application) -> None:
     application.bot_data["db_cfg"] = app["db_cfg"]
     application.bot_data["owner_id"] = app["_owner_id"]
     register_handlers(application)
+    application.add_error_handler(_telegram_error_handler)
     app["_telegram_bot"] = application.bot
 
     try:
         await application.initialize()
+        from telegram import BotCommand
+
+        from src.commands.registry import registry
+
+        menu = [
+            BotCommand(
+                command=s.names["en"],
+                description=(s.help.get("sr") or s.names["en"])[:256],
+            )
+            for s in registry.for_bot("godfather")
+            if not s.hidden and not s.conversation
+        ]
+        await application.bot.set_my_commands(menu)
         await application.start()
         await application.updater.start_polling()
     except Exception:
