@@ -1,7 +1,7 @@
 # Dizajn: F6-10 — Sekrete van git-a (godfather token)
 
 **Datum:** 2026-08-22
-**Status:** Odobreno (vlasnik), u realizaciji
+**Status:** Realizovano (2026-08-22, `feat/f6-10-token-env`)
 **Povezano:** backlog F6-10; obrazac `BOT_TOKEN_ENCRYPTED` u `src/config.py`
 
 ## 1. Problem

@@ -9,7 +9,7 @@
 |---|--------|-----------|
 | F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak |
 | F6-9 | Izvoz izveštaja kao fajl (CSV/download) umesto chat poruke | Nizak |
-| F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji |
+| F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji |
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji |
@@ -205,7 +205,7 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - Živi token u `.env` (git-ignorisano, hook već čuva) ili systemd `Environment=` drop-in
 - `config.toml` sa praznim poljem komitovati; dokumentovati setup
 - Rotacija tokena kroz @BotFather kad mehanizam bude na mestu (stari token je bio izložen samo lokalno)
-**Status:** Otvoreno.
+**Status:** Zatvoreno (2026-08-22, grana `feat/f6-10-token-env` — `GODFATHER_BOT_TOKEN` env fallback u `load_config`, živi token u `.env`, `config.toml` čist i komitovan; spec `2026-08-22-f6-10-secrets-env-design.md`).
 
 ---
 
