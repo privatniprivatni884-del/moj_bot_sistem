@@ -41,6 +41,13 @@ Ključne tačke u kodu:
 4. **Cross-father analitika (F6-7)** — `src/godfather/feature_requests.py`
    (`get_cross_category_analytics`): grupiše pending zahteve po `template`; prikaz na
    `/features` web stranici ("Po kategorijama").
+5. **Propagacija na postojeće botove** — `/propagiraj <template>` (Telegram) i
+   `POST /api/propagate-template` pozivaju `propagate_template` (`src/godfather/services.py`),
+   koja kroz `merge_template_additive` (`src/profile_loader.py`) dodaje servise, raspored i
+   lokacije postojećim konfigima bez prepisivanja. Skalarni ključevi se prenose isključivo
+   preko whitelist-e `_MERGEABLE_SCALARS`. **Zaštitno pravilo:** polje `name` ne sme nikad
+   biti dodato u `_MERGEABLE_SCALARS` — time bi se naziv delatnosti švercovao u child
+   konfige i prekršilo pravilo iz sekcije 2 da `name` živi samo u template-u.
 
 **Nepromenljivo pravilo:** `template_id` je jedina veza kroz ceo lanac. `name` nikad ne putuje
 dalje od template fajla — ne upisuje se u child konfige, ne šalje kroz forward, ne skladišti u DB.
@@ -51,6 +58,9 @@ dalje od template fajla — ne upisuje se u child konfige, ne šalje kroz forwar
 |---|---|---|
 | `/template <id>` (godfather Telegram) | padalo na "Nepoznat" jer `[bot].name` nije postojao | prikazuje `name` iz TOML-a (fallback na ID) |
 | `/templates` lista (Telegram) | vraćalo ID pod labelom `name` | prikazuje `Naziv (id)` |
+| Web UI `/templates` stranica | naslov kartice = ID (`t.name`) | naslov = naziv delatnosti, ID u opisu |
+| Web UI dropdown-i (`create_bot.html`, `publish_profile.html`) | ID u listi izbora | naziv delatnosti (ID ostaje vrednost forme) |
+| API `GET /api/templates` i `/api/templates/{name}` | bez naziva | automatski uključuju novo polje `display_name` |
 | `/features` web (F6-7) | grupiše po ID-ju | bez izmene (opciono mapiranje ID→naziv kasnije) |
 | child konfigi, DB kolone, forward | `template_id` | bez ikakve izmene |
 
@@ -65,8 +75,14 @@ Izmene u kodu:
    fallback lanac `data["name"] → bot["name"] → bot["template"] → "Nepoznat"`.
 3. **Servis** — `src/godfather/services.py` (`get_template_list`): uz postojeća polja dodaje
    `display_name` (čitano iz `[bot].name`, fallback na ID); postojeće polje `name` ostaje
-   kao ID radi kompatibilnosti postojećih pozivalaca.
+   kao ID radi kompatibilnosti pozivalaca.
 4. **Formatter liste** — `format_templates` prikazuje `display_name` uz ID.
+5. **Web UI** — `templates.html` (naslov kartice), `create_bot.html` i `publish_profile.html`
+   (tekst opcija u dropdown-ovima) prelaze sa `t.name` (ID) na `display_name`; vrednost forme
+   i dalje šalje ID.
+6. **Warning pri učitavanju (NOVO ponašanje)** — `load_template` ili `get_template_list`
+   loguju warning kada template nema `[bot].name`. Ovo je novo ponašanje koje implementacija
+   uvodi — danas ne postoji nikakva validacija tog polja.
 
 ## 5. Pravila za buduće izmene
 
@@ -79,6 +95,7 @@ Izmene u kodu:
   analitike) vezuju se na `template_id`; za prikaz koriste mapiranje `id → name` iz template-a.
 - Template-i sa praznim/nedostajućim `name` prikazuju ID — nikad "Nepoznat" dok god ID postoji;
   "Nepoznat" je poslednja odbrana za pokvaren/nevalidan unos.
+- `name` se nikad ne dodaje u `_MERGEABLE_SCALARS` (vidi sekciju 3, tačka 5).
 
 ## 6. Testiranje
 
