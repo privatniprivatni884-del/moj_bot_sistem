@@ -138,6 +138,138 @@ class TestCmdReports:
             "Neispravan broj dana. Koristi: /reports <broj>"
         )
 
+    def _rows(self, count: int) -> list:
+        rows = []
+        for i in range(count):
+            row = MagicMock()
+            row.report_date = f"2026-08-{i % 28 + 1:02d} 10:00"
+            row.father_id = f"father-{i}"
+            row.total_bots = 3
+            row.active_bots = 2
+            row.total_revenue = 15000
+            row.total_clients = 8
+            rows.append(row)
+        return rows
+
+    def _session_with_rows(self, rows):
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = rows
+        return _session_fixture(execute_return=result)
+
+    async def test_csv_flag_sends_document(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cmd_reports
+
+        sm = self._session_with_rows([])
+
+        with (
+            patch(
+                "src.godfather.telegram.handlers.send_reports_csv", AsyncMock()
+            ) as mock_send,
+            patch(
+                "src.godfather.telegram.handlers.get_sessionmaker",
+                return_value=MagicMock(return_value=sm),
+            ),
+        ):
+            mock_context.args = ["csv"]
+            await cmd_reports(mock_update, mock_context)
+
+        mock_send.assert_awaited_once()
+        assert mock_send.await_args.args[2] == 30
+
+    async def test_csv_flag_passes_days_and_update(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cmd_reports
+
+        mock_context.args = ["14", "csv"]
+        sm = self._session_with_rows([])
+
+        with (
+            patch(
+                "src.godfather.telegram.handlers.send_reports_csv", AsyncMock()
+            ) as mock_send,
+            patch(
+                "src.godfather.telegram.handlers.get_sessionmaker",
+                return_value=MagicMock(return_value=sm),
+            ),
+        ):
+            await cmd_reports(mock_update, mock_context)
+
+        assert mock_send.await_args.args[2] == 14
+
+    async def test_extra_args_show_error(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cmd_reports
+
+        mock_context.args = ["7", "30"]
+        await cmd_reports(mock_update, mock_context)
+
+        mock_update.message.reply_text.assert_awaited_once_with(
+            "Neispravan broj dana. Koristi: /reports <broj>"
+        )
+
+    async def test_over_20_rows_adds_csv_button(self, mock_update, mock_context):
+        from telegram import InlineKeyboardButton
+
+        from src.godfather.telegram.handlers import cmd_reports
+
+        sm = self._session_with_rows(self._rows(25))
+
+        with patch(
+            "src.godfather.telegram.handlers.get_sessionmaker",
+            return_value=MagicMock(return_value=sm),
+        ):
+            await cmd_reports(mock_update, mock_context)
+
+        kwargs = mock_update.message.reply_text.call_args[1]
+        markup = kwargs.get("reply_markup")
+        assert markup is not None
+        btn = markup.inline_keyboard[0][0]
+        assert isinstance(btn, InlineKeyboardButton)
+        assert btn.callback_data == "rep_csv:30"
+        assert btn.text == "\U0001f4c4 Preuzmi CSV"
+
+    async def test_under_20_rows_no_button(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cmd_reports
+
+        sm = self._session_with_rows(self._rows(5))
+
+        with patch(
+            "src.godfather.telegram.handlers.get_sessionmaker",
+            return_value=MagicMock(return_value=sm),
+        ):
+            await cmd_reports(mock_update, mock_context)
+
+        kwargs = mock_update.message.reply_text.call_args[1]
+        assert kwargs.get("reply_markup") is None
+
+    async def test_cb_reports_csv_sends_document(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cb_reports_csv
+
+        mock_update.callback_query = MagicMock()
+        mock_update.callback_query.data = "rep_csv:7"
+        mock_update.callback_query.answer = AsyncMock()
+
+        with patch(
+            "src.godfather.telegram.handlers.send_reports_csv", AsyncMock()
+        ) as mock_send:
+            await cb_reports_csv(mock_update, mock_context)
+
+        mock_update.callback_query.answer.assert_awaited_once()
+        mock_send.assert_awaited_once()
+        assert mock_send.await_args.args[2] == 7
+
+    async def test_cb_reports_csv_bad_data_ignored(self, mock_update, mock_context):
+        from src.godfather.telegram.handlers import cb_reports_csv
+
+        mock_update.callback_query = MagicMock()
+        mock_update.callback_query.data = "rep_csv:abc"
+        mock_update.callback_query.answer = AsyncMock()
+
+        with patch(
+            "src.godfather.telegram.handlers.send_reports_csv", AsyncMock()
+        ) as mock_send:
+            await cb_reports_csv(mock_update, mock_context)
+
+        mock_send.assert_not_awaited()
+
 
 class TestCmdAnalytics:
     async def test_sends_analytics_with_default_days(self, mock_update, mock_context):

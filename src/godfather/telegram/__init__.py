@@ -53,10 +53,15 @@ from src.godfather.telegram.proposal_callbacks import (
 def register_handlers(application) -> None:
     from src.commands.registry import registry
     from src.commands.wiring import register_commands
+    from src.godfather.telegram.handlers import cb_reports_csv
 
     register_commands(application, "godfather")
     application.add_handler(
         CallbackQueryHandler(pagination_callback, pattern=r"^(fathers|features):\d+$")
+    )
+
+    application.add_handler(
+        CallbackQueryHandler(cb_reports_csv, pattern=r"^rep_csv:(\d+)$")
     )
 
     application.add_handler(

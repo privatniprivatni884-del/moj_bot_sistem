@@ -21,6 +21,7 @@ from src.godfather.telegram.formatters import (
     format_template_detail,
     format_templates,
 )
+from src.godfather.telegram.reports_csv import send_reports_csv
 from src.models.godfather import FatherRegistry, SystemReport
 
 
@@ -49,7 +50,7 @@ async def cmd_start(update, context):
         "/dashboard \u2014 globalna statistika\n"
         "/fathers \u2014 spisak father-ova\n"
         "/father <id> \u2014 detalji father-a\n"
-        "/reports [dana] \u2014 poslednji report-ovi\n"
+        "/reports [dana] [csv] \u2014 poslednji report-ovi (csv = fajl)\n"
         "/analytics [dana] \u2014 analitika\n"
         "/features \u2014 feature request-ovi\n"
         "/templates \u2014 spisak template-ova\n"
@@ -129,11 +130,22 @@ async def cmd_father(update, context):
 async def cmd_reports(update, context):
     require_owner(update, context)
     db_cfg = context.application.bot_data["db_cfg"]
+
+    raw_args = list(context.args or [])
+    want_csv = "csv" in raw_args
+    rest = [a for a in raw_args if a != "csv"]
     try:
-        days = int(context.args[0]) if context.args else 30
+        days = int(rest[0]) if rest else 30
+        if len(rest) > 1 or days < 0:
+            raise ValueError
     except (ValueError, IndexError):
         await update.message.reply_text("Neispravan broj dana. Koristi: /reports <broj>")
         return
+
+    if want_csv:
+        await send_reports_csv(update, db_cfg, days)
+        return
+
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -153,7 +165,26 @@ async def cmd_reports(update, context):
         )
         for r in reports
     ]
-    await _send_long(update, format_reports(items), parse_mode="Markdown")
+
+    markup = None
+    if len(items) > 20:
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+        markup = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("\U0001f4c4 Preuzmi CSV", callback_data=f"rep_csv:{days}")]]
+        )
+    await _send_long(update, format_reports(items), parse_mode="Markdown", reply_markup=markup)
+
+
+async def cb_reports_csv(update, context):
+    require_owner(update, context)
+    data = getattr(getattr(update, "callback_query", None), "data", "") or ""
+    digits = data.removeprefix("rep_csv:")
+    if not digits.isdigit():
+        return
+    await update.callback_query.answer()
+    db_cfg = context.application.bot_data["db_cfg"]
+    await send_reports_csv(update, db_cfg, int(digits))
 
 
 async def cmd_analytics(update, context):
