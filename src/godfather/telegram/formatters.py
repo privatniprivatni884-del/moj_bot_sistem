@@ -95,7 +95,7 @@ def format_templates(templates: list) -> str:
 
 def format_template_detail(data: dict) -> str:
     bot = data.get("bot", {})
-    name = data.get("name", bot.get("name", "Nepoznat"))
+    name = data.get("name", bot.get("name", bot.get("template", "Nepoznat")))
     return (
         f"\U0001f4e6 *{name}*\n\n"
         f"\u23f0 Radno vreme: {bot.get('start_time', '?')} - {bot.get('end_time', '?')}\n"
