@@ -9,6 +9,7 @@
 |---|--------|-----------|
 | F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak |
 | F6-9 | Izvoz izveštaja kao fajl (CSV/download) umesto chat poruke | Nizak |
+| F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji |
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji |
@@ -191,6 +192,19 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - Opcioni format argument: `/reports <dana> csv` → bot šalje CSV fajl preko Telegram `send_document`
 - Zadržati tekstualni pregled za male opsege (npr. do ~20 redova), iznad toga automatski nuditi fajl
 - Opciono kasnije: PDF ili link ka `/reports` web UI stranici sa download endpointom
+**Status:** Otvoreno.
+
+### 10. Siguran mehanizam za sekrete van git-a
+**Zabeleženo:** 2026-08-22 (vlasnikova odluka nakon pitanja o živom Telegram tokenu u `config/config.toml`)
+**Opis:** `[godfather].token_encrypted` u `config/config.toml` (git-praćeni fajl) nosi živi token @GRFthrBot u čistom tekstu. Kućni-red hook skenira samo `src/*.py`, pa ga ništa ne štiti od slučajnog commita. Fajl je trenutno namerno nekomitovan.
+**Činjenice:**
+- Brisanje fajla u novom commitu NE briše sekret iz istorije; pravo brisanje traži prepisivanje istorije (`git filter-repo`/BFG) + force-push + rotaciju tokena
+- `load_config()` već ima env override obrazac: `BOT_TOKEN_ENCRYPTED` za `[bot]` sekciju (`src/config.py`); za `[godfather]` ga nema
+**Predlog rešenja (F6-10):**
+- Dodati `GODFATHER_BOT_TOKEN` / `GODFATHER_OWNER_ID` env fallback u `load_config` po postojećem obrascu
+- Živi token u `.env` (git-ignorisano, hook već čuva) ili systemd `Environment=` drop-in
+- `config.toml` sa praznim poljem komitovati; dokumentovati setup
+- Rotacija tokena kroz @BotFather kad mehanizam bude na mestu (stari token je bio izložen samo lokalno)
 **Status:** Otvoreno.
 
 ---
