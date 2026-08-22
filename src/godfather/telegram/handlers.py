@@ -94,13 +94,13 @@ async def cmd_father(update, context):
         father_id=father.father_id,
         status=father.status,
         is_active=father.is_active,
-        registered_at=str(father.registered_at or "N/A"),
+        registered_at=str(father.created_at or "N/A"),
     )
     r = None
     if report:
         r = dict(
             report_date=str(report.report_date or ""),
-            child_bot_count=report.child_bot_count,
+            child_bot_count=report.total_bots,
             total_appointments=report.total_appointments,
             total_revenue=report.total_revenue,
             total_clients=report.total_clients,
@@ -130,7 +130,7 @@ async def cmd_reports(update, context):
         dict(
             report_date=str(r.report_date or "N/A"),
             father_id=r.father_id,
-            child_bot_count=r.child_bot_count,
+            child_bot_count=r.total_bots,
             total_revenue=r.total_revenue,
         )
         for r in reports
