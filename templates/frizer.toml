@@ -1,5 +1,6 @@
 [bot]
 template = "frizer"
+name = "Frizer"
 timezone = "Europe/Belgrade"
 language = "sr"
 cancel_deadline_min = 120

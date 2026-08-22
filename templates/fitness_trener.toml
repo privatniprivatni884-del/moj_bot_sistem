@@ -1,5 +1,6 @@
 [bot]
 template = "fitness_trener"
+name = "Fitness trener"
 timezone = "Europe/Belgrade"
 language = "sr"
 cancel_deadline_min = 120

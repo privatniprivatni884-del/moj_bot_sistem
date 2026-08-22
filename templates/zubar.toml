@@ -1,5 +1,6 @@
 [bot]
 template = "zubar"
+name = "Zubar"
 timezone = "Europe/Belgrade"
 language = "sr"
 cancel_deadline_min = 120

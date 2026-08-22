@@ -1,5 +1,6 @@
 [bot]
 template = "manikir_pedikir"
+name = "Manikir i pedikir"
 timezone = "Europe/Belgrade"
 language = "sr"
 cancel_deadline_min = 120

@@ -1,5 +1,6 @@
 [bot]
 template = "masaza"
+name = "Masaža"
 timezone = "Europe/Belgrade"
 language = "sr"
 cancel_deadline_min = 240

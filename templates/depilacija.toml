@@ -1,5 +1,6 @@
 [bot]
 template = "depilacija"
+name = "Depilacija"
 timezone = "Europe/Belgrade"
 language = "sr"
 cancel_deadline_min = 120

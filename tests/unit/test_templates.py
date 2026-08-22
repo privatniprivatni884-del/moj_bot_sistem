@@ -50,6 +50,7 @@ def test_load_template_returns_valid_toml(name):
     assert "bot" in data
     bot = data["bot"]
     assert bot["template"] == name
+    assert bot.get("name"), f"{name} missing [bot].name"
     assert "services" in bot
     assert "schedule" in bot
     assert len(bot["services"]) >= 3

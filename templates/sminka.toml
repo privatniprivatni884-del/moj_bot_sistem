@@ -1,5 +1,6 @@
 [bot]
 template = "sminka"
+name = "Šminka"
 timezone = "Europe/Belgrade"
 language = "sr"
 cancel_deadline_min = 240
