@@ -12,10 +12,10 @@
 | F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji |
-| F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji |
+| F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-11 | Monitoring: dnevni summary izveštaj, live dashboard (opciono) | Nizak |
 | F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak |
-| B2 | Odluka vlasnika o Groq tier-u/modelu (pre nego LLM uključen) — `_crew_loop` deo rešen 2026-08-20 | Odluka |
+| B2 | Odluka vlasnika o Groq tier-u/modelu — **odložena 2026-08-22** (LLM ostaje `FATHER_AI_ENABLED=false`, heuristike pokrivaju; ponovo kad bude više botova) | Odluka |
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
 
@@ -257,11 +257,11 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 
 ### 12. Godfather Telegram bot — token konfiguracija
 **Opis:** Godfather Telegram bot (vlasničke komande /dashboard, /fathers, /features, /toggle_father, /propagiraj) postoji (`src/godfather/telegram/`), ali se ne pokreće dok je `[godfather].token_encrypted` prazan u `config/config.toml`. Web API na 8002 radi; Telegram polling ne startuje.
-**Status (verifikovano 2026-08-18):** `token_encrypted` je i dalje prazan (`config/config.toml:4`). Telegram bot handler-i su kodirani (create_bot, publish_profile, toggle_father, propagate, proposal callbacks) ali ne rade u praksi dok se token ne unese.
-**Potrebno:**
-- [ ] Uneti token godfather bota (od @BotFather, čist token) u `[godfather].token_encrypted` — `src/bot/godfather.py:45` koristi token direktno, bez `decrypt_token`
-- [ ] Restartovati godfather i verifikovati `Application started` + vlasničke komande
-- **Napomena:** Father bot ne koristi Telegram token (čisto web API, port 8001) — nije potrebna promena.
+**Status (2026-08-22): ZATVORENO.** Token unešen i migriran u `.env` (`GODFATHER_BOT_TOKEN` env
+fallback, F6-10 mehanizam — spec `2026-08-22-f6-10-secrets-env-design.md`). Servis aktivan,
+`Application started`, meni komandi registrovan (`getMyCommands` potvrđen). Vlasnik testirao
+komande (/father, /reports, /toggle_father, /create_bot, /publish_profile) uz 3 popravke:
+`child_bot_count→total_bots`, chunking dugih poruka, formatter fallback za "Nepoznat" template.
 
 ### 13. Kalendar u /radni_dan, /neradni_period i /raspored_override
 **Zabeleženo:** 2026-08-05
