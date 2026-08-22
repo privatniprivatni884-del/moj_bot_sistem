@@ -24,6 +24,24 @@ from src.godfather.telegram.formatters import (
 from src.models.godfather import FatherRegistry, SystemReport
 
 
+def _chunk_lines(text: str, limit: int = 3900) -> list[str]:
+    chunks: list[str] = []
+    current = ""
+    for line in text.splitlines(keepends=True):
+        if len(current) + len(line) > limit and current:
+            chunks.append(current)
+            current = ""
+        current += line
+    if current:
+        chunks.append(current)
+    return chunks or [""]
+
+
+async def _send_long(update, text: str, **kwargs) -> None:
+    for part in _chunk_lines(text):
+        await update.message.reply_text(part, **kwargs)
+
+
 async def cmd_start(update, context):
     await update.message.reply_text(
         "\U0001f916 *GODFATHER BOT*\n\n"
@@ -135,7 +153,7 @@ async def cmd_reports(update, context):
         )
         for r in reports
     ]
-    await update.message.reply_text(format_reports(items), parse_mode="Markdown")
+    await _send_long(update, format_reports(items), parse_mode="Markdown")
 
 
 async def cmd_analytics(update, context):
@@ -204,7 +222,8 @@ async def cmd_alert(update, context):
         return
     from src.godfather.telegram.formatters import format_silent_alert
 
-    await update.message.reply_text(
+    await _send_long(
+        update,
         format_silent_alert(
             [
                 {"father_id": f.father_id, "last_report_at": str(f.last_report_at or "-")}
