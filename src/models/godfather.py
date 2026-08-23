@@ -19,6 +19,15 @@ class FatherRegistry(Base, IdentifiedMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_report_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     child_bot_count: Mapped[int] = mapped_column(Integer, default=0)
+    port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    schema_name: Mapped[str | None] = mapped_column(String(63), nullable=True)
+    managed_by: Mapped[str] = mapped_column(String(20), default="static", server_default="static")
+    fail_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("managed_by", "static")
+        kwargs.setdefault("fail_count", 0)
+        super().__init__(**kwargs)
 
 
 class SystemReport(Base, IdentifiedMixin, TimestampMixin):
