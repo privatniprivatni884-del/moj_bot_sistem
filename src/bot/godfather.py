@@ -160,6 +160,10 @@ def create_app() -> web.Application:
     app = web.Application()
     _init_db_sync(app)
     app["_bg_tasks"] = []
+    app["_father_procs"] = {}
+    from src.godfather.orchestrator import stop_managed_fathers
+
+    app.on_cleanup.append(stop_managed_fathers)
     templates_dir = os.path.join(os.path.dirname(__file__), "..", "godfather", "templates")
     aiohttp_jinja2.setup(
         app,
