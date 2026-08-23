@@ -80,13 +80,23 @@ def format_features(features: list, page: int, total_pages: int) -> str:
     return "\n".join(lines)
 
 
+def _md_escape(text: str) -> str:
+    for ch in ("\\", "`", "*", "_", "["):
+        text = text.replace(ch, f"\\{ch}")
+    return text
+
+
 def format_templates(templates: list) -> str:
     if not templates:
         return "Nema template-ova."
     lines = ["\U0001f4e6 *TEMPLATE-OVI*\n"]
     for t in templates:
         display = t.get("display_name") or t["name"]
-        label = f"*{display}*" if display == t["name"] else f"*{display}* ({t['name']})"
+        label = (
+            f"*{_md_escape(display)}*"
+            if display == t["name"]
+            else f"*{_md_escape(display)}* ({t['name']})"
+        )
         lines.append(
             f"\u2022 {label} \u2014 {t['services_count']} servisa, "
             f"{t['schedule_days']} dana rasporeda"
@@ -99,9 +109,9 @@ def format_template_detail(data: dict) -> str:
     bot = data.get("bot", {})
     name = data.get("name", bot.get("name", bot.get("template", "Nepoznat")))
     return (
-        f"\U0001f4e6 *{name}*\n\n"
+        f"\U0001f4e6 *{_md_escape(name)}*\n\n"
         f"\u23f0 Radno vreme: {bot.get('start_time', '?')} - {bot.get('end_time', '?')}\n"
-        f"\U0001f4cd Lokacija: {bot.get('location', 'N/A')}\n"
+        f"\U0001f4cd Lokacija: {_md_escape(bot.get('location', 'N/A'))}\n"
         f"\U0001f310 Timezone: {bot.get('timezone', 'N/A')}\n"
         f"\U0001f5e3 Jezik: {bot.get('language', 'N/A')}\n"
         f"\U0001f4c5 Booking horizon: {bot.get('booking_horizon_days', 0)} dana\n"

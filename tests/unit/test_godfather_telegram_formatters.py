@@ -117,3 +117,37 @@ class TestFormatFeatureRequestAlert:
         result = format_feature_request_alert(feature)
         assert "Father-1" in result
         assert "Dodaj online placanje" in result
+
+
+def test_format_templates_escapes_markdown_in_display_name():
+    items = [
+        {
+            "name": "frizer",
+            "display_name": "Frizer_kod *vrata`",
+            "services_count": 3,
+            "schedule_days": 6,
+        }
+    ]
+    out = format_templates(items)
+    assert r"Frizer\_kod \*vrata\`" in out
+    assert "Frizer_kod *vrata`" not in out.replace("\\_", "_").replace("\\*", "*")
+
+
+def test_format_template_detail_escapes_name_and_location():
+    out = format_template_detail(
+        {
+            "name": "zub_ar",
+            "bot": {
+                "location": "Novi_Sad *centar",
+                "start_time": "09:00",
+                "end_time": "17:00",
+                "timezone": "Europe/Belgrade",
+                "language": "sr",
+                "booking_horizon_days": 30,
+                "cancel_deadline_min": 120,
+                "services": [],
+            },
+        }
+    )
+    assert "*zub\\_ar*" in out
+    assert "Novi\\_Sad \\*centar" in out
