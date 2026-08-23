@@ -32,7 +32,7 @@ FATHER_PORT = 8001
 SILENT_CHECK_INTERVAL = 3600  # every hour
 
 
-def _load_db_config() -> DatabaseConfig:
+def _load_db_config(schema: str = FATHER_SCHEMA) -> DatabaseConfig:
     from src.config import load_config
 
     default_cfg = load_config("config")
@@ -42,22 +42,25 @@ def _load_db_config() -> DatabaseConfig:
         user=default_cfg.database.user,
         password=default_cfg.database.password,
         database=default_cfg.database.database,
-        db_schema=FATHER_SCHEMA,
+        db_schema=schema,
     )
 
 
 def _init_db_sync(app: web.Application) -> None:
-    db_cfg = _load_db_config()
+    db_cfg = _load_db_config(app["schema"])
     engine = get_engine(db_cfg)
+    app["_pending_db_cfg"] = db_cfg
     app["db_cfg"] = db_cfg
     app["db_engine"] = engine
 
 
 async def _init_db(app: web.Application) -> None:
     engine = app["db_engine"]
-    await init_schema(engine, FATHER_SCHEMA)
+    schema = app.get("schema", FATHER_SCHEMA)
 
-    father_tables = [t for t in Base.metadata.sorted_tables if t.schema == FATHER_SCHEMA]
+    await init_schema(engine, schema)
+
+    father_tables = [t for t in Base.metadata.sorted_tables if t.schema == schema]
     if not father_tables:
         raise RuntimeError("No father schema tables registered in metadata")
 
@@ -296,8 +299,15 @@ async def _stop_background_tasks(app: web.Application) -> None:
                 pass
 
 
-def create_app() -> web.Application:
+def create_app(
+    father_id: str = "father1",
+    port: int = FATHER_PORT,
+    schema: str = FATHER_SCHEMA,
+) -> web.Application:
     app = web.Application()
+    app["father_id"] = father_id
+    app["port"] = port
+    app["schema"] = schema
     _init_db_sync(app)
     app["_bg_tasks"] = []
     app.add_routes(routes)
@@ -308,15 +318,23 @@ def create_app() -> web.Application:
     return app
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Father coordination service")
+    parser.add_argument("--father-id", default="father1")
+    parser.add_argument("--port", type=int, default=FATHER_PORT)
+    parser.add_argument("--schema", default=FATHER_SCHEMA)
+    args = parser.parse_args(argv)
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    app = create_app()
-    logger.info("Father Bot starting on port %s", FATHER_PORT)
-    web.run_app(app, port=FATHER_PORT, host="127.0.0.1")
+    app = create_app(args.father_id, args.port, args.schema)
+    logger.info("Father %s starting on port %s", args.father_id, args.port)
+    web.run_app(app, port=args.port, host="127.0.0.1")
 
 
 if __name__ == "__main__":

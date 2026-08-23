@@ -1,0 +1,42 @@
+"""F6-8: father radi sa proizvoljnim father_id/port/schema."""
+from __future__ import annotations
+
+from unittest.mock import patch
+
+
+def test_create_app_defaults_unchanged():
+    from src.bot.father import create_app
+
+    app = create_app()
+    assert app["father_id"] == "father1"
+    assert app["schema"] == "father"
+
+
+def test_create_app_custom_instance():
+    from src.bot.father import create_app
+
+    app = create_app("father2", 8011, "father2")
+    assert app["father_id"] == "father2"
+    assert app["port"] == 8011
+    assert app["schema"] == "father2"
+    db_cfg = app.get("_db_probe") or _probe_cfg(app)
+    assert db_cfg.db_schema == "father2"
+
+
+def _probe_cfg(app):
+    """db_cfg se setuje tek u startup hooku — ovde čitamo ono što je
+    create_app stavio u app pre startupa (app['_pending_db_cfg'])."""
+    return app["_pending_db_cfg"]
+
+
+def test_main_parses_cli_args():
+    from src.bot.father import main
+
+    with (
+        patch("src.bot.father.create_app") as mk,
+        patch("src.bot.father.web.run_app") as run,
+    ):
+        main(["--father-id", "father9", "--port", "8055", "--schema", "father9"])
+    mk.assert_called_once_with("father9", 8055, "father9")
+    run.assert_called_once()
+    assert run.call_args.kwargs["port"] == 8055
