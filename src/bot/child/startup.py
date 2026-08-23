@@ -77,7 +77,9 @@ async def _on_startup(app: Application) -> None:
 
         from src.services.registry_client import register_with_father
 
-        await register_with_father(bot_id, cfg.bot, cfg.database)
+        await register_with_father(
+            bot_id, cfg.bot, cfg.database, father_api_url=cfg.father.api_url
+        )
 
         from src.services.registry_client import event_flush_loop, init_event_queue
 

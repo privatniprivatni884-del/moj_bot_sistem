@@ -63,6 +63,13 @@ class DatabaseConfig(BaseModel):
         return f"postgresql+asyncpg://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
 
 
+DEFAULT_FATHER_API_URL = "http://127.0.0.1:8001"
+
+
+class FatherConfig(BaseModel):
+    api_url: str = DEFAULT_FATHER_API_URL
+
+
 class GodfatherConfig(BaseModel):
     token_encrypted: str = ""
     owner_telegram_id: int = 0
@@ -73,6 +80,7 @@ class GodfatherConfig(BaseModel):
 class Config(BaseModel):
     bot: BotConfig
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
+    father: FatherConfig = Field(default_factory=FatherConfig)
     log_level: str = "INFO"
     godfather: GodfatherConfig = Field(default_factory=GodfatherConfig)
 

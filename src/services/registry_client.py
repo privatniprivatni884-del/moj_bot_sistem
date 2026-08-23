@@ -10,11 +10,12 @@ from datetime import datetime, timedelta, timezone
 import aiohttp
 from sqlalchemy import select
 
-from src.config import BotConfig, DatabaseConfig
+from src.config import DEFAULT_FATHER_API_URL, BotConfig, DatabaseConfig
 
 logger = logging.getLogger(__name__)
 
-FATHER_API_URL = "http://127.0.0.1:8001"
+# Back-compat alias (spoljni kod/testovi mogu referencirati staro ime):
+FATHER_API_URL = DEFAULT_FATHER_API_URL
 
 _pending_sm = None
 
@@ -97,7 +98,9 @@ async def register_with_father(
     bot_id: str,
     bot_cfg: BotConfig,
     db_cfg: DatabaseConfig,
+    father_api_url: str | None = None,
 ) -> bool:
+    base_url = father_api_url or DEFAULT_FATHER_API_URL
     master_key = os.environ.get("BOT_MASTER_KEY", "")
     if not master_key:
         logger.warning("BOT_MASTER_KEY not set, skipping father registration")
@@ -107,7 +110,7 @@ async def register_with_father(
         "bot_id": bot_id,
         "token_encrypted": bot_cfg.token_encrypted,
         "owner_telegram_id": bot_cfg.owner_id,
-        "template": bot_cfg.template,
+        "template": getattr(bot_cfg, "template", ""),
     }
 
     headers = {
@@ -118,7 +121,7 @@ async def register_with_father(
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                f"{FATHER_API_URL}/api/register",
+                f"{base_url}/api/register",
                 json=payload,
                 headers=headers,
                 timeout=aiohttp.ClientTimeout(total=10),
@@ -144,7 +147,9 @@ async def send_analytics_to_father(
     total_appointments: int,
     total_revenue: float,
     unique_clients: int,
+    father_api_url: str | None = None,
 ) -> bool:
+    base_url = father_api_url or DEFAULT_FATHER_API_URL
     master_key = os.environ.get("BOT_MASTER_KEY", "")
     if not master_key:
         return False
@@ -162,7 +167,7 @@ async def send_analytics_to_father(
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                f"{FATHER_API_URL}/api/aggregate",
+                f"{base_url}/api/aggregate",
                 json=payload,
                 headers=await _father_headers(),
                 timeout=aiohttp.ClientTimeout(total=10),
@@ -178,7 +183,9 @@ async def _post_event(
     event_type: str,
     payload: dict | None,
     event_key: str,
+    father_api_url: str | None = None,
 ) -> bool:
+    base_url = father_api_url or DEFAULT_FATHER_API_URL
     master_key = os.environ.get("BOT_MASTER_KEY", "")
     if not master_key:
         return False
@@ -186,7 +193,7 @@ async def _post_event(
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                f"{FATHER_API_URL}/api/event",
+                f"{base_url}/api/event",
                 json={
                     "bot_id": bot_id,
                     "event_type": event_type,
