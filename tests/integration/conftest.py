@@ -101,7 +101,7 @@ def patch_config(monkeypatch, app_db):
     def _patch(cfg: Config) -> Config:
         app_db.register(cfg.database)
 
-        async def fake_load(bot_id: str) -> Config:
+        def fake_load(bot_id: str) -> Config:
             return cfg
 
         monkeypatch.setattr(config_mod, "load_config", fake_load)
@@ -120,7 +120,22 @@ async def child_app(patch_config, app_db):
 
     cfg = patch_config(make_child_cfg(app_db.path))
     app = build_app("testbot")
-    await app.initialize()
+    # Offline initialize(): Bot.initialize() zove get_me() na mreži i test token bi
+    # bio odbačen (InvalidToken); updater drži svoju referencu na bot pa zamena
+    # app.bot-a nije dovoljna — patchujemo Bot.get_me samo tokom initialize().
+    from telegram import User
+
+    _orig_get_me = Bot.get_me
+    Bot.get_me = AsyncMock(
+        return_value=User(
+            id=999000222, first_name="TestBot", username="test_child_bot", is_bot=True
+        )
+    )
+    try:
+        await app.initialize()
+    finally:
+        Bot.get_me = _orig_get_me
+
     app.bot = AsyncMock(spec=Bot)
     app.bot.id = 999000222
     app.bot.username = "test_child_bot"
@@ -128,6 +143,9 @@ async def child_app(patch_config, app_db):
     app.bot_data["_sessionmaker"] = app_db.sm
     app.bot_data["_owner_id"] = cfg.bot.owner_id
     yield SimpleNamespace(app=app, cfg=cfg, bot=app.bot)
+    # update_persistence radi deepcopy(bot_data), a _sessionmaker/_engine nisu
+    # pickle-able — persistovanje nije predmet ovih testova pa se preskače.
+    app.update_persistence = AsyncMock()
     await app.shutdown()
 
 
