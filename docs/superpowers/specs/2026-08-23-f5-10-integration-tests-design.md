@@ -17,7 +17,9 @@ bez docker-a za default run.
 - **SQLite (uvek):** fajl u `tmp_path` po testu. Child fixture uzima **sve** tabele
   child modela iz `Base.metadata` (uklj. `appointments`, `employee_services`,
   `client_history`, `blacklist`, `persistence_entries`) — robusnije od filtriranja
-  po imenu kao publisher test. Godfather/father tabele u poseban SQLite fajl.
+  po imenu kao publisher test. Sve tabele (child plain, father/godfather
+  schema-qualified) idu u JEDAN SQLite fajl; father/godfather alijsi se ATTACH-uju
+  na svaku konekciju (listener na engine.sync_engine), pa schema-kvalifikovani upiti rade.
 - **Postgres (opciono):** marker `postgres`; fixture traži `TEST_DATABASE_URL` env,
   skip ako nije postavljen. Marker se registruje u `pyproject.toml`
   `[tool.pytest.ini_options] markers`. Pokretanje: `pytest -m postgres`.

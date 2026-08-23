@@ -89,6 +89,8 @@ async def test_booking_wizard_creates_appointment_and_sends_ics(seed_child, monk
     assert a.appointment_date == day
     assert a.start_time.strftime("%H:%M:%S") == slot_data
     assert a.cancellation_code
+    assert a.service_id == ns.ids["service"]
+    assert a.employee_id == ns.ids["employee"]
     assert len(history) == 1
 
     texts = [c.kwargs.get("text", "") for c in ns.bot.edit_message_text.call_args_list]
@@ -117,8 +119,10 @@ async def test_booking_wizard_creates_appointment_and_sends_ics(seed_child, monk
 
 
 @pytest.mark.asyncio
-async def test_duplicate_slot_booking_rejected(seed_child):
+async def test_duplicate_slot_booking_rejected(seed_child, monkeypatch):
     ns = seed_child
+    event_mock = AsyncMock(return_value=True)
+    monkeypatch.setattr(booking_notifications, "send_event_to_father", event_mock)
     day = date.today() + timedelta(days=2)
     slot_data = await _first_slot(ns, day)
 
@@ -142,3 +146,5 @@ async def test_duplicate_slot_booking_rejected(seed_child):
             .all()
         )
     assert len(appts) == 1
+    # tačno jedan event (iz prve, uspešne rezervacije) — odbijenica ne dodaje drugi:
+    event_mock.assert_awaited_once()
