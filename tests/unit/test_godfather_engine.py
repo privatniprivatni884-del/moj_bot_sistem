@@ -106,7 +106,7 @@ class TestGodfatherAppFactory:
                     await handler(app)
 
             bg_tasks = app.get("_bg_tasks", [])
-            assert len(bg_tasks) == 2  # _check_silent_fathers + godfather_ai_loop
+            assert len(bg_tasks) == 3  # silent_fathers + godfather_ai_loop + health_loop
             assert isinstance(bg_tasks[0], asyncio.Task)
             assert not bg_tasks[0].done()
 

@@ -5,8 +5,10 @@ import asyncio
 import logging
 import socket
 import sys
+from pathlib import Path
 
 import aiohttp
+import toml
 from sqlalchemy import func, select, text
 
 import src.config as config_mod
@@ -165,6 +167,157 @@ async def spawn_father(
             await session.delete(stale)
             await session.commit()
     raise OrchestratorError(f"father {father_id} nije startovao na portu {port}")
+
+
+async def _ping(url: str) -> bool:
+    try:
+        async with aiohttp.ClientSession() as http:
+            async with http.get(
+                f"{url}/health", timeout=aiohttp.ClientTimeout(total=HEALTH_TIMEOUT_S)
+            ) as resp:
+                return resp.status == 200
+    except Exception:
+        return False
+
+
+async def check_all_fathers(
+    db_cfg: DatabaseConfig, config_dir: Path = Path("config")
+) -> list[str]:
+    """Jedna health iteracija. Vraća ID-eve koji su OVOM proverom pali u dead."""
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        rows = (
+            await session.execute(
+                select(FatherRegistry).where(
+                    FatherRegistry.status.in_(("active", "starting"))
+                )
+            )
+        ).scalars().all()
+        targets = [(r.father_id, _api_url(r)) for r in rows]
+
+    results: dict[str, bool] = {}
+    for fid, url in targets:
+        try:
+            results[fid] = await _ping(url)
+        except Exception:
+            results[fid] = False
+
+    flipped: list[str] = []
+    async with sm() as session:
+        for fid, ok in results.items():
+            row = (
+                await session.execute(
+                    select(FatherRegistry).where(FatherRegistry.father_id == fid)
+                )
+            ).scalar_one()
+            if ok:
+                row.fail_count = 0
+                continue
+            row.fail_count = (row.fail_count or 0) + 1
+            if row.fail_count >= HEALTH_MAX_FAILS and row.status != "dead":
+                row.status = "dead"
+                flipped.append(fid)
+        await session.commit()
+
+    for fid in flipped:
+        try:
+            await takeover(db_cfg, fid, config_dir=config_dir)
+        except OrchestratorError:
+            logger.exception("Takeover za %s nije uspeo", fid)
+    return flipped
+
+
+def update_child_father_url(
+    bot_id: str, api_url: str, config_dir: Path = Path("config")
+) -> bool:
+    path = Path(config_dir) / f"{bot_id}.toml"
+    if not path.exists():
+        return False
+    data = toml.load(path)
+    data.setdefault("father", {})["api_url"] = api_url
+    with open(path, "w", encoding="utf-8") as f:
+        toml.dump(data, f)
+    return True
+
+
+async def takeover(
+    db_cfg: DatabaseConfig,
+    dead_father_id: str,
+    config_dir: Path = Path("config"),
+) -> dict:
+    """Kopira botove mrtvog fathera ciljnom fatheru i ažurira child TOML-ove."""
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        dead = (
+            await session.execute(
+                select(FatherRegistry).where(FatherRegistry.father_id == dead_father_id)
+            )
+        ).scalar_one()
+        old_schema = _safe_schema(dead.schema_name or FATHER_SCHEMA)
+
+        target = await pick_father(db_cfg)
+        if target is None:
+            spawned = await spawn_father(db_cfg)
+            target = (spawned["father_id"], spawned["api_url"], spawned["db_schema"])
+        tgt_id, tgt_url, tgt_schema = target
+
+        bots = (
+            await session.execute(
+                text(
+                    'SELECT bot_id, token_encrypted, owner_telegram_id, template, status '
+                    f'FROM "{old_schema}".bot_registry'
+                )
+            )
+        ).all()
+        for bot_id, tok, owner, tmpl, status in bots:
+            exists = (
+                await session.execute(
+                    text(
+                        f'SELECT 1 FROM "{tgt_schema}".bot_registry '
+                        "WHERE bot_id = :b"
+                    ),
+                    {"b": bot_id},
+                )
+            ).scalar_one_or_none()
+            if exists:
+                continue
+            await session.execute(
+                text(
+                    f'INSERT INTO "{tgt_schema}".bot_registry '
+                    "(bot_id, token_encrypted, owner_telegram_id, template, "
+                    "status, is_active) VALUES (:b, :t, :o, :tp, :st, 1)"
+                ),
+                {"b": bot_id, "t": tok, "o": owner, "tp": tmpl, "st": status},
+            )
+        dead.child_bot_count = 0
+        tgt_row = (
+            await session.execute(
+                select(FatherRegistry).where(FatherRegistry.father_id == tgt_id)
+            )
+        ).scalar_one()
+        tgt_row.child_bot_count = (tgt_row.child_bot_count or 0) + len(bots)
+        await session.commit()
+
+    moved = 0
+    for bot_id, *_ in bots:
+        if update_child_father_url(bot_id, tgt_url, config_dir):
+            moved += 1
+    logger.warning("TAKEOVER: %s → %s (%s botova)", dead_father_id, tgt_id, moved)
+    return {"moved": moved, "target": tgt_id}
+
+
+async def health_loop(app) -> None:
+    """Background petlja: ping svakih HEALTH_INTERVAL_S sekundi."""
+    db_cfg = app["db_cfg"]
+    try:
+        while True:
+            await asyncio.sleep(HEALTH_INTERVAL_S)
+            try:
+                await check_all_fathers(db_cfg)
+            except Exception:
+                logger.exception("health loop iteracija pala")
+    except asyncio.CancelledError:
+        pass
 
 
 async def stop_managed_fathers(app) -> None:

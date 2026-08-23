@@ -83,6 +83,10 @@ async def _start_background_tasks(app: web.Application) -> None:
 
     tasks.append(asyncio.create_task(godfather_ai_loop(app)))
 
+    from src.godfather.orchestrator import health_loop
+
+    tasks.append(asyncio.create_task(health_loop(app)))
+
 
 async def _stop_background_tasks(app: web.Application) -> None:
     tasks: list[asyncio.Task] | None = app.get("_bg_tasks")
