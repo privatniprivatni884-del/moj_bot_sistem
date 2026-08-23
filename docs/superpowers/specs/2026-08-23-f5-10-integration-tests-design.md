@@ -1,7 +1,7 @@
 # Dizajn: F5-10 Integration testovi — dva ključna lanca
 
 **Datum:** 2026-08-23
-**Status:** Odobreno (vlasnik)
+**Status:** Realizovano (2026-08-23, grana `feat/f5-10-integration-tests`; PG varijanta descopovana u F5-10a)
 **Poreklo:** backlog F5-10 "e2e/integration testovi (nastavak)", Srednji prioritet
 **Obim:** 2 lanca; meni tokovi ostaju na unit nivou (van opsega)
 

@@ -58,6 +58,7 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 markers = [
     "e2e: E2E smoke test koji zahteva pravu bazu (Postgres)",
+    "postgres: Integration varijanta na pravom Postgresu (TEST_DATABASE_URL)",
 ]
 
 [dependency-groups]
