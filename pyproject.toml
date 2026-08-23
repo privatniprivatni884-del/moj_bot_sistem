@@ -46,6 +46,11 @@ target-version = "py311"
 select = ["E", "F", "I", "N", "W"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# sys.path setup pre importova je namerni obrazac u ops/alembic skriptama
+"alembic/env.py" = ["E402"]
+"monitors/*" = ["E402"]
+
 [tool.pytest.ini_options]
 addopts = "--cov=src --cov-report=term-missing --cov-fail-under=90"
 asyncio_mode = "auto"

@@ -98,7 +98,7 @@ def _create_missing_tables(conn, is_sqlite: bool) -> None:
             # to_metadata automatski registruje tabelu u `target.tables`
             # pod kljucem (ime, schema). NE pozivaj _add_table rucno — to bi
             # bacilo duplikat. Preskoci ako isto ime vec postoji.
-            tt = t.to_metadata(target, schema=None)
+            t.to_metadata(target, schema=None)
             continue
         target.create_all(bind=conn, checkfirst=True)
     else:
@@ -117,7 +117,7 @@ def _add_column(conn, schema: str | None, table: str, col: str, ctype: str) -> N
 def _add_unique_bot_events(conn, is_sqlite: bool) -> None:
     if is_sqlite:
         op.execute(
-            f"CREATE UNIQUE INDEX IF NOT EXISTS uq_bot_events_sqlite "
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_bot_events_sqlite "
             "ON bot_events (bot_id, event_key)"
         )
         return

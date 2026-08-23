@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Monitor 3: periodically query DB for key metrics."""
-import asyncio, os, sys
+import asyncio
+import os
+import sys
 from datetime import datetime
 
 sys.path.insert(0, os.path.expanduser("~/ai-workspace/development/moj_bot_sistem"))
@@ -15,9 +17,10 @@ if os.path.exists(dotenv):
                 k, v = line.split("=", 1)
                 os.environ.setdefault(k, v)
 
-from src.config import load_config
-from src.database import get_engine, init_schema
 from sqlalchemy import text
+
+from src.config import load_config
+from src.database import get_engine
 
 LOGFILE = os.path.expanduser("~/ai-workspace/development/moj_bot_sistem/monitors/report_db.log")
 INTERVAL = 30  # seconds

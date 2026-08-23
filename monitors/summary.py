@@ -26,8 +26,8 @@ def main():
         path = os.path.join(BASE, fname)
         lines = read_last(20, path)
         print(f"\n--- {name.upper()} (last {len(lines)} lines) ---")
-        for l in lines:
-            print(l, end="")
+        for line in lines:
+            print(line, end="")
 
     print("\n" + "=" * 60)
     print("END SUMMARY")
