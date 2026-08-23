@@ -269,6 +269,7 @@ async def takeover(
                 )
             )
         ).all()
+        inserted = 0
         for bot_id, tok, owner, tmpl, status in bots:
             exists = (
                 await session.execute(
@@ -289,20 +290,21 @@ async def takeover(
                 ),
                 {"b": bot_id, "t": tok, "o": owner, "tp": tmpl, "st": status},
             )
+            inserted += 1
         dead.child_bot_count = 0
         tgt_row = (
             await session.execute(
                 select(FatherRegistry).where(FatherRegistry.father_id == tgt_id)
             )
         ).scalar_one()
-        tgt_row.child_bot_count = (tgt_row.child_bot_count or 0) + len(bots)
+        tgt_row.child_bot_count = (tgt_row.child_bot_count or 0) + inserted
         await session.commit()
 
     moved = 0
     for bot_id, *_ in bots:
         if update_child_father_url(bot_id, tgt_url, config_dir):
             moved += 1
-    logger.warning("TAKEOVER: %s → %s (%s botova)", dead_father_id, tgt_id, moved)
+    logger.warning("TAKEOVER: %s → %s (%s/%s botova)", dead_father_id, tgt_id, moved, len(bots))
     return {"moved": moved, "target": tgt_id}
 
 
