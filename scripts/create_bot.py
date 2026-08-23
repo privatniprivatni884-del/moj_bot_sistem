@@ -22,6 +22,7 @@ def create_config(
     owner_id: int,
     template: str,
     config_dir: Path = Path("config"),
+    extra_sections: dict | None = None,
 ) -> Path:
     config_dir.mkdir(parents=True, exist_ok=True)
 
@@ -37,9 +38,11 @@ def create_config(
     }
     cfg = apply_template_to_config(template_data, cfg)
     cfg["bot"]["template"] = template
+    for section, values in (extra_sections or {}).items():
+        cfg.setdefault(section, {}).update(values)
 
     path = config_dir / f"{bot_id}.toml"
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         toml.dump(cfg, f)
 
     return path

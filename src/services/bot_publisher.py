@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import toml
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from scripts.create_bot import create_config, generate_bot_id
 from src.config import Config, DatabaseConfig
@@ -68,19 +68,43 @@ async def create_bot(
     if existing:
         return {"success": False, "error": "bot_id već postoji", "code": 409}
 
-    path = create_config(bot_id, token, owner_id, template, config_dir)
+    from src.godfather.orchestrator import OrchestratorError, pick_father, spawn_father
+
+    father = await pick_father(db_cfg)
+    if father is None:
+        try:
+            await spawn_father(db_cfg)
+        except OrchestratorError as exc:
+            return {"success": False, "error": str(exc), "code": 503}
+        father = await pick_father(db_cfg)
+        if father is None:
+            return {
+                "success": False,
+                "error": "nema dostupnog fathera pod limitom",
+                "code": 503,
+            }
+    _, father_url, father_schema = father
+
+    path = create_config(
+        bot_id, token, owner_id, template, config_dir,
+        extra_sections={"father": {"api_url": father_url}},
+    )
     raw = toml.load(path)
     encrypted = raw["bot"]["token_encrypted"]
 
     async with sm() as session:
-        session.add(
-            BotRegistry(
-                bot_id=bot_id,
-                token_encrypted=encrypted,
-                owner_telegram_id=owner_id,
-                template=template,
-                status="active",
-            )
+        await session.execute(
+            text(
+                f'INSERT INTO "{father_schema}".bot_registry '
+                "(bot_id, token_encrypted, owner_telegram_id, template, "
+                "status, is_active) VALUES (:b, :t, :o, :tp, 'active', 1)"
+            ),
+            {
+                "b": bot_id,
+                "t": encrypted,
+                "o": owner_id,
+                "tp": template,
+            },
         )
         await session.commit()
 

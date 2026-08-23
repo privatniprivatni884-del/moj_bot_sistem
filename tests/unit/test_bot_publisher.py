@@ -154,10 +154,16 @@ class TestCreateBot:
         assert not (config_dir / "../../etc/passwd.toml").exists()
         assert not list(config_dir.glob("*.toml"))
 
-    async def test_creates_config_and_registers(self, tmp_path: Path):
+    async def test_creates_config_and_registers(self, tmp_path: Path, monkeypatch):
         _set_key()
         session, sm = self._father_session(existing=None)
         config_dir = tmp_path / "config"
+        # F6-8: create_bot bira fathera preko orkestratora pre upisa
+        monkeypatch.setattr(
+            "src.godfather.orchestrator.pick_father",
+            AsyncMock(return_value=("father1", "http://127.0.0.1:8001", "father")),
+        )
+        monkeypatch.setattr("src.godfather.orchestrator.spawn_father", AsyncMock())
         with patch("src.services.bot_publisher.get_sessionmaker", return_value=sm):
             result = await create_bot(
                 "new-bot",
@@ -172,11 +178,13 @@ class TestCreateBot:
         assert result["bot_id"] == "new-bot"
         assert result["hosting"] == "hosted"
         assert (config_dir / "new-bot.toml").exists()
-        session.add.assert_called_once()
-        bot = session.add.call_args.args[0]
-        assert bot.bot_id == "new-bot"
-        assert bot.owner_telegram_id == 9
-        assert bot.template == "frizer"
+        call = session.execute.await_args_list[-1]
+        sql, params = str(call.args[0]), call.args[1]
+        assert 'INSERT INTO "father".bot_registry' in sql
+        assert params["b"] == "new-bot"
+        assert params["o"] == 9
+        assert params["tp"] == "frizer"
+        assert params["t"] != "tok123"
         session.commit.assert_awaited_once()
 
 
