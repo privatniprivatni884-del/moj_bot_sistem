@@ -327,6 +327,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--schema", default=FATHER_SCHEMA)
     args = parser.parse_args(argv)
 
+    if args.schema != FATHER_SCHEMA:
+        from src.models.father import rebind_father_schema
+
+        rebind_father_schema(args.schema)
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
