@@ -56,10 +56,11 @@ async def daily_report_loop(app: Application) -> None:
             continue
 
         try:
+            cfg = load_config(app.bot_data.get("_bot_id", "config"))
             result = await generate_daily_report(
                 app.bot_data["_sessionmaker"],
                 app.bot_data.get("_owner_db_id"),
-                cfg=load_config(app.bot_data.get("_bot_id", "config")),
+                cfg=cfg,
             )
         except Exception:
             logger.exception("Daily report failed")
@@ -88,6 +89,7 @@ async def daily_report_loop(app: Application) -> None:
                 result.new_clients,
                 result.revenue,
                 result.no_shows,
+                father_api_url=cfg.father.api_url,
             )
         except Exception:
             logger.exception("Failed to send report to father")

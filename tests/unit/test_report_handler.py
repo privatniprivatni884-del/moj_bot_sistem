@@ -84,8 +84,14 @@ async def test_sends_report_to_owner():
     update = _make_update()
     context = _make_context(sessionmaker=MagicMock(), bot_id="test-bot")
 
+    from src.config import DEFAULT_FATHER_API_URL
+
+    cfg = _make_cfg()
+    cfg.father.api_url = DEFAULT_FATHER_API_URL
+
     with (
         patch("src.decorators.owner_check.load_config", return_value=_make_cfg()),
+        patch("src.handlers.report.load_config", return_value=cfg),
         patch(
             "src.handlers.report.generate_daily_report",
             return_value=report_mock,
@@ -98,7 +104,9 @@ async def test_sends_report_to_owner():
         await cmd_daily_report(update, context)
 
     update.message.reply_text.assert_awaited_once_with("📊 Dnevni izveštaj")
-    send_mock.assert_awaited_once_with("test-bot", 5, 2, 150.0, 0)
+    send_mock.assert_awaited_once_with(
+        "test-bot", 5, 2, 150.0, 0, father_api_url=DEFAULT_FATHER_API_URL
+    )
 
 
 @pytest.mark.asyncio

@@ -115,6 +115,7 @@ def load_config(bot_id: str) -> Config:
     return Config(
         bot=BotConfig(**bot_data),
         database=DatabaseConfig(**db_raw),
+        father=FatherConfig(**raw.get("father", {})),
         log_level=raw.get("log_level", "INFO"),
         godfather=GodfatherConfig(**godfather_raw),
     )

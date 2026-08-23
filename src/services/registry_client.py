@@ -66,7 +66,9 @@ async def send_report_to_father(
     revenue: float,
     no_shows: int,
     insights: str = "",
+    father_api_url: str | None = None,
 ) -> bool:
+    base_url = father_api_url or DEFAULT_FATHER_API_URL
     master_key = os.environ.get("BOT_MASTER_KEY", "")
     if not master_key:
         return False
@@ -83,7 +85,7 @@ async def send_report_to_father(
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                f"{FATHER_API_URL}/api/report",
+                f"{base_url}/api/report",
                 json=payload,
                 headers=await _father_headers(),
                 timeout=aiohttp.ClientTimeout(total=10),

@@ -23,7 +23,8 @@ async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
-    result = await generate_daily_report(sm, owner_id, cfg=load_config(bot_id))
+    cfg = load_config(bot_id)
+    result = await generate_daily_report(sm, owner_id, cfg=cfg)
     if isinstance(result, str):
         await update.message.reply_text(result)
         return
@@ -37,6 +38,7 @@ async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         result.new_clients,
         result.revenue,
         result.no_shows,
+        father_api_url=cfg.father.api_url,
     )
 
 

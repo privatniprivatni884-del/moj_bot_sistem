@@ -77,3 +77,24 @@ async def test_register_with_father_custom_url():
         )
     assert ok is True
     assert posted_urls == ["http://127.0.0.1:8765/api/register"]
+
+
+def test_load_config_reads_father_section(tmp_path, monkeypatch):
+    import toml
+
+    conf_dir = tmp_path / "config"
+    conf_dir.mkdir()
+    with open(conf_dir / "b1.toml", "w") as f:
+        toml.dump(
+            {
+                "bot": {"token_encrypted": "enc", "owner_id": 7},
+                "father": {"api_url": "http://127.0.0.1:9001"},
+            },
+            f,
+        )
+    monkeypatch.chdir(tmp_path)
+
+    from src.config import load_config
+
+    cfg = load_config("b1")
+    assert cfg.father.api_url == "http://127.0.0.1:9001"
