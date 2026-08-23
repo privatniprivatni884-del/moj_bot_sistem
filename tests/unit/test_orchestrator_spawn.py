@@ -140,3 +140,34 @@ def test_free_port_skips_busy(monkeypatch):
 def test_spawn_constants():
     assert orch.HEALTH_INTERVAL_S == 30
     assert orch.SPAWN_HEALTH_WAIT_S == 15
+
+
+@pytest.mark.asyncio
+async def test_spawn_failure_dead_process_no_terminate(db_cfg, monkeypatch):
+    proc = _proc_mock(alive=False)  # proces već mrtav — terminate se ne zove
+    monkeypatch.setattr(
+        orch.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+    )
+
+    async def fake_health_no(url, **kw):
+        return False
+
+    monkeypatch.setattr(orch, "_wait_healthy", fake_health_no)
+    monkeypatch.setattr(orch, "_free_port", lambda start=8001: 8079)
+    sm = MagicMock()
+    ctx = AsyncMock()
+    sm.return_value = ctx
+    session = MagicMock()
+    session.commit = AsyncMock()
+    session.delete = AsyncMock()
+    r_count, r_exists, r_stale = MagicMock(), MagicMock(), MagicMock()
+    r_count.scalar_one.return_value = 0
+    r_exists.scalar_one_or_none.return_value = None
+    r_stale.scalar_one_or_none.return_value = MagicMock()
+    session.execute = AsyncMock(side_effect=[r_count, r_exists, r_stale])
+    ctx.__aenter__.return_value = session
+    monkeypatch.setattr(orch, "get_sessionmaker", lambda cfg: sm)
+
+    with pytest.raises(orch.OrchestratorError):
+        await orch.spawn_father(db_cfg)
+    proc.terminate.assert_not_called()
