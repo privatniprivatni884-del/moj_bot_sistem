@@ -75,6 +75,7 @@ class GodfatherConfig(BaseModel):
     owner_telegram_id: int = 0
     api_url: str = "http://127.0.0.1:8002"
     api_key: str = ""
+    max_bots_per_father: int = 10
 
 
 class Config(BaseModel):
