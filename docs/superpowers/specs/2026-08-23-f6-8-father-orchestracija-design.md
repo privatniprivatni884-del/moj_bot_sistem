@@ -1,7 +1,7 @@
 # F6-8: Father Bot orkestracija (limit, spawn, health, takeover) — Dizajn
 
 Datum: 2026-08-23
-Status: Realizovano u fazi planiranja (grana `feat/f6-8-orchestracija`)
+Status: Realizovano (2026-08-23, main) (grana `feat/f6-8-orchestracija`)
 Odluka: Pristup A — orkestrator živi u godfather procesu.
 
 ## Kontekst i problem

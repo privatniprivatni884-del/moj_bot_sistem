@@ -7,7 +7,7 @@
 
 | # | Stavka | Prioritet |
 |---|--------|-----------|
-| F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak |
+| F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak | ✅ Zatvoren 2026-08-23 |
 | F6-9 | Izvoz izveštaja kao fajl (CSV/download) umesto chat poruke | Nizak | ✅ Zatvoren 2026-08-22 |
 | F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak |
