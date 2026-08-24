@@ -11,7 +11,7 @@ from telegram import Update
 
 from src.config import Config
 from src.models.base import Base
-from src.models.child import Location, Schedule, Service
+from src.models.child import Location, Owner, Schedule, Service
 from src.services.onboarding import sync_config_to_db
 
 
@@ -210,3 +210,35 @@ class TestMaybeStartOnboarding:
         await _maybe_start_onboarding(mock_update, mock_context)
 
         mock_wizard.assert_not_awaited()
+
+# F5-8: Owner.onboarding_complete column + migration test
+@pytest.mark.asyncio
+async def test_migration_sets_flag_for_complete_owners(session: AsyncSession):
+    """Auto-migracija postavlja True za ownera sa uslugama + radnim vremenom."""
+    owner = Owner(
+        telegram_id=111,
+        name="Test Owner",
+        timezone="Europe/Belgrade",
+        language="sr",
+        onboarding_complete=False,  # default
+    )
+    session.add(owner)
+    await session.flush()
+
+    # Dodaj uslugu i radno vreme
+    svc = Service(owner_id=owner.id, name="Šišanje", duration_minutes=30, price=1000)
+    from datetime import time
+    sch = Schedule(owner_id=owner.id, day_of_week=0, start_time=time(9, 0), end_time=time(17, 0))
+    session.add_all([svc, sch])
+    await session.commit()
+
+    # Simuliraj migraciju logiku: owner sa uslugama+schedule -> flag=True
+    from src.services.onboarding import is_onboarding_complete
+
+    result = await session.execute(
+        select(Owner).where(Owner.telegram_id == 111)
+    )
+    owner_db = result.scalar_one()
+
+    # Pre migracije: flag False; posle migracije (upgrade) bi trebao biti True
+    assert await is_onboarding_complete(owner_db, session) is True

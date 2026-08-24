@@ -102,3 +102,20 @@ async def sync_locations_to_db(
 
 async def _sync_locations(cfg: Config, session: AsyncSession, owner: Owner) -> None:
     await sync_locations_to_db(cfg, session, owner)
+
+
+async def is_onboarding_complete(owner: Owner, session: AsyncSession) -> bool:
+    """Proverava da li je onboarding završen (flag ili implicit)."""
+    if owner.onboarding_complete:
+        return True
+    from sqlalchemy import select
+
+    from src.models.child import Schedule, Service
+
+    has_service = await session.execute(
+        select(Service.id).where(Service.owner_id == owner.id).limit(1)
+    )
+    has_schedule = await session.execute(
+        select(Schedule.id).where(Schedule.owner_id == owner.id).limit(1)
+    )
+    return has_service.scalar_one_or_none() is not None and has_schedule.scalar_one_or_none() is not None
