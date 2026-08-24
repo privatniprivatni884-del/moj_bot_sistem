@@ -1,10 +1,10 @@
 """F6-8: end-to-end — dva fathera nad jednom bazom, limit prelaz, takeover."""
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 import pytest
+import pytest_asyncio
 from aiohttp import web
 from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -23,8 +23,8 @@ def _cfg(path, schema):
     )
 
 
-@pytest.fixture
-def orch_env(app_db, monkeypatch):
+@pytest_asyncio.fixture
+async def orch_env(app_db, monkeypatch):
     """Use app_db but create a separate database file for father2 and attach it."""
     cfg = _cfg(app_db.path, "father")
     app_db.register(cfg)
@@ -37,23 +37,20 @@ def orch_env(app_db, monkeypatch):
 
     # Create tables in father2 database
     engine2 = create_async_engine(f"sqlite+aiosqlite:///{father2_db}")
-    async def _create_father2_tables():
-        async with engine2.begin() as conn:
-            # Create only the bot_registry table (no schema prefix in SQLite)
-            await conn.exec_driver_sql('''
-                CREATE TABLE IF NOT EXISTS bot_registry (
-                    bot_id TEXT PRIMARY KEY,
-                    token_encrypted TEXT NOT NULL,
-                    owner_telegram_id INTEGER NOT NULL,
-                    template TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'active',
-                    is_active INTEGER NOT NULL DEFAULT 1,
-                    registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            ''')
-            await conn.commit()
-    asyncio.run(_create_father2_tables())
+    async with engine2.begin() as conn:
+        await conn.exec_driver_sql('''
+            CREATE TABLE IF NOT EXISTS bot_registry (
+                bot_id TEXT PRIMARY KEY,
+                token_encrypted TEXT NOT NULL,
+                owner_telegram_id INTEGER NOT NULL,
+                template TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        await conn.commit()
 
     # Attach father2 database to main engine
     @event.listens_for(engine.sync_engine, "connect")
@@ -63,18 +60,17 @@ def orch_env(app_db, monkeypatch):
         cur.close()
 
     # Also attach for the current connection
-    async def _attach_now():
-        async with engine.begin() as conn:
-            await conn.exec_driver_sql(f"ATTACH DATABASE '{father2_db}' AS father2")
-    asyncio.run(_attach_now())
+    async with engine.begin() as conn:
+        await conn.exec_driver_sql(f"ATTACH DATABASE '{father2_db}' AS father2")
 
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
     monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
 
-    yield cfg
-
-    asyncio.run(engine2.dispose())
+    try:
+        yield cfg
+    finally:
+        await engine2.dispose()
 
 
 async def seed_father(cfg, fid, schema, status="active", port=0):
@@ -100,20 +96,10 @@ async def test_limit_overflow_routes_to_second_father(orch_env, tmp_path):
     first = await create_bot(
         "bot-a", "123:AAA", 42, "frizer", "wsl", db_cfg=cfg, config_dir=conf,
     )
-    print(f"First bot result: {first}")
-
-    # Debug: check actual contents
-    sm = get_sessionmaker(cfg)
-    async with sm() as session:
-        father_bots = (await session.execute(text('SELECT bot_id FROM "father".bot_registry'))).scalars().all()
-        father2_bots = (await session.execute(text('SELECT bot_id FROM "father2".bot_registry'))).scalars().all()
-        print(f"father.bot_registry: {father_bots}")
-        print(f"father2.bot_registry: {father2_bots}")
 
     second = await create_bot(
         "bot-b", "123:BBB", 42, "frizer", "wsl", db_cfg=cfg, config_dir=conf,
     )
-    print(f"Second bot result: {second}")
     assert first["success"] and second["success"]
 
     sm = get_sessionmaker(cfg)
