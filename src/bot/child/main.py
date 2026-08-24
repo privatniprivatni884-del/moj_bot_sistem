@@ -12,6 +12,7 @@ from telegram.ext import (
 )
 
 import src.bot.child as _child
+from src.bot.child.handlers import on_start_wizard_click
 from src.handlers.appointment_calendar import handle_appointment_calendar_open
 from src.handlers.booking import booking_callback_handler, handle_rebook_callback
 from src.handlers.bulk_import import import_callback_handler
@@ -98,6 +99,7 @@ def build_app(bot_id: str) -> Application:
     app.add_handler(
         CallbackQueryHandler(handle_period_confirm_callback, pattern=r"^np_(confirm|cancel)$")
     )
+    app.add_handler(CallbackQueryHandler(on_start_wizard_click, pattern=r"^start_wizard$"))
     menu_labels = list({label for labels in MENU_LABELS.values() for label in labels.values()})
     app.add_handler(MessageHandler(filters.Text(menu_labels), _child.on_menu_text))
     app.add_handler(

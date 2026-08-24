@@ -112,6 +112,14 @@ async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_
         await start_owner_wizard(update, context)
 
 
+async def on_start_wizard_click(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Callback za 'Počni podešavanje' dugme na welcome ekranu."""
+    query = update.callback_query
+    await query.answer()
+    from src.handlers.guidance_owner import start_owner_wizard
+    await start_owner_wizard(update, context)
+
+
 async def _activate_employee_invite(
     update: Update, context: ContextTypes.DEFAULT_TYPE, code: str
 ) -> None:
@@ -176,10 +184,18 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     name = user.first_name if user else ""
 
     if role == "owner":
-        await update.message.reply_text(
-            f"Dobrodošli {name}! (vlasnik)",
-            reply_markup=build_role_keyboard(lang, "owner", is_worker=_owner_is_worker(context)),
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+        welcome_text = (
+            f"Dobrodošli {name}! 👋\n\n"
+            "Ovaj bot vam pomaže da upravljate zakazivanjem, zaposlenima i klijentima.\n"
+            "Kliknite dugme ispod da počnete podešavanje."
         )
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("🚀 Počni podešavanje", callback_data="start_wizard")
+        ]])
+        await update.message.reply_text(welcome_text, reply_markup=keyboard)
+
         await _maybe_start_onboarding(update, context)
     elif role == "employee":
         await update.message.reply_text(

@@ -424,3 +424,46 @@ async def test_maybe_start_implicit_fallback(mock_update, mock_context, monkeypa
 
     # Verify owner.onboarding_complete was set to True
     assert owner.onboarding_complete is True
+
+
+@pytest.mark.asyncio
+async def test_welcome_button_callback(session, monkeypatch):
+    """Klik na 'Počni podešavanje' pokreće wizard."""
+    from src.bot.child.handlers import on_start_wizard_click
+
+    owner = Owner(
+        telegram_id=555,
+        name="Welcome Owner",
+        timezone="Europe/Belgrade",
+        language="sr",
+        onboarding_complete=False,
+    )
+    session.add(owner)
+    await session.commit()
+
+    wizard_called = False
+    async def mock_start_wizard(update, context):
+        nonlocal wizard_called
+        wizard_called = True
+
+    monkeypatch.setattr("src.handlers.guidance_owner.start_owner_wizard", mock_start_wizard)
+
+    class MockQuery:
+        data = "start_wizard"
+        class FromUser:
+            id = 555
+        from_user = FromUser()
+        async def answer(self):
+            pass
+        class Message:
+            async def reply_text(self, text, **kwargs):
+                pass
+        message = Message()
+
+    class MockUpdate:
+        callback_query = MockQuery()
+    class MockContext:
+        bot_data = {"_sessionmaker": lambda: session, "_bot_id": "config"}
+
+    await on_start_wizard_click(MockUpdate(), MockContext())
+    assert wizard_called is True

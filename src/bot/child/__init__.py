@@ -17,6 +17,7 @@ from src.bot.child.handlers import (  # noqa: F401
     handle_owner_submenu_callback,
     health,
     on_menu_text,
+    on_start_wizard_click,
     show_owner_appointments,
     start,
 )
