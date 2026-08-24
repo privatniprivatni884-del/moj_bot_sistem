@@ -163,11 +163,30 @@ class TestMaybeStartOnboarding:
     async def test_starts_wizard_when_no_services(self, mock_wizard, mock_update, mock_context):
         session = AsyncMock()
         session.__aenter__.return_value = session
-        result = MagicMock()
-        result.scalar_one_or_none.return_value = None  # No services
-        session.execute = AsyncMock(return_value=result)
+
+        # Mock Owner lookup (first call) -> owner with flag=False
+        owner_mock = MagicMock()
+        owner_mock.onboarding_complete = False
+        owner_mock.id = 1
+
+        # Sequence: 1) get owner, 2) check services (None), 3) check schedule (None)
+        results = [
+            MagicMock(scalar_one_or_none=MagicMock(return_value=owner_mock)),  # get owner
+            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),  # no services
+            MagicMock(scalar_one_or_none=MagicMock(return_value=None)),  # no schedule
+        ]
+        call_count = 0
+        async def execute_side_effect(*args, **kwargs):
+            nonlocal call_count
+            res = results[call_count]
+            call_count += 1
+            return res
+
+        session.execute = AsyncMock(side_effect=execute_side_effect)
+        session.__aenter__.return_value = session
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
+        mock_context.bot_data["_owner_db_id"] = 1
 
         from src.bot.child import _maybe_start_onboarding
 
@@ -314,3 +333,94 @@ async def test_wizard_sets_onboarding_complete_flag(session: AsyncSession, monke
     finally:
         # Restore original
         config_path.write_text(original_content)
+
+
+@pytest.mark.asyncio
+# F5-8 Task 3: _maybe_start_onboarding logic
+@pytest.mark.asyncio
+async def test_maybe_start_respects_flag(mock_update, mock_context, monkeypatch):
+    """Flag True -> ne pokreće wizard."""
+    from src.bot.child.handlers import _maybe_start_onboarding
+
+    owner = Owner(
+        telegram_id=333,
+        name="Flag Owner",
+        timezone="Europe/Belgrade",
+        language="sr",
+        onboarding_complete=True,  # VEC ZAVRSEN
+    )
+
+    # Mock session that returns owner with flag=True
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = owner
+    session.execute = AsyncMock(return_value=result)
+    sm = MagicMock(return_value=session)
+    mock_context.bot_data["_sessionmaker"] = sm
+    mock_context.bot_data["_owner_db_id"] = owner.id
+
+    wizard_called = False
+    async def mock_start_wizard(update, context):
+        nonlocal wizard_called
+        wizard_called = True
+
+    monkeypatch.setattr("src.handlers.guidance_owner.start_owner_wizard", mock_start_wizard)
+
+    await _maybe_start_onboarding(mock_update, mock_context)
+    assert wizard_called is False  # Ne smije pozvati wizard
+
+
+@pytest.mark.asyncio
+async def test_maybe_start_implicit_fallback(mock_update, mock_context, monkeypatch):
+    """Flag False ALI ima usluge+radno vreme -> postavi flag, ne pokreće wizard."""
+    from src.bot.child.handlers import _maybe_start_onboarding
+
+    owner = Owner(
+        id=1,
+        telegram_id=444,
+        name="Implicit Owner",
+        timezone="Europe/Belgrade",
+        language="sr",
+        onboarding_complete=False,
+    )
+
+    # Mock session that returns owner with flag=False, then services+schedule exist
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+
+    # First call: get owner
+    # Second call: check services
+    # Third call: check schedule
+    # Fourth call: update owner flag
+    results = [
+        MagicMock(scalar_one_or_none=MagicMock(return_value=owner)),  # get owner
+        MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock())),  # has service
+        MagicMock(scalar_one_or_none=MagicMock(return_value=MagicMock())),  # has schedule
+        MagicMock(),  # update commit
+    ]
+    call_count = 0
+    async def execute_side_effect(*args, **kwargs):
+        nonlocal call_count
+        res = results[call_count]
+        call_count += 1
+        return res
+
+    session.execute = AsyncMock(side_effect=execute_side_effect)
+    session.__aenter__.return_value = session
+    sm = MagicMock(return_value=session)
+    mock_context.bot_data["_sessionmaker"] = sm
+    mock_context.bot_data["_owner_db_id"] = owner.id
+
+    wizard_called = False
+    async def mock_start_wizard(update, context):
+        nonlocal wizard_called
+        wizard_called = True
+
+    monkeypatch.setattr("src.handlers.guidance_owner.start_owner_wizard", mock_start_wizard)
+
+    await _maybe_start_onboarding(mock_update, mock_context)
+    assert wizard_called is False
+
+    # Verify owner.onboarding_complete was set to True
+    assert owner.onboarding_complete is True

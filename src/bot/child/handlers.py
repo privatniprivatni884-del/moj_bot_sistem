@@ -79,18 +79,37 @@ def _store_scope(context: ContextTypes.DEFAULT_TYPE, scope: UserScope) -> None:
 
 
 async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from src.models.child import Owner, Schedule
+
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     if not sm or not owner_id:
         return
     async with sm() as session:
-        result = await session.execute(select(Service).where(Service.owner_id == owner_id).limit(1))
-        if result.scalar_one_or_none() is not None:
+        result = await session.execute(select(Owner).where(Owner.id == owner_id))
+        owner = result.scalar_one_or_none()
+        if not owner:
             return
 
-    from src.handlers.guidance_owner import start_owner_wizard
+        # 1. Brza provera: DB flag
+        if owner.onboarding_complete:
+            return
 
-    await start_owner_wizard(update, context)
+        # 2. Fallback implicit: usluge + radno vreme
+        has_service = await session.execute(
+            select(Service.id).where(Service.owner_id == owner_id).limit(1)
+        )
+        has_schedule = await session.execute(
+            select(Schedule.id).where(Schedule.owner_id == owner_id).limit(1)
+        )
+        if has_service.scalar_one_or_none() is not None and has_schedule.scalar_one_or_none() is not None:
+            owner.onboarding_complete = True
+            await session.commit()
+            return
+
+        # 3. Pokreće wizard
+        from src.handlers.guidance_owner import start_owner_wizard
+        await start_owner_wizard(update, context)
 
 
 async def _activate_employee_invite(
