@@ -321,6 +321,29 @@ async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    # Postavi flag u DB
+    sm = context.bot_data.get("_sessionmaker")
+    bot_id = context.bot_data.get("_bot_id", "config")
+    if sm:
+        cfg = load_config(bot_id)
+        async with sm() as session:
+            result = await session.execute(
+                select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
+            )
+            owner = result.scalar_one_or_none()
+            if owner:
+                owner.onboarding_complete = True
+                await session.commit()
+
+                # Sinhronizuj u config.toml
+                from src.profile_loader import atomic_toml_write
+                config_path = Path(f"config/{bot_id}.toml")
+                if not config_path.exists():
+                    config_path = Path("config/config.toml")
+                raw = toml.load(config_path)
+                raw.setdefault("owner", {})["onboarding_complete"] = True
+                atomic_toml_write(config_path, raw)
+
     end_guidance(context)
     await update.message.reply_text("Sve je podešeno! 🎉")
 

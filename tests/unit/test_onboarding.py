@@ -242,3 +242,75 @@ async def test_migration_sets_flag_for_complete_owners(session: AsyncSession):
 
     # Pre migracije: flag False; posle migracije (upgrade) bi trebao biti True
     assert await is_onboarding_complete(owner_db, session) is True
+
+# F5-8 Task 2: Wizard completion sets flag + config sync
+@pytest.mark.asyncio
+async def test_wizard_sets_onboarding_complete_flag(session: AsyncSession, monkeypatch):
+    """_wizard_done postavlja flag u DB i config.toml."""
+    from pathlib import Path
+
+    import toml
+
+    from src.config import BotConfig, Config
+    from src.handlers.guidance_owner import _wizard_done
+
+    # Setup: owner bez flag-a
+    owner = Owner(
+        telegram_id=222,
+        name="Wizard Owner",
+        timezone="Europe/Belgrade",
+        language="sr",
+        onboarding_complete=False,
+    )
+    session.add(owner)
+    await session.commit()
+
+    # Mock context sa guidance session
+    class MockUpdate:
+        class Message:
+            async def reply_text(self, text, **kwargs):
+                pass
+        message = Message()
+
+    class MockContext:
+        user_data = {"guidance": type("G", (), {"active": True, "flow": "wizard"})()}
+        bot_data = {"_sessionmaker": lambda: session, "_bot_id": "config"}
+
+    # Temp config fajl - use the actual config path the function will write to
+    config_path = Path("config/config.toml")
+    # Backup original
+    original_content = config_path.read_text()
+    # Write minimal config for test
+    toml.dump({"bot": {"owner_id": 222, "services": [], "schedule": []}}, open(config_path, "w"))
+
+    # Create a mock config with owner_id=222
+    mock_config = Config(
+        bot=BotConfig(
+            token_encrypted="test",
+            owner_id=222,
+            timezone="Europe/Belgrade",
+            language="sr",
+            services=[],
+            schedule=[],
+        )
+    )
+
+    try:
+        monkeypatch.setattr("src.handlers.guidance_owner.load_config", lambda x: mock_config)
+        # atomic_toml_write will write to config_path passed to it
+        monkeypatch.setattr("src.profile_loader.atomic_toml_write", lambda p, d: toml.dump(d, open(p, "w")))
+
+        # Pozovi _wizard_done (mock update/context)
+        await _wizard_done(MockUpdate(), MockContext())
+
+        # Proveri flag u DB
+        result = await session.execute(select(Owner).where(Owner.telegram_id == 222))
+        owner_db = result.scalar_one()
+        assert owner_db.onboarding_complete is True
+
+        # Proveri config.toml (the actual file the function writes to)
+        cfg_data = toml.load(config_path)
+        assert cfg_data.get("owner", {}).get("onboarding_complete") is True
+    finally:
+        # Restore original
+        config_path.write_text(original_content)
