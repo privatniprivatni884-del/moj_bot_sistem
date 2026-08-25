@@ -99,6 +99,16 @@ async def _stop_background_tasks(app: web.Application) -> None:
                 pass
 
 
+async def close_dashboard_streams(app: web.Application) -> None:
+    for stream in app.get("_dashboard_streams", set()):
+        try:
+            await stream.write(b"event: close\ndata: {}\n\n")
+            await stream.write_eof()
+        except Exception:
+            logger.exception("Error closing dashboard stream")
+    app["_dashboard_streams"].clear()
+
+
 async def _telegram_error_handler(update, context) -> None:
     logger.error("Telegram handler greska: %s", context.error)
     msg = getattr(update, "effective_message", None)
@@ -171,6 +181,7 @@ def create_app() -> web.Application:
         loader=jinja2.FileSystemLoader(templates_dir),
     )
     app.add_routes(routes)
+    app["_dashboard_streams"] = set()
     app.on_startup.append(_init_db)
     app.on_startup.append(_start_background_tasks)
     app.on_cleanup.append(_close_db)
@@ -178,6 +189,7 @@ def create_app() -> web.Application:
     from src.godfather.orchestrator import stop_managed_fathers
 
     app.on_cleanup.append(stop_managed_fathers)
+    app.on_shutdown.append(close_dashboard_streams)
     return app
 
 

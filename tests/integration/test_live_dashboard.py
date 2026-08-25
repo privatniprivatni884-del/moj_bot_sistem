@@ -1,6 +1,8 @@
 """F5-11: Live dashboard SSE endpoint testovi."""
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 import pytest_asyncio
 from aiohttp import web
@@ -58,3 +60,22 @@ async def test_sse_sends_data_every_interval(sse_client, monkeypatch):
     # Here we verify the handler exists and returns StreamResponse
     from src.godfather.routes.web_ui import dashboard_stream
     assert callable(dashboard_stream)
+
+
+@pytest.mark.asyncio
+async def test_graceful_shutdown_closes_streams(sse_app):
+    """Shutdown handler zatvara sve aktivne stream-ove."""
+    from src.bot.godfather import close_dashboard_streams
+
+    # Verify function exists
+    assert callable(close_dashboard_streams)
+
+    # Test: streams set exists
+    sse_app["_dashboard_streams"] = set()
+    mock_stream = AsyncMock()
+    sse_app["_dashboard_streams"].add(mock_stream)
+
+    await close_dashboard_streams(sse_app)
+
+    mock_stream.write.assert_called_with(b"event: close\ndata: {}\n\n")
+    mock_stream.write_eof.assert_called_once()
