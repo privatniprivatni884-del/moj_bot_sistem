@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import socket
 import sys
@@ -169,6 +170,24 @@ async def _insert_father_registry(bot_id: str, schema: str, port: int, db_cfg) -
         await session.commit()
 
 
+def _update_main_config_father(father_id: str, port: int) -> None:
+    """Ažurira config.toml sa father api_url."""
+    config_path = Path("config") / "config.toml"
+    cfg = toml.load(config_path) if config_path.exists() else {}
+    cfg.setdefault("father", {})["api_url"] = f"http://127.0.0.1:{port}"
+    with open(config_path, "w") as f:
+        toml.dump(cfg, f)
+
+
+def _update_main_config_godfather(port: int) -> None:
+    """Ažurira config.toml sa godfather port."""
+    config_path = Path("config") / "config.toml"
+    cfg = toml.load(config_path) if config_path.exists() else {}
+    cfg.setdefault("godfather", {})["port"] = port
+    with open(config_path, "w") as f:
+        toml.dump(cfg, f)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a new Telegram bot")
 
@@ -210,31 +229,104 @@ def main(argv: list[str] | None = None) -> int:
         print("ERROR: Bot token required. Use --token or set BOT_TOKEN env var.")
         return 1
 
-    bot_id = args.bot_id or generate_bot_id(args.template)
+    config_dir = Path("config")
 
-    try:
+    if args.father:
+        # Father flow
+        father_id = args.father_id or "father1"
+        port = args.port or 8001
+        schema = args.schema or _get_next_father_schema(config_dir)
+
+        # Check if father_id exists in config dir
+        config_path = config_dir / f"{father_id}.toml"
+        if config_path.exists():
+            print(f"ERROR: Father '{father_id}' config already exists")
+            return 1
+
+        # Create config
+        config_path = create_father_config(
+            bot_id=father_id,
+            token=token,
+            owner_id=args.owner_id,
+            port=port,
+            schema=schema,
+            config_dir=config_dir,
+        )
+        print(f"Father config created: {config_path}")
+
+        # DB insert - use existing event loop if running, otherwise create new
+        from src.config import load_config
+        db_cfg = load_config("config").database
+        try:
+            asyncio.get_running_loop()  # noqa: F841
+            # Running in async context - schedule the coroutine
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future = executor.submit(asyncio.run, _insert_father_registry(father_id, schema, port, db_cfg))
+                future.result()
+        except RuntimeError:
+            # No running loop - safe to use asyncio.run
+            asyncio.run(_insert_father_registry(father_id, schema, port, db_cfg))
+        print(f"Father '{father_id}' registered in Godfather DB")
+
+        # Update main config.toml with father api_url
+        _update_main_config_father(father_id, port)
+
+        if args.start:
+            print(f"Starting father {father_id} on port {port}...")
+            from src.bot.father import main as father_main
+            return father_main([f"--father-id={father_id}", f"--port={port}", f"--schema={schema}"])
+
+        return 0
+
+    elif args.godfather:
+        # Godfather flow
+        port = args.port or 8002
+
+        # Singleton check
+        try:
+            _check_godfather_singleton(config_dir)
+        except ValueError as e:
+            print(f"ERROR: {e}")
+            return 1
+
+        config_path = create_godfather_config(
+            bot_id="godfather",
+            token=token,
+            owner_id=args.owner_id,
+            port=port,
+            config_dir=config_dir,
+        )
+        print(f"Godfather config created: {config_path}")
+
+        # Update main config.toml
+        _update_main_config_godfather(port)
+
+        if args.start:
+            print("Starting godfather...")
+            from src.bot.godfather import main as godfather_main
+            return godfather_main()
+
+        return 0
+
+    else:
+        # Child (existing logic)
+        bot_id = args.bot_id or generate_bot_id(args.template)
         config_path = create_config(
             bot_id=bot_id,
             token=token,
             owner_id=args.owner_id,
             template=args.template,
+            config_dir=config_dir,
         )
-    except Exception as e:
-        print(f"ERROR: Failed to create config: {e}")
-        return 1
+        print(f"Bot created: {config_path}")
 
-    print("Bot created successfully!")
-    print(f"  ID:     {bot_id}")
-    print(f"  Config: {config_path}")
-    print()
+        if args.start:
+            print(f"Starting bot {bot_id}...")
+            from src.bot.child import main as child_main
+            return child_main([bot_id])
 
-    if args.start:
-        from src.bot.child import main as bot_main
-
-        print(f"Starting bot {bot_id}...")
-        bot_main(bot_id)
-
-    return 0
+        return 0
 
 
 if __name__ == "__main__":
