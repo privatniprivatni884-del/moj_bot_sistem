@@ -1,6 +1,8 @@
 """F5-11: Live dashboard SSE endpoint testovi."""
 from __future__ import annotations
 
+import asyncio
+import json
 from unittest.mock import AsyncMock
 
 import aiohttp_jinja2
@@ -10,6 +12,7 @@ import pytest_asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
+from src.config import DatabaseConfig
 from src.godfather.routes.web_ui import dashboard_stream
 
 
@@ -23,12 +26,31 @@ def app_with_jinja():
     return app
 
 
+class _SqliteDbCfg(DatabaseConfig):
+    url_override: str = ""
+
+    @property
+    def url(self) -> str:
+        return self.url_override or super().url
+
+
 @pytest_asyncio.fixture
 async def sse_app(app_db):
     """Minimal aiohttp app with SSE endpoint."""
     app = web.Application()
-    # Use the SqliteDbCfg from app_db
-    app["db_cfg"] = app_db
+    # Create a proper SqliteDbCfg instance with url_override
+    db_cfg = _SqliteDbCfg(
+        host="",
+        port=0,
+        user="",
+        password="",
+        database="",
+        db_schema="testbot",
+        url_override=f"sqlite+aiosqlite:///{app_db.path}",
+    )
+    # Register the engine with the database module
+    app_db.register(db_cfg)
+    app["db_cfg"] = db_cfg
     app.router.add_get("/dashboard/stream", dashboard_stream)
     return app
 
@@ -150,3 +172,37 @@ async def test_dashboard_template_has_sse_client(aiohttp_client, app_with_jinja)
     # Check for updateDashboard function
     assert "updateDashboard" in html
     assert "eventSource.onmessage" in html
+
+
+@pytest.mark.asyncio
+async def test_sse_stream_e2e(sse_client):
+    """End-to-end test: SSE stream šalje data, heartbeat, error handling."""
+    # Connect to SSE with API key
+    resp = await sse_client.get("/dashboard/stream", headers={"X-API-Key": "ab" * 32})
+    assert resp.status == 200
+    assert resp.content_type == "text/event-stream"
+
+    # Read first few messages
+    messages = []
+    async for line in resp.content:
+        line = line.decode().strip()
+        if line.startswith("data: "):
+            messages.append(json.loads(line[6:]))
+        elif line == ": ping":
+            messages.append({"type": "heartbeat"})
+        if len(messages) >= 3:
+            break
+        # Timeout safety
+        if len(messages) == 0:
+            await asyncio.sleep(0.5)
+
+    # Verify we got data messages
+    data_messages = [m for m in messages if m.get("type") != "heartbeat"]
+    assert len(data_messages) >= 1
+    assert "total_fathers" in data_messages[0]
+
+    # Verify heartbeat
+    heartbeats = [m for m in messages if m.get("type") == "heartbeat"]
+    assert len(heartbeats) >= 1
+
+    await resp.release()
