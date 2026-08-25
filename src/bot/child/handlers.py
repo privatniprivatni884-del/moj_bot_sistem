@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 import src.bot.child as _child
@@ -19,63 +19,37 @@ from src.bot.child.owner_views import (  # noqa: F401
     _owner_commands_text,
     _show_owner_section,
 )
+from src.bot.child.utils import (
+    MENU_HANDLERS,
+    SCOPE_KEY,
+    _get_scope,
+    _menu_action,
+    _owner_is_worker,
+    _store_scope,
+    build_role_keyboard,
+)
 from src.models.child import Employee, Service
-from src.services.auth import UserScope, resolve_scope
 from src.services.guidance import resolve_role
 from src.services.registry_client import send_event_to_father
 
 logger = logging.getLogger(__name__)
 
-SCOPE_KEY: str = "user_scope"
-
-
-def build_role_keyboard(lang: str, role: str, is_worker: bool = False) -> ReplyKeyboardMarkup:
-    from src.commands.registry import registry
-
-    rows = registry.build_menu(lang, role)
-    if role == "owner" and is_worker:
-        rows = rows + registry.build_menu(lang, "employee")
-    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
-
-
-def _owner_is_worker(context: ContextTypes.DEFAULT_TYPE) -> bool:
-    bot_data = context.bot_data
-    if isinstance(bot_data, dict):
-        return bool(bot_data.get("_owner_is_worker", False))
-    return False
-
-
-class _MenuHandlers:
-    def _map(self) -> dict[str, str]:
-        from src.commands.registry import registry
-
-        return registry.menu_inverse()
-
-    def __contains__(self, label: object) -> bool:
-        return label in self._map()
-
-    def __iter__(self):
-        return iter(self._map())
-
-
-MENU_HANDLERS = _MenuHandlers()
-
-
-def _menu_action(text: str) -> str | None:
-    from src.commands.registry import registry
-
-    return registry.menu_inverse().get(text)
-
-
-def _get_scope(update: Update, owner_id: int) -> UserScope:
-    user = update.effective_user
-    if user is None:
-        return UserScope.UNKNOWN
-    return resolve_scope(user.id, owner_id=owner_id)
-
-
-def _store_scope(context: ContextTypes.DEFAULT_TYPE, scope: UserScope) -> None:
-    context.user_data[SCOPE_KEY] = scope.value
+# Re-exports for backward compatibility
+__all__ = [
+    "SCOPE_KEY",
+    "MENU_HANDLERS",
+    "_menu_action",
+    "_get_scope",
+    "_store_scope",
+    "_maybe_start_onboarding",
+    "on_start_wizard_click",
+    "health",
+    "send_language_keyboard",
+    "start",
+    "show_owner_appointments",
+    "handle_owner_submenu_callback",
+    "on_menu_text",
+]
 
 
 async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -198,24 +172,34 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         await _maybe_start_onboarding(update, context)
     elif role == "employee":
-        await update.message.reply_text(
-            f"Dobrodošli {name}! (zaposleni)",
-            reply_markup=build_role_keyboard(lang, "employee"),
+        welcome_text = (
+            f"Dobrodošli {name}! 👷\n\n"
+            "Kao zaposleni možete:\n"
+            "• Pregledati svoje termine za danas\n"
+            "• Videti ceo nedeljni raspored\n"
+            "• Otkazati/premeštati termine"
         )
+        await update.message.reply_text(welcome_text, reply_markup=build_role_keyboard(lang, "employee"))
     else:
         try:
             await _send_client_visit_event(update, context)
         except Exception:
             logger.exception("client_visit event failed")
-        text = "Dobrodošli! Izaberite opciju:"
         if role == "client":
+            welcome_text = (
+                f"Dobrodošli {name}! 🙋\n\n"
+                "Možete:\n"
+                "• Zakazati novi termin\n"
+                "• Pregledati svoje buduće termine\n"
+                "• Otkazati postojeći termin"
+            )
             from src.handlers.guidance import _append_promotions_text
 
-            text = await _append_promotions_text(context, text, role)
-        await update.message.reply_text(
-            text,
-            reply_markup=build_role_keyboard(lang, "client"),
-        )
+            welcome_text = await _append_promotions_text(context, welcome_text, role)
+            await update.message.reply_text(welcome_text, reply_markup=build_role_keyboard(lang, "client"))
+        else:
+            text = "Dobrodošli! Izaberite opciju:"
+            await update.message.reply_text(text, reply_markup=build_role_keyboard(lang, role))
 
 
 async def send_language_keyboard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

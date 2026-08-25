@@ -294,6 +294,7 @@ async def test_wizard_sets_onboarding_complete_flag(session: AsyncSession, monke
     class MockContext:
         user_data = {"guidance": type("G", (), {"active": True, "flow": "wizard"})()}
         bot_data = {"_sessionmaker": lambda: session, "_bot_id": "config"}
+        args = []
 
     # Temp config fajl - use the actual config path the function will write to
     config_path = Path("config/config.toml")
@@ -463,7 +464,83 @@ async def test_welcome_button_callback(session, monkeypatch):
     class MockUpdate:
         callback_query = MockQuery()
     class MockContext:
+        user_data = {}
         bot_data = {"_sessionmaker": lambda: session, "_bot_id": "config"}
+        args = []
 
     await on_start_wizard_click(MockUpdate(), MockContext())
     assert wizard_called is True
+
+
+@pytest.mark.asyncio
+
+
+# F5-8 Task 5: Employee/Client Welcome
+@pytest.mark.asyncio
+async def test_employee_welcome(session, monkeypatch):
+    """Zaposleni dobija welcome poruku + meni."""
+    from src.bot.child.handlers import start
+    from src.models.child import Employee
+
+    emp = Employee(
+        owner_id=1,
+        name="Marko",
+        telegram_id=666,
+    )
+    session.add(emp)
+    await session.commit()
+
+    class MockUpdate:
+        class Message:
+            def __init__(self):
+                self.sent_text = None
+            async def reply_text(self, text, **kwargs):
+                self.sent_text = text
+        message = Message()
+        effective_user = type("U", (), {"id": 666, "first_name": "Marko"})()
+
+    class MockContext:
+        user_data = {}
+        bot_data = {"_sessionmaker": lambda: session, "_owner_db_id": 1}
+        args = []
+
+    monkeypatch.setattr("src.services.guidance.resolve_role", lambda u, c: "employee")
+    await start(MockUpdate(), MockContext())
+
+    sent = MockUpdate().message.sent_text
+    assert "Dobrodošli Marko" in sent
+    assert "zaposleni" in sent.lower()
+    assert "termine" in sent.lower()
+
+
+@pytest.mark.asyncio
+async def test_client_welcome(session, monkeypatch):
+    """Klijent dobija welcome poruku + meni + promotions."""
+    from src.bot.child.handlers import start
+
+    class MockUpdate:
+        class Message:
+            def __init__(self):
+                self.sent_text = None
+            async def reply_text(self, text, **kwargs):
+                self.sent_text = text
+        message = Message()
+        effective_user = type("U", (), {"id": 777, "first_name": "Ana"})()
+
+    class MockContext:
+        user_data = {}
+        bot_data = {"_sessionmaker": lambda: session, "_owner_db_id": 1}
+        args = []
+
+    # Mock _append_promotions_text
+    async def mock_append(ctx, text, role):
+        return text + "\n[PROMOCIJE]"
+    monkeypatch.setattr("src.handlers.guidance._append_promotions_text", mock_append)
+
+    monkeypatch.setattr("src.services.guidance.resolve_role", lambda u, c: "client")
+    await start(MockUpdate(), MockContext())
+
+    sent = MockUpdate().message.sent_text
+    assert "Dobrodošli Ana" in sent
+    assert "zakazati" in sent.lower()
+    assert "PROMOCIJE" in sent
