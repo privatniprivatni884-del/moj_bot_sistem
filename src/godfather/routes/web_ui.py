@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import hmac
+import json
 import logging
+import time
+from datetime import datetime, timezone
+from functools import wraps
 
 import aiohttp_jinja2
 from aiohttp import web
@@ -65,6 +71,70 @@ async def logout(request: web.Request) -> web.Response:
 async def dashboard(request: web.Request) -> dict:
     data = await get_dashboard_data(request.app["db_cfg"])
     return {"data": data}
+
+
+def require_dashboard_auth(f):
+    """Auth for SSE endpoint - accepts API key in header or query param."""
+    @wraps(f)
+    async def wrapper(request: web.Request, *args, **kwargs):
+        # Check X-API-Key header
+        api_key = request.headers.get("X-API-Key", "")
+        # Check query parameter
+        if not api_key:
+            api_key = request.query.get("api_key", "")
+        master_key = _get_master_key()
+        if not api_key or not hmac.compare_digest(api_key, master_key):
+            raise web.HTTPUnauthorized(text="Unauthorized")
+        return await f(request, *args, **kwargs)
+    return wrapper
+
+
+@require_dashboard_auth
+async def dashboard_stream(request: web.Request) -> web.StreamResponse:
+    """SSE stream za real-time dashboard podatke."""
+    response = web.StreamResponse()
+    response.headers["Content-Type"] = "text/event-stream"
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Connection"] = "keep-alive"
+    response.headers["Retry-After"] = "5000"
+    await response.prepare(request)
+
+    heartbeat_interval = 30
+    data_interval = 10
+
+    # Register stream for graceful shutdown
+    streams = request.app.setdefault("_dashboard_streams", set())
+    streams.add(response)
+
+    try:
+        last_data = 0
+        last_heartbeat = 0
+        while True:
+            now = time.time()
+
+            # Send data every data_interval
+            if now - last_data >= data_interval:
+                try:
+                    data = await get_dashboard_data(request.app["db_cfg"])
+                    data["timestamp"] = datetime.now(timezone.utc).isoformat()
+                    await response.write(f"data: {json.dumps(data)}\n\n".encode())
+                except Exception as e:
+                    logger.warning("Dashboard stream data error: %s", e)
+                    await response.write(f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n".encode())
+                last_data = now
+
+            # Send heartbeat to keep connection alive
+            if now - last_heartbeat >= heartbeat_interval:
+                await response.write(b": ping\n\n")
+                last_heartbeat = now
+
+            await asyncio.sleep(1)
+    except asyncio.CancelledError:
+        pass
+    finally:
+        streams = request.app.get("_dashboard_streams", set())
+        streams.discard(response)
+    return response
 
 
 @require_web_session
@@ -244,6 +314,7 @@ routes = [
     web.post("/login", login_post),
     web.get("/logout", logout),
     web.get("/dashboard", dashboard),
+    web.get("/dashboard/stream", dashboard_stream),
     web.get("/fathers", fathers_list),
     web.get("/father/{father_id}", father_detail),
     web.post("/father/{father_id}/toggle", father_toggle),
