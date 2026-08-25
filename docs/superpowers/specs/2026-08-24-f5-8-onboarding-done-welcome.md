@@ -1,3 +1,5 @@
+**Status: Realizovano 2026-08-24 (main)**
+
 # F5-8: Onboarding — DONE kriterijum + Welcome Flow
 
 ## 1. Arhitektura & Model
