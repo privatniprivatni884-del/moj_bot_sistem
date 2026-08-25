@@ -48,6 +48,67 @@ def create_config(
     return path
 
 
+def create_father_config(
+    bot_id: str,
+    token: str,
+    owner_id: int,
+    port: int = 8001,
+    schema: str = "father1",
+    config_dir: Path = Path("config"),
+) -> Path:
+    config_dir.mkdir(parents=True, exist_ok=True)
+
+    encrypted = encrypt_token(token)
+
+    cfg = {
+        "bot": {
+            "token_encrypted": encrypted,
+            "owner_id": owner_id,
+        },
+        "father": {
+            "api_url": f"http://127.0.0.1:{port}",
+            "port": port,
+            "schema": schema,
+        },
+    }
+
+    path = config_dir / f"{bot_id}.toml"
+    with open(path, "w", encoding="utf-8") as f:
+        toml.dump(cfg, f)
+
+    return path
+
+
+def create_godfather_config(
+    bot_id: str,
+    token: str,
+    owner_id: int,
+    port: int = 8002,
+    config_dir: Path = Path("config"),
+) -> Path:
+    config_dir.mkdir(parents=True, exist_ok=True)
+
+    encrypted = encrypt_token(token)
+
+    cfg = {
+        "bot": {
+            "token_encrypted": encrypted,
+            "owner_id": owner_id,
+        },
+        "godfather": {
+            "token_encrypted": encrypted,
+            "owner_telegram_id": owner_id,
+            "api_key": "",
+        },
+    }
+
+    path = config_dir / f"{bot_id}.toml"
+    with open(path, "w", encoding="utf-8") as f:
+        toml.dump(cfg, f)
+
+    return path
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a new Telegram bot")
 

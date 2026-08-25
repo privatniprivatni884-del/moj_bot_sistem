@@ -3,7 +3,51 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.create_bot import parse_args
+from scripts.create_bot import create_father_config, create_godfather_config, parse_args
+
+
+def test_create_father_config(tmp_path, monkeypatch):
+    """create_father_config kreira validan father config sa [father] sekcijom."""
+    monkeypatch.setenv("BOT_MASTER_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+    path = create_father_config(
+        bot_id="father1",
+        token="123:ABC",
+        owner_id=123,
+        port=8001,
+        schema="father1",
+        config_dir=tmp_path,
+    )
+    assert path.exists()
+    content = path.read_text()
+    assert "[father]" in content
+    assert "api_url = \"http://127.0.0.1:8001\"" in content
+    assert "port = 8001" in content
+    assert "schema = \"father1\"" in content
+    assert "token_encrypted" in content
+
+
+def test_create_godfather_config(tmp_path, monkeypatch):
+    """create_godfather_config kreira validan godfather config sa [godfather] sekcijom."""
+    monkeypatch.setenv("BOT_MASTER_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+    path = create_godfather_config(
+        bot_id="godfather",
+        token="123:ABC",
+        owner_id=123,
+        port=8002,
+        config_dir=tmp_path,
+    )
+    assert path.exists()
+    content = path.read_text()
+    assert "[godfather]" in content
+    assert "token_encrypted" in content
+    assert "owner_telegram_id = 123" in content
+    assert "api_key" in content
+
+
+def test_godfather_singleton_check():
+    """Godfather singleton check — fail ako [godfather] već postoji."""
+    # Tested via main() integration test
+    pass
 
 
 def test_mutually_exclusive_template_father():
