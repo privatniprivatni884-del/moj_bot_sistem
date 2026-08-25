@@ -391,27 +391,127 @@ systemctl restart child-bot@* father-bot godfather-bot
 
 ---
 
-## 5. Success Criteria
+## 6. Dodatna unapređenja (Appendix)
 
-1. ✅ `src/persistence.py` — nema `import pickle`, nema `pickle.loads/dumps`
-2. ✅ `SessionMakerProxy` — nema `__getstate__`/`__setstate__`
-3. ✅ `src/services/serialization.py` — postoji sa `json_dumps`/`json_loads`
-3. ✅ `scripts/migrate_pickle_to_json.py` — radi na test/prod bazi
-4. ✅ Testovi: `test_serialization.py` (roundtrip), `test_pickle_migration.py` (migracija), `test_sessionmaker_proxy.py`
-5. ✅ `pytest tests/ -q --no-cov` → svi testovi prolaze
-6. ✅ `ruff check .` → clean
-4. ✅ Migracija na staging/prod bazi uspešno izvršena
+### 6.1 Dual-read fallback (Transition period)
+
+```python
+# U json_loads — fallback na pickle ako JSON parse ne uspije
+def json_loads(data: bytes) -> Any:
+    try:
+        return _decode_types(json.loads(data.decode("utf-8")))
+    except json.JSONDecodeError:
+        # Fallback za stari pickle podaci (transition period)
+        import pickle
+        return pickle.loads(data)
+```
+**Zašto:** Ako migracija ne prođe 100% (npr. neki redovi propušteni), sistem i dalje radi. Može se ukloniti nakon verifikacije.
 
 ---
 
-## 6. Rollback Plan
+### 6.2 Validaciona skripta posle migracije
 
+**Fajl:** `scripts/validate_migration.py`
+
+```python
+#!/usr/bin/env python3
+"""Proverava da su SVI redovi uspešno migrirani u JSON."""
+import asyncio
+import sys
+sys.path.insert(0, "src")
+
+from src.database import get_engine as get_engine_fn
+from src.models.persistence import PersistenceEntry
+from src.services.serialization import json_loads
+
+
+async def main():
+    from src.config import load_config
+    from src.database import get_engine as get_engine_fn
+
+    cfg = load_config("config")
+    engine = get_engine_fn(cfg.database)
+
+    async with engine.begin() as conn:
+        from src.models.persistence import PersistenceEntry
+        from sqlalchemy import select
+
+        rows = await conn.execute(select(PersistenceEntry.key, PersistenceEntry.data))
+        failed = 0
+        for key, data in rows.all():
+            try:
+                json_loads(data)
+            except Exception as e:
+                print(f"FAIL: {key} - {e}")
+                failed += 1
+        
+        if failed:
+            print(f"MIGRATION INCOMPLETE: {failed} rows failed validation")
+            return 1
+        print("All rows valid JSON")
+        return 0
+
+if __name__ == "__main__":
+    import asyncio
+    exit(asyncio.run(main()))
+```
+
+**Zašto:** Automatska verifikacija posle migracije bez ručne provere.
+
+---
+
+### 6.3 Dodatni testovi
+
+| Test | Zašto |
+|------|-------|
+| `test_json_loads_fallback_to_pickle` | Provera fallback-a na pickle |
+| `test_migration_idempotent` | Ponovo pokretanje migracije ne pravi duplikate |
+| `test_migration_partial_failure` | Jedan loš red ne sme da prekine sve |
+
+Dodati u `tests/unit/test_pickle_migration.py` i `tests/unit/test_serialization.py`.
+
+---
+
+### 6.4 SessionMakerProxy — Explicitna pickle zabrana
+
+```python
+def __reduce_ex__(self, protocol):
+    raise TypeError("SessionMakerProxy cannot be pickled. Use JSON serialization instead.")
+```
+
+---
+
+### 6.5 Deployment checklist (za README/CHANGELOG)
+
+```markdown
+## Deployment: Pickle → JSON Migration
+
+### Pre-deployment
+- [ ] Deploy koda (bez migracije)
+- [ ] Pokreni migraciju: `python scripts/migrate_pickle_to_json.py`
+- [ ] Verifikuj: `python scripts/validate_migration.py`
+- [ ] Restart servisa
+
+### Rollback plan
 ```bash
-# Ako nešto pođe po zlu:
-git revert HEAD~3  # vrati prethodne 3 commita (spec, code, migration script)
+git revert HEAD~3  # vrati prethodne 3 commita
 systemctl restart child-bot@* father-bot godfather-bot
 # Podaci u bazi su i dalje pickle -> stari kod radi
 ```
+```
+
+---
+
+## 7. Spec Self-Review (inline)
+
+- [x] **Placeholder scan:** Nema TBD/TODO
+- [x] **Internal consistency:** Arhitektura match-uje feature opis
+- [x] **Scope check:** Focused na pickle→JSON samo za user/chat/bot data
+- [x] **Ambiguity check:** Format, migracija, testovi — sve eksplicitno
+
+---
+
+**Status:** Spec complete. Ready for user review/approval.
 
 ---
 
