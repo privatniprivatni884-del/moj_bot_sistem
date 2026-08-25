@@ -50,12 +50,35 @@ def create_config(
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a new Telegram bot")
-    parser.add_argument("--template", required=True, help="Business template (e.g. frizer)")
+
+    # Mutually exclusive group: template XOR father XOR godfather
+    mode_group = parser.add_mutually_exclusive_group(required=True)
+    mode_group.add_argument("--template", help="Business template (e.g. frizer)")
+    mode_group.add_argument("--father", action="store_true", help="Create father instance")
+    mode_group.add_argument("--godfather", action="store_true", help="Create godfather instance")
+
+    # Common args
     parser.add_argument("--owner-id", type=int, required=True, help="Your Telegram user ID")
     parser.add_argument("--token", help="Bot token from @BotFather (or set BOT_TOKEN env)")
     parser.add_argument("--bot-id", help="Custom bot ID (default: {template}-{random hex})")
+
+# Father-specific
+    parser.add_argument("--father-id", help="Father instance ID (default: father1)")
+    parser.add_argument("--port", type=int, help="Port (father: 8001, godfather: 8002)")
+    parser.add_argument("--schema", help="DB schema (father: father1, father2, ...)")
+
+    # Common
     parser.add_argument("--start", action="store_true", help="Start the bot after creation")
-    return parser.parse_args(argv)
+
+    args = parser.parse_args(argv)
+
+    # Set default ports based on mode
+    if args.father and args.port is None:
+        args.port = 8001
+    elif args.godfather and args.port is None:
+        args.port = 8002
+
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
