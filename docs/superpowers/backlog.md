@@ -15,7 +15,7 @@
 | F5-10a | Integration Postgres varijanta (TEST_DATABASE_URL + CREATE SCHEMA, marker `postgres`) | Nizak | ✅ Zatvoren 2026-08-24 |
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-11 | Monitoring: dnevni summary izveštaj, live dashboard (opciono) | Nizak | ✅ Zatvoren 2026-08-25 |
-| F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak |
+| F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak | ✅ Zatvoren 2026-08-26 |
 | B2 | Odluka vlasnika o Groq tier-u/modelu — **odložena 2026-08-22** (LLM ostaje `FATHER_AI_ENABLED=false`, heuristike pokrivaju; ponovo kad bude više botova) | Odluka |
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).

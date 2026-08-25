@@ -1,5 +1,8 @@
 # F5-9: create_bot.py — Father/Godfather CLI Opcije
 
+**Status: Realizovano 2026-08-26 (main)**
+
+
 ## 1. Cilj
 
 Proširiti `scripts/create_bot.py` sa `--father` i `--godfather` flagovima za kreiranje father/godfather instanci preko CLI, uz isti UX kao za child botove.
