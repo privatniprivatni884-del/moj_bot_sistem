@@ -12,7 +12,7 @@
 | F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak | ✅ Zatvoren 2026-08-24 |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji | ✅ Zatvoren 2026-08-23 |
-| F5-10a | Integration Postgres varijanta (TEST_DATABASE_URL + CREATE SCHEMA, marker `postgres`) | Nizak |
+| F5-10a | Integration Postgres varijanta (TEST_DATABASE_URL + CREATE SCHEMA, marker `postgres`) | Nizak | ✅ Zatvoren 2026-08-24 |
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-11 | Monitoring: dnevni summary izveštaj, live dashboard (opciono) | Nizak |
 | F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak |
