@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import sys
 from pathlib import Path
 
@@ -109,6 +110,65 @@ def create_godfather_config(
     return path
 
 
+def _check_godfather_singleton(config_dir: Path) -> None:
+    """Proveri da li [godfather] već postoji u config.toml."""
+    main_config = config_dir / "config.toml"
+    if main_config.exists():
+        cfg = toml.load(main_config)
+        if "godfather" in cfg:
+            raise ValueError("godfather već postoji u config.toml (singleton)")
+
+
+def _get_free_port(start: int = 8001) -> int:
+    """Nađi slobodan port (reuse existing logic)."""
+    port = start
+    while True:
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                port += 1
+
+
+def _get_next_father_schema(config_dir: Path = Path("config")) -> str:
+    """Nađi sledeći slobodan father schema (father1, father2, ...)."""
+    existing = set()
+    if config_dir.exists():
+        for f in config_dir.glob("father*.toml"):
+            try:
+                cfg = toml.load(f)
+                if "father" in cfg and "schema" in cfg["father"]:
+                    existing.add(cfg["father"]["schema"])
+            except Exception:
+                pass
+
+    i = 1
+    while f"father{i}" in existing:
+        i += 1
+    return f"father{i}"
+
+
+async def _insert_father_registry(bot_id: str, schema: str, port: int, db_cfg) -> None:
+    """Upisuje father u FatherRegistry u godfather bazi."""
+    from sqlalchemy import text
+
+    from src.database import get_sessionmaker
+
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        await session.execute(
+            text(
+                'INSERT INTO "godfather".father_registry '
+                "(father_id, api_key_hash, status, managed_by, port, schema_name) "
+                "VALUES (:bid, '', 'active', 'cli', :port, :schema)"
+            ),
+            {"bid": bot_id, "port": port, "schema": schema},
+        )
+        await session.commit()
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a new Telegram bot")
 
@@ -123,7 +183,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--token", help="Bot token from @BotFather (or set BOT_TOKEN env)")
     parser.add_argument("--bot-id", help="Custom bot ID (default: {template}-{random hex})")
 
-# Father-specific
+    # Father-specific
     parser.add_argument("--father-id", help="Father instance ID (default: father1)")
     parser.add_argument("--port", type=int, help="Port (father: 8001, godfather: 8002)")
     parser.add_argument("--schema", help="DB schema (father: father1, father2, ...)")

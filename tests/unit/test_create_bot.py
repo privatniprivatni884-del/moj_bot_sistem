@@ -3,7 +3,14 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.create_bot import create_father_config, create_godfather_config, parse_args
+from scripts.create_bot import (
+    _check_godfather_singleton,
+    _get_free_port,
+    _get_next_father_schema,
+    create_father_config,
+    create_godfather_config,
+    parse_args,
+)
 
 
 def test_create_father_config(tmp_path, monkeypatch):
@@ -42,6 +49,23 @@ def test_create_godfather_config(tmp_path, monkeypatch):
     assert "token_encrypted" in content
     assert "owner_telegram_id = 123" in content
     assert "api_key" in content
+
+
+def test_godfather_singleton_rejects_duplicate(tmp_path, monkeypatch):
+    """Drugi --godfather fail-uje ako [godfather] već postoji u config.toml."""
+    monkeypatch.setenv("BOT_MASTER_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+
+    # Simuliraj postojeci godfather u config.toml
+    config_toml = tmp_path / "config.toml"
+    config_toml.write_text("""
+[godfather]
+token_encrypted = "abc"
+owner_telegram_id = 123
+""")
+
+    # Drugi pokušaj — should raise
+    with pytest.raises(ValueError, match="godfather već postoji"):
+        _check_godfather_singleton(tmp_path)
 
 
 def test_godfather_singleton_check():
@@ -102,3 +126,22 @@ def test_father_requires_owner_token():
     """--father zahteva --owner-id i --token."""
     with pytest.raises(SystemExit):
         parse_args(["--father"])
+
+
+def test_get_free_port():
+    """_get_free_port vraća slobodan port."""
+    port = _get_free_port(9000)
+    assert isinstance(port, int)
+    assert port >= 9000
+
+
+def test_get_next_father_schema(tmp_path, monkeypatch):
+    """_get_next_father_schema vraća sledeći slobodan schema."""
+    monkeypatch.setenv("BOT_MASTER_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+
+    # Kreiraj father1.toml
+    create_father_config("father1", "tok1", 1, port=8001, schema="father1", config_dir=tmp_path)
+
+    # Sledeći bi trebao biti father2
+    schema = _get_next_father_schema(config_dir=tmp_path)
+    assert schema == "father2"
