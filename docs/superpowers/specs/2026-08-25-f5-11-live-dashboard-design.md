@@ -1,3 +1,5 @@
+**Status: Realizovano 2026-08-25 (main)**
+
 # F5-11: Live Dashboard — Real-time Monitoring
 
 ## 1. Cilj
