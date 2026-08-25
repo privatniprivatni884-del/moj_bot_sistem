@@ -17,23 +17,33 @@ depends_on = None
 
 
 def upgrade() -> None:
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    schema = None if is_sqlite else "child"
+
     op.add_column(
-        "owner",
+        "owners",
         sa.Column("onboarding_complete", sa.Boolean(), nullable=False, server_default=sa.false()),
-        schema="child"
+        schema=schema
     )
 
-    op.execute(text("""
-        UPDATE "child".owner
+    table_ref = "owners" if is_sqlite else '"child".owners'
+    service_ref = "services" if is_sqlite else '"child".services'
+    schedule_ref = "schedules" if is_sqlite else '"child".schedules'
+    op.execute(text(f"""
+        UPDATE {table_ref}
         SET onboarding_complete = TRUE
         WHERE id IN (
             SELECT DISTINCT o.id
-            FROM "child".owner o
-            JOIN "child".service s ON s.owner_id = o.id
-            JOIN "child".schedule sch ON sch.owner_id = o.id
+            FROM {table_ref} o
+            JOIN {service_ref} s ON s.owner_id = o.id
+            JOIN {schedule_ref} sch ON sch.owner_id = o.id
         )
     """))
 
 
 def downgrade() -> None:
-    op.drop_column("owner", "onboarding_complete", schema="child")
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    schema = None if is_sqlite else "child"
+    op.drop_column("owners", "onboarding_complete", schema=schema)

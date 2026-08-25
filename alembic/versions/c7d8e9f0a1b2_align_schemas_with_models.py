@@ -80,7 +80,8 @@ def _table_exists(conn, schema: str | None, table: str) -> bool:
 
 
 def _create_missing_tables(conn, is_sqlite: bool) -> None:
-    """Kreira nedostajuće father+godfather tabele iz modela (checkfirst)."""
+    """Kreira nedostajuće father+godfather+child tabele iz modela (checkfirst)."""
+    from src.models.child import Base as ChildBase
     from src.models.father import Base as FatherBase
     from src.models.godfather import Base as GodfatherBase
 
@@ -88,22 +89,20 @@ def _create_missing_tables(conn, is_sqlite: bool) -> None:
                      if t.schema == FATHER_SCHEMA]
     godfather_tables = [t for t in GodfatherBase.metadata.sorted_tables
                         if t.schema == GODFATHER_SCHEMA]
+    child_tables = [t for t in ChildBase.metadata.sorted_tables
+                    if not t.schema]
 
     if is_sqlite:
-        # SQLite nema prave schem-e; preslikaj u obične tabele (kao test fixture).
         from sqlalchemy import MetaData
 
         target = MetaData()
-        for t in father_tables + godfather_tables:
-            # to_metadata automatski registruje tabelu u `target.tables`
-            # pod kljucem (ime, schema). NE pozivaj _add_table rucno — to bi
-            # bacilo duplikat. Preskoci ako isto ime vec postoji.
+        for t in father_tables + godfather_tables + child_tables:
             t.to_metadata(target, schema=None)
-            continue
         target.create_all(bind=conn, checkfirst=True)
     else:
         FatherBase.metadata.create_all(bind=conn, tables=father_tables, checkfirst=True)
         GodfatherBase.metadata.create_all(bind=conn, tables=godfather_tables, checkfirst=True)
+        ChildBase.metadata.create_all(bind=conn, tables=child_tables, checkfirst=True)
 
 
 def _add_column(conn, schema: str | None, table: str, col: str, ctype: str) -> None:

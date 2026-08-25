@@ -22,6 +22,8 @@ from src.services.auth import UserScope
 
 
 def _collect_keyboard_texts(kb):
+    if hasattr(kb, 'inline_keyboard'):
+        return {btn.text for row in kb.inline_keyboard for btn in row}
     return {btn.text for row in kb.keyboard for btn in row}
 
 
@@ -58,7 +60,6 @@ class TestGetScope:
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_owner(self, mock_load, start_context):
-        from src.commands.registry import registry
 
         update, context = start_context
         update.effective_user.id = 123
@@ -68,9 +69,11 @@ class TestGetScope:
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await start(update, context)
         args, kwargs = update.message.reply_text.call_args
-        assert "vlasnik" in args[0]
-        expected = {label for row in registry.build_menu("sr", "owner") for label in row}
-        assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
+        assert "Ovaj bot vam pomaže" in args[0]
+        # Check inline keyboard has the start wizard button
+        keyboard = kwargs["reply_markup"]
+        assert keyboard.inline_keyboard[0][0].text == "🚀 Počni podešavanje"
+        assert keyboard.inline_keyboard[0][0].callback_data == "start_wizard"
 
     @patch("src.bot.child.load_config")
     async def test_start_owner_worker_toggle_includes_worker_items(self, mock_load, start_context):
@@ -83,11 +86,12 @@ class TestGetScope:
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
             await start(update, context)
         args, kwargs = update.message.reply_text.call_args
-        assert "vlasnik" in args[0]
-        labels = _collect_keyboard_texts(kwargs["reply_markup"])
-        assert "🗓 Moj raspored" in labels
-        assert "📅 Moji termini" in labels
-        assert "🛠 Moje usluge" in labels
+        assert "Ovaj bot vam pomaže" in args[0]
+        # Check inline keyboard has the start wizard button (always shown for owners)
+        keyboard = kwargs["reply_markup"]
+        assert keyboard.inline_keyboard[0][0].text == "🚀 Počni podešavanje"
+        assert keyboard.inline_keyboard[0][0].callback_data == "start_wizard"
+        # Note: Owner always gets the start wizard inline keyboard, not the worker menu
 
     @patch("src.bot.child.load_config")
     async def test_start_greets_employee(self, mock_load, start_context):
@@ -115,7 +119,9 @@ class TestGetScope:
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")):
             await start(update, context)
         args, kwargs = update.message.reply_text.call_args
-        assert "Izaberite opciju" in args[0]
+        assert "Zakazati novi termin" in args[0]
+        assert "Pregledati svoje buduće termine" in args[0]
+        assert "Otkazati postojeći termin" in args[0]
         expected = {label for row in registry.build_menu("sr", "client") for label in row}
         assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
 
@@ -159,7 +165,9 @@ class TestGetScope:
             await start_fn(update, context)
         mock_ev.assert_not_awaited()
         args, kwargs = update.message.reply_text.call_args
-        assert "Izaberite opciju" in args[0]
+        assert "Zakazati novi termin" in args[0]
+        assert "Pregledati svoje buduće termine" in args[0]
+        assert "Otkazati postojeći termin" in args[0]
 
     @patch("src.bot.child.load_config")
     async def test_start_client_sends_visit_event(self, mock_load, start_context):

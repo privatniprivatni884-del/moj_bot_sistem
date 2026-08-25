@@ -43,8 +43,12 @@ class TestStartHandler:
     ):
         mock_load_config.return_value = mock_cfg
         await start(mock_update, mock_context)
-        args, _ = mock_update.message.reply_text.call_args
-        assert "vlasnik" in args[0]
+        args, kwargs = mock_update.message.reply_text.call_args
+        assert "Ovaj bot vam pomaže" in args[0]
+        # Check inline keyboard
+        keyboard = kwargs["reply_markup"]
+        assert keyboard.inline_keyboard[0][0].text == "🚀 Počni podešavanje"
+        assert keyboard.inline_keyboard[0][0].callback_data == "start_wizard"
         assert mock_update.message.reply_text.call_count == 1
 
     @patch("src.bot.child.load_config")
@@ -54,8 +58,10 @@ class TestStartHandler:
         mock_cfg.bot.owner_id = 456
         mock_load_config.return_value = mock_cfg
         await start(mock_update, mock_context)
-        args, _ = mock_update.message.reply_text.call_args
-        assert args[0] == "Dobrodošli! Izaberite opciju:"
+        args, kwargs = mock_update.message.reply_text.call_args
+        assert "Zakazati novi termin" in args[0]
+        assert "Pregledati svoje buduće termine" in args[0]
+        assert "Otkazati postojeći termin" in args[0]
 
     async def test_replies_ok(self, mock_update, mock_context):
         await health(mock_update, mock_context)
