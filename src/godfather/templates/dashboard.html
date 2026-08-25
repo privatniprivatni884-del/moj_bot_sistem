@@ -2,13 +2,15 @@
 {% block title %}Dashboard - Godfather{% endblock %}
 {% block content %}
 <div class="stats">
-    <div class="stat-box"><div class="value">{{ data.total_fathers }}</div><div class="label">Ukupno Father-a</div></div>
-    <div class="stat-box"><div class="value">{{ data.active_fathers }}</div><div class="label">Aktivni</div></div>
-    <div class="stat-box {% if data.silent_fathers > 0 %}warning{% endif %}"><div class="value">{{ data.silent_fathers }}</div><div class="label">Silent</div></div>
-    <div class="stat-box"><div class="value">{{ data.total_child_bots }}</div><div class="label">Child Botova</div></div>
-    <div class="stat-box"><div class="value">{{ "{:,.0f}".format(data.total_appointments).replace(",", ".") }}</div><div class="label">Termina (30d)</div></div>
-    <div class="stat-box"><div class="value">{{ "{:,.0f}".format(data.total_revenue).replace(",", ".") }}</div><div class="label">Prihod RSD (30d)</div></div>
-    <div class="stat-box"><div class="value">{{ data.pending_features }}</div><div class="label">Feature Request-a</div></div>
+    <div class="stat-box"><div class="value" id="total-fathers">{{ data.total_fathers }}</div><div class="label">Ukupno Father-a</div></div>
+    <div class="stat-box"><div class="value" id="active-fathers">{{ data.active_fathers }}</div><div class="label">Aktivni</div></div>
+    <div class="stat-box {% if data.silent_fathers > 0 %}warning{% endif %}"><div class="value" id="silent-fathers">{{ data.silent_fathers }}</div><div class="label">Silent</div></div>
+    <div class="stat-box"><div class="value" id="total-child-bots">{{ data.total_child_bots }}</div><div class="label">Child Botova</div></div>
+    <div class="stat-box"><div class="value" id="total-appointments">{{ "{:,.0f}".format(data.total_appointments).replace(",", ".") }}</div><div class="label">Termina (30d)</div></div>
+    <div class="stat-box"><div class="value" id="total-revenue">{{ "{:,.0f}".format(data.total_revenue).replace(",", ".") }}</div><div class="label">Prihod RSD (30d)</div></div>
+    <div class="stat-box"><div class="value" id="pending-features">{{ data.pending_features }}</div><div class="label">Feature Request-a</div></div>
+    <div class="stat-box"><div class="value" id="implemented-features">{{ data.implemented_features }}</div><div class="label">Implementirano</div></div>
+    <div class="stat-box"><div class="value" id="total-clients">{{ data.total_clients }}</div><div class="label">Ukupno Klijenata</div></div>
 </div>
 
 {% if data.silent_fathers > 0 %}
@@ -25,51 +27,182 @@
 <div class="card" style="margin-top:1.5rem;">
     <h2>Poslednjih 10 report-ova</h2>
     <table>
-        <tr><th>Datum</th><th>Father</th><th>Botova</th><th>Termina</th><th>Prihod</th><th>Klijenata</th></tr>
-        {% for r in data.recent_reports %}
-        <tr>
-            <td>{{ r.report_date[:10] if r.report_date else "-" }}</td>
-            <td>{{ r.father_id }}</td>
-            <td>{{ r.child_bot_count }}</td>
-            <td>{{ r.total_appointments }}</td>
-            <td>{{ "{:,.0f}".format(r.total_revenue).replace(",", ".") }}</td>
-            <td>{{ r.total_clients }}</td>
-        </tr>
-        {% endfor %}
+        <thead>
+            <tr><th>Datum</th><th>Father</th><th>Botova</th><th>Termina</th><th>Prihod</th><th>Klijenata</th></tr>
+        </thead>
+        <tbody>
+            {% for r in data.recent_reports %}
+            <tr>
+                <td>{{ r.report_date[:10] if r.report_date else "-" }}</td>
+                <td>{{ r.father_id }}</td>
+                <td>{{ r.child_bot_count }}</td>
+                <td>{{ r.total_appointments }}</td>
+                <td>{{ "{:,.0f}".format(r.total_revenue).replace(",", ".") }}</td>
+                <td>{{ r.total_clients }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
     </table>
 </div>
 
+<!-- Reconnect badge (hidden by default) -->
+<div id="reconnect-badge" style="display:none; position:fixed; bottom:20px; right:20px; background:#ed8936; color:white; padding:8px 16px; border-radius:4px; font-size:14px; z-index:1000;">🔄 Reconnecting...</div>
+
 <script>
-const colors = ['#4299e1','#48bb78','#ed8936','#9f7aea','#f56565','#38b2ac','#ecc94b'];
-const byDate = {{ data.reports_by_date | tojson | safe }};
-if (document.getElementById('chartReports')) {
-    const dates = byDate.map(r => (r.report_date || '').slice(0,10)).filter(Boolean);
-    const apps = byDate.map(r => r.total_appointments || 0);
-    new Chart(document.getElementById('chartReports'), {
-        type: 'line', data: { labels: dates, datasets: [{ label: 'Termini', data: apps, borderColor: '#4299e1', tension: 0.3 }] },
-        options: { responsive: true, plugins: { legend: { display: false } } }
+    // Chart.js registry za SSE update
+    window.dashboardCharts = {};
+</script>
+
+<script>
+    const colors = ['#4299e1','#48bb78','#ed8936','#9f7aea','#f56565','#38b2ac','#ecc94b'];
+    const byDate = {{ data.reports_by_date | tojson | safe }};
+    if (document.getElementById('chartReports')) {
+        const dates = byDate.map(r => (r.report_date || '').slice(0,10)).filter(Boolean);
+        const apps = byDate.map(r => r.total_appointments || 0);
+        window.dashboardCharts.reports = new Chart(document.getElementById('chartReports'), {
+            type: 'line', data: { labels: dates, datasets: [{ label: 'Termini', data: apps, borderColor: '#4299e1', tension: 0.3 }] },
+            options: { responsive: true, plugins: { legend: { display: false } } }
+        });
+    }
+    if (document.getElementById('chartRevenue')) {
+        window.dashboardCharts.revenue = new Chart(document.getElementById('chartRevenue'), {
+            type: 'bar', data: { labels: ['Prihod'], datasets: [{ label: 'RSD', data: [{{ data.total_revenue }}], backgroundColor: '#48bb78' }] },
+            options: { responsive: true }
+        });
+    }
+    if (document.getElementById('chartFeatures')) {
+        window.dashboardCharts.features = new Chart(document.getElementById('chartFeatures'), {
+            type: 'doughnut', data: { labels: ['Pending', 'Implementirano'], datasets: [{ data: [{{ data.pending_features }}, {{ data.implemented_features }}], backgroundColor: ['#ed8936', '#48bb78'] }] },
+            options: { responsive: true }
+        });
+    }
+    if (document.getElementById('chartSilent')) {
+        window.dashboardCharts.silent = new Chart(document.getElementById('chartSilent'), {
+            type: 'bar', data: { labels: ['Father-ovi'], datasets: [
+                { label: 'Aktivni', data: [{{ data.active_fathers }}], backgroundColor: '#48bb78' },
+                { label: 'Silent', data: [{{ data.silent_fathers }}], backgroundColor: '#f56565' }
+            ] },
+            options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
+        });
+    }
+</script>
+
+<script>
+    const eventSource = new EventSource("/dashboard/stream");
+    let reconnecting = false;
+
+    eventSource.onmessage = function(event) {
+        try {
+            const data = JSON.parse(event.data);
+            updateDashboard(data);
+        } catch (e) {
+            console.warn("SSE parse error:", e);
+        }
+    };
+
+    eventSource.addEventListener("error", function(event) {
+        if (!reconnecting) {
+            showReconnectingBadge();
+            reconnecting = true;
+        }
     });
-}
-if (document.getElementById('chartRevenue')) {
-    new Chart(document.getElementById('chartRevenue'), {
-        type: 'bar', data: { labels: ['Prihod'], datasets: [{ label: 'RSD', data: [{{ data.total_revenue }}], backgroundColor: '#48bb78' }] },
-        options: { responsive: true }
+
+    eventSource.addEventListener("close", function(event) {
+        // Server-initiated close
+        eventSource.close();
+        setTimeout(() => location.reload(), 1000);
     });
-}
-if (document.getElementById('chartFeatures')) {
-    new Chart(document.getElementById('chartFeatures'), {
-        type: 'doughnut', data: { labels: ['Pending', 'Implementirano'], datasets: [{ data: [{{ data.pending_features }}, {{ data.implemented_features }}], backgroundColor: ['#ed8936', '#48bb78'] }] },
-        options: { responsive: true }
+
+    eventSource.addEventListener("error", function(event) {
+        try {
+            const data = JSON.parse(event.data);
+            console.error("SSE server error:", data.error);
+        } catch (e) {
+            // Ignore parse errors on error events
+        }
     });
-}
-if (document.getElementById('chartSilent')) {
-    new Chart(document.getElementById('chartSilent'), {
-        type: 'bar', data: { labels: ['Father-ovi'], datasets: [
-            { label: 'Aktivni', data: [{{ data.active_fathers }}], backgroundColor: '#48bb78' },
-            { label: 'Silent', data: [{{ data.silent_fathers }}], backgroundColor: '#f56565' }
-        ] },
-        options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
-    });
-}
+
+    function updateDashboard(data) {
+        // Stat boxevi
+        document.getElementById("total-fathers").textContent = data.total_fathers;
+        document.getElementById("active-fathers").textContent = data.active_fathers;
+        document.getElementById("silent-fathers").textContent = data.silent_fathers;
+        document.getElementById("total-child-bots").textContent = data.total_child_bots;
+        document.getElementById("total-appointments").textContent = data.total_appointments;
+        document.getElementById("total-revenue").textContent = formatNumber(data.total_revenue);
+        document.getElementById("total-clients").textContent = data.total_clients;
+        document.getElementById("pending-features").textContent = data.pending_features;
+        document.getElementById("implemented-features").textContent = data.implemented_features;
+
+        // Silent badge
+        const silentBadge = document.querySelector(".alert-card");
+        if (data.silent_fathers > 0) {
+            if (!silentBadge) {
+                // create badge - simplified
+            }
+        } else if (silentBadge) {
+            silentBadge.remove();
+        }
+
+        // Chart.js update
+        if (window.dashboardCharts.reports) {
+            const byDate = data.reports_by_date || [];
+            window.dashboardCharts.reports.data.labels = byDate.map(r => r.report_date?.slice(0,10)).filter(Boolean);
+            window.dashboardCharts.reports.data.datasets[0].data = byDate.map(r => r.total_appointments || 0);
+            window.dashboardCharts.reports.update();
+        }
+        if (window.dashboardCharts.revenue) {
+            window.dashboardCharts.revenue.data.datasets[0].data = [data.total_revenue];
+            window.dashboardCharts.revenue.update();
+        }
+        if (window.dashboardCharts.features) {
+            window.dashboardCharts.features.data.datasets[0].data = [data.pending_features, data.implemented_features];
+            window.dashboardCharts.features.update();
+        }
+        if (window.dashboardCharts.silent) {
+            window.dashboardCharts.silent.data.datasets[0].data = [data.active_fathers];
+            window.dashboardCharts.silent.data.datasets[1].data = [data.silent_fathers];
+            window.dashboardCharts.silent.update();
+        }
+
+        // Recent reports table
+        updateRecentReportsTable(data.recent_reports);
+
+        reconnecting = false;
+        hideReconnectingBadge();
+    }
+
+    function formatNumber(n) {
+        return Number(n).toLocaleString("sr-RS");
+    }
+
+    function showReconnectingBadge() {
+        // Prikaži discretan badge "Reconnecting..."
+        const badge = document.getElementById("reconnect-badge");
+        if (badge) badge.style.display = "block";
+    }
+
+    function hideReconnectingBadge() {
+        const badge = document.getElementById("reconnect-badge");
+        if (badge) badge.style.display = "none";
+    }
+
+    function updateRecentReportsTable(recentReports) {
+        const tbody = document.querySelector(".card table tbody");
+        if (!tbody || !recentReports) return;
+        tbody.innerHTML = "";
+        recentReports.forEach(r => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${r.report_date ? r.report_date.slice(0,10) : "-"}</td>
+                <td>${r.father_id}</td>
+                <td>${r.child_bot_count}</td>
+                <td>${r.total_appointments}</td>
+                <td>${formatNumber(r.total_revenue)}</td>
+                <td>${r.total_clients}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
 </script>
 {% endblock %}

@@ -3,12 +3,24 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
+import aiohttp_jinja2
+import jinja2
 import pytest
 import pytest_asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from src.godfather.routes.web_ui import dashboard_stream
+
+
+@pytest.fixture
+def app_with_jinja():
+    app = web.Application()
+    aiohttp_jinja2.setup(
+        app,
+        loader=jinja2.FileSystemLoader("src/godfather/templates"),
+    )
+    return app
 
 
 @pytest_asyncio.fixture
@@ -79,3 +91,62 @@ async def test_graceful_shutdown_closes_streams(sse_app):
 
     mock_stream.write.assert_called_with(b"event: close\ndata: {}\n\n")
     mock_stream.write_eof.assert_called_once()
+
+
+async def _login_cookies(client):
+    resp = await client.post("/login", data={"key": "ab" * 32}, allow_redirects=False)
+    return resp.cookies
+
+
+@pytest.mark.asyncio
+async def test_dashboard_template_has_sse_client(aiohttp_client, app_with_jinja):
+    """Dashboard template sadrži SSE client + Chart.js registry."""
+    from unittest.mock import MagicMock
+
+    from src.godfather.routes.web_ui import routes as ui_routes
+
+    app_with_jinja.add_routes(ui_routes)
+    app_with_jinja["db_cfg"] = MagicMock()
+    client = await aiohttp_client(app_with_jinja)
+
+    mock_data = {
+        "total_fathers": 5,
+        "active_fathers": 3,
+        "silent_fathers": 2,
+        "total_child_bots": 10,
+        "total_appointments": 100,
+        "total_revenue": 50000,
+        "total_clients": 50,
+        "pending_features": 8,
+        "implemented_features": 12,
+        "reports_by_date": [
+            {"report_date": "2024-01-15", "total_appointments": 10},
+            {"report_date": "2024-01-16", "total_appointments": 15},
+        ],
+        "recent_reports": [],
+    }
+
+    # Login first
+    cookies = await _login_cookies(client)
+
+    # Render template by calling the handler with mock data
+    from unittest.mock import AsyncMock, patch
+    with patch("src.godfather.routes.web_ui.get_dashboard_data", AsyncMock(return_value=mock_data)):
+        resp = await client.get("/dashboard", cookies=cookies)
+        assert resp.status == 200
+        html = await resp.text()
+
+    # Check for SSE client script
+    assert "EventSource" in html
+    assert "/dashboard/stream" in html
+
+    # Check for Chart.js registry
+    assert "window.dashboardCharts" in html
+    assert "dashboardCharts.reports" in html
+    assert "dashboardCharts.revenue" in html
+    assert "dashboardCharts.features" in html
+    assert "dashboardCharts.silent" in html
+
+    # Check for updateDashboard function
+    assert "updateDashboard" in html
+    assert "eventSource.onmessage" in html

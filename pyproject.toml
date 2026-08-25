@@ -41,6 +41,7 @@ godfather-bot = "src.bot.godfather:main"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+exclude = ["*.html", "*.toml"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W"]

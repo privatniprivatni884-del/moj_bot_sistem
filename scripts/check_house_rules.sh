@@ -91,7 +91,7 @@ elif command -v python >/dev/null 2>&1 && python -m ruff --version >/dev/null 2>
 fi
 
 if [ -n "$RUFF_CMD" ]; then
-    if $RUFF_CMD src/ tests/ >/dev/null 2>&1; then
+    if $RUFF_CMD >/dev/null 2>&1; then
         check "Ruff čist" "yes"
     else
         check "Ruff čist" "no"
