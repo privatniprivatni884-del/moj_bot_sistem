@@ -148,7 +148,7 @@ for k, v in imports.items():
     arc.append(f"Python files in tests: {tests_count}")
 
     # Use python for find/wc to avoid shell
-    r = run(["python3", "-c", "import subprocess; print(subprocess.run(['find', 'src', '-name', '*.py', '-exec', 'wc', '-l', '{}', '+'], capture_output=True, text=True, cwd='/home/dju/ai-workspace/development/moj_bot_sistem').stdout.strip().split('\\n')[-1])"])
+    r = run(["python3", "-c", "import subprocess; print(subprocess.run(['find', 'src', '-name', '*.py', '-exec', 'wc', '-l', '{}', '+'], capture_output=True, text=True, cwd=repo_root).stdout.strip().split('\\n')[-1])"])
     arc.append(f"Total LOC: {r.stdout.strip()}")
 
     # Use python for grep/sort/uniq

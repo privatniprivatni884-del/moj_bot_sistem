@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import pickle
 import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -262,7 +263,6 @@ async def migrate_pickle(persistence, filepath="data/child_bot.pkl") -> bool:
         return False
     try:
         with path.open("rb") as f:
-            import pickle
             content = pickle.load(f)
         user_data = content.get("user_data", {})
         chat_data = content.get("chat_data", {})
