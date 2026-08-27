@@ -22,9 +22,12 @@ def write_report(name, content, report_dir):
 
 
 def main():
-    # Detect repo root dynamically
-    repo_root_result = run(["git", "rev-parse", "--show-toplevel"])
-    repo_root = Path(repo_root_result.stdout.strip())
+    # Detect repo root dynamically (fallback to cwd if not in git repo)
+    try:
+        repo_root_result = run(["git", "rev-parse", "--show-toplevel"])
+        repo_root = Path(repo_root_result.stdout.strip())
+    except Exception:
+        repo_root = Path.cwd()
 
     # Create timestamped report directory at execution time
     report_dir = repo_root / f"audit_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
@@ -42,7 +45,7 @@ def main():
 
     # 2. SECURITY AUDIT
     sec_out = []
-    r = run(["pip-audit", "--format=json", "2>&1"])
+    r = run(["pip-audit", "--format=json"])
     sec_out.append("=== pip-audit ===\n" + r.stdout)
     if r.returncode == 0:
         try:
@@ -51,7 +54,7 @@ def main():
         except Exception:
             sec_out.append("No valid JSON from pip-audit")
 
-    r = run(["bandit", "-r", "src", "-f", "json", "2>&1"])
+    r = run(["bandit", "-r", "src", "-f", "json"])
     sec_out.append("\n=== bandit ===\n" + r.stdout)
     if r.returncode == 0:
         try:

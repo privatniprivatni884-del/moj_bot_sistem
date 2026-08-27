@@ -26,6 +26,11 @@ dev = [
     "pytest-cov==7.1.0",
     "pytest-aiohttp==1.1.1",
     "ruff==0.15.22",
+    "mypy==1.14.0",
+    "radon==6.0.1",
+    "pipdeptree==2.25.1",
+    "pip-audit==2.8.0",
+    "bandit==1.8.3",
     "psycopg2-binary==2.9.10",
     "setuptools==78.1.1",
 ]
