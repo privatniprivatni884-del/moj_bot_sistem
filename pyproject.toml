@@ -65,22 +65,25 @@ markers = [
     "postgres: Integration varijanta na pravom Postgresu (TEST_DATABASE_URL)",
 ]
 filterwarnings = [
+    # aiosqlite thread cleanup warnings
     "ignore::pytest.PytestUnhandledThreadExceptionWarning:_pytest.threadexception",
     "ignore::pytest.PytestUnhandledThreadExceptionWarning:aiosqlite.*",
+    # ResourceWarnings from aiosqlite/sqlalchemy/mock/stdlib
     "ignore::ResourceWarning:aiosqlite.*",
     "ignore::ResourceWarning:sqlalchemy.*",
     "ignore::ResourceWarning:unittest.mock.*",
+    "ignore::ResourceWarning:sqlite3.*",
+    "ignore::ResourceWarning:functools.*",
     "ignore::ResourceWarning:weakref",
     "ignore::ResourceWarning:os",
     "ignore::ResourceWarning:builtins",
     "ignore::ResourceWarning:typing",
-    "ignore::ResourceWarning:_pytest.nodes",
-    "ignore::ResourceWarning:_pytest.reports",
+    "ignore::ResourceWarning:_pytest.*",
     "ignore::ResourceWarning:_collections_abc",
-    "ignore::ResourceWarning:sqlite3.*",
-    "ignore::ResourceWarning:functools.*",
+    # RuntimeWarnings for unawaited coroutines
     "ignore:coroutine.*never awaited:RuntimeWarning",
     "ignore:.*was never awaited:RuntimeWarning",
+    # DeprecationWarnings
     "ignore::DeprecationWarning:aiohttp.*",
     "ignore::DeprecationWarning:_collections_abc",
     "ignore::DeprecationWarning:frozen _collections_abc",
