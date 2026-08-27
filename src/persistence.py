@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import pickle
 import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,6 +11,7 @@ from telegram.ext import BasePersistence, PersistenceInput
 
 from src.database import get_engine
 from src.models.persistence import PersistenceEntry
+from src.services.serialization import json_dumps, json_loads
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +43,8 @@ class SessionMakerProxy:
     def __deepcopy__(self, memo):
         return self
 
-    def __getstate__(self) -> dict:
-        return {"_key": self._key}
-
-    def __setstate__(self, state: dict) -> None:
-        self._key = state["_key"]
+    def __reduce_ex__(self, protocol):
+        raise TypeError("SessionMakerProxy cannot be pickled. Use JSON serialization instead.")
 
 
 def register_sessionmaker(key: str, sm) -> SessionMakerProxy:
@@ -135,7 +132,11 @@ class DBPersistence(BasePersistence):
             return {key: data for key, data in rows.all()}
 
     async def _sanitize_bot_data(self, data: dict) -> dict:
-        return {k: v for k, v in data.items() if not k.startswith(_BOT_DATA_SKIP_PREFIXES)}
+        return {
+            k: v for k, v in data.items()
+            if not k.startswith(_BOT_DATA_SKIP_PREFIXES)
+            and not isinstance(v, SessionMakerProxy)
+        }
 
     async def _maybe_cleanup(self) -> None:
         if random.random() < 0.01:
@@ -160,7 +161,7 @@ class DBPersistence(BasePersistence):
         await self._ensure_table()
         try:
             raw = await self._read_all("user")
-            return {int(k.split(":", 1)[1]): pickle.loads(v) for k, v in raw.items()}
+            return {int(k.split(":", 1)[1]): json_loads(v) for k, v in raw.items()}
         except Exception as exc:
             logger.error("get_user_data failed: %s", exc)
             return {}
@@ -169,7 +170,7 @@ class DBPersistence(BasePersistence):
         await self._ensure_table()
         try:
             raw = await self._read_all("chat")
-            return {int(k.split(":", 1)[1]): pickle.loads(v) for k, v in raw.items()}
+            return {int(k.split(":", 1)[1]): json_loads(v) for k, v in raw.items()}
         except Exception as exc:
             logger.error("get_chat_data failed: %s", exc)
             return {}
@@ -178,7 +179,7 @@ class DBPersistence(BasePersistence):
         await self._ensure_table()
         try:
             raw = await self._read("bot")
-            return pickle.loads(raw) if raw else {}
+            return json_loads(raw) if raw else {}
         except Exception as exc:
             logger.error("get_bot_data failed: %s", exc)
             return {}
@@ -194,7 +195,7 @@ class DBPersistence(BasePersistence):
             for k, v in raw.items():
                 conv_name, key = parse_conversation_key(k)
                 if conv_name == name:
-                    result[key] = pickle.loads(v)
+                    result[key] = json_loads(v)
             return result
         except Exception as exc:
             logger.error("get_conversations failed: %s", exc)
@@ -204,7 +205,7 @@ class DBPersistence(BasePersistence):
         try:
             await self._ensure_table()
             await self._maybe_cleanup()
-            await self._write(encode_key("user", user_id), pickle.dumps(data))
+            await self._write(encode_key("user", user_id), json_dumps(data))
         except Exception as exc:
             logger.error("update_user_data failed: %s", exc)
 
@@ -212,7 +213,7 @@ class DBPersistence(BasePersistence):
         try:
             await self._ensure_table()
             await self._maybe_cleanup()
-            await self._write(encode_key("chat", chat_id), pickle.dumps(data))
+            await self._write(encode_key("chat", chat_id), json_dumps(data))
         except Exception as exc:
             logger.error("update_chat_data failed: %s", exc)
 
@@ -221,7 +222,7 @@ class DBPersistence(BasePersistence):
             await self._ensure_table()
             await self._maybe_cleanup()
             clean = await self._sanitize_bot_data(data)
-            await self._write("bot", pickle.dumps(clean))
+            await self._write("bot", json_dumps(clean))
         except Exception as exc:
             logger.error("update_bot_data failed: %s", exc)
 
@@ -232,7 +233,7 @@ class DBPersistence(BasePersistence):
         try:
             await self._ensure_table()
             await self._maybe_cleanup()
-            await self._write(conversation_key(name, key), pickle.dumps(new_state))
+            await self._write(conversation_key(name, key), json_dumps(new_state))
         except Exception as exc:
             logger.error("update_conversation failed: %s", exc)
 
@@ -261,6 +262,7 @@ async def migrate_pickle(persistence, filepath="data/child_bot.pkl") -> bool:
         return False
     try:
         with path.open("rb") as f:
+            import pickle
             content = pickle.load(f)
         user_data = content.get("user_data", {})
         chat_data = content.get("chat_data", {})

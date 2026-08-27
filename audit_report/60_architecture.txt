@@ -1,0 +1,24 @@
+Python files in src: 190
+Python files in tests: 197
+Total LOC: 24398 total
+Top imports:
+     58 src.models.child
+     48 src.config
+     36 src.database
+     24 src.models.father
+     16 src.models.godfather
+     11 src.father.routes
+      8 src.father.auth
+      8 src.crews.models
+      8 src.crews.father.config
+      7 src.crews.father.db
+      6 src.services.timezone
+      6 src.handlers.errors
+      6 src.commands.languages
+      5 src.services.registry_client
+      5 src.services.currency
+      5 src.models.base
+      5 src.godfather.services
+      5 src.godfather.feature_requests
+      5 src.godfather.auth
+      5 src.father.groq_client

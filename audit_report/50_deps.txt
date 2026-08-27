@@ -1,0 +1,45 @@
+=== DEPENDENCY TREE ===
+
+=== OUTDATED ===
+
+=== CIRCULAR IMPORTS CHECK ===
+src/crews/father/monitor.py: 13 imports
+src/crews/father/supervisor.py: 8 imports
+src/crews/godfather/weekly_review.py: 9 imports
+src/father/routes/bots.py: 6 imports
+src/father/routes/fallback.py: 10 imports
+src/commands/__init__.py: 9 imports
+src/commands/spec_data_child.py: 26 imports
+src/models/__init__.py: 7 imports
+src/bot/father.py: 12 imports
+src/bot/godfather.py: 11 imports
+src/bot/child/main.py: 25 imports
+src/bot/child/handlers.py: 17 imports
+src/bot/child/startup.py: 15 imports
+src/bot/child/__init__.py: 10 imports
+src/bot/child/client_views.py: 6 imports
+src/handlers/guidance_owner.py: 8 imports
+src/handlers/cancel.py: 8 imports
+src/handlers/guidance.py: 18 imports
+src/handlers/employees.py: 6 imports
+src/handlers/calendar.py: 11 imports
+src/handlers/fallback.py: 6 imports
+src/handlers/schedule_override.py: 7 imports
+src/handlers/booking/booking_core.py: 6 imports
+src/handlers/booking/__init__.py: 9 imports
+src/handlers/edit/change.py: 17 imports
+src/handlers/bulk_import/__init__.py: 11 imports
+src/godfather/services.py: 8 imports
+src/godfather/telegram/handlers.py: 9 imports
+src/godfather/telegram/confirm.py: 9 imports
+src/godfather/telegram/__init__.py: 6 imports
+src/godfather/telegram/proposal_callbacks.py: 6 imports
+src/godfather/routes/web_ui.py: 6 imports
+src/godfather/routes/settings.py: 6 imports
+src/godfather/routes/ai.py: 6 imports
+src/godfather/routes/__init__.py: 6 imports
+src/services/reporter.py: 6 imports
+src/services/monthly_report.py: 6 imports
+src/services/bot_publisher.py: 10 imports
+src/services/godfather_forwarder.py: 7 imports
+src/services/importer/__init__.py: 6 imports

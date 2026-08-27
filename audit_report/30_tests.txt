@@ -1,0 +1,7 @@
+=== TESTS ===
+/bin/sh: line 1: pytest: command not found
+
+
+=== Coverage ===
+/bin/sh: line 1: pytest: command not found
+

@@ -40,11 +40,13 @@ from src.models.godfather import (
     FeatureRequestLog,
     SystemReport,
 )
+from src.models.persistence import PersistenceEntry
 
 __all__ = [
     "Base",
     "TimestampMixin",
     "Owner",
+    "PersistenceEntry",
     "Service",
     "Schedule",
     "ScheduleOverride",

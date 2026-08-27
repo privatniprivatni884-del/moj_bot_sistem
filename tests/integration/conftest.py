@@ -142,7 +142,7 @@ async def child_app(patch_config, app_db):
     # Startup kontrakt (src/bot/child/startup.py:55) bez post_init-a:
     app.bot_data["_sessionmaker"] = app_db.sm
     app.bot_data["_owner_id"] = cfg.bot.owner_id
-    
+
     ns = SimpleNamespace(app=app, cfg=cfg, bot=app.bot)
     try:
         yield ns

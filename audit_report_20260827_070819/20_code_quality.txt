@@ -1,0 +1,3 @@
+=== CODE QUALITY ===
+=== ruff ===
+/tmp/full_audit.sh: line 38: ruff: command not found

@@ -1,0 +1,8 @@
+=== SECURITY AUDIT ===
+=== pip-audit ===
+/tmp/full_audit.sh: line 25: pip-audit: command not found
+
+=== bandit ===
+/tmp/full_audit.sh: line 28: bandit: command not found
+
+=== pip-audit (vulnerabilities) ===

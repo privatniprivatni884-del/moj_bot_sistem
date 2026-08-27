@@ -16,6 +16,16 @@ Kućni red (dopune, dijagnoza, plan): `docs/KUCNI-RED.md`.
 - Ceo suite zelen pre commit-a: `python -m pytest -q`
 - **Pokrivenost ≥ 90%** (`--cov-fail-under=90` u `pyproject.toml`). Nova funkcija ne sme da obori ukupnu pokrivenost.
 
+## Test Analysis (obavezno nakon `pytest`)
+- **Nakon svakog pokretanja testova** automatski analiziraj izlaz i daj konkretne predloge za rešavanje:
+  1. **Failed/Error testovi** — uzmi traceback, identifikuj root cause, predloži fix
+  2. **Skipped testovi** — proveri zašto su preskočeni (`@pytest.mark.skip`, missing deps, conditional), predloži da li vratiti ili obrisati
+  3. **Coverage issues** — ako je < 90% ili padala pokrivenost, pokaži koje fajlove/funkcije nedostaju testovi
+  4. **Performance** — identifikuj testove > 1s (ili top 10 najsporijih), predloži optimizaciju (fixture scope, mock, parallelizacija)
+  5. **Warning patterns** — grupiši ponavljajuće warning-e (deprecation, resource, thread), predloži fix ili suppression
+- Format analize: kratak sažetak + tabela sa prioritetom (Critical/High/Medium/Low) + konkretan next step za svaki item
+- Ovo pravilo VAŽI ZA SVE pytest pozive (unit, integration, e2e, scripts)
+
 ## Code review
 - **Obavezan pre svakog merge-a** u `dev` ili `main`
 - Koristi `code-review` skill (dvosna provera: Standards + Spec)

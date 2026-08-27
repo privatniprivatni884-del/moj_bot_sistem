@@ -72,6 +72,8 @@ filterwarnings = [
     "ignore::ResourceWarning:_pytest.nodes",
     "ignore::ResourceWarning:_pytest.reports",
     "ignore::ResourceWarning:_collections_abc",
+    "ignore::ResourceWarning:sqlite3.*",
+    "ignore::ResourceWarning:functools.*",
     "ignore:coroutine.*never awaited:RuntimeWarning",
     "ignore:.*was never awaited:RuntimeWarning",
     "ignore::DeprecationWarning:aiohttp.*",
