@@ -4,6 +4,7 @@
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -50,6 +51,8 @@ def main():
     # 2. SECURITY AUDIT
     sec_out = []
     r = run(["pip-audit", "--format=json"])
+    if r.stderr:
+        sec_out.append("pip-audit stderr: " + r.stderr[:500])
     sec_out.append("=== pip-audit ===\n" + r.stdout)
     if r.returncode == 0:
         try:
@@ -59,6 +62,8 @@ def main():
             sec_out.append("No valid JSON from pip-audit")
 
     r = run(["bandit", "-r", "src", "-f", "json"])
+    if r.stderr:
+        sec_out.append("bandit stderr: " + r.stderr[:500])
     sec_out.append("\n=== bandit ===\n" + r.stdout)
     if r.returncode == 0:
         try:
@@ -126,25 +131,28 @@ def main():
     deps += "\n=== OUTDATED ===\n" + r.stdout
 
     # Check circular imports
-    circular_code = """import ast, os
-imports = {}
-for root, dirs, files in os.walk('src'):
-    for f in files:
-        if f.endswith('.py'):
-            path = os.path.join(root, f)
-            try:
-                with open(path) as fh:
-                    tree = ast.parse(fh.read(), filename=path)
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith('src.'):
-                        imports.setdefault(path, []).append(node.module)
-            except Exception: pass
-for k, v in imports.items():
-    if len(v) > 5:
-        print(f'{k}: {len(v)} imports')"""
+    def check_circular_imports():
+        import ast
+        import os
+        imports = {}
+        for root, dirs, files in os.walk('src'):
+            for f in files:
+                if f.endswith('.py'):
+                    path = os.path.join(root, f)
+                    try:
+                        with open(path) as fh:
+                            tree = ast.parse(fh.read(), filename=path)
+                        for node in ast.walk(tree):
+                            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith('src.'):
+                                imports.setdefault(path, []).append(node.module)
+                    except Exception:
+                        pass
+        for k, v in imports.items():
+            if len(v) > 5:
+                print(f'{k}: {len(v)} imports')
 
-    r = run(["python3", "-c", circular_code], cwd=repo_root)
-    deps += "\n=== CIRCULAR IMPORTS CHECK ===\n" + r.stdout
+    check_circular_imports()
+    deps += "\n=== CIRCULAR IMPORTS CHECK ===\n"
 
     write_report("50_deps.txt", deps, report_dir)
 
@@ -154,13 +162,35 @@ for k, v in imports.items():
     tests_count = len(list(Path('tests').rglob('*.py')))
     arc.append(f"Python files in tests: {tests_count}")
 
-    # Use python for find/wc to avoid shell
-    r = run(["python3", "-c", "import subprocess; print(subprocess.run(['find', 'src', '-name', '*.py', '-exec', 'wc', '-l', '{}', '+'], capture_output=True, text=True, cwd=repo_root).stdout.strip().split('\\n')[-1])"])
-    arc.append(f"Total LOC: {r.stdout.strip()}")
+    # Count LOC using pure Python (cross-platform)
+    def count_loc():
+        total = 0
+        for py_file in Path('src').rglob('*.py'):
+            try:
+                total += len(py_file.read_text().splitlines())
+            except Exception:
+                pass
+        return total
 
-    # Use python for grep/sort/uniq
-    r = run(["python3", "-c", "import subprocess, re; result = subprocess.run(['grep', '-rh', '^from src\\\\.', 'src/', '--include=*.py'], capture_output=True, text=True); lines = result.stdout.strip().split('\\n'); imports = {}; [imports.__setitem__(re.sub(r'from (src\\\\.[^ ]*) import.*', r'\\1', l), imports.get(re.sub(r'from (src\\\\.[^ ]*) import.*', r'\\1', l), 0)+1) for l in lines if 'import' in l]; [print(f'{v} {k}') for k,v in sorted(imports.items(), key=lambda x: -x[1])[:20]]"], cwd=repo_root)
-    arc.append("Top imports:\n" + r.stdout)
+    arc.append(f"Total LOC: {count_loc()}")
+
+    # Count top imports using pure Python
+    def get_top_imports():
+        imports = {}
+        for py_file in Path('src').rglob('*.py'):
+            try:
+                content = py_file.read_text()
+                for line in content.splitlines():
+                    if line.strip().startswith('from src.') and 'import' in line:
+                        match = re.match(r'from (src\.[^ ]*) import', line)
+                        if match:
+                            mod = match.group(1)
+                            imports[mod] = imports.get(mod, 0) + 1
+            except Exception:
+                pass
+        return [f'{v} {k}' for k, v in sorted(imports.items(), key=lambda x: -x[1])[:20]]
+
+    arc.append("Top imports:\n" + "\n".join(get_top_imports()))
 
     write_report("60_architecture.txt", "\n".join(arc), report_dir)
 
