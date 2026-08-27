@@ -23,11 +23,15 @@ def write_report(name, content, report_dir):
 
 def main():
     # Detect repo root dynamically (fallback to cwd if not in git repo)
-    try:
-        repo_root_result = run(["git", "rev-parse", "--show-toplevel"])
-        repo_root = Path(repo_root_result.stdout.strip())
-    except Exception:
-        repo_root = Path.cwd()
+    # Allow CI to override repo root via env var
+    if "REPO_ROOT" in os.environ:
+        repo_root = Path(os.environ["REPO_ROOT"])
+    else:
+        try:
+            repo_root_result = run(["git", "rev-parse", "--show-toplevel"])
+            repo_root = Path(repo_root_result.stdout.strip())
+        except Exception:
+            repo_root = Path.cwd()
 
     # Create timestamped report directory at execution time
     report_dir = repo_root / f"audit_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
