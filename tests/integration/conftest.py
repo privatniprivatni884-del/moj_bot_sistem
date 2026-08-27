@@ -142,11 +142,15 @@ async def child_app(patch_config, app_db):
     # Startup kontrakt (src/bot/child/startup.py:55) bez post_init-a:
     app.bot_data["_sessionmaker"] = app_db.sm
     app.bot_data["_owner_id"] = cfg.bot.owner_id
-    yield SimpleNamespace(app=app, cfg=cfg, bot=app.bot)
-    # update_persistence radi deepcopy(bot_data), a _sessionmaker/_engine nisu
-    # pickle-able — persistovanje nije predmet ovih testova pa se preskače.
-    app.update_persistence = AsyncMock()
-    await app.shutdown()
+    
+    ns = SimpleNamespace(app=app, cfg=cfg, bot=app.bot)
+    try:
+        yield ns
+    finally:
+        # Disable persistence to avoid update_persistence issues during teardown
+        # (bot_data contains non-pickleable objects like sessionmaker)
+        app.persistence = None
+        await app.shutdown()
 
 
 @pytest_asyncio.fixture
