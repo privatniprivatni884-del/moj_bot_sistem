@@ -203,3 +203,72 @@ async def test_missing_decision_returns_false(sm, db_cfg, monkeypatch):
     from src.father.selfimprove.autoapprove import evaluate_and_autoapply
     result = await evaluate_and_autoapply("test-123", 999999, db_cfg)
     assert result is False
+
+
+async def test_daily_cap_is_global_across_bots(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    monkeypatch.setenv("AUTO_APPROVE_DAILY_CAP", "2")
+    from src.models.child import Owner
+    async with sm() as session:
+        session.add(Owner(telegram_id=123, name="Vlasnik"))
+        await session.commit()
+
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    from src.models.father import AiDecision
+
+    async def _override_bot(decision_id, bot_id, name):
+        async with sm() as session:
+            dec = await session.get(AiDecision, decision_id)
+            dec.details = json.dumps({
+                "gap_type": "service", "name": name, "price": 100,
+                "duration_minutes": 30, "source_bot_id": bot_id,
+            })
+            await session.commit()
+
+    # Two auto-applications across two different bots consume the shared global cap
+    d1 = await _create_decision(sm, name="a1", price=100, duration_minutes=30)
+    await _override_bot(d1, "bot-a", "a1")
+    assert await evaluate_and_autoapply("bot-a", d1, db_cfg) is True
+
+    d2 = await _create_decision(sm, name="b1", price=100, duration_minutes=30)
+    await _override_bot(d2, "bot-b", "b1")
+    assert await evaluate_and_autoapply("bot-b", d2, db_cfg) is True
+
+    # Third application (third bot) must be blocked by the global cap of 2
+    d3 = await _create_decision(sm, name="c1", price=100, duration_minutes=30)
+    await _override_bot(d3, "bot-c", "c1")
+    assert await evaluate_and_autoapply("bot-c", d3, db_cfg) is False
+
+
+async def test_cooldown_blocks_after_worsened(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    from src.models.child import Owner
+    async with sm() as session:
+        session.add(Owner(telegram_id=123, name="Vlasnik"))
+        await session.commit()
+
+    from datetime import datetime, timezone
+
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    from src.models.father import AiDecision
+
+    # A prior auto-applied decision measured 'worsened' recently
+    async with sm() as session:
+        session.add(AiDecision(
+            decision_type="content_gap",
+            status="applied",
+            reviewed_by="auto",
+            human_override=False,
+            outcome_status="worsened",
+            last_measured_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            details=json.dumps({"gap_type": "service", "name": "old", "source_bot_id": "bot-a"}),
+            solution="{}",
+            gap_key="bot-a:service:old",
+        ))
+        await session.commit()
+
+    decision_id = await _create_decision(sm, name="novi", price=1800, duration_minutes=60)
+    assert await evaluate_and_autoapply("test-123", decision_id, db_cfg) is False
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "pending"
