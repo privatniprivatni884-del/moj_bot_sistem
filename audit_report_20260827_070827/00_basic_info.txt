@@ -1,6 +1,0 @@
-=== BASIC INFO ===
-Date: Thu Aug 27 07:08:27 AM CEST 2026
-Git commit: 7dafdcd3e9d3c9c503a807eb42ea7eb083d829ea
-Git branch: main
-Python: Python 3.12.13
-Pip packages: 97 packages

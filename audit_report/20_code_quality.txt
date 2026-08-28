@@ -1,8 +1,0 @@
-ruff issues found (non-json output)
-
-=== mypy ===
-/bin/sh: line 1: mypy: command not found
-
-
-=== radon complexity ===
-/bin/sh: line 1: radon: command not found

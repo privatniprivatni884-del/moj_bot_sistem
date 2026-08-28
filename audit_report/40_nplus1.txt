@@ -1,9 +1,0 @@
---- src/handlers/booking/queries.py ---
-Potential N+1: loops with execute
---- src/handlers/bulk_import/__init__.py ---
-Potential N+1: loops with execute
---- src/services/monthly_report.py ---
-Potential N+1: loops with execute
-booking/queries.py potential N+1:
-
-bulk_import/__init__.py potential N+1:

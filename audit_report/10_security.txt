@@ -1,6 +1,0 @@
-=== pip-audit ===
-/bin/sh: line 1: pip-audit: command not found
-
-
-=== bandit ===
-/bin/sh: line 1: bandit: command not found
