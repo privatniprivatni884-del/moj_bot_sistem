@@ -42,6 +42,17 @@ def _now_aware() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _ensure_aware(dt: datetime) -> datetime:
+    """Return dt as tz-aware (UTC assumed when naive).
+
+    DB-backed DateTime(timezone=True) values arrive offset-naive on sqlite but
+    offset-aware on postgres; normalize before comparing against _now_aware().
+    """
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
 def _classify_outcome(
     reduction: float,
     p_value: float,
@@ -164,17 +175,18 @@ async def measure_outcome(
         if not decision or not decision.executed_at:
             return None
 
-        after_end = decision.executed_at + timedelta(days=window_days)
+        executed_at = _ensure_aware(decision.executed_at)
+        after_end = executed_at + timedelta(days=window_days)
         if after_end > _now_aware():
             return None
 
         intent = _get_intent_for_decision(decision)
         bot_id = _get_bot_id_for_decision(decision)
         before_count = await _count_questions_before(
-            session, bot_id, decision.executed_at, window_days, intent
+            session, bot_id, executed_at, window_days, intent
         )
         after_count = await _count_questions_after(
-            session, bot_id, decision.executed_at, window_days, intent
+            session, bot_id, executed_at, window_days, intent
         )
 
         if before_count < MIN_SAMPLE_SIZE:
