@@ -18,3 +18,8 @@ backups/
 .worktrees/
 
 .venv-py314-backup/
+
+# Auto-generated audit reports
+audit_report/
+audit_report_*/
+bandit_output.json

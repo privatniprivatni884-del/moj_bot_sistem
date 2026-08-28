@@ -16,6 +16,7 @@
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji | ✅ Zatvoren 2026-08-22 |
 | F5-11 | Monitoring: dnevni summary izveštaj, live dashboard (opciono) | Nizak | ✅ Zatvoren 2026-08-25 |
 | F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak | ✅ Zatvoren 2026-08-26 |
+| F5-13 | Test suite stability (fix failures, warnings, lint, audit script rewrite) | Nizak | ✅ Zatvoren 2026-08-27
 | B2 | Odluka vlasnika o Groq tier-u/modelu — **odložena 2026-08-22** (LLM ostaje `FATHER_AI_ENABLED=false`, heuristike pokrivaju; ponovo kad bude više botova) | Odluka |
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
