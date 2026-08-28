@@ -67,7 +67,10 @@ def is_valid(details: dict) -> bool:
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
-    return os.environ.get(name, "true" if default else "false").lower() == "true"
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return val.lower() == "true"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -119,7 +122,7 @@ async def _daily_auto_count(db_cfg: DatabaseConfig, start_of_day) -> int:
 async def _cooldown_active(db_cfg: DatabaseConfig, cooldown_days: int) -> bool:
     """True if any auto-applied decision measured worsened within cooldown window; fail closed."""
     sm = get_sessionmaker(db_cfg)
-    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=cooldown_days)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=cooldown_days)
     async with sm() as session:
         try:
             result = await session.execute(
@@ -150,7 +153,7 @@ async def evaluate_and_autoapply(bot_id: str, decision_id: int, db_cfg: Database
     if not is_valid(details):
         return False
 
-    start_of_day = datetime.now(timezone.utc).replace(tzinfo=None).replace(hour=0, minute=0, second=0, microsecond=0)
+    start_of_day = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     daily_cap = _env_int("AUTO_APPROVE_DAILY_CAP", 3)
     if await _daily_auto_count(db_cfg, start_of_day) >= daily_cap:
         logger.info("Auto-approve daily cap reached (%d)", daily_cap)
