@@ -21,51 +21,74 @@ depends_on: Union[str, Sequence[str], None] = None
 FATHER_SCHEMA = "father"
 
 
+def _table_exists(conn, table: str) -> bool:
+    """True if the table already exists (father schema on PG, plain on sqlite)."""
+    is_sqlite = conn.dialect.name == "sqlite"
+    insp = sa.inspect(conn)
+    try:
+        if is_sqlite:
+            return table in insp.get_table_names()
+        return table in insp.get_table_names(schema=FATHER_SCHEMA)
+    except Exception:
+        return False
+
+
 def upgrade() -> None:
-    is_sqlite = op.get_bind().dialect.name == "sqlite"
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
     schema_arg = {"schema": FATHER_SCHEMA} if not is_sqlite else {}
 
-    op.create_table(
-        "f_question_log",
-        sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
-        sa.Column("bot_id", sa.String(255), nullable=False),
-        sa.Column("event_key", sa.String(64), nullable=True),
-        sa.Column("question_text", sa.Text(), nullable=False),
-        sa.Column("detected_intent", sa.String(50), nullable=True),
-        sa.Column("language", sa.String(10), server_default="sr", nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.PrimaryKeyConstraint("id"),
-        **schema_arg,
-    )
-    if is_sqlite:
-        op.create_index("ix_f_question_log_bot_intent", "f_question_log", ["bot_id", "detected_intent"])
-        op.create_index("ix_f_question_log_created", "f_question_log", ["created_at"])
-    else:
-        op.create_index(
-            "ix_f_question_log_bot_intent",
+    # Idempotentno: tabelu moze vec da je kreirao prethodni alignment
+    # migration (c7d8e9f0a1b2) iz model metadata — preskoci ako postoji.
+    if not _table_exists(conn, "f_question_log"):
+        op.create_table(
             "f_question_log",
-            ["bot_id", "detected_intent"],
-            schema=FATHER_SCHEMA,
+            sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
+            sa.Column("bot_id", sa.String(255), nullable=False),
+            sa.Column("event_key", sa.String(64), nullable=True),
+            sa.Column("question_text", sa.Text(), nullable=False),
+            sa.Column("detected_intent", sa.String(50), nullable=True),
+            sa.Column("language", sa.String(10), server_default="sr", nullable=False),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
+            sa.PrimaryKeyConstraint("id"),
+            **schema_arg,
         )
-        op.create_index(
-            "ix_f_question_log_created",
-            "f_question_log",
-            ["created_at"],
-            schema=FATHER_SCHEMA,
+
+    if is_sqlite:
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_f_question_log_bot_intent "
+            "ON f_question_log (bot_id, detected_intent)"
+        )
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_f_question_log_created "
+            "ON f_question_log (created_at)"
+        )
+    else:
+        op.execute(
+            f"CREATE INDEX IF NOT EXISTS ix_f_question_log_bot_intent "
+            f"ON {FATHER_SCHEMA}.f_question_log (bot_id, detected_intent)"
+        )
+        op.execute(
+            f"CREATE INDEX IF NOT EXISTS ix_f_question_log_created "
+            f"ON {FATHER_SCHEMA}.f_question_log (created_at)"
         )
 
 
 def downgrade() -> None:
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     if is_sqlite:
-        op.drop_index("ix_f_question_log_created", table_name="f_question_log")
-        op.drop_index("ix_f_question_log_bot_intent", table_name="f_question_log")
+        op.execute("DROP INDEX IF EXISTS ix_f_question_log_created")
+        op.execute("DROP INDEX IF EXISTS ix_f_question_log_bot_intent")
     else:
-        op.drop_index("ix_f_question_log_created", schema=FATHER_SCHEMA)
-        op.drop_index("ix_f_question_log_bot_intent", schema=FATHER_SCHEMA)
-    op.drop_table("f_question_log", schema=FATHER_SCHEMA if not is_sqlite else None)
+        op.execute(f"DROP INDEX IF EXISTS {FATHER_SCHEMA}.ix_f_question_log_created")
+        op.execute(f"DROP INDEX IF EXISTS {FATHER_SCHEMA}.ix_f_question_log_bot_intent")
+    op.execute(
+        "DROP TABLE IF EXISTS f_question_log"
+        if is_sqlite
+        else f"DROP TABLE IF EXISTS {FATHER_SCHEMA}.f_question_log"
+    )
