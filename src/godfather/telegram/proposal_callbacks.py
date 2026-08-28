@@ -27,6 +27,9 @@ async def _load_decision(context, decision_id: int) -> dict | None:
             return None
         details = json.loads(dec.details or "{}") if isinstance(dec.details, str) else (dec.details or {})
         return {
+            "reviewed_by": dec.reviewed_by,
+            "human_override": dec.human_override,
+            "executed_at": dec.executed_at,
             "id": dec.id,
             "details": dec.details,
             "solution": dec.solution,
