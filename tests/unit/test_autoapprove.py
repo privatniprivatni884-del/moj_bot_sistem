@@ -1,11 +1,20 @@
 # tests/unit/test_autoapprove.py
 
+import json
+from contextlib import asynccontextmanager
+
+import pytest
+from sqlalchemy import select
+
+from src.config import DatabaseConfig
 from src.father.selfimprove.autoapprove import (
     ELIGIBLE_GAP_TYPES,
     is_complete,
     is_eligible_gap_type,
     is_valid,
 )
+from src.models.child import Owner, Service
+from src.models.father import FATHER_SCHEMA, AiDecision, AiDecisionLog
 
 
 def test_eligible_gap_types_exclude_schedule():
@@ -42,3 +51,155 @@ def test_is_valid_service_positive_numerics():
     assert is_valid({"gap_type": "service", "price": -5, "duration_minutes": 30}) is False
     assert is_valid({"gap_type": "service", "price": 1500, "duration_minutes": 0}) is False
     assert is_valid({"gap_type": "service", "price": "abc", "duration_minutes": 30}) is False
+
+
+@pytest.fixture
+async def sm():
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from src.models.base import Base
+
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    original_schemas = {}
+    for t in Base.metadata.tables.values():
+        if t.schema:
+            original_schemas[t.name] = t.schema
+            t.schema = None
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        _sm = async_sessionmaker(engine, expire_on_commit=False)
+        yield _sm
+    finally:
+        await engine.dispose()
+        for t in Base.metadata.tables.values():
+            if t.name in original_schemas:
+                t.schema = original_schemas[t.name]
+
+
+@pytest.fixture
+def db_cfg():
+    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+
+
+@pytest.fixture(autouse=True)
+def _bind_to_test_db(sm, monkeypatch):
+    @asynccontextmanager
+    async def _fake_child_session(db_cfg, bot_id):
+        async with sm() as session:
+            yield session
+
+    monkeypatch.setattr("src.father.selfimprove.autoapprove.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.apply.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.apply.child_session", _fake_child_session)
+
+
+async def _create_decision(sm, **fields) -> int:
+    async with sm() as session:
+        details = {"gap_type": fields.get("gap_type", "service"), "source_bot_id": "test-123", **fields}
+        record = AiDecision(
+            decision_type="content_gap",
+            status="pending",
+            summary="predlog",
+            details=json.dumps(details),
+            solution=json.dumps(details),
+            escalated_to="godfather",
+        )
+        session.add(record)
+        await session.commit()
+        return record.id
+
+
+async def test_master_switch_off_never_auto(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "false")
+    decision_id = await _create_decision(sm, name="bojenje", price=1800, duration_minutes=60)
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    result = await evaluate_and_autoapply("test-123", decision_id, db_cfg)
+    assert result is False
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "pending"
+
+
+async def test_schedule_override_never_auto(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    decision_id = await _create_decision(
+        sm, gap_type="schedule_override", day="2026-08-20", start="10:00", end="12:00"
+    )
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    result = await evaluate_and_autoapply("test-123", decision_id, db_cfg)
+    assert result is False
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "pending"
+
+
+async def test_incomplete_proposal_not_auto(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    decision_id = await _create_decision(sm, name="bojenje")
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    result = await evaluate_and_autoapply("test-123", decision_id, db_cfg)
+    assert result is False
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "pending"
+
+
+async def test_invalid_fields_not_auto(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    # Owner must exist for apply_proposal; create one
+    async with sm() as session:
+        session.add(Owner(telegram_id=123, name="Vlasnik"))
+        await session.commit()
+    decision_id = await _create_decision(sm, name="bojenje", price=0, duration_minutes=30)
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    result = await evaluate_and_autoapply("test-123", decision_id, db_cfg)
+    assert result is False
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "pending"
+
+
+async def test_all_guardrails_pass_auto(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    async with sm() as session:
+        session.add(Owner(telegram_id=123, name="Vlasnik"))
+        await session.commit()
+    decision_id = await _create_decision(sm, name="bojenje", price=1800, duration_minutes=60)
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    result = await evaluate_and_autoapply("test-123", decision_id, db_cfg)
+    assert result is True
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "applied"
+        assert dec.reviewed_by == "auto"
+        assert dec.human_override is False
+        assert dec.executed_at is not None
+        svc = (await session.execute(select(Service))).scalars().all()
+        assert len(svc) == 1
+        assert svc[0].name == "bojenje"
+        assert svc[0].price == 1800
+        logs = (await session.execute(select(AiDecisionLog))).scalars().all()
+        auto_logs = [log for log in logs if log.actor == "auto" and log.event_type == "applied"]
+        assert len(auto_logs) == 1
+
+
+async def test_apply_failure_leaves_pending(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    decision_id = await _create_decision(sm, name="bojenje", price=1800, duration_minutes=60)
+    from src.father.selfimprove import autoapprove
+    async def _boom(bot_id, decision):
+        return False, "gre\u0161ka pri upisu"
+    monkeypatch.setattr(autoapprove, "apply_proposal", _boom)
+    result = await autoapprove.evaluate_and_autoapply("test-123", decision_id, db_cfg)
+    assert result is False
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "pending"
+
+
+async def test_missing_decision_returns_false(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+    result = await evaluate_and_autoapply("test-123", 999999, db_cfg)
+    assert result is False

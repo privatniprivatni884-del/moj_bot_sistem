@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from src.config import DatabaseConfig
 from src.crews.father.db import save_decision
 from src.database import get_sessionmaker
+from src.father.selfimprove.autoapprove import evaluate_and_autoapply
 from src.father.selfimprove.detect import GapProposal
 from src.models.father import AiDecision
 
@@ -115,6 +116,7 @@ async def create_or_bump_proposal(db_cfg: DatabaseConfig, bot_id: str, proposal:
         decision_id = None
 
     if decision_id is not None:
+        await evaluate_and_autoapply(bot_id, decision_id, db_cfg)
         return decision_id
 
     await _bump_existing(db_cfg, gap_key)

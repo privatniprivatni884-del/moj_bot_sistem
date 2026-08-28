@@ -46,6 +46,7 @@ def _bind_module_to_test_db(sm, monkeypatch):
     monkeypatch.setattr(
         "src.father.selfimprove.proposals.get_sessionmaker", lambda _cfg: sm
     )
+    monkeypatch.setattr("src.father.selfimprove.autoapprove.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.crews.father.db.get_sessionmaker", lambda _cfg: sm)
 
 
