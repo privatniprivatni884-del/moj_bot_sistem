@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 
+from src.config import DatabaseConfig
 from src.father.selfimprove.alerts import check_negative_outcomes, try_auto_rollback
 from src.father.selfimprove.outcome_tracker import (
     get_decisions_ready_for_measurement,
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 __all__ = ["daily_outcome_job"]
 
 
-async def daily_outcome_job() -> dict:
+async def daily_outcome_job(db_cfg: DatabaseConfig | None = None) -> dict:
     """Run daily outcome measurements for all applied decisions.
 
     Returns summary dict with counts per window.
@@ -27,10 +28,10 @@ async def daily_outcome_job() -> dict:
 
     for window in windows:
         try:
-            decisions = await get_decisions_ready_for_measurement(window)
+            decisions = await get_decisions_ready_for_measurement(window, db_cfg=db_cfg)
             for d in decisions:
                 try:
-                    m = await measure_outcome(d.id, window)
+                    m = await measure_outcome(d.id, window, db_cfg=db_cfg)
                     if m:
                         summary["measured"] += 1
                     else:
@@ -44,11 +45,11 @@ async def daily_outcome_job() -> dict:
 
     # Check for negative outcomes and alert
     try:
-        alerts = await check_negative_outcomes()
+        alerts = await check_negative_outcomes(db_cfg=db_cfg)
         if alerts:
             logger.warning("Found %d negative outcome alerts", len(alerts))
             for alert in alerts:
-                await try_auto_rollback(alert["decision_id"])
+                await try_auto_rollback(alert["decision_id"], db_cfg=db_cfg)
     except Exception:
         logger.exception("Error checking negative outcomes")
 

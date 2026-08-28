@@ -18,6 +18,7 @@ from src.database import (
     init_schema,
 )
 from src.father.routes import routes
+from src.father.selfimprove.scheduler import daily_outcome_job
 from src.models.father import FATHER_SCHEMA, Base, BotRegistry
 from src.services.father_feature_requests import upsert_feature_request
 from src.services.godfather_forwarder import (
@@ -272,6 +273,27 @@ async def _godfather_forward_loop(app: web.Application) -> None:
             logger.exception("Godfather forward loop failed")
 
 
+DAILY_OUTCOME_CHECK_INTERVAL = 3600
+
+
+async def _daily_outcome_loop(app: web.Application) -> None:
+    while True:
+        try:
+            await asyncio.sleep(DAILY_OUTCOME_CHECK_INTERVAL)
+            db_cfg = app.get("db_cfg")
+            if not db_cfg:
+                continue
+            now = datetime.now(timezone.utc)
+            if now.hour != 2:
+                continue
+            summary = await daily_outcome_job(db_cfg=db_cfg)
+            logger.info("Daily outcome measurement: %s", summary)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Daily outcome loop failed")
+
+
 async def _close_db(app: web.Application) -> None:
     engine = app.get("db_engine")
     if engine:
@@ -286,6 +308,7 @@ async def _start_background_tasks(app: web.Application) -> None:
     tasks.append(asyncio.create_task(_feature_request_pull_loop(app)))
     tasks.append(asyncio.create_task(_godfather_forward_loop(app)))
     tasks.append(asyncio.create_task(ai_monitor_loop(app)))
+    tasks.append(asyncio.create_task(_daily_outcome_loop(app)))
 
 
 async def _stop_background_tasks(app: web.Application) -> None:
