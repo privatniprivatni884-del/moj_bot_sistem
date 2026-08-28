@@ -85,3 +85,9 @@ def test_supervisor_report_columns():
         "summary",
         "details_json",
     } <= cols
+
+
+def test_ai_decision_has_outcome_columns():
+    cols = {c.name for c in AiDecision.__table__.columns}
+    expected = {"outcome_status", "first_measured_at", "last_measured_at", "outcome_summary", "rollback_info"}
+    assert expected.issubset(cols), f"Missing columns: {expected - cols}"

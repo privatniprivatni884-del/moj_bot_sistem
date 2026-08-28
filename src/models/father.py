@@ -177,6 +177,11 @@ class AiDecision(Base, IdentifiedMixin, TimestampMixin):
     risk_level: Mapped[str] = mapped_column(String(20), default="info")
     gap_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome_status: Mapped[str] = mapped_column(String(20), server_default="pending")
+    first_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome_summary: Mapped[str] = mapped_column(Text, server_default="{}")
+    rollback_info: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class AiCostLog(Base, IdentifiedMixin, TimestampMixin):
