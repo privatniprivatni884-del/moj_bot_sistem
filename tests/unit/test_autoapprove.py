@@ -272,3 +272,34 @@ async def test_cooldown_blocks_after_worsened(sm, db_cfg, monkeypatch):
     async with sm() as session:
         dec = await session.get(AiDecision, decision_id)
         assert dec.status == "pending"
+
+
+async def test_kb_answer_auto_approve(sm, db_cfg, monkeypatch):
+    """kb_answer gap type should auto-approve when complete and valid."""
+    monkeypatch.setenv("SELFIMPROVE_AUTO_APPROVE", "true")
+    from src.models.child import Owner
+    async with sm() as session:
+        session.add(Owner(telegram_id=123, name="Vlasnik"))
+        await session.commit()
+
+    from src.father.selfimprove.autoapprove import evaluate_and_autoapply
+
+    decision_id = await _create_decision(
+        sm,
+        gap_type="kb_answer",
+        question="koliko kosta depilacija?",
+        answer="depilacija kosta 800 RSD",
+    )
+    result = await evaluate_and_autoapply("test-123", decision_id, db_cfg)
+    assert result is True
+    async with sm() as session:
+        dec = await session.get(AiDecision, decision_id)
+        assert dec.status == "applied"
+        assert dec.reviewed_by == "auto"
+        assert dec.human_override is False
+        assert dec.executed_at is not None
+        from src.models.child import KnowledgeBase
+        kb = (await session.execute(select(KnowledgeBase))).scalars().all()
+        assert len(kb) == 1
+        assert kb[0].question == "koliko kosta depilacija?"
+        assert kb[0].answer == "depilacija kosta 800 RSD"
