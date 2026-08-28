@@ -33,6 +33,8 @@ from src.models.father import (
     DailyReport,
     ExtensionLog,
     MonthlyReport,
+    OutcomeMeasurement,
+    QuestionLog,
 )
 from src.models.godfather import (
     GODFATHER_SCHEMA,
@@ -72,6 +74,8 @@ __all__ = [
     "DailyReport",
     "ExtensionLog",
     "MonthlyReport",
+    "OutcomeMeasurement",
+    "QuestionLog",
     "FATHER_SCHEMA",
     "FatherRegistry",
     "SystemReport",

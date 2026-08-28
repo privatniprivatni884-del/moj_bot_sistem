@@ -240,6 +240,39 @@ class SupervisorReport(Base, IdentifiedMixin, TimestampMixin):
     details_json: Mapped[str] = mapped_column(Text, default="{}")
 
 
+class QuestionLog(Base, IdentifiedMixin):
+    __tablename__ = "f_question_log"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    event_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    detected_intent: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    language: Mapped[str] = mapped_column(String(10), server_default="sr")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class OutcomeMeasurement(Base, IdentifiedMixin):
+    __tablename__ = "f_outcome_measurements"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    decision_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    metric_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    metric_value: Mapped[float] = mapped_column(Float, nullable=False)
+    measurement_window_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    sample_before: Mapped[int] = mapped_column(Integer, nullable=False)
+    sample_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    p_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    outcome_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    measured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    details: Mapped[str] = mapped_column(Text, server_default="{}")
+
+
 _bound_schema = FATHER_SCHEMA
 _father_tables: list = []
 
