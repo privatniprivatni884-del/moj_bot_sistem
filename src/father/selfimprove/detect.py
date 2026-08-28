@@ -9,9 +9,19 @@ from src.father.groq_client import chat_completion
 
 logger = logging.getLogger(__name__)
 
-_SERVICE_RE = re.compile(r"koliko (?:ko\u0161ta|kosta|kostaju) (\w+)\??$", re.IGNORECASE)
-_LOCATION_RE = re.compile(r"gde (?:se nalazi|se nalazite|ste|ste locirani)", re.IGNORECASE)
+_SERVICE_RE = re.compile(
+    r"koliko (?:ko\u0161ta|kosta|kostaju) (\w+)(?:\??\s+(\d+)\s*(?:rsd|dinara|din)?\s*(\d+)\s*min|\?*$)",
+    re.IGNORECASE,
+)
+_LOCATION_RE = re.compile(r"gde (?:se nalazite|se nalazi|ste locirani|ste)(?: na adresi)?\s*:?\s*(.*)", re.IGNORECASE)
 _SCHEDULE_RE = re.compile(r"radno vreme|kad(?:a)? (?:radite|ste otvoreni)", re.IGNORECASE)
+
+
+def _is_int(value) -> bool:
+    try:
+        return float(value) > 0 and float(value).is_integer()
+    except (TypeError, ValueError):
+        return False
 
 
 @dataclass
@@ -38,18 +48,26 @@ async def detect_gap(bot_id: str, text: str, business_context: str) -> GapPropos
         name = m.group(1).strip()
         if _matches_context(name, business_context):
             return None
+        suggestion: dict = {"name": name}
+        # Optional price / duration parsed from the question text ONLY (never fabricated)
+        if m.group(2) and _is_int(m.group(2)):
+            suggestion["price"] = int(float(m.group(2)))
+        if m.group(3) and _is_int(m.group(3)):
+            suggestion["duration_minutes"] = int(float(m.group(3)))
         return GapProposal(
             gap_type="service",
             summary=f'klijent pita koliko ko\u0161ta "{name}"',
-            suggestion={"name": name},
+            suggestion=suggestion,
         )
 
-    if _LOCATION_RE.search(text):
+    loc_m = _LOCATION_RE.search(text)
+    if loc_m:
         if "lokacija" not in business_context.lower() and "adres" not in business_context.lower():
+            address = (loc_m.group(1) or "").rstrip("?").strip() or None
             return GapProposal(
                 gap_type="location",
                 summary="klijent pita gde se nalazite, a lokacija nije definisana",
-                suggestion={"name": "Lokacija"},
+                suggestion={"name": "Lokacija", "address": address},
             )
         return None
 
