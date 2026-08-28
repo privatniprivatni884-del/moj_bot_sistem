@@ -19,6 +19,34 @@
 | F5-13 | Test suite stability (fix failures, warnings, lint, audit script rewrite) | Nizak | ✅ Zatvoren 2026-08-27
 | B2 | Odluka vlasnika o Groq tier-u/modelu — **odložena 2026-08-22** (LLM ostaje `FATHER_AI_ENABLED=false`, heuristike pokrivaju; ponovo kad bude više botova) | Odluka |
 
+
+
+## Faza: Self-Improving Bot System (Sledeća velika faza)
+
+Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog intervencije.
+
+| # | Stavka | Prioritet | Status | Napomena |
+|---|--------|-----------|--------|----------|
+| SI-1 | **OutcomeTracker** — merenje efekta predloga (da li dodavanje usluge smanjuje pitanja) | Visok | 📋 Planirano | Osnova za sve ostalo; bez merenja nema "unapređenje" |
+| SI-2 | **Auto-approve** za validovane low-risk predloge (service, location, kb_answer) | Visok | 📋 Planirano | Kriterijumi: validacija prođe + daily cap (3/dan) + audit trail |
+| SI-3 | **Proactive KB Enrichment** — pretvaranje ponavljajućih pitanja u KB unose | Srednji | 📋 Planirano | Detekcija pattern-a: "isti upit >3 puta → dodaj u KB" |
+| SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | 📋 Planirano | Zahteva multi-bot deployment; "Top 10 missing services u beauty" |
+| SI-5 | **Prompt/Workflow A/B Testing** — framework za testiranje varijanti | Nizak | 📋 Planirano | Meri: client satisfaction, resolution rate, cost |
+| SI-6 | **Model Selection Optimizer** — auto-switch modela po task tipu | Nizak | 📋 Planirano | Cost tracker + accuracy data → optimal model po use-case-u |
+| SI-7 | **Code/Heuristic Self-Modification** — LLM menja promptove/heuristike na osnovu outcomes | Nizak | 📋 Planirano | Više faza; zahteva Phase 1-3 kao foundation |
+
+### Arhitektura faze:
+1. **OutcomeTracker** (read-only analytics) → 2. **Auto-approve** (safe writes) → 3. **Proactive KB** → 4. **Cross-Bot** → 5. **A/B Test** → 6. **Model Opt** → 7. **Self-Mod**
+
+### Kriterijumi za "Self-Improving":
+- ✅ Detekcija gap-ova (već radi)
+- ✅ Predlozi + primena (već radi)
+- ❌ Merenje efekta (SI-1)
+- ❌ Autonomija bez human approval za low-risk (SI-2)
+- ❌ Proaktivno učenje (SI-3, SI-4)
+- ❌ Optimizacija samog koda/promptova (SI-5, SI-6, SI-7)
+
+
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
 
 ---
