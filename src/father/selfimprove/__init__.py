@@ -2,6 +2,8 @@ from src.father.selfimprove.alerts import (
     check_negative_outcomes,
     try_auto_rollback,
 )
+from src.father.selfimprove.conflict_resolver import resolve_answers
+from src.father.selfimprove.crossbot_mining import mine_patterns
 from src.father.selfimprove.detect import GapProposal, detect_gap
 from src.father.selfimprove.feedback import store_feedback
 from src.father.selfimprove.intent import detect_intent
@@ -11,6 +13,7 @@ from src.father.selfimprove.metrics import (
     get_outcomes_summary,
     get_recent_outcomes,
 )
+from src.father.selfimprove.missing_service_detector import detect_missing_services
 from src.father.selfimprove.normalize import normalize_for_counter, normalize_question
 from src.father.selfimprove.outcome_tracker import (
     backfill_all,
@@ -18,6 +21,8 @@ from src.father.selfimprove.outcome_tracker import (
     get_windows,
     measure_outcome,
 )
+from src.father.selfimprove.propagation_engine import propagate_kb_answer
+from src.father.selfimprove.template_versioning import is_compatible, template_family
 
 __all__ = [
     "GapProposal",
@@ -36,4 +41,10 @@ __all__ = [
     "store_feedback",
     "normalize_question",
     "normalize_for_counter",
+    "mine_patterns",
+    "detect_missing_services",
+    "propagate_kb_answer",
+    "resolve_answers",
+    "template_family",
+    "is_compatible",
 ]

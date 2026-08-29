@@ -18,6 +18,7 @@ async def run_daily_at(time_str: str, coro_factory) -> None:
         next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if next_run <= now:
             from datetime import timedelta
+
             next_run += timedelta(days=1)
 
         wait_seconds = (next_run - now).total_seconds()
@@ -41,4 +42,11 @@ def setup_scheduler(app):
     # Proactive KB cron - daily at 03:00 UTC
     if app.get("proactive_kb_enabled", True):
         from src.father.routes.cron_proactive_kb import cron_proactive_kb
+
         asyncio.create_task(run_daily_at("03:00", lambda: cron_proactive_kb(app)))
+
+    # Cross-bot mining cron - daily at 04:00 UTC
+    if app.get("cross_bot_enabled", False):
+        from src.father.routes.cron_cross_bot import cron_cross_bot
+
+        asyncio.create_task(run_daily_at("04:00", lambda: cron_cross_bot(app)))
