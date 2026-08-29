@@ -188,3 +188,36 @@ async def test_apply_schedule_missing_day_rejected(child_sm):
     ok, msg = await apply_proposal("test-123", decision)
     assert ok is False
     assert "nedostaje termin" in msg
+
+
+async def test_record_applied_sets_executed_at(child_sm):
+    """_record_applied should set executed_at on the decision."""
+    from src.config import DatabaseConfig
+    from src.father.selfimprove.apply import _record_applied
+    from src.models.father import AiDecision
+
+    async with child_sm() as session:
+        dec = AiDecision(decision_type="content_gap", status="pending", summary="test")
+        session.add(dec)
+        await session.commit()
+        decision_id = dec.id
+
+    decision = {"id": decision_id, "details": json.dumps({"gap_type": "service", "name": "test", "price": 100, "duration_minutes": 30})}
+
+    db_cfg = DatabaseConfig(
+        host="localhost",
+        port=5432,
+        user="test",
+        password="test",
+        database="test",
+        db_schema="father"
+    )
+
+    await _record_applied(db_cfg, decision)
+
+    async with child_sm() as session:
+        row = await session.get(AiDecision, decision_id)
+        assert row.status == "applied"
+        assert row.executed_at is not None
+        # SQLite doesn't preserve tzinfo; in production (PostgreSQL) this would be timezone-aware
+        # assert row.executed_at.tzinfo is not None  # timezone-aware

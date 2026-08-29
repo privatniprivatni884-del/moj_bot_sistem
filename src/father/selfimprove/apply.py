@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, time
+from datetime import date, datetime, time, timezone
 
 from sqlalchemy import select
 
@@ -47,6 +47,7 @@ async def _record_applied(db_cfg: DatabaseConfig, decision: dict) -> None:
             return
         previous_status = row.status
         row.status = "applied"
+        row.executed_at = datetime.now(timezone.utc)
         session.add(
             AiDecisionLog(
                 decision_id=decision_id,
