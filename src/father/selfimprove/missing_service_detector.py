@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
@@ -123,6 +124,7 @@ async def detect_missing_services(
         )
 
     min_req = _min_requests()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=window_days)
     results: list[MissingServiceCandidate] = []
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -150,6 +152,7 @@ async def detect_missing_services(
                 select(QuestionLog.bot_id, QuestionLog.question_text).where(
                     QuestionLog.bot_id.in_(bot_ids),
                     QuestionLog.detected_intent == "price",
+                    QuestionLog.created_at >= cutoff,
                 )
             )
         ).all()
