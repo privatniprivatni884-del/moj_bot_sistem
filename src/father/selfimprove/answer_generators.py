@@ -22,12 +22,16 @@ __all__ = [
 
 class AnswerGenerator(ABC):
     @abstractmethod
-    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    def generate(self, question: str, intent: str, business_context: str) -> str | None:
         """Generate answer for question given intent and business context.
 
         Returns None if cannot generate (fallback to next strategy).
         """
         pass
+
+    async def agenerate(self, question: str, intent: str, business_context: str) -> str | None:
+        """Async version for LLM generator. Default calls sync generate."""
+        return self.generate(question, intent, business_context)
 
 
 class ContextAnswerGenerator(AnswerGenerator):
@@ -37,7 +41,7 @@ class ContextAnswerGenerator(AnswerGenerator):
     _LOCATION_RE = re.compile(r"Lokacija[:\s]+([^\n]+)", re.IGNORECASE)
     _SCHEDULE_RE = re.compile(r"Radno vreme[:\s]+([^\n]+)", re.IGNORECASE)
 
-    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    def generate(self, question: str, intent: str, business_context: str) -> str | None:
         if intent == "price":
             return self._extract_price(question, business_context)
         elif intent == "location":
@@ -88,7 +92,11 @@ class LLMAnswerGenerator(AnswerGenerator):
             "Ako ne znaš odgovor, vrati 'NE_ZNAM'."
         )
 
-    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    def generate(self, question: str, intent: str, business_context: str) -> str | None:
+        # Sync version not supported for LLM
+        raise NotImplementedError("Use agenerate for LLMAnswerGenerator")
+
+    async def agenerate(self, question: str, intent: str, business_context: str) -> str | None:
         try:
             prompt = f"Kontekst:\n{business_context}\n\nPitanje: {question}\nIntencija: {intent}"
             response = await chat_completion(self._system_prompt, prompt, temperature=0.1)
@@ -103,7 +111,7 @@ class LLMAnswerGenerator(AnswerGenerator):
 class EmptyPlaceholderGenerator(AnswerGenerator):
     """Returns None — creates KB entry with answered=False."""
 
-    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    def generate(self, question: str, intent: str, business_context: str) -> str | None:
         return None
 
 

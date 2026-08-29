@@ -1,6 +1,8 @@
 # tests/unit/test_answer_generators.py
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from src.father.selfimprove.answer_generators import (
     ContextAnswerGenerator,
     EmptyPlaceholderGenerator,
@@ -42,17 +44,19 @@ def test_context_answer_generator_missing_data():
     assert result is None  # no data for bojenje
 
 
-def test_llm_answer_generator():
+@pytest.mark.asyncio
+async def test_llm_answer_generator():
     with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(return_value="Bojenje kosta 1000 RSD")):
         gen = LLMAnswerGenerator()
-        result = gen.generate("koliko kosta bojenje?", "price", "Usluge: šišanje")
+        result = await gen.agenerate("koliko kosta bojenje?", "price", "Usluge: šišanje")
     assert result == "Bojenje kosta 1000 RSD"
 
 
-def test_llm_answer_generator_error():
+@pytest.mark.asyncio
+async def test_llm_answer_generator_error():
     with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(side_effect=Exception("API error"))):
         gen = LLMAnswerGenerator()
-        result = gen.generate("pitanje", "price", "kontekst")
+        result = await gen.agenerate("pitanje", "price", "kontekst")
     assert result is None
 
 
