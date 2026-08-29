@@ -11,6 +11,7 @@ from src.father.selfimprove.metrics import (
     get_outcomes_summary,
     get_recent_outcomes,
 )
+from src.father.selfimprove.normalize import normalize_for_counter, normalize_question
 from src.father.selfimprove.outcome_tracker import (
     backfill_all,
     get_decisions_ready_for_measurement,
@@ -33,4 +34,6 @@ __all__ = [
     "check_negative_outcomes",
     "try_auto_rollback",
     "store_feedback",
+    "normalize_question",
+    "normalize_for_counter",
 ]
