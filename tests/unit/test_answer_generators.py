@@ -1,0 +1,84 @@
+# tests/unit/test_answer_generators.py
+from unittest.mock import AsyncMock, patch
+
+from src.father.selfimprove.answer_generators import (
+    ContextAnswerGenerator,
+    EmptyPlaceholderGenerator,
+    LLMAnswerGenerator,
+    get_generator,
+)
+
+
+def test_context_answer_generator_price():
+    gen = ContextAnswerGenerator()
+    context = "Usluge: šišanje 500 RSD 30min, bojenje 1000 RSD 60min"
+    result = gen.generate("koliko kosta šišanje?", "price", context)
+    assert result is not None
+    assert "500" in result
+    assert "RSD" in result
+    assert "30" in result
+
+
+def test_context_answer_generator_location():
+    gen = ContextAnswerGenerator()
+    context = "Lokacija: Bulevar Kralja Aleksandra 12"
+    result = gen.generate("gde se nalazite?", "location", context)
+    assert result is not None
+    assert "Bulevar" in result
+
+
+def test_context_answer_generator_schedule():
+    gen = ContextAnswerGenerator()
+    context = "Radno vreme: pon-pet 09:00-18:00, sub 09:00-14:00"
+    result = gen.generate("kada radite?", "schedule", context)
+    assert result is not None
+    assert "09:00" in result or "18:00" in result
+
+
+def test_context_answer_generator_missing_data():
+    gen = ContextAnswerGenerator()
+    context = "Usluge: šišanje 500 RSD"
+    result = gen.generate("koliko kosta bojenje?", "price", context)
+    assert result is None  # no data for bojenje
+
+
+def test_llm_answer_generator():
+    with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(return_value="Bojenje kosta 1000 RSD")):
+        gen = LLMAnswerGenerator()
+        result = gen.generate("koliko kosta bojenje?", "price", "Usluge: šišanje")
+    assert result == "Bojenje kosta 1000 RSD"
+
+
+def test_llm_answer_generator_error():
+    with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(side_effect=Exception("API error"))):
+        gen = LLMAnswerGenerator()
+        result = gen.generate("pitanje", "price", "kontekst")
+    assert result is None
+
+
+def test_empty_placeholder_generator():
+    gen = EmptyPlaceholderGenerator()
+    result = gen.generate("bilo šta", "price", "kontekst")
+    assert result is None
+
+
+def test_get_generator_context():
+    gen = get_generator("context")
+    assert isinstance(gen, ContextAnswerGenerator)
+
+
+def test_get_generator_llm():
+    gen = get_generator("llm")
+    assert isinstance(gen, LLMAnswerGenerator)
+
+
+def test_get_generator_empty():
+    gen = get_generator("empty")
+    assert isinstance(gen, EmptyPlaceholderGenerator)
+
+
+def test_get_generator_chain():
+    # Strategy "context,llm,empty" returns chain
+    gen = get_generator("context,llm,empty")
+    assert isinstance(gen, ContextAnswerGenerator)
+    # The chain is handled by proactive_kb.py, not here
