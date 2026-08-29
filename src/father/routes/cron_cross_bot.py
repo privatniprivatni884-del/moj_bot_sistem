@@ -12,18 +12,18 @@ from src.father.selfimprove.missing_service_detector import detect_missing_servi
 logger = logging.getLogger(__name__)
 
 
-async def cron_cross_bot(request: web.Request) -> web.Response:
+async def cron_cross_bot(app: web.Application) -> web.Response:
     """Cron endpoint to run cross-bot mining for all active templates.
 
     Called by scheduler daily.
     """
-    if not request.app.get("cross_bot_enabled", False):
+    if not app.get("cross_bot_enabled", False):
         return web.json_response({"status": "disabled"}, status=200)
 
-    db_cfg = request.app["db_cfg"]
+    db_cfg = app["db_cfg"]
     try:
         stats = {"templates": 0, "patterns": 0, "missing_services": 0}
-        picked = request.app.get("cross_bot_templates")  # optional list override
+        picked = app.get("cross_bot_templates")  # optional list override
         from sqlalchemy import select
 
         from src.database import get_sessionmaker

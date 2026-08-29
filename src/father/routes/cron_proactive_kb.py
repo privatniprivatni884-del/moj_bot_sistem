@@ -11,15 +11,15 @@ from src.father.selfimprove.proactive_kb import process_proactive_kb_queue
 logger = logging.getLogger(__name__)
 
 
-async def cron_proactive_kb(request: web.Request) -> web.Response:
+async def cron_proactive_kb(app: web.Application) -> web.Response:
     """Cron endpoint to process proactive KB queue.
 
     Called by scheduler daily at 03:00 UTC.
     """
-    if not request.app.get("proactive_kb_enabled", True):
+    if not app.get("proactive_kb_enabled", True):
         return web.json_response({"status": "disabled"}, status=200)
 
-    db_cfg = request.app["db_cfg"]
+    db_cfg = app["db_cfg"]
     try:
         stats = await process_proactive_kb_queue(db_cfg=db_cfg)
         logger.info("Proactive KB cron completed: %s", stats)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +17,6 @@ async def run_daily_at(time_str: str, coro_factory) -> None:
         now = datetime.now(timezone.utc)
         next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if next_run <= now:
-            from datetime import timedelta
-
             next_run += timedelta(days=1)
 
         wait_seconds = (next_run - now).total_seconds()
