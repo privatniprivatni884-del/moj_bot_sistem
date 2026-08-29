@@ -422,3 +422,23 @@ class TestBotEvent:
             c for c in constraints if c.name == "uq_bot_events_bot_id_event_key"
         )
         assert {c.name for c in constraint.columns} == {"bot_id", "event_key"}
+
+
+def test_question_counter_model():
+    from src.models.father import QuestionCounter
+    assert QuestionCounter.__tablename__ == "f_question_counter"
+    cols = {c.name for c in QuestionCounter.__table__.columns}
+    assert {"bot_id", "language", "intent", "normalized_question", "count", "updated_at"}.issubset(cols)
+
+
+def test_proactive_kb_queue_model():
+    from src.models.father import ProactiveKBQueue
+    assert ProactiveKBQueue.__tablename__ == "f_proactive_kb_queue"
+    cols = {c.name for c in ProactiveKBQueue.__table__.columns}
+    assert {"bot_id", "question_text", "normalized_question", "intent", "language", "status", "retry_count"}.issubset(cols)
+
+
+def test_knowledge_base_proactive_source():
+    from src.models.child import KnowledgeBase
+    cols = {c.name for c in KnowledgeBase.__table__.columns}
+    assert "proactive_source" in cols
