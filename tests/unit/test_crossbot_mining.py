@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from src.config import DatabaseConfig
@@ -74,3 +76,47 @@ async def test_mine_patterns_creates_rows(sm, db_cfg, monkeypatch):
     assert len(patterns) == 1
     assert patterns[0].occurrence_count == 2
     assert patterns[0].unique_bots == 2
+
+
+async def test_mine_patterns_respects_window_days(sm, db_cfg, monkeypatch):
+    old = datetime.now(timezone.utc) - timedelta(days=60)
+    now = datetime.now(timezone.utc)
+    async with sm() as session:
+        session.add(Owner(telegram_id=10, name="A"))
+        session.add(Owner(telegram_id=11, name="B"))
+        for tid, bid in [(10, "w1"), (11, "w2")]:
+            session.add(
+                BotRegistry(
+                    bot_id=bid,
+                    token_encrypted="",
+                    owner_telegram_id=tid,
+                    template="frizer",
+                    is_active=True,
+                )
+            )
+            session.add(
+                QuestionLog(
+                    bot_id=bid,
+                    question_text="Koliko kosta sisanje?",
+                    detected_intent="price",
+                    language="sr",
+                    created_at=old,
+                )
+            )
+            session.add(
+                QuestionLog(
+                    bot_id=bid,
+                    question_text="koliko kosta farbanje?",
+                    detected_intent="price",
+                    language="sr",
+                    created_at=now,
+                )
+            )
+        await session.commit()
+    monkeypatch.setenv("CROSS_BOT_ENABLED", "true")
+    monkeypatch.setenv("CROSS_BOT_MIN_OCCURRENCES", "2")
+    monkeypatch.setenv("CROSS_BOT_MIN_BOTS", "2")
+    monkeypatch.setattr("src.father.selfimprove.crossbot_mining.get_sessionmaker", lambda _cfg: sm)
+    patterns = await mine_patterns("frizer", window_days=30, db_cfg=db_cfg)
+    assert len(patterns) == 1
+    assert "farbanje" in patterns[0].normalized_question
