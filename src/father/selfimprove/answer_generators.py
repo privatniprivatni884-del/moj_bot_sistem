@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 from abc import ABC, abstractmethod
 
 from src.father.groq_client import chat_completion
+from src.father.selfimprove.normalize import _DIACRITICS_MAP
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ __all__ = [
 
 class AnswerGenerator(ABC):
     @abstractmethod
-    def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
         """Generate answer for question given intent and business context.
 
         Returns None if cannot generate (fallback to next strategy).
@@ -37,7 +37,7 @@ class ContextAnswerGenerator(AnswerGenerator):
     _LOCATION_RE = re.compile(r"Lokacija[:\s]+([^\n]+)", re.IGNORECASE)
     _SCHEDULE_RE = re.compile(r"Radno vreme[:\s]+([^\n]+)", re.IGNORECASE)
 
-    def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
         if intent == "price":
             return self._extract_price(question, business_context)
         elif intent == "location":
@@ -52,10 +52,13 @@ class ContextAnswerGenerator(AnswerGenerator):
         if not service_match:
             return None
         service_name = service_match.group(1).strip().lower()
+        # Normalize diacritics for comparison
+        service_name = service_name.translate(_DIACRITICS_MAP)
 
         # Find in context
         for match in self._SERVICE_PRICE_RE.finditer(context):
             name = match.group(1).strip().lower()
+            name = name.translate(_DIACRITICS_MAP)
             price = match.group(2)
             duration = match.group(3)
             if service_name in name or name in service_name:
@@ -85,11 +88,10 @@ class LLMAnswerGenerator(AnswerGenerator):
             "Ako ne znaš odgovor, vrati 'NE_ZNAM'."
         )
 
-    def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
         try:
             prompt = f"Kontekst:\n{business_context}\n\nPitanje: {question}\nIntencija: {intent}"
-            # Run async chat_completion in event loop
-            response = asyncio.run(chat_completion(self._system_prompt, prompt, temperature=0.1))
+            response = await chat_completion(self._system_prompt, prompt, temperature=0.1)
             if not response or response.strip().upper() == "NE_ZNAM":
                 return None
             return response.strip()
@@ -101,7 +103,7 @@ class LLMAnswerGenerator(AnswerGenerator):
 class EmptyPlaceholderGenerator(AnswerGenerator):
     """Returns None — creates KB entry with answered=False."""
 
-    def generate(self, question: str, intent: str, business_context: str) -> str | None:
+    async def generate(self, question: str, intent: str, business_context: str) -> str | None:
         return None
 
 

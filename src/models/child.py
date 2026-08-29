@@ -314,6 +314,7 @@ class KnowledgeBase(Base, IdentifiedMixin, TimestampMixin):
     keywords: Mapped[str] = mapped_column(Text, default="")
     usage_count: Mapped[int] = mapped_column(Integer, default=0)
     answered: Mapped[bool] = mapped_column(Boolean, default=False)
+    proactive_source: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class PendingEvent(Base, IdentifiedMixin, TimestampMixin):

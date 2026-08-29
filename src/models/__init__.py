@@ -34,6 +34,8 @@ from src.models.father import (
     ExtensionLog,
     MonthlyReport,
     OutcomeMeasurement,
+    ProactiveKBQueue,
+    QuestionCounter,
     QuestionLog,
 )
 from src.models.godfather import (
@@ -75,6 +77,8 @@ __all__ = [
     "ExtensionLog",
     "MonthlyReport",
     "OutcomeMeasurement",
+    "ProactiveKBQueue",
+    "QuestionCounter",
     "QuestionLog",
     "FATHER_SCHEMA",
     "FatherRegistry",

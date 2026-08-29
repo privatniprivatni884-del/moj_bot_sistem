@@ -1,0 +1,164 @@
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from sqlalchemy import select
+
+from src.config import DatabaseConfig
+from src.father.selfimprove.proactive_kb import (
+    enqueue_proactive_kb,
+    generate_answer,
+    increment_question_counter,
+    process_proactive_kb_queue,
+)
+from src.models.child import Owner
+from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
+
+
+@pytest.fixture
+async def sm():
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from src.models.base import Base
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    original_schemas = {}
+    for t in Base.metadata.tables.values():
+        if t.schema:
+            original_schemas[t.name] = t.schema
+            t.schema = None
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        _sm = async_sessionmaker(engine, expire_on_commit=False)
+        yield _sm
+    finally:
+        await engine.dispose()
+        for t in Base.metadata.tables.values():
+            if t.name in original_schemas:
+                t.schema = original_schemas[t.name]
+
+
+@pytest.fixture
+def db_cfg():
+    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+
+
+@pytest.fixture(autouse=True)
+def _bind(sm, monkeypatch):
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.routes.fallback.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.counter.get_sessionmaker", lambda _cfg: sm)
+
+
+async def _seed_owner(sm):
+    async with sm() as session:
+        session.add(Owner(telegram_id=123, name="Vlasnik"))
+        await session.commit()
+
+
+async def test_increment_counter_atomic(sm, db_cfg):
+    await _seed_owner(sm)
+    count1 = await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    count2 = await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    assert count1 == 1
+    assert count2 == 2
+
+
+async def test_counter_separate_by_language(sm, db_cfg):
+    await _seed_owner(sm)
+    c1 = await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    c2 = await increment_question_counter("bot-1", "how much is haircut?", "price", "en", db_cfg)
+    assert c1 == 1
+    assert c2 == 1
+
+
+async def test_counter_separate_by_intent(sm, db_cfg):
+    await _seed_owner(sm)
+    c1 = await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    c2 = await increment_question_counter("bot-1", "gde se nalazite?", "location", "sr", db_cfg)
+    assert c1 == 1
+    assert c2 == 1
+
+
+async def test_enqueue_when_threshold_reached(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "2")
+    await _seed_owner(sm)
+
+    await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    c2 = await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    assert c2 == 2  # threshold reached
+
+    await enqueue_proactive_kb("bot-1", "koliko kosta sisanje?", "price", "sr", c2, db_cfg)
+
+    async with sm() as session:
+        item = (await session.execute(select(ProactiveKBQueue))).scalar_one()
+        assert item.bot_id == "bot-1"
+        assert item.intent == "price"
+        assert item.language == "sr"
+        assert item.occurrence_count == 2
+
+
+async def test_enqueue_deduplicates(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "2")
+    await _seed_owner(sm)
+
+    await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
+    await enqueue_proactive_kb("bot-1", "koliko kosta sisanje?", "price", "sr", 2, db_cfg)
+    await enqueue_proactive_kb("bot-1", "koliko kosta sisanje?", "price", "sr", 3, db_cfg)  # duplicate
+
+    async with sm() as session:
+        count = (await session.execute(select(ProactiveKBQueue))).scalars().all()
+        assert len(count) == 1
+
+
+async def test_generate_answer_context_first(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,llm,empty")
+    await _seed_owner(sm)
+
+    context = "Usluge: šišanje 500 RSD 30min\nLokacija: Bulevar 12"
+    result = await generate_answer("koliko kosta sisanje?", "price", context, "context,llm,empty")
+    assert result is not None
+    assert "500" in result
+
+
+async def test_generate_answer_llm_fallback(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,llm,empty")
+
+    with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(return_value="Bojenje 1000 RSD")):
+        result = await generate_answer("koliko kosta bojenje?", "price", "Usluge: šišanje 500 RSD", "context,llm,empty")
+    assert result == "Bojenje 1000 RSD"
+
+
+async def test_process_queue_creates_kb(sm, db_cfg, monkeypatch):
+    monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
+    monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,empty")
+    await _seed_owner(sm)
+
+    # Seed queue item
+    async with sm() as session:
+        session.add(ProactiveKBQueue(
+            bot_id="bot-1",
+            question_text="koliko kosta sisanje?",
+            normalized_question="sr:price:koliko kosta sisanje",
+            intent="price",
+            language="sr",
+            occurrence_count=3,
+            status="pending",
+        ))
+        await session.commit()
+
+    # Mock business context fetch
+    async def fake_get_context(bot_id):
+        return "Usluge: šišanje 500 RSD 30min"
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+
+    stats = await process_proactive_kb_queue(10, db_cfg)
+    assert stats["processed"] == 1
+    assert stats["created"] == 1
+
+    async with sm() as session:
+        from src.models.child import KnowledgeBase
+        kb = (await session.execute(select(KnowledgeBase).where(KnowledgeBase.question == "koliko kosta sisanje?"))).scalar_one()
+        assert kb.answer == "Usluga šišanje kosta 500 RSD, trajanje 30 min"
+        assert kb.proactive_source is True
+        assert kb.answered is True

@@ -273,6 +273,40 @@ class OutcomeMeasurement(Base, IdentifiedMixin):
     details: Mapped[str] = mapped_column(Text, server_default="{}")
 
 
+class QuestionCounter(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "f_question_counter"
+    __table_args__ = (
+        UniqueConstraint("bot_id", "language", "intent", "normalized_question", name="uq_question_counter"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    language: Mapped[str] = mapped_column(String(10), nullable=False)
+    intent: Mapped[str] = mapped_column(String(50), nullable=False)
+    normalized_question: Mapped[str] = mapped_column(Text, nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "f_proactive_kb_queue"
+    __table_args__ = (
+        UniqueConstraint("bot_id", "normalized_question", "intent", "language", name="uq_proactive_kb_queue"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    normalized_question: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[str] = mapped_column(String(50), nullable=False)
+    language: Mapped[str] = mapped_column(String(10), nullable=False, default="sr")
+    occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 _bound_schema = FATHER_SCHEMA
 _father_tables: list = []
 
