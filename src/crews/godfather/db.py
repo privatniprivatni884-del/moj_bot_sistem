@@ -67,7 +67,7 @@ async def update_decision_status(
     from src.crews.father.db import log_decision_event
 
     log_sm = sessionmaker_override or get_sessionmaker(db_cfg)
-    async with log_sm() as session:
+    async with log_sm() as log_session:
         await log_decision_event(
             db_cfg,
             decision_id,
@@ -75,7 +75,7 @@ async def update_decision_status(
             reviewed_by,
             prev_status="pending",
             new_status=new_status,
-            session=session,
+            session=log_session,
         )
 
 
