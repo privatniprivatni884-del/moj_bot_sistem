@@ -252,7 +252,7 @@ Add to `__all__`: `CrossBotPattern`, `MissingServiceCandidate`, `CrossBotKBEntry
 - [ ] **Step 6: Run test to verify it passes**
 
 Run: `.venv/bin/python -m pytest tests/unit/test_model_imports.py -v --no-cov`
-Expected: PASS (4 tests).
+Expected: PASS (3 tests).
 
 - [ ] **Step 7: Create migration — cross bot tables**
 
