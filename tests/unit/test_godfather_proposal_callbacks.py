@@ -8,12 +8,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from telegram.ext import ConversationHandler, MessageHandler
 
+from src.crews.godfather.db import update_decision_status
 from src.godfather.telegram.proposal_callbacks import (
     gap_approve_handler,
     gap_edit_handler,
     gap_edit_text_handler,
     gap_reject_handler,
 )
+from src.models.father import AiDecision
+
+
+@pytest.fixture
+def db_cfg():
+    from src.config import DatabaseConfig
+    from src.models.father import FATHER_SCHEMA
+    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
 
 
 @pytest.fixture
@@ -465,7 +474,6 @@ async def test_approve_notified_pending_still_applies():
 @pytest.mark.asyncio
 async def test_update_decision_details_recomputes_gap_key(sm, monkeypatch):
     from src.godfather.telegram.proposal_callbacks import _update_decision_details
-    from src.models.father import AiDecision
 
     async with sm() as session:
         dec = AiDecision(
@@ -504,3 +512,62 @@ async def test_update_decision_details_recomputes_gap_key(sm, monkeypatch):
         ).scalar_one()
         assert json.loads(dec.details)["name"] == "farbanje"
         assert dec.gap_key == "frizer-1:service:farbanje"
+
+
+@pytest.mark.asyncio
+async def test_update_decision_status_sets_executed_at_on_applied(sm, monkeypatch):
+    """update_decision_status should set executed_at when status becomes 'applied'."""
+    from src.models.father import AiDecision
+
+    # Patch get_sessionmaker to use the test sessionmaker
+    monkeypatch.setattr("src.crews.godfather.db.get_sessionmaker", lambda _cfg: sm)
+
+    async with sm() as session:
+        dec = AiDecision(
+            decision_type="content_gap",
+            status="pending",
+            summary="test",
+            details="{}",
+            solution="{}",
+            escalated_to="godfather",
+        )
+        session.add(dec)
+        await session.commit()
+        decision_id = dec.id
+
+    await update_decision_status(None, decision_id, "applied", "owner")
+
+    async with sm() as session:
+        row = await session.get(AiDecision, decision_id)
+        assert row.status == "applied"
+        assert row.executed_at is not None
+        # SQLite doesn't preserve tzinfo; in production (PostgreSQL) it would be timezone-aware
+        # assert row.executed_at.tzinfo is not None
+
+
+@pytest.mark.asyncio
+async def test_update_decision_status_no_executed_at_on_rejected(sm, monkeypatch):
+    """update_decision_status should NOT set executed_at when status is NOT 'applied'."""
+    from src.models.father import AiDecision
+
+    monkeypatch.setattr("src.crews.godfather.db.get_sessionmaker", lambda _cfg: sm)
+
+    async with sm() as session:
+        dec = AiDecision(
+            decision_type="content_gap",
+            status="pending",
+            summary="test",
+            details="{}",
+            solution="{}",
+            escalated_to="godfather",
+        )
+        session.add(dec)
+        await session.commit()
+        decision_id = dec.id
+
+    await update_decision_status(None, decision_id, "rejected", "owner")
+
+    async with sm() as session:
+        row = await session.get(AiDecision, decision_id)
+        assert row.status == "rejected"
+        assert row.executed_at is None  # NOT set on rejection

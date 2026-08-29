@@ -37,37 +37,46 @@ async def get_pending_escalations(db_cfg: DatabaseConfig) -> list[dict]:
 
 
 async def update_decision_status(
-    db_cfg: DatabaseConfig,
+    db_cfg: DatabaseConfig | None,
     decision_id: int,
     new_status: str,
     reviewed_by: str,
     solution: dict | None = None,
+    sessionmaker_override=None,
 ) -> None:
-    sm = get_sessionmaker(db_cfg)
+    sm = sessionmaker_override or get_sessionmaker(db_cfg)
     async with sm() as session:
+        values = {
+            "status": new_status,
+            "reviewed_by": reviewed_by,
+            "solution": json.dumps(solution or {}),
+            "updated_at": datetime.now(timezone.utc),
+        }
+        # SI-1b: set executed_at when decision is applied
+        if new_status == "applied":
+            values["executed_at"] = datetime.now(timezone.utc)
+
         stmt = (
             update(AiDecision)
             .where(AiDecision.id == decision_id)
-            .values(
-                status=new_status,
-                reviewed_by=reviewed_by,
-                solution=json.dumps(solution or {}),
-                updated_at=datetime.now(timezone.utc),
-            )
+            .values(**values)
         )
         await session.execute(stmt)
         await session.commit()
 
     from src.crews.father.db import log_decision_event
 
-    await log_decision_event(
-        db_cfg,
-        decision_id,
-        "reviewed",
-        reviewed_by,
-        prev_status="pending",
-        new_status=new_status,
-    )
+    log_sm = sessionmaker_override or get_sessionmaker(db_cfg)
+    async with log_sm() as session:
+        await log_decision_event(
+            db_cfg,
+            decision_id,
+            "reviewed",
+            reviewed_by,
+            prev_status="pending",
+            new_status=new_status,
+            session=session,
+        )
 
 
 async def mark_proposal_notified(db_cfg: DatabaseConfig, decision_id: int, verdict: str) -> None:
