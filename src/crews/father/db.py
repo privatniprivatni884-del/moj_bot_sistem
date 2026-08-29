@@ -162,11 +162,20 @@ async def save_escalation(db_cfg: DatabaseConfig, req: EscalationRequest) -> int
 
 
 async def log_decision_event(
-    db_cfg: DatabaseConfig, decision_id: int, event_type: str, actor: str,
+    db_cfg: DatabaseConfig | None, decision_id: int, event_type: str, actor: str,
     prev_status: str | None = None, new_status: str = "", notes: str | None = None,
+    session=None,
 ) -> None:
-    sm = get_sessionmaker(db_cfg)
-    async with sm() as session:
+    if session is None:
+        sm = get_sessionmaker(db_cfg)
+        async with sm() as session:
+            record = AiDecisionLog(
+                decision_id=decision_id, event_type=event_type, previous_status=prev_status,
+                new_status=new_status, actor=actor, notes=notes,
+            )
+            session.add(record)
+            await session.commit()
+    else:
         record = AiDecisionLog(
             decision_id=decision_id, event_type=event_type, previous_status=prev_status,
             new_status=new_status, actor=actor, notes=notes,
