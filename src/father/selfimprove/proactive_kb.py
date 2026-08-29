@@ -203,7 +203,11 @@ async def generate_answer(
             continue
         gen = get_generator(s)
         try:
-            result = await gen.generate(question, intent, business_context)
+            # Use agenerate for async generators (LLM), generate for sync (Context, Empty)
+            if hasattr(gen, 'agenerate'):
+                result = await gen.agenerate(question, intent, business_context)
+            else:
+                result = gen.generate(question, intent, business_context)
             if result:
                 return result
         except Exception as e:
