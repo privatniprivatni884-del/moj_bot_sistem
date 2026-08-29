@@ -18,7 +18,8 @@
 | F5-9 | `create_bot.py` father/godfather opcija (nizak) | Nizak | ✅ Zatvoren 2026-08-26 |
 | F5-13 | Test suite stability (fix failures, warnings, lint, audit script rewrite) | Nizak | ✅ Zatvoren 2026-08-27
 | B2 | Odluka vlasnika o Groq tier-u/modelu — **odložena 2026-08-22** (LLM ostaje `FATHER_AI_ENABLED=false`, heuristike pokrivaju; ponovo kad bude više botova) | Odluka |
-| SI-1b | **Follow-up (SI-1 latent gap, otkriven u SI-2 gap-review):** `AiDecision.executed_at` se **nikad ne postavlja** u produkciji (`_record_applied`/`update_decision_status` ga ne diraju), a SI-1 `get_decisions_ready_for_measurement` traži `executed_at IS NOT NULL` → manualne aplikacije se ne bi merile. **Fix:** postaviti `executed_at=now` u `update_decision_status` (i/ili `_record_applied`) kad se predlog primeni. SI-2 već postavlja `executed_at` na auto-aplikacijama. | Srednji | 🔍 Otkriven 2026-08-28 |
+| SI-1b | **Follow-up (SI-1 latent gap, otkriven u SI-2 gap-review):** `AiDecision.executed_at` se **nikad ne postavlja** u produkciji (`_record_applied`/`update_decision_status` ga ne diraju), a SI-1 `get_decisions_ready_for_measurement` traži `executed_at IS NOT NULL` → manualne aplikacije se ne bi merile. **Fix:** postaviti `executed_at=now` u `update_decision_status` (i/ili `_record_applied`) kad se predlog primeni. SI-2 već postavlja `executed_at` na auto-aplikacijama. | Srednji | ✅ **Završeno 2026-08-29** (commit `2419bed` + `b45aca3` + `af6c58d` + `d7b12d1` + `a4a065f`) |
+| TECH-1 | **fallback.py > 400 linija (pre-existing)** — `src/father/routes/fallback.py` prelazi 400 linija (~410), prekršava house-rule. Stavka dodata 2026-08-29 prilikom SI-3 merge-a (+8 linija za proactive KB hook). **Fix:** refactor/split u manje module (npr. `fallback.py` + `selfimprove_hooks.py` + `question_counter.py`). | Srednji | 📋 Planirano |
 
 
 
@@ -31,7 +32,7 @@ Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog in
 | SI-1 | **OutcomeTracker** — merenje efekta predloga (da li dodavanje usluge smanjuje pitanja) | Visok | 📋 Planirano | Osnova za sve ostalo; bez merenja nema "unapređenje" |
 | SI-2 | **Auto-approve** za validovane low-risk predloge (service, location, kb_answer) | Visok | 📋 Planirano | Kriterijumi: validacija prođe + daily cap (3/dan) + audit trail |
 | SI-3 | **Proactive KB Enrichment** — pretvaranje ponavljajućih pitanja u KB unose | Srednji | 📋 Planirano | Detekcija pattern-a: "isti upit >3 puta → dodaj u KB" |
-| SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | 📋 Planirano | Zahteva multi-bot deployment; "Top 10 missing services u beauty" |
+| SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | 📋 **Sledeće** | Zahteva multi-bot deployment; "Top 10 missing services u beauty" |
 | SI-5 | **Prompt/Workflow A/B Testing** — framework za testiranje varijanti | Nizak | 📋 Planirano | Meri: client satisfaction, resolution rate, cost |
 | SI-6 | **Model Selection Optimizer** — auto-switch modela po task tipu | Nizak | 📋 Planirano | Cost tracker + accuracy data → optimal model po use-case-u |
 | SI-7 | **Code/Heuristic Self-Modification** — LLM menja promptove/heuristike na osnovu outcomes | Nizak | 📋 Planirano | Više faza; zahteva Phase 1-3 kao foundation |
