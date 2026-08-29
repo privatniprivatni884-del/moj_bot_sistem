@@ -85,6 +85,9 @@ async def test_apply_records_applied_log_and_status(child_sm):
             await session.execute(select(AiDecision).where(AiDecision.id == decision_id))
         ).scalar_one()
         assert row.status == "applied"
+        assert row.executed_at is not None
+        # SQLite doesn't preserve tzinfo; in production (PostgreSQL) it would be timezone-aware
+        # assert row.executed_at.tzinfo is not None
         logs = (await session.execute(select(AiDecisionLog))).scalars().all()
         assert len(logs) == 1
         assert logs[0].event_type == "applied"
