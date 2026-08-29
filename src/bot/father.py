@@ -18,6 +18,7 @@ from src.database import (
     init_schema,
 )
 from src.father.routes import routes
+from src.father.scheduler import setup_scheduler
 from src.father.selfimprove.scheduler import daily_outcome_job
 from src.models.father import FATHER_SCHEMA, Base, BotRegistry
 from src.services.father_feature_requests import upsert_feature_request
@@ -309,6 +310,9 @@ async def _start_background_tasks(app: web.Application) -> None:
     tasks.append(asyncio.create_task(_godfather_forward_loop(app)))
     tasks.append(asyncio.create_task(ai_monitor_loop(app)))
     tasks.append(asyncio.create_task(_daily_outcome_loop(app)))
+
+    # Setup scheduled jobs (includes proactive KB cron)
+    setup_scheduler(app)
 
 
 async def _stop_background_tasks(app: web.Application) -> None:

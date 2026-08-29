@@ -18,6 +18,8 @@ from src.father.auth import require_auth
 from src.father.groq_client import DEFAULT_GROQ_MODEL, chat_completion
 from src.father.rate_limit import FixedWindowLimiter, PerBotCircuitBreaker
 from src.father.routes import routes
+from src.father.selfimprove.counter import increment_question_counter
+from src.father.selfimprove.intent import detect_intent
 from src.father.validation import is_valid_bot_id
 from src.models.child import (
     BotQuestion,
@@ -245,6 +247,12 @@ async def _run_detection(bot_id: str, text: str, context: str, db_cfg) -> None:
         proposal = await detect_gap(bot_id, text, context)
         if proposal and proposal.matched:
             await create_or_bump_proposal(db_cfg, bot_id, proposal)
+
+        # NEW: increment proactive KB counter
+        intent = detect_intent(text)
+        if intent != "other":
+            language = "sr"  # TODO: detect from context or default
+            await increment_question_counter(bot_id, text, intent, language, db_cfg)
     except Exception:
         logger.exception("Self-improve detection failed (bot_id=%s)", bot_id)
 

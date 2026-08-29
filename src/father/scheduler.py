@@ -1,0 +1,44 @@
+"""Scheduler utilities for father bot."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, timezone
+
+logger = logging.getLogger(__name__)
+
+
+async def run_daily_at(time_str: str, coro_factory) -> None:
+    """Run a coroutine daily at the specified UTC time (HH:MM format)."""
+    hour, minute = map(int, time_str.split(":"))
+
+    while True:
+        now = datetime.now(timezone.utc)
+        next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if next_run <= now:
+            from datetime import timedelta
+            next_run += timedelta(days=1)
+
+        wait_seconds = (next_run - now).total_seconds()
+        logger.info("Next run at %s (in %.0f seconds)", next_run.isoformat(), wait_seconds)
+
+        try:
+            await asyncio.sleep(wait_seconds)
+        except asyncio.CancelledError:
+            break
+
+        try:
+            await coro_factory()
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Scheduled job failed")
+
+
+def setup_scheduler(app):
+    """Register scheduled jobs."""
+    # Proactive KB cron - daily at 03:00 UTC
+    if app.get("proactive_kb_enabled", True):
+        from src.father.routes.cron_proactive_kb import cron_proactive_kb
+        asyncio.create_task(run_daily_at("03:00", lambda: cron_proactive_kb(app)))
