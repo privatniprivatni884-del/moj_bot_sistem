@@ -315,6 +315,10 @@ class KnowledgeBase(Base, IdentifiedMixin, TimestampMixin):
     usage_count: Mapped[int] = mapped_column(Integer, default=0)
     answered: Mapped[bool] = mapped_column(Boolean, default=False)
     proactive_source: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    cross_bot_source: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_template: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
 
 class PendingEvent(Base, IdentifiedMixin, TimestampMixin):

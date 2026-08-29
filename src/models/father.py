@@ -55,6 +55,8 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
         DateTime(timezone=True), nullable=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    cross_learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    industry_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class DailyReport(Base, IdentifiedMixin, TimestampMixin):
@@ -305,6 +307,79 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CrossBotPattern(Base, IdentifiedMixin, TimestampMixin):
+    """Aggregated question patterns across bots of one template."""
+    __tablename__ = "f_cross_bot_patterns"
+    __table_args__ = (
+        UniqueConstraint("template", "normalized_question", name="uq_cross_bot_pattern"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    intent: Mapped[str] = mapped_column(String(50), nullable=False)
+    normalized_question: Mapped[str] = mapped_column(Text, nullable=False)
+    occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    unique_bots: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    total_appointments: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    last_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class MissingServiceCandidate(Base, IdentifiedMixin, TimestampMixin):
+    """Services clients ask about but no bot in the template offers."""
+    __tablename__ = "f_missing_service_candidates"
+    __table_args__ = (
+        UniqueConstraint("template", "normalized_name", name="uq_missing_service"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    service_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    unique_bots: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="candidate")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossBotKBEntry(Base, IdentifiedMixin, TimestampMixin):
+    """Validated KB answers propagated across same-template bots."""
+    __tablename__ = "f_cross_bot_kb_entries"
+    __table_args__ = (
+        UniqueConstraint("template", "question_hash", name="uq_cross_bot_kb"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    answer_text: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[str] = mapped_column(String(50), nullable=False)
+    language: Mapped[str] = mapped_column(String(10), nullable=False, default="sr")
+    source_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    conflict_resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    propagated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
+    """Conflicting answers across bots pending/auto/manual resolution."""
+    __tablename__ = "f_cross_bot_conflicts"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    conflicting_answers: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    resolution: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    resolved_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 _bound_schema = FATHER_SCHEMA
