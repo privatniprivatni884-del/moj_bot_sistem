@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     DateTime,
@@ -13,11 +14,14 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models.base import Base, IdentifiedMixin, TimestampMixin
 
 FATHER_SCHEMA = "father"
+
+JSONB_VARIANT = JSONB().with_variant(JSON(), "sqlite")
 
 
 class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
@@ -184,6 +188,8 @@ class AiDecision(Base, IdentifiedMixin, TimestampMixin):
     last_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     outcome_summary: Mapped[str] = mapped_column(Text, server_default="{}")
     rollback_info: Mapped[str | None] = mapped_column(Text, nullable=True)
+    experiment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    experiment_variant_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class AiCostLog(Base, IdentifiedMixin, TimestampMixin):
@@ -198,6 +204,8 @@ class AiCostLog(Base, IdentifiedMixin, TimestampMixin):
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     success: Mapped[bool] = mapped_column(Boolean, default=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    experiment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    experiment_variant_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class AiDecisionLog(Base, IdentifiedMixin, TimestampMixin):
@@ -273,6 +281,101 @@ class OutcomeMeasurement(Base, IdentifiedMixin):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     details: Mapped[str] = mapped_column(Text, server_default="{}")
+
+
+
+class Experiment(Base, IdentifiedMixin, TimestampMixin):
+    """A/B experiment definition."""
+    __tablename__ = "f_experiments"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
+    variant_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    traffic_allocation: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    holdout_percentage: Mapped[float] = mapped_column(Float, nullable=False, default=0.05)
+    ramp_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    guardrail_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    sequential_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    winner_variant_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    concluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ExperimentVariant(Base, IdentifiedMixin, TimestampMixin):
+    """Variant definition within an experiment."""
+    __tablename__ = "f_experiment_variants"
+    __table_args__ = (
+        UniqueConstraint("experiment_id", "name", name="uq_exp_variant_name"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    config: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    weight: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    is_control: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class ExperimentAssignment(Base, IdentifiedMixin, TimestampMixin):
+    """Persistent assignment of entities to experiment variants."""
+    __tablename__ = "f_experiment_assignments"
+    __table_args__ = (
+        UniqueConstraint("experiment_id", "assignment_type", "assignment_key", name="uq_exp_assignment"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    variant_id: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    assignment_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    assignment_key: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class ExperimentEvent(Base, IdentifiedMixin, TimestampMixin):
+    """Event log for experiment analysis/debugging."""
+    __tablename__ = "f_experiment_events"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    experiment_id: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    variant_id: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    assignment_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    payload: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+
+
+class ExperimentResult(Base, IdentifiedMixin, TimestampMixin):
+    """Aggregated results per variant per window."""
+    __tablename__ = "f_experiment_results"
+    __table_args__ = (
+        UniqueConstraint("experiment_id", "variant_id", "window_days", name="uq_exp_result"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    variant_id: Mapped[int] = mapped_column(
+        Integer, nullable=False
+    )
+    window_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    sample_size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    question_reduction_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    p_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    outcome_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    cost_per_interaction: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tokens_per_interaction: Mapped[float | None] = mapped_column(Float, nullable=True)
+    success_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+
 
 
 class QuestionCounter(Base, IdentifiedMixin, TimestampMixin):

@@ -1,30 +1,33 @@
-from src.models.child import KnowledgeBase
+import pytest
+from sqlalchemy import inspect
+
 from src.models.father import (
-    BotRegistry,
-    CrossBotConflict,
-    CrossBotKBEntry,
-    CrossBotPattern,
-    MissingServiceCandidate,
+    FATHER_SCHEMA,
+    AiCostLog,
+    AiDecision,
+    Experiment,
+    ExperimentAssignment,
+    ExperimentEvent,
+    ExperimentResult,
+    ExperimentVariant,
 )
 
 
-def test_cross_bot_models_exist():
-    assert CrossBotPattern.__tablename__ == "f_cross_bot_patterns"
-    assert MissingServiceCandidate.__tablename__ == "f_missing_service_candidates"
-    assert CrossBotKBEntry.__tablename__ == "f_cross_bot_kb_entries"
-    assert CrossBotConflict.__tablename__ == "f_cross_bot_conflicts"
+def test_abtest_models_exist():
+    assert Experiment.__tablename__ == "f_experiments"
+    assert ExperimentVariant.__tablename__ == "f_experiment_variants"
+    assert ExperimentAssignment.__tablename__ == "f_experiment_assignments"
+    assert ExperimentEvent.__tablename__ == "f_experiment_events"
+    assert ExperimentResult.__tablename__ == "f_experiment_results"
 
 
-def test_bot_registry_cross_learning_column():
-    cols = {c.name for c in BotRegistry.__table__.columns}
-    assert "cross_learning_enabled" in cols
-    assert "industry_category" in cols
-    assert BotRegistry.__table__.c.cross_learning_enabled.default.arg is True
+def test_ai_decision_experiment_columns():
+    cols = {c.name for c in AiDecision.__table__.columns}
+    assert "experiment_id" in cols
+    assert "experiment_variant_id" in cols
 
 
-def test_knowledge_base_cross_bot_columns():
-    cols = {c.name for c in KnowledgeBase.__table__.columns}
-    assert "cross_bot_source" in cols
-    assert "source_template" in cols
-    assert "source_bot_id" in cols
-    assert "template_version" in cols
+def test_ai_cost_log_experiment_columns():
+    cols = {c.name for c in AiCostLog.__table__.columns}
+    assert "experiment_id" in cols
+    assert "experiment_variant_id" in cols

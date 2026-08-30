@@ -48,3 +48,9 @@ def setup_scheduler(app):
         from src.father.routes.cron_cross_bot import cron_cross_bot
 
         asyncio.create_task(run_daily_at("04:00", lambda: cron_cross_bot(app)))
+
+    # Experiment A/B test cron - daily at 05:00 UTC
+    if app.get("experiment_abtest_enabled", False):
+        from src.father.selfimprove.experiment_scheduler import abtest_cron
+
+        asyncio.create_task(run_daily_at("05:00", lambda: abtest_cron(app)))

@@ -33,7 +33,7 @@ Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog in
 | SI-2 | **Auto-approve** za validovane low-risk predloge (service, location, kb_answer) | Visok | 📋 Planirano | Kriterijumi: validacija prođe + daily cap (3/dan) + audit trail |
 | SI-3 | **Proactive KB Enrichment** — pretvaranje ponavljajućih pitanja u KB unose | Srednji | 📋 Planirano | Detekcija pattern-a: "isti upit >3 puta → dodaj u KB" |
 | SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | ✅ **Završeno 2026-08-30** (commits `f49a243..6a85473`) | `mine_patterns`, `detect_missing_services`, `backfill_crossbot`; spec: `docs/superpowers/specs/2026-08-29-si4-crossbot-patternmining-design.md`; v2: privacy granular controls, quality/approval workflow, weighted learning metrics, analytics dashboard, cross-template learning, ML conflict resolution |
-| SI-5 | **Prompt/Workflow A/B Testing** — framework za testiranje varijanti | Nizak | 📋 Planirano | Meri: client satisfaction, resolution rate, cost |
+| SI-5 | **Prompt/Workflow A/B Testing** — framework za testiranje varijanti | Nizak | ✅ **Završeno 2026-08-30** (commits `ce2d4ac..1aba6bd`) | Spec: `docs/superpowers/plans/2026-08-30-si5-abtesting.md`; v2: multi-armed bandits, power analysis, segmentation, cross-template experiments, dashboard UI |
 | SI-6 | **Model Selection Optimizer** — auto-switch modela po task tipu | Nizak | 📋 Planirano | Cost tracker + accuracy data → optimal model po use-case-u |
 | SI-7 | **Code/Heuristic Self-Modification** — LLM menja promptove/heuristike na osnovu outcomes | Nizak | 📋 Planirano | Više faza; zahteva Phase 1-3 kao foundation |
 
@@ -46,7 +46,8 @@ Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog in
 - ❌ Merenje efekta (SI-1)
 - ❌ Autonomija bez human approval za low-risk (SI-2)
 - ✅ Proaktivno učenje (SI-3, SI-4) — **SI-4 zavrseno 2026-08-30**
-- ❌ Optimizacija samog koda/promptova (SI-5, SI-6, SI-7)
+- ✅ A/B test framework (SI-5) — **završeno 2026-08-30**
+- ❌ Optimizacija samog koda/promptova (SI-6, SI-7)
 
 ### SI-4 v2 Follow-ups (per spec)
 Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/specs/2026-08-29-si4-crossbot-patternmining-design.md`
@@ -59,6 +60,18 @@ Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/specs/2026
 | SI-4-v2-4 | Analytics dashboard | Srednji | 📋 Planirano |
 | SI-4-v2-5 | Cross-template learning | Nizak | 📋 Planirano |
 | SI-4-v2-6 | ML conflict resolution | Nizak | 📋 Planirano |
+
+
+### SI-5 v2 Follow-ups (per spec)
+Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/plans/2026-08-30-si5-abtesting.md`
+
+| # | Stavka | Prioritet | Status |
+|---|--------|-----------|--------|
+| SI-5-v2-1 | Multi-armed bandit allocation (Thompson sampling / UCB) | Srednji | 📋 Planirano |
+| SI-5-v2-2 | Statistical power analysis & sample size calculator | Srednji | 📋 Planirano |
+| SI-5-v2-3 | Segmentation / cohort-based experiments | Srednji | 📋 Planirano |
+| SI-5-v2-4 | Cross-template experiment support | Nizak | 📋 Planirano |
+| SI-5-v2-5 | Experiment dashboard UI (Grafana/Metabase) | Nizak | 📋 Planirano |
 
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
