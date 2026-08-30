@@ -1,22 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.models import Experiment, ExperimentVariant
-
-
-async def _get_session() -> AsyncSession:
-    from src.config import DatabaseConfig
-
-    cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
-    async with sm() as session:
-        return session
 
 
 async def create_experiment(
@@ -26,7 +17,12 @@ async def create_experiment(
     variants: list[dict[str, Any]],
     config: dict[str, Any],
 ) -> Experiment:
-    from src.config import DatabaseConfig
+    """Create a new experiment with variants."""
+    if not any(v.get("is_control", False) for v in variants):
+        raise ValueError("At least one variant must have is_control=True")
+    control_count = sum(1 for v in variants if v.get("is_control", False))
+    if control_count != 1:
+        raise ValueError("Exactly one variant must have is_control=True")
 
     cfg = DatabaseConfig()
     sm = get_sessionmaker(cfg)
@@ -61,46 +57,45 @@ async def create_experiment(
 
 
 async def start_experiment(exp_id: int) -> None:
-    from src.config import DatabaseConfig
-
     cfg = DatabaseConfig()
     sm = get_sessionmaker(cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
-        if exp:
-            exp.status = "running"
-            await session.commit()
+        if exp is None:
+            raise ValueError(f"Experiment {exp_id} not found")
+        exp.status = "running"
+        await session.commit()
 
 
 async def pause_experiment(exp_id: int) -> None:
-    from src.config import DatabaseConfig
-
     cfg = DatabaseConfig()
     sm = get_sessionmaker(cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
-        if exp:
-            exp.status = "paused"
-            await session.commit()
+        if exp is None:
+            raise ValueError(f"Experiment {exp_id} not found")
+        exp.status = "paused"
+        await session.commit()
 
 
 async def conclude_experiment(exp_id: int, winner_variant_id: int) -> None:
-    from src.config import DatabaseConfig
-
     cfg = DatabaseConfig()
     sm = get_sessionmaker(cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
-        if exp:
-            exp.status = "concluded"
-            exp.winner_variant_id = winner_variant_id
-            exp.concluded_at = datetime.utcnow()
-            await session.commit()
+        if exp is None:
+            raise ValueError(f"Experiment {exp_id} not found")
+        # Validate winner variant belongs to this experiment
+        variant = await session.get(ExperimentVariant, winner_variant_id)
+        if variant is None or variant.experiment_id != exp.id:
+            raise ValueError(f"Winner variant {winner_variant_id} not found in experiment {exp.id}")
+        exp.status = "concluded"
+        exp.winner_variant_id = winner_variant_id
+        exp.concluded_at = datetime.now(timezone.utc)
+        await session.commit()
 
 
 async def get_experiment(exp_id: int) -> Experiment | None:
-    from src.config import DatabaseConfig
-
     cfg = DatabaseConfig()
     sm = get_sessionmaker(cfg)
     async with sm() as session:
@@ -108,8 +103,6 @@ async def get_experiment(exp_id: int) -> Experiment | None:
 
 
 async def list_experiments(status: str | None) -> list[Experiment]:
-    from src.config import DatabaseConfig
-
     cfg = DatabaseConfig()
     sm = get_sessionmaker(cfg)
     async with sm() as session:
