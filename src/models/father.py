@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    ForeignKey,
+    JSON,
     BigInteger,
     Boolean,
     DateTime,
@@ -14,12 +14,14 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models.base import Base, IdentifiedMixin, TimestampMixin
 
 FATHER_SCHEMA = "father"
+
+JSONB_VARIANT = JSONB().with_variant(JSON(), "sqlite")
 
 
 class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
@@ -291,11 +293,11 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
     description: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
     variant_type: Mapped[str] = mapped_column(String(20), nullable=False)
-    traffic_allocation: Mapped[dict] = mapped_column(JSONB, nullable=False, default={})
+    traffic_allocation: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
     holdout_percentage: Mapped[float] = mapped_column(Float, nullable=False, default=0.05)
-    ramp_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    guardrail_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    sequential_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    ramp_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    guardrail_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    sequential_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     winner_variant_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     concluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -309,10 +311,10 @@ class ExperimentVariant(Base, IdentifiedMixin, TimestampMixin):
     )
 
     experiment_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("f_experiments.id"), nullable=False
+        Integer, nullable=False
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    config: Mapped[dict] = mapped_column(JSONB, nullable=False, default={})
+    config: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
     weight: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     is_control: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
@@ -326,10 +328,10 @@ class ExperimentAssignment(Base, IdentifiedMixin, TimestampMixin):
     )
 
     experiment_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("f_experiments.id"), nullable=False
+        Integer, nullable=False
     )
     variant_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("f_experiment_variants.id"), nullable=False
+        Integer, nullable=False
     )
     assignment_type: Mapped[str] = mapped_column(String(20), nullable=False)
     assignment_key: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -341,14 +343,14 @@ class ExperimentEvent(Base, IdentifiedMixin, TimestampMixin):
     __table_args__ = {"schema": FATHER_SCHEMA}
 
     experiment_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("f_experiments.id"), nullable=False
+        Integer, nullable=False
     )
     variant_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("f_experiment_variants.id"), nullable=False
+        Integer, nullable=False
     )
     event_type: Mapped[str] = mapped_column(String(50), nullable=False)
     assignment_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    payload: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    payload: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
 
 
 class ExperimentResult(Base, IdentifiedMixin, TimestampMixin):
@@ -360,10 +362,10 @@ class ExperimentResult(Base, IdentifiedMixin, TimestampMixin):
     )
 
     experiment_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("f_experiments.id"), nullable=False
+        Integer, nullable=False
     )
     variant_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("f_experiment_variants.id"), nullable=False
+        Integer, nullable=False
     )
     window_days: Mapped[int] = mapped_column(Integer, nullable=False)
     sample_size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

@@ -15,7 +15,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "b1c2d3e4f5a6"
-down_revision: Union[str, Sequence[str], None] = "0e743c6"
+down_revision: Union[str, Sequence[str], None] = "b0a1c2d3e4f5"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -25,6 +25,7 @@ FATHER_SCHEMA = "father"
 def upgrade() -> None:
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     schema_arg = {"schema": FATHER_SCHEMA} if not is_sqlite else {}
+    json_type = sa.JSON() if is_sqlite else postgresql.JSONB(astext_type=sa.Text())
 
     # f_experiments
     op.create_table(
@@ -34,11 +35,11 @@ def upgrade() -> None:
         sa.Column("description", sa.Text(), default=""),
         sa.Column("status", sa.String(20), nullable=False, default="draft"),
         sa.Column("variant_type", sa.String(20), nullable=False),
-        sa.Column("traffic_allocation", postgresql.JSONB(astext_type=sa.Text()), nullable=False, default={}),
+        sa.Column("traffic_allocation", json_type, nullable=False, default={}),
         sa.Column("holdout_percentage", sa.Float(), nullable=False, default=0.05),
-        sa.Column("ramp_config", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-        sa.Column("guardrail_config", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-        sa.Column("sequential_config", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        sa.Column("ramp_config", json_type, nullable=True),
+        sa.Column("guardrail_config", json_type, nullable=True),
+        sa.Column("sequential_config", json_type, nullable=True),
         sa.Column("winner_variant_id", sa.BigInteger(), nullable=True),
         sa.Column("concluded_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
@@ -53,12 +54,12 @@ def upgrade() -> None:
         sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
         sa.Column("experiment_id", sa.BigInteger(), nullable=False),
         sa.Column("name", sa.String(100), nullable=False),
-        sa.Column("config", postgresql.JSONB(astext_type=sa.Text()), nullable=False, default={}),
+        sa.Column("config", json_type, nullable=False, default={}),
         sa.Column("weight", sa.Float(), nullable=False, default=1.0),
         sa.Column("is_control", sa.Boolean(), nullable=False, default=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
-        sa.ForeignKeyConstraint(["experiment_id"], [f"{FATHER_SCHEMA}.f_experiments.id"]),
+
         sa.UniqueConstraint("experiment_id", "name", name="uq_exp_variant_name"),
         **schema_arg,
     )
@@ -73,8 +74,8 @@ def upgrade() -> None:
         sa.Column("assignment_key", sa.String(255), nullable=False),
         sa.Column("assigned_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
-        sa.ForeignKeyConstraint(["experiment_id"], [f"{FATHER_SCHEMA}.f_experiments.id"]),
-        sa.ForeignKeyConstraint(["variant_id"], [f"{FATHER_SCHEMA}.f_experiment_variants.id"]),
+
+
         sa.UniqueConstraint("experiment_id", "assignment_type", "assignment_key", name="uq_exp_assignment"),
         **schema_arg,
     )
@@ -87,11 +88,11 @@ def upgrade() -> None:
         sa.Column("variant_id", sa.BigInteger(), nullable=False),
         sa.Column("event_type", sa.String(50), nullable=False),
         sa.Column("assignment_key", sa.String(255), nullable=True),
-        sa.Column("payload", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        sa.Column("payload", json_type, nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
-        sa.ForeignKeyConstraint(["experiment_id"], [f"{FATHER_SCHEMA}.f_experiments.id"]),
-        sa.ForeignKeyConstraint(["variant_id"], [f"{FATHER_SCHEMA}.f_experiment_variants.id"]),
+
+
         **schema_arg,
     )
 
@@ -111,8 +112,8 @@ def upgrade() -> None:
         sa.Column("success_rate", sa.Float(), nullable=True),
         sa.Column("computed_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
-        sa.ForeignKeyConstraint(["experiment_id"], [f"{FATHER_SCHEMA}.f_experiments.id"]),
-        sa.ForeignKeyConstraint(["variant_id"], [f"{FATHER_SCHEMA}.f_experiment_variants.id"]),
+
+
         sa.UniqueConstraint("experiment_id", "variant_id", "window_days", name="uq_exp_result"),
         **schema_arg,
     )
