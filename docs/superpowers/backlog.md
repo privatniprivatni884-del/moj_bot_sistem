@@ -32,7 +32,7 @@ Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog in
 | SI-1 | **OutcomeTracker** — merenje efekta predloga (da li dodavanje usluge smanjuje pitanja) | Visok | 📋 Planirano | Osnova za sve ostalo; bez merenja nema "unapređenje" |
 | SI-2 | **Auto-approve** za validovane low-risk predloge (service, location, kb_answer) | Visok | 📋 Planirano | Kriterijumi: validacija prođe + daily cap (3/dan) + audit trail |
 | SI-3 | **Proactive KB Enrichment** — pretvaranje ponavljajućih pitanja u KB unose | Srednji | 📋 Planirano | Detekcija pattern-a: "isti upit >3 puta → dodaj u KB" |
-| SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | 📋 **Sledeće** | Zahteva multi-bot deployment; "Top 10 missing services u beauty" |
+| SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | ✅ **Završeno 2026-08-30** (commits `HEAD~2..HEAD`) | `mine_patterns`, `detect_missing_services`, `backfill_crossbot`; v2: tačni denominatori, scheduled backfill, cross-template analytics |
 | SI-5 | **Prompt/Workflow A/B Testing** — framework za testiranje varijanti | Nizak | 📋 Planirano | Meri: client satisfaction, resolution rate, cost |
 | SI-6 | **Model Selection Optimizer** — auto-switch modela po task tipu | Nizak | 📋 Planirano | Cost tracker + accuracy data → optimal model po use-case-u |
 | SI-7 | **Code/Heuristic Self-Modification** — LLM menja promptove/heuristike na osnovu outcomes | Nizak | 📋 Planirano | Više faza; zahteva Phase 1-3 kao foundation |
@@ -45,7 +45,7 @@ Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog in
 - ✅ Predlozi + primena (već radi)
 - ❌ Merenje efekta (SI-1)
 - ❌ Autonomija bez human approval za low-risk (SI-2)
-- ❌ Proaktivno učenje (SI-3, SI-4)
+- ✅ Proaktivno učenje (SI-3, SI-4) — **SI-4 zavrseno 2026-08-30**
 - ❌ Optimizacija samog koda/promptova (SI-5, SI-6, SI-7)
 
 
