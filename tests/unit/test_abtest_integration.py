@@ -16,6 +16,15 @@ from src.models import (
     ExperimentVariant,
 )
 from src.models.base import Base
+from tests.fixtures.fixtures_abtest import (
+    abtest_bean as abtest_bean,
+)
+from tests.fixtures.fixtures_abtest import (
+    abtest_patch as abtest_patch,
+)
+from tests.fixtures.fixtures_abtest import (
+    abtest_sm as abtest_sm,
+)
 
 
 @compiles(JSONB, "sqlite")
@@ -435,3 +444,88 @@ class TestAbtestApi:
 
         resp = await client.get("/abtest/experiments/99999/results")
         assert resp.status == 404
+
+
+class TestFullLifecycle:
+    """End-to-end: create -> start -> assign -> execute -> measure -> guardrail -> conclude."""
+
+    async def test_full_lifecycle(self, abtest_bean, monkeypatch):
+        import src.father.selfimprove.analysis as analysis_mod
+        import src.father.selfimprove.variant_executor as ve_mod
+        from src.father.selfimprove.analysis import aggregate_results, persist_results
+        from src.father.selfimprove.assignment import get_variant_for_request
+        from src.father.selfimprove.experiment import (
+            conclude_experiment,
+            get_experiment,
+            start_experiment,
+        )
+        from src.father.selfimprove.guardrails import check_guardrails
+        from src.father.selfimprove.variant_executor import execute_prompt_variant
+
+        async def fake_chat_completion(*args, **kwargs):
+            return "mocked llm reply"
+
+        monkeypatch.setattr(ve_mod, "chat_completion", fake_chat_completion)
+
+        async def fake_measure_outcome(decision_id, window_days, db_cfg=None):
+            return SimpleNamespace(metric_value=0.2, p_value=0.001)
+
+        monkeypatch.setattr(analysis_mod, "measure_outcome", fake_measure_outcome)
+
+        sm = abtest_bean.sm
+        exp_id = abtest_bean.exp_id
+
+        # create -> draft
+        exp = await get_experiment(exp_id)
+        assert exp is not None
+        assert exp.status == "draft"
+        assert len(abtest_bean.variants) == 2
+
+        # start -> running
+        await start_experiment(exp_id)
+        assert (await get_experiment(exp_id)).status == "running"
+
+        # assign -> deterministic control/treatment variant
+        assign_kwargs = dict(
+            bot_id=abtest_bean.bots[0],
+            user_id="u_lifecycle",
+            session_id="s_lifecycle",
+            template="ab_lifecycle",
+            intent="booking",
+        )
+        variant = await get_variant_for_request(**assign_kwargs)
+        assert variant is not None
+        assert variant.name in {"control", "treatment"}
+        again = await get_variant_for_request(**assign_kwargs)
+        assert again.id == variant.id
+
+        # execute -> real executor over mocked chat_completion
+        output = await execute_prompt_variant(variant.config, context="please help")
+        assert output == "mocked llm reply"
+
+        # measure -> real aggregation/persistence over mocked measure_outcome
+        for v in abtest_bean.variants:
+            await _add_decisions(sm, exp_id, v.id, count=6)
+            await _add_cost_log(sm, exp_id, v.id, cost=2.0)
+        results = await aggregate_results(exp_id)
+        assert len(results.variants) == 2
+        for vm in results.variants:
+            assert vm.sample_size == 6
+            assert vm.outcome_status == "improved"
+        await persist_results(exp_id, results)
+
+        async with sm() as session:
+            persisted = (await session.execute(select(ExperimentResult))).scalars().all()
+        assert len(persisted) == 2
+        assert all(r.sample_size == 6 for r in persisted)
+
+        # guardrail -> evaluates clean, no pause
+        guardrail = await check_guardrails(exp_id)
+        assert guardrail.paused is False
+
+        # conclude -> winner recorded, status concluded
+        winner = abtest_bean.control.id
+        await conclude_experiment(exp_id, winner)
+        concluded = await get_experiment(exp_id)
+        assert concluded.status == "concluded"
+        assert concluded.winner_variant_id == winner
