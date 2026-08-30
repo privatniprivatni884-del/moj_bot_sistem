@@ -134,9 +134,9 @@ async def compute_variant_metrics(
     p_value = min(p_values) if p_values else None
     outcome_status = classify_variant_outcome(sample_size, reduction, p_value)
 
-    denom = sample_size if sample_size else 1
-    cost_per_interaction = round(total_cost / denom, 6) if cost_count else None
-    tokens_per_interaction = round((in_tokens + out_tokens) / denom, 6) if cost_count else None
+    denom = cost_count if cost_count else None
+    cost_per_interaction = round(total_cost / denom, 6) if denom else None
+    tokens_per_interaction = round((in_tokens + out_tokens) / denom, 6) if denom else None
     success_rate = round(success_count / cost_count, 6) if cost_count else None
 
     return VariantMetrics(

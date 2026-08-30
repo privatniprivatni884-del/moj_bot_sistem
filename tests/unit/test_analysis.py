@@ -284,3 +284,28 @@ async def test_persist_results_upserts_on_unique_constraint(sm, patched_analysis
     async with sm() as session:
         rows = (await session.execute(select(ExperimentResult))).scalars().all()
         assert len(rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_cost_per_interaction_uses_cost_count_when_no_outcome(
+    sm, patched_analysis, monkeypatch
+):
+    """cost_per_interaction/tokens_per_interaction divide by cost-log rows, not outcome sample size."""
+    from src.father.selfimprove import analysis
+
+    ids = await _seed_experiment(sm)
+
+    # measure_outcome returns None for every decision -> sample_size == 0, but cost logs exist (2 rows)
+    async def none_measure(*a, **k):
+        return None
+
+    monkeypatch.setattr(analysis, "measure_outcome", none_measure)
+
+    metrics = await analysis.compute_variant_metrics(ids["exp_id"], ids["variant_a_id"], 7)
+
+    assert metrics.sample_size == 0
+    # 2 cost rows for variant_a: total cost 4.0, tokens 450
+    assert metrics.cost_per_interaction == pytest.approx(4.0 / 2)
+    assert metrics.tokens_per_interaction == pytest.approx(450.0 / 2)
+    # 1 of 2 cost rows succeeded
+    assert metrics.success_rate == pytest.approx(0.5)
