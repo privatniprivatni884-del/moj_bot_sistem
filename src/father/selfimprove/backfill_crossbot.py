@@ -19,7 +19,11 @@ async def run_backfill(templates: list[str], db_cfg) -> dict:
         try:
             patterns = await mine_patterns(template, window_days=90, db_cfg=db_cfg)
             missing = await detect_missing_services(template, window_days=90, db_cfg=db_cfg)
-            out[template] = {"patterns": len(patterns), "missing_services": len(missing)}
+            out[template] = {
+                "patterns": len(patterns),
+                "missing_services": len(missing),
+                "error": False,
+            }
         except Exception:
             logger.exception("Backfill failed for %s", template)
             out[template] = {"patterns": 0, "missing_services": 0, "error": True}

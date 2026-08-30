@@ -23,4 +23,4 @@ async def test_run_backfill_returns_stats(sm, db_cfg, monkeypatch):
         "src.father.selfimprove.backfill_crossbot.detect_missing_services", mock_mine
     )
     stats = await run_backfill(["frizer"], db_cfg=db_cfg)
-    assert "frizer" in stats
+    assert stats == {"frizer": {"patterns": 0, "missing_services": 0, "error": False}}
