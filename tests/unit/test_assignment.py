@@ -483,3 +483,113 @@ async def test_experiment_not_running_returns_none(sm, db_cfg, monkeypatch):
         intent="booking",
     )
     assert variant is None
+
+
+@pytest.mark.asyncio
+async def test_botregistry_template_resolution(sm, db_cfg, running_experiment, monkeypatch):
+    """Bot's template is resolved from BotRegistry and used for template-level assignment."""
+    import src.father.selfimprove.assignment as assign_mod
+
+    monkeypatch.setattr(assign_mod, "get_sessionmaker", lambda _: sm)
+
+    exp = running_experiment
+
+    # Register bot with template "bot_tpl" in BotRegistry
+    async with sm() as session:
+        registry = BotRegistry(
+            bot_id="reg_bot",
+            token_encrypted="token",
+            owner_telegram_id=1,
+            template="reg_tpl",
+        )
+        session.add(registry)
+        await session.commit()
+
+        # Assign reg_tpl -> control at template level
+        control = await session.execute(
+            select(ExperimentVariant).where(
+                ExperimentVariant.experiment_id == exp.id,
+                ExperimentVariant.name == "control",
+            )
+        )
+        control = control.scalar_one()
+        await assign_entity(exp.id, control.id, "template", "reg_tpl")
+
+    # Bot's actual template (from BotRegistry) is reg_tpl, NOT the passed-in value.
+    # Passing a different template string must still resolve to reg_tpl.
+    variant = await get_variant_for_request(
+        bot_id="reg_bot",
+        user_id="u1",
+        session_id="s1",
+        template="some_other_template",
+        intent="booking",
+    )
+    assert variant is not None
+    assert variant.name == "control"
+
+
+@pytest.mark.asyncio
+async def test_experiment_selects_matching_template(sm, db_cfg, monkeypatch):
+    """get_variant_for_request selects the running experiment matching the template."""
+    import src.father.selfimprove.assignment as assign_mod
+    import src.father.selfimprove.experiment as exp_mod
+
+    monkeypatch.setattr(assign_mod, "get_sessionmaker", lambda _: sm)
+    monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
+
+    # Create and start experiment A (template "tpl_a")
+    exp_a = await exp_mod.create_experiment(
+        name="tpl_a",
+        description="For template A",
+        variant_type="prompt",
+        variants=[
+            {"name": "control", "config": {}, "weight": 1.0, "is_control": True},
+            {"name": "treatment", "config": {}, "weight": 1.0, "is_control": False},
+        ],
+        config={"holdout_percentage": 0.0},
+    )
+    await exp_mod.start_experiment(exp_a.id)
+
+    # Create and start experiment B (template "tpl_b") - more recent
+    exp_b = await exp_mod.create_experiment(
+        name="tpl_b",
+        description="For template B",
+        variant_type="prompt",
+        variants=[
+            {"name": "control", "config": {}, "weight": 1.0, "is_control": True},
+            {"name": "treatment", "config": {}, "weight": 1.0, "is_control": False},
+        ],
+        config={"holdout_percentage": 0.0},
+    )
+    await exp_mod.start_experiment(exp_b.id)
+
+    # Give exp_a a bot-level assignment to a distinct treatment so we can detect which experiment won
+    async with sm() as session:
+        a_treatment = await session.execute(
+            select(ExperimentVariant).where(
+                ExperimentVariant.experiment_id == exp_a.id,
+                ExperimentVariant.name == "treatment",
+            )
+        )
+        a_treatment = a_treatment.scalar_one()
+        await assign_entity(exp_a.id, a_treatment.id, "bot", "sel_bot")
+        b_control = await session.execute(
+            select(ExperimentVariant).where(
+                ExperimentVariant.experiment_id == exp_b.id,
+                ExperimentVariant.name == "control",
+            )
+        )
+        b_control = b_control.scalar_one()
+        await assign_entity(exp_b.id, b_control.id, "bot", "sel_bot")
+
+    # Without BotRegistry, passed template "tpl_a" should select exp_a (name match),
+    # even though exp_b is more recent.
+    variant = await get_variant_for_request(
+        bot_id="sel_bot",
+        user_id="u1",
+        session_id="s1",
+        template="tpl_a",
+        intent="booking",
+    )
+    assert variant is not None
+    assert variant.id == a_treatment.id

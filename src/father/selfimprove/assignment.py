@@ -8,19 +8,50 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.models import (
+    BotRegistry,
     Experiment,
     ExperimentAssignment,
     ExperimentVariant,
 )
 
 
-async def _get_running_experiment(sm: async_sessionmaker) -> Experiment | None:
-    """Get the most recent running experiment."""
+async def _resolve_template(sm: async_sessionmaker, bot_id: str, fallback: str) -> str:
+    """Resolve a bot's template from BotRegistry, falling back to the provided template."""
     async with sm() as session:
         result = await session.execute(
-            select(Experiment).where(Experiment.status == "running").order_by(Experiment.id.desc())
+            select(BotRegistry.template).where(
+                BotRegistry.bot_id == bot_id, BotRegistry.is_active.is_(True)
+            )
         )
-        return result.scalars().first()
+        template = result.scalar_one_or_none()
+    return template if template else fallback
+
+
+async def _select_experiment(
+    sm: async_sessionmaker, template: str, intent: str
+) -> Experiment | None:
+    """Select the running experiment for a request.
+
+    Preference order (most-to-least specific):
+    1. Running experiment whose name matches the resolved template.
+    2. Running experiment whose name/type hints at the intent.
+    3. Most recent running experiment (fallback).
+    """
+    async with sm() as session:
+        result = await session.execute(select(Experiment).where(Experiment.status == "running"))
+        running = list(result.scalars().all())
+
+    if not running:
+        return None
+
+    running.sort(key=lambda e: e.id or 0, reverse=True)
+    for exp in running:
+        if exp.name and exp.name.lower() == template.lower():
+            return exp
+    for exp in running:
+        if intent and exp.name and intent.lower() in exp.name.lower():
+            return exp
+    return running[0]
 
 
 async def _get_variants_for_experiment(
@@ -163,13 +194,17 @@ async def get_variant_for_request(
 ) -> ExperimentVariant | None:
     """
     Hybrid assignment: bot-level > template-level > user/session-level.
-    Also applies holdout and ramp.
+    Also applies holdout and ramp. The bot's template is resolved from
+    BotRegistry when available.
     """
     cfg = DatabaseConfig()
     sm = get_sessionmaker(cfg)
 
-    # Get the most recent running experiment
-    exp = await _get_running_experiment(sm)
+    # Resolve the bot's actual template from BotRegistry when registered.
+    resolved_template = await _resolve_template(sm, bot_id, template)
+
+    # Select the running experiment most relevant for this request.
+    exp = await _select_experiment(sm, resolved_template, intent)
     if exp is None:
         return None
 
@@ -197,7 +232,7 @@ async def get_variant_for_request(
         return bot_variant
 
     # Priority 2: Template-level assignment
-    template_variant = await get_template_assignment(exp_id, template)
+    template_variant = await get_template_assignment(exp_id, resolved_template)
     if template_variant:
         return template_variant
 
