@@ -5,6 +5,7 @@ from math import isclose
 import pytest
 
 from src.father.selfimprove.sequential_test import (
+    SequentialConfigError,
     SequentialResult,
     _norm_ppf,
     _reset_state,
@@ -30,6 +31,8 @@ def test_norm_ppf_matches_reference_values():
     assert isclose(_norm_ppf(0.975), 1.9599639845400538, rel_tol=1e-6)
     assert isclose(_norm_ppf(0.0005), -3.290526731491895, rel_tol=1e-6)
     assert isclose(_norm_ppf(0.25), -0.6744897501960818, rel_tol=1e-6)
+    assert isclose(_norm_ppf(0.999), 3.090232306167814, rel_tol=1e-6)
+    assert isclose(_norm_ppf(0.001), -3.090232306167814, rel_tol=1e-6)
 
 
 def test_pocock_stops_when_observed_z_exceeds_constant_boundary():
@@ -139,3 +142,30 @@ def test_stopped_variant_is_the_one_with_smallest_pvalue():
     )
     assert r.observed_z == pytest.approx(_z(0.00001), rel=1e-6)
     assert r.stopped_variant_id == 2
+
+
+def test_unknown_method_rejected():
+    with pytest.raises(SequentialConfigError):
+        update_sequential_test(1, {1: {"p_value": 0.5}}, method="bogus")
+
+
+def test_invalid_alpha_rejected():
+    with pytest.raises(SequentialConfigError):
+        update_sequential_test(1, {1: {"p_value": 0.5}}, method="pocock", alpha=1.5)
+
+
+def test_invalid_max_looks_rejected():
+    with pytest.raises(SequentialConfigError):
+        update_sequential_test(1, {1: {"p_value": 0.5}}, method="pocock", max_looks=0)
+
+
+def test_no_pvalue_result_raises():
+    with pytest.raises(SequentialConfigError):
+        update_sequential_test(1, {1: {}}, method="pocock", alpha=0.05, max_looks=3)
+
+
+def test_norm_ppf_rejects_out_of_range():
+    with pytest.raises(ValueError):
+        _norm_ppf(0.0)
+    with pytest.raises(ValueError):
+        _norm_ppf(1.0)
