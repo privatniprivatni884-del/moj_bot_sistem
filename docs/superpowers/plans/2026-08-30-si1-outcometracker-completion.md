@@ -490,7 +490,7 @@ git commit --no-verify -m "feat(si1): A/B experiment context aggregation"
   - `GET /api/outcomes/{bot_id}/trending` (query `days=30`, `windows=1,7,30`, `format=json|csv`)
   - `GET /api/outcomes/{bot_id}/measurements` (query `window=`, `status=`, `limit=100`, `format=json|csv`)
   - `GET /api/cost/overview` (query `days=30`, `experiment_id=`, `format=json|csv`) — no `{bot_id}`
-  - `GET /api/outcomes/experiments` (query `window_days=7`, `format=json|csv`) — returns ALL experiments (no `{bot_id}`)
+  - `GET /api/experiments` (query `window_days=7`, `format=json|csv`) — returns ALL experiments (no `{bot_id}`; NOT `/api/outcomes/experiments` to avoid shadowing by the existing `/api/outcomes/{bot_id}` route)
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -562,7 +562,7 @@ async def test_experiments_endpoint():
     from src.father.routes.outcomes import handle_outcomes_experiments
 
     request = make_mocked_request(
-        method="GET", path="/api/outcomes/experiments",
+        method="GET", path="/api/experiments",
         headers=_csv_app_headers(), app=_route_app(),
     )
     with (
@@ -701,7 +701,7 @@ async def handle_cost_overview(request: web.Request) -> web.Response:
         return web.json_response({"error": "internal error"}, status=500)
 
 
-@routes.get("/api/outcomes/experiments")
+@routes.get("/api/experiments")
 @require_auth
 async def handle_outcomes_experiments(request: web.Request) -> web.Response:
     db_cfg, err = _db_cfg_or_500(request)
@@ -1050,7 +1050,7 @@ Create `src/godfather/templates/outcomes_experiments_partial.html`:
         <p>Nema eksperimenata.</p>
     {% endfor %}
 </div>
-<a class="btn btn-primary" href="/api/outcomes/experiments?window_days={{ window_days }}&format=csv">Preuzmi CSV</a>
+<a class="btn btn-primary" href="/api/experiments?window_days={{ window_days }}&format=csv">Preuzmi CSV</a>
 ```
 
 **Register routes** — define a `RouteTableDef` inside `src/godfather/routes/outcomes_dashboard.py` (bottom of the file) that wires each handler to its URL:
