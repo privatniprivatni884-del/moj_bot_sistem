@@ -15,6 +15,8 @@ down_revision: Union[str, Sequence[str], None] = "f1a2b3c4d5e6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
+FK_NAME = "fk_knowledge_base_source_question_id"
+
 
 def _is_sqlite() -> bool:
     return op.get_context().dialect.name == "sqlite"
@@ -42,7 +44,7 @@ def upgrade() -> None:
     if not _is_sqlite():
         with op.batch_alter_table("knowledge_base", schema=None) as batch_op:
             batch_op.create_foreign_key(
-                "fk_knowledge_base_source_question_id",
+                FK_NAME,
                 "f_proactive_kb_queue",
                 ["source_question_id"],
                 ["id"],
@@ -54,7 +56,7 @@ def downgrade() -> None:
     fs = None if _is_sqlite() else "father"
     if not _is_sqlite():
         with op.batch_alter_table("knowledge_base", schema=None) as batch_op:
-            batch_op.drop_constraint("fk_knowledge_base_source_question_id", type_="foreignkey")
+            batch_op.drop_constraint(FK_NAME, type_="foreignkey")
     with op.batch_alter_table("f_proactive_kb_queue", schema=fs) as batch_op:
         batch_op.drop_index("ix_f_proactive_kb_queue_template")
         batch_op.drop_column("template")

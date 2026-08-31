@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    CheckConstraint,
     JSON,
     BigInteger,
     Boolean,
@@ -398,6 +399,7 @@ class QuestionCounter(Base, IdentifiedMixin, TimestampMixin):
 class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_proactive_kb_queue"
     __table_args__ = (
+        CheckConstraint("confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)", name="ck_proactive_kb_confidence_range"),
         UniqueConstraint("bot_id", "normalized_question", "intent", "language", name="uq_proactive_kb_queue"),
         {"schema": FATHER_SCHEMA},
     )

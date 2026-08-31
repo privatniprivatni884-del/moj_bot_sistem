@@ -1,6 +1,7 @@
 from datetime import date, datetime, time
 
 from sqlalchemy import (
+    CheckConstraint,
     BigInteger,
     Boolean,
     Date,
@@ -308,6 +309,9 @@ class BotAnswer(Base, IdentifiedMixin, TimestampMixin):
 class KnowledgeBase(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "knowledge_base"
 
+    __table_args__ = (
+        CheckConstraint("confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)", name="ck_knowledge_base_confidence_range"),
+    )
     owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str] = mapped_column(Text, nullable=False, default="")
