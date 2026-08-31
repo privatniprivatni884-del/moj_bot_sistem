@@ -10,8 +10,10 @@ from src.father.selfimprove.proactive_kb import (
     increment_question_counter,
     process_proactive_kb_queue,
 )
+from src.father.selfimprove.intent import detect_intent
+from src.father.routes.fallback import _run_detection
 from src.models.child import Owner
-from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
+from src.models.father import FATHER_SCHEMA, ProactiveKBQueue, QuestionCounter
 
 
 @pytest.fixture
@@ -152,6 +154,70 @@ async def test_process_queue_creates_kb(sm, db_cfg, monkeypatch):
         return "Usluge: šišanje 500 RSD 30min"
     monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
 
+    stats = await process_proactive_kb_queue(10, db_cfg)
+    assert stats["processed"] == 1
+    assert stats["created"] == 1
+
+    async with sm() as session:
+        from src.models.child import KnowledgeBase
+        kb = (await session.execute(select(KnowledgeBase).where(KnowledgeBase.question == "koliko kosta sisanje?"))).scalar_one()
+        assert kb.answer == "Usluga šišanje kosta 500 RSD, trajanje 30 min"
+        assert kb.proactive_source is True
+        assert kb.answered is True
+
+
+async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypatch):
+    """End-to-end: fallback _run_detection increments counter and enqueues proactive KB when threshold reached."""
+    monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
+    monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "2")
+    monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,empty")
+    await _seed_owner(sm)
+
+    # Mock the business context to return a known service
+    async def fake_get_context(bot_id):
+        return "Usluge: šišanje 500 RSD 30min"
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+
+    # Mock create_or_bump_proposal to avoid DB connection attempts
+    import src.father.selfimprove.proposals as proposals_module
+    monkeypatch.setattr(proposals_module, "create_or_bump_proposal", AsyncMock(return_value=None))
+
+    # Mock db_cfg in request app
+    class MockApp:
+        def get(self, key):
+            if key == "db_cfg":
+                return db_cfg
+            return None
+
+    request = type('Request', (), {
+        'app': MockApp(),
+    })()
+
+    # First call - count = 1 (below threshold)
+    await _run_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
+    
+    async with sm() as session:
+        from src.father.selfimprove.counter import QuestionCounter
+        counter = (await session.execute(select(QuestionCounter))).scalar_one()
+        assert counter.count == 1
+        # Queue should be empty (below threshold)
+        queue_count = (await session.execute(select(ProactiveKBQueue))).scalars().all()
+        assert len(queue_count) == 0
+
+    # Second call - count = 2 (threshold reached, should enqueue)
+    await _run_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
+    
+    async with sm() as session:
+        counter = (await session.execute(select(QuestionCounter))).scalar_one()
+        assert counter.count == 2
+        # Queue should have the item
+        queue_items = (await session.execute(select(ProactiveKBQueue))).scalars().all()
+        assert len(queue_items) == 1
+        assert queue_items[0].question_text == "koliko kosta sisanje?"
+        assert queue_items[0].intent == "price"
+        assert queue_items[0].occurrence_count == 2
+
+    # Process the queue
     stats = await process_proactive_kb_queue(10, db_cfg)
     assert stats["processed"] == 1
     assert stats["created"] == 1
