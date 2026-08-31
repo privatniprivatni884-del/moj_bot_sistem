@@ -104,3 +104,30 @@ async def test_get_cost_overview():
     assert result["by_model"]["gpt-4o"]["cost"] == 8.0
     assert result["total_calls"] == 12
     assert result["by_day"][0]["date"] == "2026-08-25"
+
+
+async def test_get_experiment_context():
+    from src.father.selfimprove.metrics import get_experiment_context
+
+    exp = MagicMock()
+    exp.id = 1
+    exp.name = "rephrase-02"
+    exp.status = "running"
+    exp.variant_type = "template"
+    exp.winner_variant_id = None
+
+    result = MagicMock()
+    result.variants = [
+        MagicMock(variant_id=10, variant_name="control", is_control=True, sample_size=80,
+                  question_reduction_rate=0.3, p_value=0.01, outcome_status="improved",
+                  cost_per_interaction=0.2, tokens_per_interaction=300, success_rate=0.9)
+    ]
+    with (
+        patch("src.father.selfimprove.metrics.list_experiments", new=AsyncMock(return_value=[exp])),
+        patch("src.father.selfimprove.metrics.aggregate_results", new=AsyncMock(return_value=result)),
+    ):
+        ctx = await get_experiment_context(window_days=7, db_cfg=MagicMock())
+    assert ctx[0]["experiment_id"] == 1
+    assert ctx[0]["name"] == "rephrase-02"
+    assert ctx[0]["variants"][0]["variant_name"] == "control"
+    assert ctx[0]["variants"][0]["is_control"] is True

@@ -9,6 +9,8 @@ from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
+from src.father.selfimprove.analysis import aggregate_results
+from src.father.selfimprove.experiment import list_experiments
 from src.models.father import FATHER_SCHEMA, AiCostLog, AiDecision, OutcomeMeasurement
 
 __all__ = [
@@ -19,6 +21,7 @@ __all__ = [
     "get_outcomes_trending",
     "get_outcome_measurements",
     "get_cost_overview",
+    "get_experiment_context",
 ]
 
 
@@ -292,3 +295,42 @@ async def get_cost_overview(
             {"date": str(d), "cost": float(c or 0), "calls": int(n or 0)} for d, c, n in day_rows
         ],
     }
+
+
+async def get_experiment_context(
+    window_days: int = 7,
+    db_cfg: DatabaseConfig | None = None,
+) -> list[dict]:
+    experiments = await list_experiments(status=None)
+    out = []
+    for exp in experiments:
+        try:
+            results = await aggregate_results(exp.id, window_days=window_days, db_cfg=db_cfg)
+            variants = [
+                {
+                    "variant_id": v.variant_id,
+                    "variant_name": v.variant_name,
+                    "is_control": v.is_control,
+                    "sample_size": v.sample_size,
+                    "question_reduction_rate": v.question_reduction_rate,
+                    "p_value": v.p_value,
+                    "outcome_status": v.outcome_status,
+                    "cost_per_interaction": v.cost_per_interaction,
+                    "tokens_per_interaction": v.tokens_per_interaction,
+                    "success_rate": v.success_rate,
+                }
+                for v in results.variants
+            ]
+        except Exception:
+            variants = []
+        out.append(
+            {
+                "experiment_id": exp.id,
+                "name": exp.name,
+                "status": exp.status,
+                "variant_type": exp.variant_type,
+                "window_days": window_days,
+                "variants": variants,
+            }
+        )
+    return out
