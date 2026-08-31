@@ -86,3 +86,22 @@ def test_get_generator_chain():
     gen = get_generator("context,llm,empty")
     assert isinstance(gen, ContextAnswerGenerator)
     # The chain is handled by proactive_kb.py, not here
+
+from src.father.selfimprove.answer_generators import AnswerResult, EmptyPlaceholderGenerator
+
+
+def test_empty_generator_returns_answerresult_zero_confidence():
+    gen = EmptyPlaceholderGenerator()
+    result = gen.generate("pitanje", "other", "")
+    assert isinstance(result, AnswerResult)
+    assert result.answer is None
+    assert result.confidence == 0.0
+    assert result.source == "empty"
+    assert result.metadata == {}
+
+
+def test_answerresult_is_dataclass():
+    r = AnswerResult(answer="x", confidence=0.8, source="context", metadata={})
+    assert r.answer == "x"
+    assert r.confidence == 0.8
+    assert r.source == "context"
