@@ -48,6 +48,7 @@ async def analyze_escalation(escalation: dict, cost_tracker=None) -> StrategistD
                     _llm.last_usage.completion_tokens or 0,
                 ),
                 duration_ms=0,
+                bot_id=escalation.get("bot_id"),
             )
         data = json.loads(raw)
         return StrategistDecision(**data)

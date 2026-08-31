@@ -26,6 +26,7 @@ async def get_pending_escalations(db_cfg: DatabaseConfig) -> list[dict]:
     return [
         {
             "id": d.id,
+            "bot_id": _safe_json(d.details).get("source_bot_id"),
             "decision_type": d.decision_type,
             "summary": d.summary,
             "details": _safe_json(d.details),

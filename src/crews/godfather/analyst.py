@@ -78,6 +78,7 @@ async def run_analysis(escalation: dict, cost_tracker=None) -> dict:
                     llm.last_usage.completion_tokens or 0,
                 ),
                 duration_ms=0,
+                bot_id=escalation.get("bot_id"),
             )
         extra = json.loads(raw)
     except Exception:
