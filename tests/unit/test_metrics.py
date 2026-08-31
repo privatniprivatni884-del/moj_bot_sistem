@@ -83,3 +83,24 @@ async def test_get_outcome_measurements_filter():
     assert result[0]["gap_type"] == "knowledge_gap"
     assert result[0]["window_days"] == 7
     assert result[0]["outcome_status"] == "improved"
+
+
+async def test_get_cost_overview():
+    from src.father.selfimprove.metrics import get_cost_overview
+
+    result_overall = MagicMock()
+    result_overall.one.return_value = (10.5, 100, 50, 12)
+    result_model = MagicMock()
+    result_model.all.return_value = [("gpt-4o", 8.0, 9)]
+    result_day = MagicMock()
+    result_day.all.return_value = [("2026-08-25", 6.0, 6), ("2026-08-26", 4.5, 6)]
+    sm = MagicMock()
+    session = AsyncMock()
+    session.execute = AsyncMock(side_effect=[result_overall, result_model, result_day])
+    sm.return_value.__aenter__.return_value = session
+    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+        result = await get_cost_overview(days=30, db_cfg=MagicMock())
+    assert result["total_cost"] == 10.5
+    assert result["by_model"]["gpt-4o"]["cost"] == 8.0
+    assert result["total_calls"] == 12
+    assert result["by_day"][0]["date"] == "2026-08-25"

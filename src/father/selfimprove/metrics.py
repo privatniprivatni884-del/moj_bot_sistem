@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.models.father import FATHER_SCHEMA, AiDecision, OutcomeMeasurement
+from src.models.father import FATHER_SCHEMA, AiCostLog, AiDecision, OutcomeMeasurement
 
 __all__ = [
     "get_outcomes_summary",
@@ -18,6 +18,7 @@ __all__ = [
     "format_outcome_summary",
     "get_outcomes_trending",
     "get_outcome_measurements",
+    "get_cost_overview",
 ]
 
 
@@ -237,3 +238,57 @@ async def get_outcome_measurements(
             }
         )
     return result
+
+
+async def get_cost_overview(
+    days: int = 30,
+    experiment_id: int | None = None,
+    db_cfg: DatabaseConfig | None = None,
+) -> dict:
+    if db_cfg is None:
+        db_cfg = _load_father_db_cfg()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        base = [AiCostLog.created_at >= cutoff]
+        if experiment_id is not None:
+            base.append(AiCostLog.experiment_id == experiment_id)
+        overall = (
+            select(
+                func.coalesce(func.sum(AiCostLog.cost), 0),
+                func.coalesce(func.sum(AiCostLog.input_tokens), 0),
+                func.coalesce(func.sum(AiCostLog.output_tokens), 0),
+                func.count(AiCostLog.id),
+            ).where(*base)
+        )
+        by_model = (
+            select(AiCostLog.model, func.coalesce(func.sum(AiCostLog.cost), 0), func.count(AiCostLog.id))
+            .where(*base)
+            .group_by(AiCostLog.model)
+        )
+        by_day = (
+            select(
+                func.date(AiCostLog.created_at),
+                func.coalesce(func.sum(AiCostLog.cost), 0),
+                func.count(AiCostLog.id),
+            )
+            .where(*base)
+            .group_by(func.date(AiCostLog.created_at))
+            .order_by(func.date(AiCostLog.created_at))
+        )
+        total_cost, in_tok, out_tok, calls = (await session.execute(overall)).one()
+        model_rows = (await session.execute(by_model)).all()
+        day_rows = (await session.execute(by_day)).all()
+    return {
+        "days": days,
+        "total_cost": float(total_cost or 0),
+        "total_input_tokens": int(in_tok or 0),
+        "total_output_tokens": int(out_tok or 0),
+        "total_calls": int(calls or 0),
+        "by_model": {
+            (m or "unknown"): {"cost": float(c or 0), "calls": int(n or 0)} for m, c, n in model_rows
+        },
+        "by_day": [
+            {"date": str(d), "cost": float(c or 0), "calls": int(n or 0)} for d, c, n in day_rows
+        ],
+    }
