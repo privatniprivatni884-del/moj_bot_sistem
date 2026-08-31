@@ -17,6 +17,7 @@ __all__ = [
     "get_recent_outcomes",
     "format_outcome_summary",
     "get_outcomes_trending",
+    "get_outcome_measurements",
 ]
 
 
@@ -192,3 +193,47 @@ async def get_outcomes_trending(
             entry[status] += cnt
             entry["total"] += cnt
     return {"windows": {w: list(by_window.get(w, {}).values()) for w in active}}
+
+
+async def get_outcome_measurements(
+    bot_id: str,
+    window_days: int | None = None,
+    status: str | None = None,
+    limit: int = 100,
+    db_cfg: DatabaseConfig | None = None,
+) -> list[dict]:
+    if db_cfg is None:
+        db_cfg = _load_father_db_cfg()
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        q = (
+            select(OutcomeMeasurement, AiDecision.summary, AiDecision.details)
+            .join(AiDecision, AiDecision.id == OutcomeMeasurement.decision_id)
+            .where(OutcomeMeasurement.bot_id == bot_id)
+        )
+        if window_days is not None:
+            q = q.where(OutcomeMeasurement.measurement_window_days == window_days)
+        if status is not None:
+            q = q.where(OutcomeMeasurement.outcome_status == status)
+        q = q.order_by(OutcomeMeasurement.measured_at.desc()).limit(limit)
+        rows = (await session.execute(q)).all()
+    result = []
+    for m, summary, details in rows:
+        try:
+            parsed = json.loads(details) if isinstance(details, str) else (details or {})
+        except Exception:
+            parsed = {}
+        result.append(
+            {
+                "decision_id": m.decision_id,
+                "summary": summary or "",
+                "gap_type": parsed.get("gap_type", "unknown"),
+                "metric_type": m.metric_type,
+                "metric_value": m.metric_value,
+                "window_days": m.measurement_window_days,
+                "outcome_status": m.outcome_status,
+                "p_value": m.p_value,
+                "measured_at": m.measured_at.isoformat() if m.measured_at else None,
+            }
+        )
+    return result
