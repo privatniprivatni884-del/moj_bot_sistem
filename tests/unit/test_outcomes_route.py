@@ -299,3 +299,35 @@ async def test_experiments_endpoint():
         resp = await handle_outcomes_experiments(request)
     assert resp.status == 200
     assert json.loads(resp.body) == {"experiments": []}
+
+
+async def test_cost_tracker_log_call_persists_bot_id():
+    from src.crews.godfather.cost_tracker import CostTracker
+    from src.models.father import AiCostLog
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    db_cfg = MagicMock()
+    tracker = CostTracker(db_cfg)
+
+    session = AsyncMock()
+    session.__aenter__.return_value = session
+    sm = MagicMock(return_value=session)
+
+    with patch("src.crews.godfather.cost_tracker.get_sessionmaker", return_value=sm):
+        await tracker.log_call(
+            agent_role="strategist",
+            model="gpt-test",
+            input_tokens=10,
+            output_tokens=5,
+            cost=0.001,
+            duration_ms=0,
+            bot_id="BOT-123",
+        )
+
+    session.add.assert_called_once()
+    added_record = session.add.call_args[0][0]
+    assert isinstance(added_record, AiCostLog)
+    assert added_record.bot_id == "BOT-123"
+    assert added_record.agent_role == "strategist"
+    assert added_record.model == "gpt-test"
+    session.commit.assert_awaited_once()
