@@ -1,4 +1,5 @@
 from unittest.mock import AsyncMock, MagicMock, patch
+from datetime import datetime, timedelta, timezone
 
 from src.father.selfimprove.metrics import format_outcome_summary
 
@@ -94,9 +95,11 @@ async def test_get_cost_overview():
     result_model.all.return_value = [("gpt-4o", 8.0, 9)]
     result_day = MagicMock()
     result_day.all.return_value = [("2026-08-25", 6.0, 6), ("2026-08-26", 4.5, 6)]
+    result_bot_total = MagicMock()
+    result_bot_total.scalar_one.return_value = 5.0
     sm = MagicMock()
     session = AsyncMock()
-    session.execute = AsyncMock(side_effect=[result_overall, result_model, result_day])
+    session.execute = AsyncMock(side_effect=[result_overall, result_model, result_day, result_bot_total])
     sm.return_value.__aenter__.return_value = session
     with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
         result = await get_cost_overview(days=30, db_cfg=MagicMock())
@@ -104,6 +107,60 @@ async def test_get_cost_overview():
     assert result["by_model"]["gpt-4o"]["cost"] == 8.0
     assert result["total_calls"] == 12
     assert result["by_day"][0]["date"] == "2026-08-25"
+    assert result["system_cost"] is True
+    assert "bot_scoped_cost" in result
+
+
+async def test_get_cost_summary():
+    from src.father.selfimprove.metrics import get_cost_summary
+
+    # Create mock cost rows for the bot
+    class MockCostRow:
+        def __init__(self, cost, input_tokens, output_tokens, created_at):
+            self.cost = cost
+            self.input_tokens = input_tokens
+            self.output_tokens = output_tokens
+            self.created_at = created_at
+
+    now = datetime.now(timezone.utc)
+    cost_rows = [
+        MockCostRow(1.0, 10, 5, now - timedelta(days=2)),
+        MockCostRow(2.0, 20, 10, now - timedelta(days=5)),
+    ]
+    meas_rows = [(7, "improved"), (30, "improved")]
+
+    result_cost = MagicMock()
+    result_cost.scalars.return_value.all.return_value = cost_rows
+    result_meas = MagicMock()
+    result_meas.all.return_value = meas_rows
+
+    sm = MagicMock()
+    session = AsyncMock()
+    session.execute = AsyncMock(side_effect=[result_cost, result_meas])
+    sm.return_value.__aenter__.return_value = session
+
+    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+        rows = await get_cost_summary("BOT-123", days=30, windows=[7, 30], db_cfg=MagicMock())
+
+    assert isinstance(rows, list)
+    assert len(rows) == 2  # 2 windows * 1 status each (both "improved")
+    for row in rows:
+        assert set(row.keys()) == {"window_days", "outcome_status", "avg_cost", "total_cost", "tokens", "call_count"}
+    
+    # Check window 7 (both cost rows fall within 7 days)
+    w7_rows = [r for r in rows if r["window_days"] == 7]
+    assert len(w7_rows) == 1
+    assert w7_rows[0]["outcome_status"] == "improved"
+    assert w7_rows[0]["total_cost"] == 3.0  # 1.0 + 2.0
+    assert w7_rows[0]["call_count"] == 2
+    assert w7_rows[0]["tokens"] == 45  # (10+5) + (20+10)
+    assert w7_rows[0]["avg_cost"] == 1.5  # 3.0 / 2
+
+    # Check window 30 (both cost rows fall within 30 days)
+    w30_rows = [r for r in rows if r["window_days"] == 30]
+    assert len(w30_rows) == 1
+    assert w30_rows[0]["outcome_status"] == "improved"
+    assert w30_rows[0]["total_cost"] == 3.0
 
 
 async def test_get_experiment_context():

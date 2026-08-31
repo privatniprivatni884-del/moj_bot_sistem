@@ -24,6 +24,7 @@ __all__ = [
     "get_outcomes_trending",
     "get_outcome_measurements",
     "get_cost_overview",
+    "get_cost_summary",
     "get_experiment_context",
 ]
 
@@ -256,7 +257,7 @@ async def get_cost_overview(
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
-        base = [AiCostLog.created_at >= cutoff]
+        base = [AiCostLog.created_at >= cutoff, AiCostLog.bot_id.is_(None)]
         if experiment_id is not None:
             base.append(AiCostLog.experiment_id == experiment_id)
         overall = (
@@ -285,6 +286,17 @@ async def get_cost_overview(
         total_cost, in_tok, out_tok, calls = (await session.execute(overall)).one()
         model_rows = (await session.execute(by_model)).all()
         day_rows = (await session.execute(by_day)).all()
+
+        bot_total = (
+            select(func.coalesce(func.sum(AiCostLog.cost), 0))
+            .where(
+                AiCostLog.created_at >= cutoff,
+                AiCostLog.bot_id.is_not(None),
+            )
+            .where(*([] if experiment_id is None else [AiCostLog.experiment_id == experiment_id]))
+        )
+        bot_total_cost = (await session.execute(bot_total)).scalar_one()
+
     return {
         "days": days,
         "total_cost": float(total_cost or 0),
@@ -297,7 +309,77 @@ async def get_cost_overview(
         "by_day": [
             {"date": str(d), "cost": float(c or 0), "calls": int(n or 0)} for d, c, n in day_rows
         ],
+        "system_cost": True,
+        "bot_scoped_cost": float(bot_total_cost or 0),
     }
+
+
+async def get_cost_summary(
+    bot_id: str,
+    days: int = 30,
+    windows: list[int] | None = None,
+    db_cfg: DatabaseConfig | None = None,
+) -> list[dict]:
+    if db_cfg is None:
+        db_cfg = _load_father_db_cfg()
+    if windows is None:
+        windows = [7, 14, 30]
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        cost_rows = (
+            await session.execute(
+                select(AiCostLog).where(
+                    AiCostLog.bot_id == bot_id,
+                    AiCostLog.created_at >= cutoff,
+                )
+            )
+        ).scalars().all()
+        meas_rows = (
+            await session.execute(
+                select(
+                    OutcomeMeasurement.measurement_window_days,
+                    OutcomeMeasurement.outcome_status,
+                )
+                .where(
+                    OutcomeMeasurement.bot_id == bot_id,
+                    OutcomeMeasurement.measured_at >= cutoff,
+                )
+                .distinct()
+            )
+        ).all()
+    outcome_by_window: dict[int, set[str]] = {}
+    for w, st in meas_rows:
+        outcome_by_window.setdefault(w, set()).add(st)
+    now = datetime.now(timezone.utc)
+    rows: list[dict] = []
+    for w in windows:
+        bucket = [
+            r
+            for r in cost_rows
+            if (now - r.created_at).days < w
+        ]
+        if not bucket:
+            continue
+        total_cost = sum(float(r.cost or 0) for r in bucket)
+        tokens = sum(
+            int(r.input_tokens or 0) + int(r.output_tokens or 0) for r in bucket
+        )
+        call_count = len(bucket)
+        avg_cost = total_cost / call_count if call_count else 0.0
+        statuses = outcome_by_window.get(w) or {None}
+        for st in statuses:
+            rows.append(
+                {
+                    "window_days": w,
+                    "outcome_status": st,
+                    "avg_cost": avg_cost,
+                    "total_cost": total_cost,
+                    "tokens": tokens,
+                    "call_count": call_count,
+                }
+            )
+    return rows
 
 
 async def get_experiment_context(
