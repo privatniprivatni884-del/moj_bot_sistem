@@ -16,6 +16,7 @@ __all__ = [
     "get_outcomes_by_gap_type",
     "get_recent_outcomes",
     "format_outcome_summary",
+    "get_outcomes_trending",
 ]
 
 
@@ -145,3 +146,49 @@ def _load_father_db_cfg() -> DatabaseConfig:
         database=default_cfg.database.database,
         db_schema=FATHER_SCHEMA,
     )
+
+
+async def get_outcomes_trending(
+    bot_id: str,
+    days: int = 30,
+    windows: list[int] | None = None,
+    db_cfg: DatabaseConfig | None = None,
+) -> dict:
+    if db_cfg is None:
+        db_cfg = _load_father_db_cfg()
+    active = windows or [1, 7, 30, 90]
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        q = (
+            select(
+                func.date(OutcomeMeasurement.measured_at),
+                OutcomeMeasurement.measurement_window_days,
+                OutcomeMeasurement.outcome_status,
+                func.count(OutcomeMeasurement.id),
+            )
+            .where(
+                OutcomeMeasurement.bot_id == bot_id,
+                OutcomeMeasurement.measured_at >= cutoff,
+                OutcomeMeasurement.measurement_window_days.in_(active),
+            )
+            .group_by(
+                func.date(OutcomeMeasurement.measured_at),
+                OutcomeMeasurement.measurement_window_days,
+                OutcomeMeasurement.outcome_status,
+            )
+            .order_by(func.date(OutcomeMeasurement.measured_at))
+        )
+        rows = (await session.execute(q)).all()
+    by_window: dict[int, dict[str, dict]] = {}
+    for d, w, status, cnt in rows:
+        day = by_window.setdefault(w, {})
+        entry = day.setdefault(
+            str(d),
+            {"date": str(d), "improved": 0, "no_change": 0, "worsened": 0, "insufficient_data": 0, "total": 0},
+        )
+        status = status or "insufficient_data"
+        if status in entry:
+            entry[status] += cnt
+            entry["total"] += cnt
+    return {"windows": {w: list(by_window.get(w, {}).values()) for w in active}}
