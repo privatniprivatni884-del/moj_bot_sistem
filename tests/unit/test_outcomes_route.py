@@ -200,3 +200,77 @@ def test_outcome_routes_registered():
     registered = {(rd.method, rd.path) for rd in routes}
     assert ("GET", "/api/outcomes/{bot_id}") in registered
     assert ("GET", "/api/outcomes/{bot_id}/decisions/{decision_id}") in registered
+
+
+def _csv_app_headers() -> dict:
+    return {"X-API-Key": "valid-key"}
+
+
+async def test_outcomes_trending_json():
+    from src.father.routes.outcomes import handle_outcomes_trending
+
+    request = make_mocked_request(
+        method="GET", path="/api/outcomes/bot-a/trending?days=7&windows=7",
+        headers=_csv_app_headers(), match_info={"bot_id": "bot-a"},
+        app=_route_app(),
+    )
+    payload = {"windows": {"7": [{"date": "2026-08-25", "improved": 2, "total": 2}]}}
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.father.routes.outcomes.get_outcomes_trending", new=AsyncMock(return_value=payload)),
+    ):
+        resp = await handle_outcomes_trending(request)
+    assert resp.status == 200
+    assert json.loads(resp.body) == payload
+
+
+async def test_outcomes_trending_csv():
+    from src.father.routes.outcomes import handle_outcomes_trending
+
+    request = make_mocked_request(
+        method="GET", path="/api/outcomes/bot-a/trending?days=7&windows=7&format=csv",
+        headers=_csv_app_headers(), match_info={"bot_id": "bot-a"},
+        app=_route_app(),
+    )
+    payload = {"windows": {7: [{"date": "2026-08-25", "improved": 2, "total": 2}]}}
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.father.routes.outcomes.get_outcomes_trending", new=AsyncMock(return_value=payload)),
+    ):
+        resp = await handle_outcomes_trending(request)
+    assert resp.status == 200
+    assert resp.content_type == "text/csv"
+    assert "improved" in resp.text
+
+
+async def test_cost_overview_endpoint():
+    from src.father.routes.outcomes import handle_cost_overview
+
+    request = make_mocked_request(
+        method="GET", path="/api/cost/overview?days=30",
+        headers=_csv_app_headers(), app=_route_app(),
+    )
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.father.routes.outcomes.get_cost_overview",
+              new=AsyncMock(return_value={"total_cost": 10.5, "total_calls": 12})),
+    ):
+        resp = await handle_cost_overview(request)
+    assert resp.status == 200
+    assert json.loads(resp.body)["total_cost"] == 10.5
+
+
+async def test_experiments_endpoint():
+    from src.father.routes.outcomes import handle_outcomes_experiments
+
+    request = make_mocked_request(
+        method="GET", path="/api/experiments",
+        headers=_csv_app_headers(), app=_route_app(),
+    )
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.father.routes.outcomes.get_experiment_context", new=AsyncMock(return_value=[])),
+    ):
+        resp = await handle_outcomes_experiments(request)
+    assert resp.status == 200
+    assert json.loads(resp.body) == {"experiments": []}
