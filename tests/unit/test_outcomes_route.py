@@ -301,6 +301,50 @@ async def test_experiments_endpoint():
     assert json.loads(resp.body) == {"experiments": []}
 
 
+async def test_cost_summary_endpoint():
+    from src.father.routes.outcomes import handle_bot_cost_summary
+
+    request = make_mocked_request(
+        method="GET", path="/api/outcomes/BOT-123/cost-summary?days=30",
+        headers=_csv_app_headers(), match_info={"bot_id": "BOT-123"},
+        app=_route_app(),
+    )
+    payload = [
+        {"window_days": 7, "outcome_status": "improved", "avg_cost": 1.5, "total_cost": 3.0, "tokens": 45, "call_count": 2},
+        {"window_days": 30, "outcome_status": "improved", "avg_cost": 1.5, "total_cost": 3.0, "tokens": 45, "call_count": 2},
+    ]
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.father.routes.outcomes.get_cost_summary", new=AsyncMock(return_value=payload)),
+    ):
+        resp = await handle_bot_cost_summary(request)
+    assert resp.status == 200
+    assert json.loads(resp.body) == payload
+
+
+async def test_cost_summary_csv():
+    from src.father.routes.outcomes import handle_bot_cost_summary
+
+    request = make_mocked_request(
+        method="GET", path="/api/outcomes/BOT-123/cost-summary?days=30&format=csv",
+        headers=_csv_app_headers(), match_info={"bot_id": "BOT-123"},
+        app=_route_app(),
+    )
+    payload = [
+        {"window_days": 7, "outcome_status": "improved", "avg_cost": 1.5, "total_cost": 3.0, "tokens": 45, "call_count": 2},
+    ]
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.father.routes.outcomes.get_cost_summary", new=AsyncMock(return_value=payload)),
+    ):
+        resp = await handle_bot_cost_summary(request)
+    assert resp.status == 200
+    assert resp.content_type == "text/csv"
+    assert "window_days" in resp.text
+    assert "outcome_status" in resp.text
+    assert "avg_cost" in resp.text
+
+
 async def test_cost_tracker_log_call_persists_bot_id():
     from src.crews.godfather.cost_tracker import CostTracker
     from src.models.father import AiCostLog

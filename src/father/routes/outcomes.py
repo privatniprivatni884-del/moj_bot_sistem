@@ -10,6 +10,7 @@ from src.father.auth import require_auth
 from src.father.routes import routes
 from src.father.selfimprove.metrics import (
     get_cost_overview,
+    get_cost_summary,
     get_experiment_context,
     get_outcome_measurements,
     get_outcomes_by_gap_type,
@@ -201,6 +202,26 @@ async def handle_cost_overview(request: web.Request) -> web.Response:
         return csv_resp or web.json_response(data)
     except Exception:
         logger.exception("Failed cost overview")
+        return web.json_response({"error": "internal error"}, status=500)
+
+
+@routes.get("/api/outcomes/{bot_id}/cost-summary")
+@require_auth
+async def handle_bot_cost_summary(request: web.Request) -> web.Response:
+    bot_id = request.match_info["bot_id"]
+    db_cfg, err = _db_cfg_or_500(request)
+    if err:
+        return err
+    try:
+        days = int(request.query.get("days", 30))
+    except ValueError:
+        return web.json_response({"error": "invalid days"}, status=400)
+    try:
+        data = await get_cost_summary(bot_id=bot_id, days=days, db_cfg=db_cfg)
+        csv_resp = _maybe_csv(request, data, f"cost-summary-{bot_id}.csv")
+        return csv_resp or web.json_response(data)
+    except Exception:
+        logger.exception("Failed cost summary for %s", bot_id)
         return web.json_response({"error": "internal error"}, status=500)
 
 
