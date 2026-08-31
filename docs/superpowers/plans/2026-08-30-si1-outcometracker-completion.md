@@ -168,14 +168,20 @@ async def test_get_outcome_measurements_filter():
     m.measured_at = None
     rows = [_Row(m, "reduced no-shows", '{"gap_type": "knowledge_gap"}')]
     sm = MagicMock()
-    sm.return_value.__aenter__.return_value.execute.return_value.all.return_value = rows
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=sm):
+    session = AsyncMock()
+    result = MagicMock()
+    result.all.return_value = rows
+    session.execute = AsyncMock(return_value=result)
+    sm.return_value.__aenter__.return_value = session
+    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
         result = await get_outcome_measurements("bot-a", window_days=7, status="improved", db_cfg=MagicMock())
     assert result[0]["decision_id"] == 7
     assert result[0]["gap_type"] == "knowledge_gap"
     assert result[0]["window_days"] == 7
     assert result[0]["outcome_status"] == "improved"
 ```
+
+> Note: the test uses the repo's `test_monthly_metrics.py` mock idiom (`session = AsyncMock()` + `result = MagicMock()` with `.all.return_value`, patch `new=lambda cfg: sm`). The older `sm.return_value.__aenter__.return_value.execute.return_value.all.return_value = rows` one-liner breaks on Python 3.12 (unittest.mock auto-promotes async names to AsyncMock, leaving `.all()` un-awaited) — do NOT "fix" this by awaiting `.all()` in the implementation; `.all()` is synchronous on real SQLAlchemy `Result`.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -272,9 +278,10 @@ async def test_get_cost_overview():
     result_day = MagicMock()
     result_day.all.return_value = [("2026-08-25", 6.0, 6), ("2026-08-26", 4.5, 6)]
     sm = MagicMock()
-    session = sm.return_value.__aenter__.return_value
-    session.execute.side_effect = [result_overall, result_model, result_day]
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=sm):
+    session = AsyncMock()
+    session.execute = AsyncMock(side_effect=[result_overall, result_model, result_day])
+    sm.return_value.__aenter__.return_value = session
+    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
         result = await get_cost_overview(days=30, db_cfg=MagicMock())
     assert result["total_cost"] == 10.5
     assert result["by_model"]["gpt-4o"]["cost"] == 8.0
