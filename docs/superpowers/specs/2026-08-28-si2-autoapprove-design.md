@@ -1,6 +1,6 @@
 # SI-2: Auto-approve Design Specification
 
-**Status**: Draft → For Review
+**Status**: ✅ Approved (implemented)
 **Created**: 2026-08-28
 **Related**: Backlog item SI-2 (Self-Improving Bot System)
 **Prerequisites**: SI-1 (OutcomeTracker) — done; existing proposal pipeline (detect → create → validate → owner-approve → apply → measure)
