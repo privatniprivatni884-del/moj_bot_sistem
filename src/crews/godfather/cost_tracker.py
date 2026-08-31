@@ -23,6 +23,7 @@ class CostTracker:
         duration_ms: int,
         success: bool = True,
         error_message: str | None = None,
+        bot_id: str | None = None,
     ) -> None:
         sm = get_sessionmaker(self.db_cfg)
         async with sm() as session:
@@ -35,6 +36,7 @@ class CostTracker:
                 duration_ms=duration_ms,
                 success=success,
                 error_message=error_message,
+                bot_id=bot_id,
             )
             session.add(record)
             await session.commit()

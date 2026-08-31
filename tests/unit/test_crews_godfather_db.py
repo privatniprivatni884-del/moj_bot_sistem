@@ -17,6 +17,7 @@ from src.crews.godfather.db import (
     save_cost_log,
     update_decision_status,
 )
+from src.models.father import AiCostLog
 
 
 @pytest.fixture
@@ -139,6 +140,33 @@ async def test_save_cost_log():
 
     session.add.assert_called_once()
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_save_cost_log_persists_bot_id(sm, monkeypatch):
+    db_cfg = MagicMock(spec=DatabaseConfig)
+    monkeypatch.setattr("src.crews.godfather.db.get_sessionmaker", lambda _cfg: sm)
+
+    await save_cost_log(
+        db_cfg,
+        agent_role="godfather",
+        model="gpt-4",
+        input_tokens=100,
+        output_tokens=50,
+        cost=0.01,
+        duration_ms=200,
+        bot_id="BOT-123",
+    )
+
+    async with sm() as session:
+        row = (await session.execute(select(AiCostLog))).scalar_one()
+        assert row.bot_id == "BOT-123"
+        assert row.agent_role == "godfather"
+        assert row.model == "gpt-4"
+        assert row.input_tokens == 100
+        assert row.output_tokens == 50
+        assert row.cost == 0.01
+        assert row.duration_ms == 200
 
 
 @pytest.mark.asyncio
