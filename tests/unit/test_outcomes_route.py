@@ -260,6 +260,31 @@ async def test_cost_overview_endpoint():
     assert json.loads(resp.body)["total_cost"] == 10.5
 
 
+async def test_cost_overview_csv():
+    from src.father.routes.outcomes import handle_cost_overview
+
+    request = make_mocked_request(
+        method="GET", path="/api/cost/overview?days=30&format=csv",
+        headers=_csv_app_headers(), app=_route_app(),
+    )
+    payload = {
+        "total_cost": 10.5,
+        "total_calls": 12,
+        "by_model": {"gpt-4": {"cost": 8.0, "calls": 8}, "claude": {"cost": 2.5, "calls": 4}},
+        "by_day": [{"date": "2026-08-25", "cost": 10.5, "calls": 12}],
+    }
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.father.routes.outcomes.get_cost_overview", new=AsyncMock(return_value=payload)),
+    ):
+        resp = await handle_cost_overview(request)
+    assert resp.status == 200
+    assert resp.content_type == "text/csv"
+    assert "level" in resp.text
+    assert "model" in resp.text
+    assert "day" in resp.text
+
+
 async def test_experiments_endpoint():
     from src.father.routes.outcomes import handle_outcomes_experiments
 

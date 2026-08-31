@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -12,6 +13,8 @@ from src.database import get_sessionmaker
 from src.father.selfimprove.analysis import aggregate_results
 from src.father.selfimprove.experiment import list_experiments
 from src.models.father import FATHER_SCHEMA, AiCostLog, AiDecision, OutcomeMeasurement
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "get_outcomes_summary",
@@ -322,6 +325,7 @@ async def get_experiment_context(
                 for v in results.variants
             ]
         except Exception:
+            logger.exception("Aggregate results failed for experiment %s", exp.id)
             variants = []
         out.append(
             {

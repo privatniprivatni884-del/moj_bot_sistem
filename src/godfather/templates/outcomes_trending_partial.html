@@ -1,4 +1,4 @@
-<div class="chart-box"><h3>Trend statusa (30 dana)</h3><canvas id="trendChart"></canvas></div>
+<div class="chart-box"><h3>Trend statusa ({{ days }} dana)</h3><canvas id="trendChart"></canvas></div>
 <a class="btn btn-primary" href="/api/outcomes/{{ bot_id }}/trending?days={{ days }}&format=csv">Preuzmi CSV</a>
 <script>
 (function () {

@@ -59,7 +59,6 @@ async def test_outcomes_overview_partial_renders():
         patch("aiohttp_jinja2.render_template", new=_fake_render),
         patch("aiohttp_jinja2.render_template_async", new=_fake_render),
         patch("src.godfather.routes.outcomes_dashboard.get_outcomes_summary", new=AsyncMock(return_value=summary)),
-        patch("src.godfather.routes.outcomes_dashboard.get_outcomes_by_gap_type", new=AsyncMock(return_value={})),
         patch("src.godfather.routes.outcomes_dashboard.get_outcome_measurements", new=AsyncMock(return_value=[])),
     ):
         resp = await handle_outcomes_overview(request)

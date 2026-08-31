@@ -105,6 +105,14 @@ def _maybe_csv(request: web.Request, data, filename: str) -> web.Response | None
             for w, points in data["windows"].items()
             for point in points
         ]
+    elif isinstance(data, dict) and "by_model" in data and "by_day" in data:
+        rows = [
+            {"level": "model", "key": m, "cost": v["cost"], "calls": v["calls"]}
+            for m, v in data["by_model"].items()
+        ] + [
+            {"level": "day", "key": d["date"], "cost": d["cost"], "calls": d["calls"]}
+            for d in data["by_day"]
+        ]
     elif isinstance(data, list):
         rows = data
     else:

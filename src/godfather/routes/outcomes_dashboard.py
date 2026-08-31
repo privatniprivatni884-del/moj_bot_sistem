@@ -9,7 +9,6 @@ from src.father.selfimprove.metrics import (
     get_cost_overview,
     get_experiment_context,
     get_outcome_measurements,
-    get_outcomes_by_gap_type,
     get_outcomes_summary,
     get_outcomes_trending,
 )
@@ -24,12 +23,11 @@ async def handle_outcomes_overview(request: web.Request):
     bot_id = request.match_info["bot_id"]
     try:
         summary = await get_outcomes_summary(bot_id)
-        by_gap = await get_outcomes_by_gap_type(bot_id)
         recent = await get_outcome_measurements(bot_id, limit=20)
     except Exception:
         logger.exception("Outcome overview failed for %s", bot_id)
         raise web.HTTPInternalServerError()
-    return {"bot_id": bot_id, "summary": summary, "by_gap": by_gap, "recent": recent}
+    return {"bot_id": bot_id, "summary": summary, "recent": recent}
 
 
 @require_web_session
