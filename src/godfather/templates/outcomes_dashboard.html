@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Outcome Dashboard - {{ bot_id }}{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1rem;">Outcome Dashboard — {{ bot_id }}</h1>
+<nav class="outcome-tabs">
+    <a href="/dashboard/outcomes/{{ bot_id }}/overview" hx-get="/dashboard/outcomes/{{ bot_id }}/overview" hx-target="#outcome-content">Pregled</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/trending" hx-get="/dashboard/outcomes/{{ bot_id }}/trending" hx-target="#outcome-content">Trendovi</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/cost" hx-get="/dashboard/outcomes/{{ bot_id }}/cost" hx-target="#outcome-content">Troškovi</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/experiments" hx-get="/dashboard/outcomes/{{ bot_id }}/experiments" hx-target="#outcome-content">A/B Testovi</a>
+</nav>
+<div id="outcome-content" style="margin-top:1rem;">
+    <p>Izaberite tab.</p>
+</div>
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<style>
+    .outcome-tabs { display:flex; gap:0.75rem; margin-bottom:1rem; flex-wrap:wrap; }
+    .outcome-tabs a { padding:0.5rem 1rem; background:#edf2f7; border-radius:6px; text-decoration:none; color:#2d3748; }
+    .outcome-tabs a:hover { background:#e2e8f0; }
+</style>
+{% endblock %}

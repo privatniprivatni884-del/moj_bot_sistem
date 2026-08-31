@@ -1,0 +1,25 @@
+<div class="chart-box"><h3>Trend statusa (30 dana)</h3><canvas id="trendChart"></canvas></div>
+<a class="btn btn-primary" href="/api/outcomes/{{ bot_id }}/trending?days={{ days }}&format=csv">Preuzmi CSV</a>
+<script>
+(function () {
+    const data = {{ data | tojson }};
+    const windows = data.windows || {};
+    const labels = [];
+    const improved = [];
+    const worsened = [];
+    const noChange = [];
+    const first = windows[String(7)] || windows[String(1)] || [];
+    first.forEach(function (p) { labels.push(p.date); improved.push(p.improved); worsened.push(p.worsened); noChange.push(p.no_change); });
+    if (window.dashboardCharts && window.dashboardCharts.trend) window.dashboardCharts.trend.destroy();
+    window.dashboardCharts = window.dashboardCharts || {};
+    window.dashboardCharts.trend = new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: { labels: labels, datasets: [
+            { label: 'Poboljšano', data: improved, borderColor: '#48bb78', tension: 0.2 },
+            { label: 'Bez promene', data: noChange, borderColor: '#a0aec0', tension: 0.2 },
+            { label: 'Pogoršano', data: worsened, borderColor: '#e53e3e', tension: 0.2 },
+        ] },
+        options: { responsive: true, plugins: { legend: { display: true } } }
+    });
+})();
+</script>

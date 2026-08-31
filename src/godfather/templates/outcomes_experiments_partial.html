@@ -1,0 +1,27 @@
+<div class="card">
+    <h2>A/B Eksperimenti (window {{ window_days }}d)</h2>
+    {% for exp in experiments %}
+        <h3 style="margin-top:1rem;">#{{ exp.experiment_id }} — {{ exp.name }} ({{ exp.status }})</h3>
+        <table>
+            <thead><tr><th>Variant</th><th>Kontrola</th><th>N</th><th>Redukcija</th><th>p</th><th>Status</th><th>Trošak/inter.</th></tr></thead>
+            <tbody>
+            {% for v in exp.variants %}
+                <tr>
+                    <td>{{ v.variant_name }}</td>
+                    <td>{{ v.is_control }}</td>
+                    <td>{{ v.sample_size }}</td>
+                    <td>{{ v.question_reduction_rate }}</td>
+                    <td>{{ v.p_value }}</td>
+                    <td>{{ v.outcome_status }}</td>
+                    <td>{{ v.cost_per_interaction }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="7">Nema rezultata.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>Nema eksperimenata.</p>
+    {% endfor %}
+</div>
+<a class="btn btn-primary" href="/api/experiments?window_days={{ window_days }}&format=csv">Preuzmi CSV</a>

@@ -1,0 +1,27 @@
+<div class="chart-box"><h3>AI Troškovi ({{ days }} dana)</h3><canvas id="costChart"></canvas></div>
+<div class="card">
+    <p>Ukupno: <strong>{{ "%.2f"|format(cost.total_cost) }}</strong> | Poziva: {{ cost.total_calls }}</p>
+    <table>
+        <thead><tr><th>Model</th><th>Trošak</th><th>Poziva</th></tr></thead>
+        <tbody>
+        {% for model, info in cost.by_model.items() %}
+            <tr><td>{{ model }}</td><td>{{ "%.2f"|format(info.cost) }}</td><td>{{ info.calls }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<a class="btn btn-primary" href="/api/cost/overview?days={{ days }}&format=csv">Preuzmi CSV</a>
+<script>
+(function () {
+    const cost = {{ cost | tojson }};
+    const labels = cost.by_day.map(function (d) { return d.date; });
+    const values = cost.by_day.map(function (d) { return d.cost; });
+    if (window.dashboardCharts && window.dashboardCharts.cost) window.dashboardCharts.cost.destroy();
+    window.dashboardCharts = window.dashboardCharts || {};
+    window.dashboardCharts.cost = new Chart(document.getElementById('costChart'), {
+        type: 'bar',
+        data: { labels: labels, datasets: [{ label: 'Trošak', data: values, backgroundColor: '#4299e1' }] },
+        options: { responsive: true }
+    });
+})();
+</script>

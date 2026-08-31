@@ -1,0 +1,26 @@
+<div class="stats">
+    <div class="stat-box"><div class="value">{{ summary.improved }}</div><div class="label">Poboljšano</div></div>
+    <div class="stat-box"><div class="value">{{ summary.no_change }}</div><div class="label">Bez promene</div></div>
+    <div class="stat-box warning"><div class="value">{{ summary.worsened }}</div><div class="label">Pogoršano</div></div>
+    <div class="stat-box"><div class="value">{{ summary.insufficient_data }}</div><div class="label">Nedovoljno podataka</div></div>
+</div>
+<div class="card">
+    <h2>Poslednja merenja ({{ recent|length }})</h2>
+    <table>
+        <thead><tr><th>Decision</th><th>Window</th><th>Status</th><th>Vrednost</th><th>p-value</th></tr></thead>
+        <tbody>
+        {% for m in recent %}
+            <tr>
+                <td>{{ m.decision_id }}</td>
+                <td>{{ m.window_days }}</td>
+                <td>{{ m.outcome_status }}</td>
+                <td>{{ m.metric_value }}</td>
+                <td>{{ m.p_value }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="5">Nema podataka.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<a class="btn btn-primary" href="/api/outcomes/{{ bot_id }}/measurements?limit=100&format=csv">Preuzmi CSV</a>
