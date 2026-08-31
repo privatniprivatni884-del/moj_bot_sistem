@@ -61,6 +61,7 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     cross_learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     industry_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    language_preference: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class DailyReport(Base, IdentifiedMixin, TimestampMixin):
@@ -411,6 +412,11 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    template: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    generated_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CrossBotPattern(Base, IdentifiedMixin, TimestampMixin):

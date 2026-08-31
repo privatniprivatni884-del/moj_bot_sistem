@@ -319,6 +319,11 @@ class KnowledgeBase(Base, IdentifiedMixin, TimestampMixin):
     source_template: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    template: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_question_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class PendingEvent(Base, IdentifiedMixin, TimestampMixin):
