@@ -66,6 +66,12 @@ def test_father_model_columns_exist_after_upgrade():
         os.unlink(db)
 
 
+def test_father_model_has_bot_id_on_ai_cost_log():
+    from src.models.father import AiCostLog
+    cols = {c.name for c in AiCostLog.__table__.columns}
+    assert "bot_id" in cols
+
+
 def test_godfather_model_columns_exist_after_upgrade():
     db = _migrated_db()
     try:

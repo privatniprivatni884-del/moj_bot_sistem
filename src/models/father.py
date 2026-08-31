@@ -206,6 +206,7 @@ class AiCostLog(Base, IdentifiedMixin, TimestampMixin):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     experiment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     experiment_variant_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
 
 
 class AiDecisionLog(Base, IdentifiedMixin, TimestampMixin):
