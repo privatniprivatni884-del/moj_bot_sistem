@@ -138,6 +138,7 @@ async def _log_cost(
     duration_ms: int,
     success: bool,
     error_message: str | None = None,
+    bot_id: str | None = None,
 ) -> None:
     cl = AiCostLog(
         agent_role="fallback",
@@ -148,6 +149,7 @@ async def _log_cost(
         duration_ms=duration_ms,
         success=success,
         error_message=error_message,
+        bot_id=bot_id,
     )
     session.add(cl)
 
@@ -351,7 +353,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
             _record_failure(bot_id)
             logger.warning("Groq API error for %s: %s", bot_id, exc)
             async with father_sm() as fs:
-                await _log_cost(fs, FALLBACK_MODEL, duration_ms, False, str(exc))
+                await _log_cost(fs, FALLBACK_MODEL, duration_ms, False, str(exc), bot_id=bot_id)
                 await fs.commit()
             return web.json_response(
                 {
@@ -385,7 +387,7 @@ async def fallback_handler(request: web.Request) -> web.Response:
 
     # Log cost in father schema
     async with father_sm() as fs:
-        await _log_cost(fs, FALLBACK_MODEL, duration_ms, True)
+        await _log_cost(fs, FALLBACK_MODEL, duration_ms, True, bot_id=bot_id)
         await fs.commit()
 
     answer_text = _maybe_append_suggestion(answer_text, role, help_enabled)
