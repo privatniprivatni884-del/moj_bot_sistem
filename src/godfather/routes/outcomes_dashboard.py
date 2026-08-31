@@ -7,6 +7,7 @@ from aiohttp import web
 
 from src.father.selfimprove.metrics import (
     get_cost_overview,
+    get_cost_summary,
     get_experiment_context,
     get_outcome_measurements,
     get_outcomes_summary,
@@ -49,16 +50,18 @@ async def handle_outcomes_trending(request: web.Request):
 @require_web_session
 @aiohttp_jinja2.template("outcomes_cost_partial.html")
 async def handle_outcomes_cost(request: web.Request):
+    bot_id = request.match_info["bot_id"]
     try:
         days = int(request.query.get("days", 30))
     except ValueError:
         days = 30
     try:
         cost = await get_cost_overview(days=days)
+        cost_summary = await get_cost_summary(bot_id=bot_id, days=days)
     except Exception:
         logger.exception("Cost overview failed")
         raise web.HTTPInternalServerError()
-    return {"days": days, "cost": cost}
+    return {"days": days, "cost": cost, "cost_summary": cost_summary, "bot_id": bot_id}
 
 
 @require_web_session

@@ -10,6 +10,32 @@
         </tbody>
     </table>
 </div>
+<div class="card">
+    <h3>Troškovi bota ({{ days }} dana)</h3>
+    {% if cost_summary %}
+    <table>
+        <thead><tr><th>Prozor (dani)</th><th>Ishod</th><th>Prosečno</th><th>Ukupno</th><th>Tokeni</th><th>Poziva</th></tr></thead>
+        <tbody>
+        {% for row in cost_summary %}
+            <tr>
+                <td>{{ row.window_days }}</td>
+                <td>{{ row.outcome_status or "N/A" }}</td>
+                <td>{{ "%.2f"|format(row.avg_cost) }}</td>
+                <td>{{ "%.2f"|format(row.total_cost) }}</td>
+                <td>{{ row.tokens }}</td>
+                <td>{{ row.call_count }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <a class="btn btn-primary" href="/api/outcomes/{{ bot_id }}/cost-summary?days={{ days }}&format=csv">Preuzmi CSV</a>
+    {% else %}
+    <p>Nema podataka</p>
+    {% endif %}
+</div>
+<div class="card">
+    <p>Sistem trošak: <strong>{{ "%.2f"|format(cost.total_cost) }}</strong> | Bot-scoped: <strong>{{ "%.2f"|format(cost.bot_scoped_cost) }}</strong></p>
+</div>
 <a class="btn btn-primary" href="/api/cost/overview?days={{ days }}&format=csv">Preuzmi CSV</a>
 <script>
 (function () {

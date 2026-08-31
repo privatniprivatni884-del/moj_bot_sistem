@@ -96,16 +96,24 @@ async def test_outcomes_trending_invalid_days_defaults_to_30():
 
 
 async def test_outcomes_cost_renders():
-    cost = {"total_cost": 12.5, "by_bot": {}}
-    resp, _ = await _invoke(
+    cost = {"total_cost": 12.5, "by_model": {"gpt-4": {"cost": 8.0, "calls": 8}}, "by_day": [{"date": "2026-08-25", "cost": 12.5, "calls": 10}], "system_cost": True, "bot_scoped_cost": 5.0}
+    cost_summary = [{"window_days": 7, "outcome_status": "improved", "avg_cost": 1.5, "total_cost": 3.0, "tokens": 45, "call_count": 2}]
+    resp, mocks = await _invoke(
         "handle_outcomes_cost",
         "/dashboard/outcomes/bot-a/cost",
-        **{"src.godfather.routes.outcomes_dashboard.get_cost_overview": cost},
+        **{
+            "src.godfather.routes.outcomes_dashboard.get_cost_overview": cost,
+            "src.godfather.routes.outcomes_dashboard.get_cost_summary": cost_summary,
+        },
     )
     assert resp.status == 200
     assert "outcomes_cost_partial.html" in resp.text
     assert _captured["ctx"]["days"] == 30
     assert _captured["ctx"]["cost"] == cost
+    assert _captured["ctx"]["cost_summary"] == cost_summary
+    assert _captured["ctx"]["bot_id"] == "bot-a"
+    mocks["src.godfather.routes.outcomes_dashboard.get_cost_overview"].assert_awaited_once_with(days=30)
+    mocks["src.godfather.routes.outcomes_dashboard.get_cost_summary"].assert_awaited_once_with(bot_id="bot-a", days=30)
 
 
 async def test_outcomes_experiments_renders():
@@ -126,3 +134,26 @@ async def test_outcomes_dashboard_shell_renders():
     assert resp.status == 200
     assert _captured["name"] == "outcomes_dashboard.html"
     assert _captured["ctx"] == {"bot_id": "bot-a"}
+
+
+async def test_cost_partial_renders_per_bot_and_system():
+    from src.godfather.routes.outcomes_dashboard import handle_outcomes_cost
+
+    request = _request("/dashboard/outcomes/bot-a/cost")
+    cost = {"total_cost": 12.5, "total_calls": 10, "by_model": {"gpt-4": {"cost": 8.0, "calls": 8}}, "by_day": [{"date": "2026-08-25", "cost": 12.5, "calls": 10}], "system_cost": True, "bot_scoped_cost": 5.0}
+    cost_summary = [{"window_days": 7, "outcome_status": "improved", "avg_cost": 1.5, "total_cost": 3.0, "tokens": 45, "call_count": 2}]
+
+    with (
+        patch.dict("os.environ", {"BOT_MASTER_KEY": "valid-key"}),
+        patch("src.godfather.auth.verify_session_cookie", return_value=True),
+        patch("aiohttp_jinja2.render_template", new=_fake_render),
+        patch("aiohttp_jinja2.render_template_async", new=_fake_render),
+        patch("src.godfather.routes.outcomes_dashboard.get_cost_overview", new=AsyncMock(return_value=cost)),
+        patch("src.godfather.routes.outcomes_dashboard.get_cost_summary", new=AsyncMock(return_value=cost_summary)),
+    ):
+        resp = await handle_outcomes_cost(request)
+    assert resp.status == 200
+    assert "outcomes_cost_partial.html" in resp.text
+    assert _captured["ctx"]["cost"] == cost
+    assert _captured["ctx"]["cost_summary"] == cost_summary
+    assert _captured["ctx"]["bot_id"] == "bot-a"
