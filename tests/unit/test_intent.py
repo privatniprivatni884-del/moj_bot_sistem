@@ -22,3 +22,21 @@ def test_detect_schedule_intent():
 def test_detect_other_intent():
     assert detect_intent("zdravo") == "other"
     assert detect_intent("hello") == "other"
+
+from src.father.selfimprove.intent import language_detect
+import os
+
+
+def test_language_detect_cyrillic():
+    result = language_detect("Колико кошта шишање?")
+    assert result == "sr"
+
+
+def test_language_detect_latin_default():
+    os.environ["PROACTIVE_KB_DEFAULT_LANGUAGE"] = "sr"
+    assert language_detect("koliko kosta sisanje?") == "sr"
+
+
+def test_language_detect_env_default():
+    os.environ["PROACTIVE_KB_DEFAULT_LANGUAGE"] = "en"
+    assert language_detect("how much is haircut?") == "en"

@@ -20,7 +20,7 @@ from src.father.rate_limit import FixedWindowLimiter, PerBotCircuitBreaker
 from src.father.routes import routes
 from src.father.selfimprove.counter import increment_question_counter
 from src.father.selfimprove.proactive_kb import enqueue_proactive_kb
-from src.father.selfimprove.intent import detect_intent
+from src.father.selfimprove.intent import detect_intent, language_detect
 from src.father.validation import is_valid_bot_id
 from src.models.child import (
     BotQuestion,
@@ -254,7 +254,7 @@ async def _run_detection(bot_id: str, text: str, context: str, db_cfg) -> None:
         # NEW: increment proactive KB counter and enqueue if threshold reached
         intent = detect_intent(text)
         if intent != "other":
-            language = "sr"  # TODO: detect from context or default
+            language = language_detect(text)
             count = await increment_question_counter(bot_id, text, intent, language, db_cfg)
             if count > 0:
                 await enqueue_proactive_kb(bot_id, text, intent, language, count, db_cfg)

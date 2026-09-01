@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import re
 
-__all__ = ["detect_intent"]
+__all__ = ["detect_intent", "language_detect"]
 
 # Regex patterns — order matters (first match wins)
 _PRICE_PATTERNS = [
@@ -32,6 +33,8 @@ _SCHEDULE_PATTERNS = [
     re.compile(r"kad\s+zatvarate", re.IGNORECASE),
 ]
 
+_CYRILLIC_RE = re.compile(r"[абвгдђежзијклљмнњопрстћуфхцчџш]", re.IGNORECASE)
+
 
 def detect_intent(text: str) -> str:
     """Detect client question intent from text.
@@ -48,3 +51,11 @@ def detect_intent(text: str) -> str:
         if pattern.search(text):
             return "schedule"
     return "other"
+
+
+def language_detect(text: str) -> str:
+    """Detect language of client question. Returns 'sr' for Cyrillic,
+    else the PROACTIVE_KB_DEFAULT_LANGUAGE env default (default 'sr')."""
+    if _CYRILLIC_RE.search(text):
+        return "sr"
+    return os.environ.get("PROACTIVE_KB_DEFAULT_LANGUAGE", "sr")
