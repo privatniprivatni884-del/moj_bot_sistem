@@ -221,8 +221,8 @@ CREATE TABLE f_cross_template_bridge (
     similarity_score FLOAT NOT NULL,          -- 0.0–1.0 (config threshold default 0.85)
     kb_entries_bridged INT NOT NULL DEFAULT 0,
     -- [IMPROVEMENT #7] Template version at bridge time; conflict if source version differs now
-    source_template_version INT,
-    target_template_version INT,
+    source_template_version VARCHAR(50),  -- [AMENDMENT #6] VARCHAR(50) matches knowledge_base.template_version
+    target_template_version VARCHAR(50),  -- [AMENDMENT #6]
     canary_percentage FLOAT NOT NULL DEFAULT 0.0,   -- [IMPROVEMENT #4] 0.0–1.0
     canary_active_at TIMESTAMPTZ,
     status VARCHAR(20) NOT NULL DEFAULT 'paused',   -- active, paused, disabled, canary
@@ -273,7 +273,7 @@ CREATE TABLE f_cross_bot_analytics_daily (
     -- [IMPROVEMENT #3] Cost tracking (SI-1)
     cost_llm_tokens INT NOT NULL DEFAULT 0,          -- cross-bot system aggregate
     cost_llm_usd FLOAT NOT NULL DEFAULT 0.0,
-    cost_auto_llm_tokens INT NOT NULL DEFAULT 0,     -- attributable per-bot
+    cost_auto_llm_tokens INT NOT NULL DEFAULT 0,     -- [AMENDMENT #8] definition below
     cost_auto_llm_usd FLOAT NOT NULL DEFAULT 0.0,
     -- [IMPROVEMENT #5] A/B experiment linkage
     ab_experiments_running INT NOT NULL DEFAULT 0,
@@ -331,8 +331,8 @@ CREATE TABLE f_cross_template_bridge_log (
     action VARCHAR(20) NOT NULL,              -- created, canary_started, canary_full, paused, disabled, version_conflict
     source_template VARCHAR(255) NOT NULL,
     target_template VARCHAR(255) NOT NULL,
-    source_template_version INT,
-    target_template_version INT,
+    source_template_version VARCHAR(50),  -- [AMENDMENT #6]
+    target_template_version VARCHAR(50),  -- [AMENDMENT #6]
     metadata JSONB,
     changed_by VARCHAR(50),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -422,7 +422,13 @@ ALTER TABLE bot_registry ADD COLUMN experiment_bucket VARCHAR(20);  -- [IMPROVEM
 ```
 
 #### `CrossBotKBEntry` (additional columns)
+**[AMENDMENT #1]** — the SI-4-v2 quality-gate formula (§3.1) reads `confidence`, `source_bot_appointments`, `unique_bots`; none of these existed on the v1 model (`src/models/father.py` `CrossBotKBEntry` has only `template, question_hash, question_text, answer_text, intent, language, source_bot_id, template_version, conflict_resolution, propagated_at`). These columns are now declared here so the migration list (§8.1) is complete.
+**[AMENDMENT #5]** — `status` column added (incl. `dead_letter`) so rate-limit backpressure (§3.10) has a declared target; previously §3.10 referenced `f_cross_bot_kb_entries.status` with no such column.
 ```sql
+ALTER TABLE f_cross_bot_kb_entries ADD COLUMN confidence FLOAT;               -- [AMENDMENT #1] combined confidence 0.0–1.0
+ALTER TABLE f_cross_bot_kb_entries ADD COLUMN source_bot_appointments INT;    -- [AMENDMENT #1] source bot volume at eval time
+ALTER TABLE f_cross_bot_kb_entries ADD COLUMN unique_bots INT;                -- [AMENDMENT #1] distinct bots w/ this pattern
+ALTER TABLE f_cross_bot_kb_entries ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'active';  -- [AMENDMENT #5] active, dead_letter, revoked, superseded
 ALTER TABLE f_cross_bot_kb_entries ADD COLUMN quality_gate_status VARCHAR(20);  -- auto_propagate, review, failed
 ALTER TABLE f_cross_bot_kb_entries ADD COLUMN confidence_breakdown JSONB;
 ALTER TABLE f_cross_bot_kb_entries ADD COLUMN cross_template_source BOOLEAN NOT NULL DEFAULT FALSE;
@@ -430,8 +436,8 @@ ALTER TABLE f_cross_bot_kb_entries ADD COLUMN ml_resolution_predicted VARCHAR(50
 ALTER TABLE f_cross_bot_kb_entries ADD COLUMN propagation_active BOOLEAN NOT NULL DEFAULT TRUE;  -- [IMPROVEMENT #2] rollback flag
 ALTER TABLE f_cross_bot_kb_entries ADD COLUMN experiment_id BIGINT;          -- [IMPROVEMENT #5] FK to SI-5 f_experiments
 -- [IMPROVEMENT #7] track source/target template version at bridge time
-ALTER TABLE f_cross_bot_kb_entries ADD COLUMN source_template_version INT;
-ALTER TABLE f_cross_bot_kb_entries ADD COLUMN target_template_version INT;
+ALTER TABLE f_cross_bot_kb_entries ADD COLUMN source_template_version VARCHAR(50);  -- [AMENDMENT #6]
+ALTER TABLE f_cross_bot_kb_entries ADD COLUMN target_template_version VARCHAR(50);  -- [AMENDMENT #6]
 ```
 
 ---
@@ -447,6 +453,11 @@ REVIEW_THRESHOLD = 0.4
 
 async def evaluate_propagation_candidate(candidate: CrossBotKBEntry) -> QualityGateResult:
     """
+    [AMENDMENT #1] input columns (`confidence`, `source_bot_appointments`,
+    `unique_bots`) are on CrossBotKBEntry per §2.3/A1; `source_confidence`
+    is populated from the source bot's KnowledgeBase.confidence (SI-3-v2) at
+    propagation-record time; volume/agreement snapshot at same time.
+
     Combined confidence = weighted sum of:
     - source_confidence (0.5): original KB entry confidence
     - volume_weight (0.2): log(1 + source_bot_appointments) / max_log_volume
@@ -526,6 +537,8 @@ Same schedule, same recipients, but now with a `cross_bot` section appended:
 - `✏️ Edit` → `crossbot:edit:<item_id>`
 - `❌ Reject` → `crossbot:reject:<item_id>`
 
+**[AMENDMENT #7] inbound Telegram UX is NOT yet in the codebase and is now in-scope.** Design-gap review found SI-3-v2 review is HTTP-only today: `/api/kb-review/*` (`src/father/routes/kb_review.py`) and cron digest (`src/father/routes/__init__.py` `cron_kb_digest`) return JSON; there is no father-side inbound `CallbackQueryHandler` for `kb:approve:*`/`crossbot:*` and delivery is a bare `send_telegram(token, owner, text)` primitive (`src/services/telegram_sender.py`), not inline-keyboard messages. This SI-4-v2 adds, in scope: a father Telegram application with `CallbackQueryHandler` for `crossbot:approve|edit|reject:<item_id>` (plus the reuse of SI-3-v2 `kb:*` callbacks it supersedes), inline-keyboard rendering in the unified digest sender, and mapping of button presses to `crossbot_review.review_approve/review_reject`/§3.6. The existing HTTP API endpoints remain (Godfather web UI uses them); Telegram buttons are an additional delivery channel. Scope is explicit here so the plan's task list includes these handlers (they are NOT assumed to already exist).
+
 ### 3.3 Cross-Template Learning + [IMPROVEMENT #4] Canary + [IMPROVEMENT #7] Version Conflict
 
 ```python
@@ -594,6 +607,21 @@ async def train_conflict_model(version_tag: str | None = None):
     - Does NOT auto-promote unless CROSS_BOT_ML_AUTO_PROMOTE=true
     """
 
+async def persist_resolution_outcome(conflict: CrossBotConflict, resolution: str, answer: str | None):
+    """[AMENDMENT #2] — REQUIRED data source. v1 `propagate_kb_answer`
+    (`src/father/selfimprove/propagation_engine.py:133-143`) writes a `CrossBotConflict`
+    row ONLY when `resolve_answers()` returns `pending`; when it returns `auto`,
+    the winning answer is propagated but the outcome is NEVER persisted. As designed,
+    `f_conflict_resolution_training` would be empty at rollout (the "50+ resolved
+    conflicts" gate could never be reached). This function must be called on EVERY
+    resolution path:
+    - `auto` → update `CrossBotConflict.resolution='auto'`, set `resolved_answer=answer`
+      AND insert a feature-bearing row into `f_conflict_resolution_training`.
+    - backfill: on migration, scan historical propagations where one answer won by
+      threshold → synthesize training rows marked `is_training_data=TRUE` (counted
+      toward the 50-row gate).
+    """
+
 async def predict_conflict_resolution(conflict: CrossBotConflict) -> str:
     """Uses only the CURRENT champion model (from f_conflict_model_registry).
     - Fallback to v1 weighted voting when: no champion, champion accuracy below floor,
@@ -655,8 +683,8 @@ async def compute_daily_analytics(date: date):
 # In crossbot_rollback.py
 async def revoke_propagation(crossbot_kb_entry_id: int, revoked_by: str, reason: str | None = None):
     """Safety valve. Sets propagation_active=False on CrossBotKBEntry;
-    for each target bot in PropagationLog, calls rollback on the bot's KB resolver
-    to remove/flag the propagated answer (soft-delete via invalidated_after).
+    for each target bot in PropagationLog, sets that bot's KnowledgeBase row
+    `answered=False` (the only resolver gate in `fallback._query_knowledge_base`).
     Writes audit log entry. Triggered by:
     - Godfather manual action (`/api/crossbot/rollback/{entry_id}`)
     - Owner manual action via Telegram (`/crossbot_rollback <entry_id>`)
@@ -674,22 +702,26 @@ async def revoke_propagation(crossbot_kb_entry_id: int, revoked_by: str, reason:
 | Auto (staleness) | SI-3-v2 `kb_staleness_check` extended: if propagated source entry `valid_until` or `price` changes → propagate revocation to targets |
 | Auto (canary fail) | §3.3 canary rejection spike → revoke bridge-scoped entries |
 
-**Revocation semantics:** set `propagation_active=False`; each target bot's KB entry marked `invalidated_after=NOW()` (resolver stops returning it); a new propagation may later re-activate if a better candidate appears (distinct PropagationLog row per activation).
+**Revocation semantics:** set `propagation_active=False`; each target bot's `KnowledgeBase` row is **revoked by setting `answered=False`** (the child-bot resolver `src/father/routes/fallback.py` `_query_knowledge_base` filters strictly on `answered.is_(True)`), NOT via a new `invalidated_after` column — **[AMENDMENT #3]** `invalidated_after` does not exist on `KnowledgeBase` (`src/models/child.py`), and v1 propagation writes directly to `KnowledgeBase.answered=True` per target bot, so `answered=False` is the only reliable gate the resolver honors. Optionally also set `valid_until=NOW()` (existing SI-3-v2 column) so staleness checks re-queue the question. A new propagation may later re-activate if a better candidate appears (distinct `PropagationLog` row per activation).
+**Note (starter bug):** SI-3-v2 `kb_staleness_check` (`src/father/selfimprove/kb_staleness.py:35-44`) re-queues stale KBs but does NOT set `answered=False`, so stale propagated answers still resolve. SI-4-v2 rollback must flip `answered=False` explicitly (the staleness non-invalidation is tracked as a separate backlog follow-up).
 
 ### 3.7 [IMPROVEMENT #3] Cost Tracking per Cross-Bot Operation (SI-1)
 
-All cross-bot LLM calls (quality-gate evaluation, ML conflict prediction, cross-template similarity, digest generation, rollback reason summarization) go through the existing `CostTracker.log_call(...)` from **SI-1 cost amendment** with `bot_id="crossbot:<template>"` and a new `scope="crossbot"` marker:
+All cross-bot LLM calls (quality-gate evaluation, ML conflict prediction, cross-template similarity, digest generation, rollback reason summarization) go through the existing `CostTracker.log_call(...)` from **SI-1 cost amendment** with `bot_id="crossbot:<template>"`:
+
+**[AMENDMENT #4]** — `AiCostLog` and `CostTracker.log_call` (`src/crews/godfather/cost_tracker.py:16`) have `bot_id` (SI-1) but **no `scope` parameter/column**, and §8.1 does not declare an `AiCostLog.scope` addition. Resolution: **drop `scope` entirely**; system-vs-bot separation is expressed purely by the `crossbot:` prefix on `bot_id` (system-wide calls keep `bot_id=None` per SI-1 §4, so the cross-bot aggregate = `AiCostLog.bot_id LIKE 'crossbot:%'`).
 
 ```python
 # In crossbot_quality.py / ml_conflict_resolver.py / cross_template.py
 await CostTracker.log_call(
     model=model, tokens_in=ti, tokens_out=to, cost_usd=cost,
-    bot_id=f"crossbot:{template}",               # SI-1: bot_id scoping
-    scope="crossbot",                            # NEW marker (keeps sys cost separate)
+    bot_id=f"crossbot:{template}",               # SI-1: bot_id scoping; NO scope param
 )
 ```
 
 Non-attributable hall-of-system calls keep `bot_id=None` exactly as SI-1 §4 (system cost isolated). Dashboard per-bot tab shows `crossbot:<template>` as a pseudo-bot row; analytics aggregator rolls these into `f_cross_bot_analytics_daily.cost_*`.
+
+**[AMENDMENT #8] `cost_auto_*` semantics.** The `cost_auto_llm_tokens`/`cost_auto_llm_usd` columns are the subset of `cost_*` that went through the **quality gate / ML prediction** pipeline (i.e. LLM calls that directly produced a propagated answer), while the full `cost_*` total includes all cross-bot activity (mining, digest, rollback summarization, cross-template similarity). Concretely: `cost_auto_*` aggregates `AiCostLog` rows whose `agent_role` is in `{crossbot_quality_gate, crossbot_ml_conflict}` AND `bot_id LIKE 'crossbot:%'`; everything else cross-bot lands only in `cost_*`. Update `CrossBotAnalyticsDaily` field comments accordingly.
 
 ### 3.8 [IMPROVEMENT #5] A/B Test Integration (SI-5)
 
@@ -712,7 +744,9 @@ async def maybe_assign_experiment(bot_id, template, answer_source: str):
 
 ### 3.9 [IMPROVEMENT #7] Template Versioning Conflict Handling (extends v1)
 
-v1 ships answers only when `source_kb.template_version == target.template_version` (propagation engine check). v2 makes the version relationship explicit and conflict-aware:
+**[AMENDMENT #6] version-type reconciliation.** v1 stores `template_version` on `integration.knowledge_base` (`src/models/child.py:325`) as `String(50)` — a "template family" slug — and `is_compatible()` (`src/father/selfimprove/template_versioning.py:20`) is lenient: `None` → compatible, and compares family slugs, NOT numeric versions. §2.2/§2.3 of this spec declared sql `INT` columns (`source_template_version INT`, `target_template_version INT`) with no writer. Reconciliation: cross-bot version columns track the **numeric/opaque template version token** emitted by the delatnost-template-system bump; §3.9's comparison uses exact token equality (string compare), and the `INT` declarations in §2.2 (§2.2 `CrossTemplateBridge`/`BridgeLog`) and §2.3 are corrected to `VARCHAR(50)` to match the `knowledge_base.template_version` type and `is_compatible` string semantics. The bridge won't add a new version scheme.
+
+v1 ships answers only when compatible (via `is_compatible`). v2 makes the version relationship explicit and conflict-aware:
 
 ```python
 # In cross_template.py / propagation re-check
@@ -742,8 +776,10 @@ RATE_LIMIT_RETRY_BACKOFF_SEC = 300    # config CROSS_BOT_RATE_BACKOFF_SEC
 
 async def acquire_slot(bot_id, template) -> bool:
     """Check f_cross_bot_rate_limit_state; if window full → return False
-       → caller skips propagation AND writes to dead-letter:
-       f_cross_bot_kb_entries.status='dead_letter' with retry_wait until backoff expires.
+       → caller skips propagation AND writes dead-letter:
+       [AMENDMENT #5] f_cross_bot_kb_entries.status='dead_letter' — the `status`
+       column now exists per §2.3/A5 (was referenced but undeclared). retry_wait
+       tracked in f_cross_bot_rate_limit_state.dead_letter_count.
     Retry queue: `cron_crossbot_retry_dead_letter` (every 30 min) re-examines dead-letter.
     """
 
@@ -822,6 +858,8 @@ Every state-changing cross-bot action writes `f_cross_bot_audit_log`. Non-exhaus
 | `CROSS_BOT_RATE_BACKOFF_SEC` | `300` | Retry backoff after rate-limit | §3.10 |
 | `CROSS_BOT_ROLLBACK_WATCHDOG` | `false` | Enable auto rollback watchdog | §3.6 |
 | `CROSS_BOT_AUDIT_RETENTION_DAYS` | `365` | Audit log retention before archive | §3.12 |
+| `CROSS_BOT_ANALYTICS` | `false` | **[AMENDMENT #9]** Enable analytics dashboard + aggregation cron | §3.5 |
+| `CROSS_BOT_AUDIT_ENABLED` | `false` | **[AMENDMENT #9]** Enable central audit-log writes | §3.12 |
 
 ---
 
@@ -901,7 +939,7 @@ Every state-changing cross-bot action writes `f_cross_bot_audit_log`. Non-exhaus
 10. `f_cross_bot_rate_limit_state`
 11. `f_conflict_model_registry`
 12. `f_cross_bot_audit_log`
-13. Extensions: `bot_registry` (+4 privacy + `cross_template_enabled` + `experiment_bucket`), `f_cross_bot_kb_entries` (+8 columns: quality_gate_status, confidence_breakdown, cross_template_source, ml_resolution_predicted, propagation_active, experiment_id, source_template_version, target_template_version)
+13. Extensions: `bot_registry` (+4 privacy + `cross_template_enabled` + `experiment_bucket`), `f_cross_bot_kb_entries` (+12 columns: `confidence`, `source_bot_appointments`, `unique_bots` [AMENDMENT #1], `status` [AMENDMENT #5], `quality_gate_status`, `confidence_breakdown`, `cross_template_source`, `ml_resolution_predicted`, `propagation_active`, `experiment_id`, `source_template_version VARCHAR(50)` [AMENDMENT #6], `target_template_version VARCHAR(50)` [AMENDMENT #6])
 
 ### 8.2 Feature Flags (all default `false` for safe rollout)
 
