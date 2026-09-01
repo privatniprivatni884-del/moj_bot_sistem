@@ -126,7 +126,7 @@ async def test_generate_answer_context_first(sm, db_cfg, monkeypatch):
 async def test_generate_answer_llm_fallback(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,llm,empty")
 
-    with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(return_value="CONFIDENCE: 0.9\nBojenje 1000 RSD")):
+    with patch("src.father.selfimprove.answer_generators.chat_completion", AsyncMock(return_value="CONFIDENCE: 0.9\nBojenje 1000 RSD")):
         result = await generate_answer("koliko kosta bojenje?", "price", "Usluge: šišanje 500 RSD", "context,llm,empty")
     assert result == "Bojenje 1000 RSD"
 
@@ -228,3 +228,35 @@ async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypa
         assert kb.answer == "Usluga šišanje kosta 500 RSD, trajanje 30 min"
         assert kb.proactive_source is True
         assert kb.answered is True
+
+async def test_quality_gate_review_branch(sm, db_cfg, monkeypatch):
+    """With gates on, a medium-confidence LLM answer goes to 'review' not auto-written."""
+    monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
+    monkeypatch.setenv("PROACTIVE_KB_QUALITY_GATES", "true")
+    monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "llm,empty")
+    await _seed_owner(sm)
+
+    async with sm() as session:
+        session.add(ProactiveKBQueue(
+            bot_id="bot-1", question_text="koliko kosta bojenje?",
+            normalized_question="sr:price:koliko kosta bojenje",
+            intent="price", language="sr", occurrence_count=3, status="pending",
+        ))
+        await session.commit()
+
+    async def fake_get_context(bot_id):
+        return "Usluge: šišanje 500 RSD 30min"
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+    monkeypatch.setattr(
+        "src.father.selfimprove.answer_generators.chat_completion",
+        AsyncMock(return_value="CONFIDENCE: 0.5\nBojenje kosta 1000 RSD"),
+    )
+
+    stats = await process_proactive_kb_queue(10, db_cfg)
+    assert stats["to_review"] == 1
+
+    async with sm() as session:
+        item = (await session.execute(select(ProactiveKBQueue))).scalar_one()
+        assert item.status == "review"
+        assert item.confidence == 0.5
+        assert item.generated_answer == "Bojenje kosta 1000 RSD"

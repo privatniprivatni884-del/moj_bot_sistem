@@ -26,6 +26,7 @@ __all__ = [
     "enqueue_proactive_kb",
     "process_proactive_kb_queue",
     "generate_answer",
+    "generate_answer_result",
     "_get_business_context",
     "find_similar_kb",
     "merge_fields",
@@ -36,7 +37,6 @@ __all__ = [
 def _env_bool(name: str, default: bool = False) -> bool:
     val = os.environ.get(name)
     if val is None:
-        # Special case: PROACTIVE_KB_ENABLED defaults to true for testing
         if name == "PROACTIVE_KB_ENABLED":
             return True
         return default
@@ -67,6 +67,18 @@ def _get_kb_validity_days() -> int:
     return int(os.environ.get("PROACTIVE_KB_KB_VALIDITY_DAYS", "365"))
 
 
+def _get_auto_threshold() -> float:
+    return float(os.environ.get("PROACTIVE_KB_AUTO_THRESHOLD", "0.7"))
+
+
+def _get_review_threshold() -> float:
+    return float(os.environ.get("PROACTIVE_KB_REVIEW_THRESHOLD", "0.4"))
+
+
+def _quality_gates_enabled() -> bool:
+    return os.environ.get("PROACTIVE_KB_QUALITY_GATES", "false").lower() == "true"
+
+
 def _normalize_question_tokenized(text: str) -> set[str]:
     """Normalize question and return set of word tokens for similarity comparison."""
     normalized = normalize_question(text)
@@ -76,7 +88,6 @@ def _normalize_question_tokenized(text: str) -> set[str]:
 
 async def _get_owner_id(bot_id: str, session) -> int | None:
     """Get owner_id for a bot_id by querying BotRegistry, or fall back to first Owner."""
-    # Try BotRegistry first (production path)
     registry = (await session.execute(
         select(BotRegistry).where(BotRegistry.bot_id == bot_id)
     )).scalar_one_or_none()
@@ -86,7 +97,6 @@ async def _get_owner_id(bot_id: str, session) -> int | None:
         )).scalar_one_or_none()
         if owner:
             return owner.id
-    # Fallback: get first owner (test path)
     owner = (await session.execute(select(Owner).limit(1))).scalar_one_or_none()
     return owner.id if owner else None
 
@@ -100,7 +110,6 @@ async def _get_owner_by_bot_id(bot_id: str, session) -> Owner | None:
         return (await session.execute(
             select(Owner).where(Owner.telegram_id == registry.owner_telegram_id)
         )).scalar_one_or_none()
-    # Fallback: get first owner (test path)
     return (await session.execute(select(Owner).limit(1))).scalar_one_or_none()
 
 
@@ -161,7 +170,6 @@ async def enqueue_proactive_kb(
 
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
-        # Check if already in KB (answered)
         owner = await _get_owner_by_bot_id(bot_id, session)
         if owner:
             existing = (await session.execute(
@@ -175,10 +183,8 @@ async def enqueue_proactive_kb(
                 logger.info("Skipping proactive KB: already exists for %s", bot_id)
                 return
 
-        # Upsert into queue
-        # Detect dialect from engine
         engine = session.bind
-        dialect_name = "sqlite"  # default
+        dialect_name = "sqlite"
         if hasattr(engine, 'sync_engine'):
             dialect_name = engine.sync_engine.dialect.name
         elif hasattr(engine, 'dialect'):
@@ -257,14 +263,12 @@ async def generate_answer(
     if strategy is None:
         strategy = _get_strategy()
 
-    # Try strategies in order
     for s in strategy.split(","):
         s = s.strip()
         if not s:
             continue
         gen = get_generator(s)
         try:
-            # Use agenerate for async generators (LLM), generate for sync (Context, Empty)
             if hasattr(gen, 'agenerate'):
                 result = await gen.agenerate(question, intent, business_context)
             else:
@@ -277,10 +281,38 @@ async def generate_answer(
     return None
 
 
+def strategy_for_item(item) -> str:
+    return _get_strategy()
+
+
+async def generate_answer_result(
+    question: str, intent: str, business_context: str, strategy: str | None = None
+) -> AnswerResult:
+    """Generate answer using strategy pipeline, returning AnswerResult."""
+    if strategy is None:
+        strategy = _get_strategy()
+    for s in strategy.split(","):
+        s = s.strip()
+        if not s:
+            continue
+        gen = get_generator(s)
+        try:
+            if hasattr(gen, 'agenerate'):
+                result = await gen.agenerate(question, intent, business_context)
+            else:
+                result = gen.generate(question, intent, business_context)
+            if result and result.answer:
+                return result
+        except Exception as e:
+            logger.warning("Generator %s failed: %s", s, e)
+            continue
+    return AnswerResult(answer=None, confidence=0.0, source="empty", metadata={})
+
+
 async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseConfig | None = None) -> dict:
-    """Process pending proactive KB queue items."""
+    """Process pending proactive KB queue items with quality gates."""
     if not _env_bool("PROACTIVE_KB_ENABLED"):
-        return {"processed": 0, "created": 0, "skipped_duplicate": 0, "failed": 0, "skipped_existing_kb": 0}
+        return {"processed": 0, "created": 0, "skipped_duplicate": 0, "failed": 0, "skipped_existing_kb": 0, "to_review": 0, "reused": 0}
 
     if db_cfg is None:
         from src.config import load_config
@@ -291,7 +323,8 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
             database=default_cfg.database.database, db_schema=FATHER_SCHEMA,
         )
 
-    stats = {"processed": 0, "created": 0, "skipped_duplicate": 0, "failed": 0, "skipped_existing_kb": 0}
+    stats = {"processed": 0, "created": 0, "skipped_duplicate": 0, "failed": 0, "skipped_existing_kb": 0, "to_review": 0, "reused": 0}
+    gates_on = _quality_gates_enabled()
 
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -305,7 +338,7 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
             await session.commit()
 
             try:
-                # Check duplicate in KB
+                # Duplicate exact match short-circuit
                 owner = await _get_owner_by_bot_id(item.bot_id, session)
                 if owner:
                     existing = (await session.execute(
@@ -322,33 +355,109 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
                         stats["processed"] += 1
                         continue
 
+                # KB cache reuse (gates on)
+                if gates_on:
+                    reused = await find_similar_kb(item.bot_id, item.question_text, item.intent, session)
+                    if reused and reused.answered:
+                        reused.last_verified_at = datetime.now(timezone.utc)
+                        reused.valid_until = datetime.now(timezone.utc) + timedelta(days=_get_kb_validity_days())
+                        await session.commit()
+                        item.status = "auto_written"
+                        item.confidence = reused.confidence or 0.95
+                        stats["reused"] += 1
+                        await session.commit()
+                        stats["processed"] += 1
+                        continue
+
                 # Generate answer
                 context = await _get_business_context(item.bot_id)
-                answer = await generate_answer(item.question_text, item.intent, context)
+                strategy = strategy_for_item(item)
+                answer_result = await generate_answer_result(item.question_text, item.intent, context, strategy)
 
-                if answer is None:
-                    answer = ""
-                    answered = False
-                else:
-                    answered = True
-
-                # Upsert KB
-                owner = await _get_owner_by_bot_id(item.bot_id, session)
-                if owner:
-                    kb = KnowledgeBase(
-                        owner_id=owner.id,
-                        question=item.question_text,
-                        answer=answer,
-                        answered=answered,
-                        proactive_source=True,
-                    )
-                    session.add(kb)
+                if not gates_on:
+                    # legacy behavior
+                    answer = answer_result.answer if answer_result else None
+                    answered = bool(answer)
+                    owner = await _get_owner_by_bot_id(item.bot_id, session)
+                    if owner and answered:
+                        session.add(KnowledgeBase(
+                            owner_id=owner.id, question=item.question_text,
+                            answer=answer or "", answered=True, proactive_source=True,
+                        ))
+                        await session.commit()
+                    item.status = "done"
+                    item.processed_at = datetime.now(timezone.utc)
                     await session.commit()
+                    stats["created"] += 1 if answered else 0
+                    stats["processed"] += 1
+                    continue
 
-                item.status = "done"
-                item.processed_at = datetime.now(timezone.utc)
-                await session.commit()
-                stats["created"] += 1
+                # Quality gate path
+                confidence = answer_result.confidence if answer_result else 0.0
+                auto = _get_auto_threshold()
+                review_threshold = _get_review_threshold()
+
+                if confidence >= auto:
+                    # auto-write (with merge if partial)
+                    if answer_result.metadata.get("partial_fields"):
+                        existing = await find_similar_kb(item.bot_id, item.question_text, item.intent, session)
+                        if existing:
+                            complete = await merge_fields(session, existing, answer_result)
+                            if not complete:
+                                item.status = "review"
+                                item.confidence = confidence
+                                item.generated_answer = answer_result.answer
+                                await session.commit()
+                                stats["to_review"] += 1
+                                stats["processed"] += 1
+                                continue
+                            item.status = "auto_written"
+                            item.confidence = confidence
+                            await session.commit()
+                            stats["reused"] += 1
+                        else:
+                            owner = await _get_owner_by_bot_id(item.bot_id, session)
+                            if owner:
+                                session.add(KnowledgeBase(
+                                    owner_id=owner.id, question=item.question_text,
+                                    answer=answer_result.answer or "", answered=False,
+                                    proactive_source=True, confidence=confidence,
+                                    template=item.template,
+                                ))
+                            item.status = "review"
+                            item.confidence = confidence
+                            item.generated_answer = answer_result.answer
+                            await session.commit()
+                            stats["to_review"] += 1
+                    else:
+                        owner = await _get_owner_by_bot_id(item.bot_id, session)
+                        if owner:
+                            session.add(KnowledgeBase(
+                                owner_id=owner.id, question=item.question_text,
+                                answer=answer_result.answer or "", answered=True,
+                                proactive_source=True, confidence=confidence,
+                                template=item.template, source_question_id=item.id,
+                                last_verified_at=datetime.now(timezone.utc),
+                                valid_until=datetime.now(timezone.utc) + timedelta(days=_get_kb_validity_days()),
+                            ))
+                        item.status = "auto_written"
+                        item.confidence = confidence
+                        await session.commit()
+                        stats["created"] += 1
+                elif confidence >= review_threshold:
+                    item.status = "review"
+                    item.confidence = confidence
+                    item.generated_answer = answer_result.answer if answer_result else None
+                    await session.commit()
+                    stats["to_review"] += 1
+                else:
+                    item.status = "failed"
+                    item.error_message = f"Low confidence: {confidence:.2f}"
+                    item.retry_count += 1
+                    if item.retry_count >= 3:
+                        item.status = "dead_letter"
+                    await session.commit()
+                    stats["failed"] += 1
 
             except Exception as e:
                 logger.exception("Failed to process proactive KB item %d", item.id)
@@ -366,7 +475,7 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
         cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=_get_queue_ttl_days())
         await session.execute(
             ProactiveKBQueue.__table__.delete().where(
-                ProactiveKBQueue.status == "done",
+                ProactiveKBQueue.status.in_(["done", "auto_written", "dead_letter"]),
                 ProactiveKBQueue.processed_at < cutoff,
             )
         )
