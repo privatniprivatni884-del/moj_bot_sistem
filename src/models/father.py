@@ -507,6 +507,7 @@ class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
     template: Mapped[str] = mapped_column(String(255), nullable=False)
     question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[str] = mapped_column(String(50), nullable=False, default="other")
     conflicting_answers: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     resolution: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     resolved_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -589,17 +590,18 @@ class ConflictResolutionTraining(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_conflict_resolution_training"
     __table_args__ = (
         Index("ix_conflict_training_template", "template"),
-        Index("ix_conflict_training_conflict", "conflict_id"),
+        Index("ix_conflict_training_conflict", "question_hash"),
         {"schema": FATHER_SCHEMA},
     )
 
     template: Mapped[str] = mapped_column(String(255), nullable=False)
-    conflict_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    resolution_strategy: Mapped[str] = mapped_column(String(50), nullable=False)
-    features: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
-    predicted_resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    actual_resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    features: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    resolution: Mapped[str] = mapped_column(String(50), nullable=False)
+    resolved_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    is_training_data: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    model_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
