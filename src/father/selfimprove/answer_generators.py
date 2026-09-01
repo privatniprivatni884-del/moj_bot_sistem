@@ -106,27 +106,62 @@ class ContextAnswerGenerator(AnswerGenerator):
         return empty_result()
 
 
+_INJECTION_RE = re.compile(r"(ignore|forget|disregard)\s+.*(previous|instruction|prompt)", re.IGNORECASE)
+_ROLE_RE = re.compile(r"(system|assistant|user)\s*:", re.IGNORECASE)
+_CONFIDENCE_RE = re.compile(r"CONFIDENCE\s*:\s*(0(?:\.\d+)?|1(?:\.0+)?)", re.IGNORECASE)
+
+
+def _sanitize_for_llm(text: str) -> str:
+    text = text.replace("{{", "(").replace("}}", ")")
+    text = _INJECTION_RE.sub("", text)
+    text = _ROLE_RE.sub("", text)
+    return text[:2000]
+
+
+def _parse_llm_response(response: str) -> tuple[float, str | None]:
+    if not response:
+        return 0.0, None
+    m = _CONFIDENCE_RE.search(response)
+    if not m:
+        return 0.0, None
+    conf = float(m.group(1))
+    answer = response[m.end():].strip()
+    if not answer or answer.upper() == "NE_ZNAM":
+        return conf, None
+    return conf, answer
+
+
 class LLMAnswerGenerator(AnswerGenerator):
     """LLM fallback for answer generation."""
 
     def __init__(self):
         self._system_prompt = (
             "Ti si asistent koji generiše kratke, precizne odgovore za Knowledge Base. "
-            "Odgovori na srpskom jeziku. Koristi samo podatke iz konteksta. "
-            "Ako ne znaš odgovor, vrati 'NE_ZNAM'."
+            "Odgovori na srpskom jeziju. Koristi samo podatke iz konteksta. "
+            "Na samom početku odgovora vrati liniju 'CONFIDENCE: 0.XX' gde 0.XX "
+            "je tvoja pouzdanost (0.0–1.0). Ako ne znaš odgovor, vrati 'NE_ZNAM'."
         )
 
     def generate(self, question: str, intent: str, business_context: str) -> AnswerResult:
-        # Sync version not supported for LLM
         raise NotImplementedError("Use agenerate for LLMAnswerGenerator")
 
     async def agenerate(self, question: str, intent: str, business_context: str) -> AnswerResult:
         try:
-            prompt = f"Kontekst:\n{business_context}\n\nPitanje: {question}\nIntencija: {intent}"
+            safe_question = _sanitize_for_llm(question)
+            prompt = (
+                f"Kontekst:\n{business_context}\n\nPitanje: {safe_question}\n"
+                f"Intencija: {intent}"
+            )
             response = await chat_completion(self._system_prompt, prompt, temperature=0.1)
-            if not response or response.strip().upper() == "NE_ZNAM":
+            confidence, answer = _parse_llm_response(response)
+            if answer is None:
                 return empty_result()
-            return AnswerResult(answer=response.strip(), confidence=0.7, source="llm", metadata={})
+            return AnswerResult(
+                answer=answer,
+                confidence=confidence,
+                source="llm",
+                metadata={"llm_self_eval": confidence},
+            )
         except Exception as e:
             logger.warning("LLM answer generation failed: %s", e)
             return empty_result()
@@ -161,4 +196,6 @@ __all__ = [
     "EmptyPlaceholderGenerator",
     "empty_result",
     "get_generator",
+    "_sanitize_for_llm",
+    "_parse_llm_response",
 ]

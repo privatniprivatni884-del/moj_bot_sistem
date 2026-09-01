@@ -126,7 +126,7 @@ async def test_generate_answer_context_first(sm, db_cfg, monkeypatch):
 async def test_generate_answer_llm_fallback(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,llm,empty")
 
-    with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(return_value="Bojenje 1000 RSD")):
+    with patch("src.father.selfimprove.answer_generators.chat_completion", new=AsyncMock(return_value="CONFIDENCE: 0.9\nBojenje 1000 RSD")):
         result = await generate_answer("koliko kosta bojenje?", "price", "Usluge: šišanje 500 RSD", "context,llm,empty")
     assert result == "Bojenje 1000 RSD"
 
