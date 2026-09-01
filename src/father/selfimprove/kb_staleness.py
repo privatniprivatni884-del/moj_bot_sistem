@@ -10,8 +10,8 @@ from sqlalchemy import select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.father.selfimprove.proactive_kb import enqueue_proactive_kb, _get_owner_by_bot_id
-from src.models.child import KnowledgeBase, Owner
+from src.father.selfimprove.proactive_kb import enqueue_proactive_kb
+from src.models.child import KnowledgeBase
 from src.models.father import FATHER_SCHEMA
 
 logger = logging.getLogger(__name__)
@@ -34,17 +34,19 @@ async def kb_staleness_check(db_cfg: DatabaseConfig) -> dict:
         stale = (await session.execute(
             select(KnowledgeBase).where(KnowledgeBase.answered.is_(True))
         )).scalars().all()
-        owner = (await session.execute(select(Owner))).scalars().first()
         for kb in stale:
             expired = kb.valid_until is not None and kb.valid_until < cutoff_valid
             unverified = kb.last_verified_at is None or kb.last_verified_at < cutoff_verified
             if expired or unverified:
+                kb.answered = False  # [SI-4-v2 bug fix] stop serving stale answer
+                kb.last_verified_at = None
                 # KnowledgeBase doesn't have language field, default to "sr"
                 # skip_duplicate_check=True because we want to re-queue stale items even if they exist in KB
                 await enqueue_proactive_kb(
                     "bot-1", kb.question, "other", "sr", 999, db_cfg, skip_duplicate_check=True
                 )
                 requeued += 1
+        await session.commit()
     return {"requeued": requeued}
 
 
