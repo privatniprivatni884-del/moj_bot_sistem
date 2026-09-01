@@ -1,10 +1,11 @@
-from datetime import datetime
+from datetime import datetime, date
 
 from sqlalchemy import (
     CheckConstraint,
     JSON,
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Float,
     Index,
@@ -612,7 +613,7 @@ class CrossBotAnalyticsDaily(Base, IdentifiedMixin, TimestampMixin):
     )
 
     template: Mapped[str] = mapped_column(String(255), nullable=False)
-    date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    date: Mapped[date] = mapped_column(Date, nullable=False)
     total_kb_entries: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     propagated_entries: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     conflicts_detected: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

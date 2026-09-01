@@ -43,6 +43,8 @@ def _scaffold(db_path):
 
 def _alembic_cfg(db_path: str) -> Config:
     cfg = Config("alembic.ini")
+    parent = os.path.abspath(os.path.join(__file__, "../../../"))
+    cfg.set_main_option("script_location", os.path.join(parent, "alembic"))
     cfg.set_main_option("sqlalchemy.url", f"sqlite+aiosqlite:///{db_path}")
     return cfg
 
