@@ -45,54 +45,65 @@ class AnswerGenerator(ABC):
 class ContextAnswerGenerator(AnswerGenerator):
     """Extract answer from business context (services, locations, schedule)."""
 
-    _SERVICE_PRICE_RE = re.compile(r"(\w+(?:\s+\w+)*)\s+(\d+)\s*RSD\s+(\d+)min", re.IGNORECASE)
+    _SERVICE_DETAILS_RE = re.compile(r"(\w+(?:\s+\w+)*)\s+(\d+)\s*RSD\s*(?:(\d+)min)?", re.IGNORECASE)
     _LOCATION_RE = re.compile(r"Lokacija[:\s]+([^\n]+)", re.IGNORECASE)
     _SCHEDULE_RE = re.compile(r"Radno vreme[:\s]+([^\n]+)", re.IGNORECASE)
 
     def generate(self, question: str, intent: str, business_context: str) -> AnswerResult:
         if intent == "price":
-            result = self._extract_price(question, business_context)
+            return self._extract_price(question, business_context)
         elif intent == "location":
-            result = self._extract_location(business_context)
+            return self._extract_location(business_context)
         elif intent == "schedule":
-            result = self._extract_schedule(business_context)
-        else:
-            result = None
-        
-        if result is None:
-            return empty_result()
-        return AnswerResult(answer=result, confidence=0.9, source="context", metadata={})
+            return self._extract_schedule(business_context)
+        return empty_result()
 
-    def _extract_price(self, question: str, context: str) -> str | None:
-        # Extract service name from question
+    def _extract_price(self, question: str, context: str) -> AnswerResult:
         service_match = re.search(r"koliko\s+(?:kosta|košta|cena)\s+(\w+(?:\s+\w+)*)", question, re.IGNORECASE)
         if not service_match:
-            return None
-        service_name = service_match.group(1).strip().lower()
-        # Normalize diacritics for comparison
-        service_name = service_name.translate(_DIACRITICS_MAP)
+            return empty_result()
+        service_name = service_match.group(1).strip().lower().translate(_DIACRITICS_MAP)
 
-        # Find in context
-        for match in self._SERVICE_PRICE_RE.finditer(context):
-            name = match.group(1).strip().lower()
-            name = name.translate(_DIACRITICS_MAP)
-            price = match.group(2)
-            duration = match.group(3)
+        best = None
+        for match in self._SERVICE_DETAILS_RE.finditer(context):
+            name = match.group(1).strip().lower().translate(_DIACRITICS_MAP)
             if service_name in name or name in service_name:
-                return f"Usluga {match.group(1).strip()} kosta {price} RSD, trajanje {duration} min"
-        return None
+                partial_fields = []
+                if not match.group(3):
+                    partial_fields.append("duration")
+                answer = f"Usluga {match.group(1).strip()} kosta {match.group(2)} RSD"
+                if match.group(3):
+                    answer += f", trajanje {match.group(3)} min"
+                best = AnswerResult(
+                    answer=answer,
+                    confidence=0.7 if partial_fields else 0.95,
+                    source="context",
+                    metadata={"partial_fields": partial_fields},
+                )
+                break
+        return best if best else empty_result()
 
-    def _extract_location(self, context: str) -> str | None:
+    def _extract_location(self, context: str) -> AnswerResult:
         match = self._LOCATION_RE.search(context)
         if match:
-            return f"Naša lokacija: {match.group(1).strip()}"
-        return None
+            return AnswerResult(
+                answer=f"Naša lokacija: {match.group(1).strip()}",
+                confidence=0.95,
+                source="context",
+                metadata={},
+            )
+        return empty_result()
 
-    def _extract_schedule(self, context: str) -> str | None:
+    def _extract_schedule(self, context: str) -> AnswerResult:
         match = self._SCHEDULE_RE.search(context)
         if match:
-            return f"Radno vreme: {match.group(1).strip()}"
-        return None
+            return AnswerResult(
+                answer=f"Radno vreme: {match.group(1).strip()}",
+                confidence=0.95,
+                source="context",
+                metadata={"partial_fields": []},
+            )
+        return empty_result()
 
 
 class LLMAnswerGenerator(AnswerGenerator):

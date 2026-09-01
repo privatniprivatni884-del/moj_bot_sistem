@@ -208,8 +208,8 @@ async def generate_answer(
                 result = await gen.agenerate(question, intent, business_context)
             else:
                 result = gen.generate(question, intent, business_context)
-            if result:
-                return result
+            if result and result.answer:
+                return result.answer
         except Exception as e:
             logger.warning("Generator %s failed: %s", s, e)
             continue

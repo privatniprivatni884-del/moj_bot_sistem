@@ -105,3 +105,33 @@ def test_answerresult_is_dataclass():
     assert r.answer == "x"
     assert r.confidence == 0.8
     assert r.source == "context"
+
+from src.father.selfimprove.answer_generators import (
+    AnswerResult,
+    ContextAnswerGenerator,
+)
+
+
+def test_context_price_exact_confidence_095():
+    gen = ContextAnswerGenerator()
+    ctx = "Usluge: šišanje 500 RSD 30min\nLokacija: Bulevar 12"
+    result = gen.generate("koliko kosta sisanje?", "price", ctx)
+    assert isinstance(result, AnswerResult)
+    assert result.confidence == 0.95
+    assert "500" in result.answer
+
+
+def test_context_price_partial_confidence_070():
+    gen = ContextAnswerGenerator()
+    ctx = "Usluge: šišanje 500 RSD"
+    result = gen.generate("koliko kosta sisanje?", "price", ctx)
+    assert result.confidence == 0.7
+    assert result.answer is not None
+    assert result.metadata.get("partial_fields") == ["duration"]
+
+
+def test_context_no_match_confidence_zero():
+    gen = ContextAnswerGenerator()
+    result = gen.generate("koliko kosta bojenje?", "price", "Usluge: šišanje 500 RSD 30min")
+    assert result.answer is None
+    assert result.confidence == 0.0
