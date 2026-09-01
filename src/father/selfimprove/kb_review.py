@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.father.selfimprove.proactive_kb import _get_owner_by_bot_id
+from src.father.selfimprove.crossbot_review import build_cross_bot_digest
 from src.models.child import KnowledgeBase
 from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
 
@@ -69,9 +70,10 @@ async def review_reject(db_cfg, item_id: int, reviewer: str = "owner") -> str:
 
 
 async def build_digest(db_cfg) -> dict:
-    """Build daily digest payload of review items + stats."""
+    """Build daily digest payload of review items + stats (unified SI-3 + SI-4)."""
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
+        # SI-3 proactive KB review queue
         pending = (await session.execute(
             select(ProactiveKBQueue)
             .where(ProactiveKBQueue.status == "review")
@@ -96,4 +98,7 @@ async def build_digest(db_cfg) -> dict:
             for i in pending
         ]
 
-        return {"stats": stats, "review_queue": review_queue}
+    # SI-4 cross-bot review queue (unified digest)
+    cross_bot = await build_cross_bot_digest(db_cfg, session=session)
+
+    return {"stats": stats, "review_queue": review_queue, "cross_bot_review_queue": cross_bot.get("cross_bot_review_queue", [])}

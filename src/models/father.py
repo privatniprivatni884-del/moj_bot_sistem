@@ -538,23 +538,26 @@ class CrossBotReviewQueue(Base, IdentifiedMixin, TimestampMixin):
     """Review queue for cross-bot KB entries needing human/auto review."""
     __tablename__ = "f_cross_bot_review_queue"
     __table_args__ = (
-        Index("ix_review_queue_template_status", "template", "status"),
-        Index("ix_review_queue_assigned", "assigned_to"),
+        Index("ix_cross_bot_review_queue_status", "status"),
+        Index("ix_cross_bot_review_queue_template", "template"),
         {"schema": FATHER_SCHEMA},
     )
 
     template: Mapped[str] = mapped_column(String(255), nullable=False)
-    kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    review_type: Mapped[str] = mapped_column(String(30), nullable=False)
-    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    assigned_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    answer_text: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[str] = mapped_column(String(50), nullable=False)
+    source_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    confidence_breakdown: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
-    resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    resolved_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    reviewed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    edited_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_bots: Mapped[list[str] | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CrossTemplateBridge(Base, IdentifiedMixin, TimestampMixin):
