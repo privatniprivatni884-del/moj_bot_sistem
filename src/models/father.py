@@ -63,6 +63,11 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     cross_learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     industry_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
     language_preference: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    privacy_kb_propagation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    privacy_schedule_mining: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    privacy_missing_service: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    cross_template_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    experiment_bucket: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
 class DailyReport(Base, IdentifiedMixin, TimestampMixin):
@@ -464,6 +469,8 @@ class CrossBotKBEntry(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_cross_bot_kb_entries"
     __table_args__ = (
         UniqueConstraint("template", "question_hash", name="uq_cross_bot_kb"),
+        Index("ix_cross_bot_kb_status", "status"),
+        Index("ix_cross_bot_kb_experiment", "experiment_id"),
         {"schema": FATHER_SCHEMA},
     )
 
@@ -477,6 +484,18 @@ class CrossBotKBEntry(Base, IdentifiedMixin, TimestampMixin):
     template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
     conflict_resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
     propagated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    source_bot_appointments: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unique_bots: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    quality_gate_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    confidence_breakdown: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    cross_template_source: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ml_resolution_predicted: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    propagation_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    experiment_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    source_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    target_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
 
 class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
@@ -492,6 +511,267 @@ class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
     resolved_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     resolved_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CrossBotQualityGate(Base, IdentifiedMixin, TimestampMixin):
+    """Quality gate evaluations for cross-bot KB entries."""
+    __tablename__ = "f_cross_bot_quality_gate"
+    __table_args__ = (
+        UniqueConstraint("kb_entry_id", "gate_name", name="uq_quality_gate_entry"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    gate_name: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    evaluated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossBotReviewQueue(Base, IdentifiedMixin, TimestampMixin):
+    """Review queue for cross-bot KB entries needing human/auto review."""
+    __tablename__ = "f_cross_bot_review_queue"
+    __table_args__ = (
+        Index("ix_review_queue_template_status", "template", "status"),
+        Index("ix_review_queue_assigned", "assigned_to"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    review_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    assigned_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossTemplateBridge(Base, IdentifiedMixin, TimestampMixin):
+    """Bridges between KB entries across different templates."""
+    __tablename__ = "f_cross_template_bridge"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_template", "target_template", "source_kb_entry_id", name="uq_cross_template_bridge"
+        ),
+        Index("ix_cross_template_bridge_source", "source_template", "source_kb_entry_id"),
+        Index("ix_cross_template_bridge_target", "target_template", "target_kb_entry_id"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    source_template: Mapped[str] = mapped_column(String(255), nullable=False)
+    target_template: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    target_kb_entry_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    bridge_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ConflictResolutionTraining(Base, IdentifiedMixin, TimestampMixin):
+    """Training data for ML conflict resolution models."""
+    __tablename__ = "f_conflict_resolution_training"
+    __table_args__ = (
+        Index("ix_conflict_training_template", "template"),
+        Index("ix_conflict_training_conflict", "conflict_id"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    conflict_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    resolution_strategy: Mapped[str] = mapped_column(String(50), nullable=False)
+    features: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    predicted_resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    actual_resolution: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossBotAnalyticsDaily(Base, IdentifiedMixin, TimestampMixin):
+    """Daily aggregated analytics for cross-bot KB propagation."""
+    __tablename__ = "f_cross_bot_analytics_daily"
+    __table_args__ = (
+        UniqueConstraint("template", "date", name="uq_cross_bot_analytics_daily"),
+        Index("ix_cross_bot_analytics_date", "date"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    total_kb_entries: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    propagated_entries: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    conflicts_detected: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    conflicts_resolved: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    avg_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cross_template_bridges: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    privacy_denied_propagations: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class PrivacyControl(Base, IdentifiedMixin, TimestampMixin):
+    """Per-bot privacy controls for KB propagation and mining."""
+    __tablename__ = "f_privacy_control"
+    __table_args__ = (
+        UniqueConstraint("bot_id", "control_type", name="uq_privacy_control"),
+        Index("ix_privacy_control_bot", "bot_id"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    control_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossBotPropagationLog(Base, IdentifiedMixin, TimestampMixin):
+    """Log of KB entry propagation attempts between bots."""
+    __tablename__ = "f_cross_bot_propagation_log"
+    __table_args__ = (
+        Index("ix_propagation_log_template", "template"),
+        Index("ix_propagation_log_source", "source_bot_id"),
+        Index("ix_propagation_log_target", "target_bot_id"),
+        Index("ix_propagation_log_entry", "kb_entry_id"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    target_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossTemplateBridgeLog(Base, IdentifiedMixin, TimestampMixin):
+    """Log of cross-template bridge operations."""
+    __tablename__ = "f_cross_template_bridge_log"
+    __table_args__ = (
+        Index("ix_bridge_log_bridge", "bridge_id"),
+        Index("ix_bridge_log_templates", "source_template", "target_template"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    bridge_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    source_template: Mapped[str] = mapped_column(String(255), nullable=False)
+    target_template: Mapped[str] = mapped_column(String(255), nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    details: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossBotExperiment(Base, IdentifiedMixin, TimestampMixin):
+    """A/B experiment definitions for cross-bot KB propagation."""
+    __tablename__ = "f_cross_bot_experiment"
+    __table_args__ = (
+        UniqueConstraint("template", "name", name="uq_cross_bot_experiment"),
+        Index("ix_cross_bot_experiment_template", "template"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
+    variant_config: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    traffic_allocation: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CrossBotRateLimitState(Base, IdentifiedMixin, TimestampMixin):
+    """Rate limiting state for cross-bot operations per bot."""
+    __tablename__ = "f_cross_bot_rate_limit_state"
+    __table_args__ = (
+        UniqueConstraint("bot_id", "operation", "window_start", name="uq_rate_limit_state"),
+        Index("ix_rate_limit_bot_op", "bot_id", "operation"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    operation: Mapped[str] = mapped_column(String(50), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ConflictModelRegistry(Base, IdentifiedMixin, TimestampMixin):
+    """Registry of trained ML models for conflict resolution."""
+    __tablename__ = "f_conflict_model_registry"
+    __table_args__ = (
+        UniqueConstraint("template", "model_name", "model_version", name="uq_conflict_model_registry"),
+        Index("ix_conflict_model_template", "template"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    model_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    model_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    model_artifact: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metrics: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="trained")
+    trained_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    deployed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CrossBotAuditLog(Base, IdentifiedMixin, TimestampMixin):
+    """Audit log for cross-bot KB operations."""
+    __tablename__ = "f_cross_bot_audit_log"
+    __table_args__ = (
+        Index("ix_audit_log_template", "template"),
+        Index("ix_audit_log_actor", "actor_type", "actor_id"),
+        Index("ix_audit_log_entity", "entity_type", "entity_id"),
+        Index("ix_audit_log_created", "created_at"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    action: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    before: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 _bound_schema = FATHER_SCHEMA
