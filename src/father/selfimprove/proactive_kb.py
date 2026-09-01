@@ -156,7 +156,8 @@ async def merge_fields(session, existing: KnowledgeBase, result: AnswerResult) -
 
 
 async def enqueue_proactive_kb(
-    bot_id: str, question: str, intent: str, language: str, count: int, db_cfg: DatabaseConfig
+    bot_id: str, question: str, intent: str, language: str, count: int, db_cfg: DatabaseConfig,
+    skip_duplicate_check: bool = False
 ) -> None:
     """Enqueue item for proactive KB processing."""
     if not _env_bool("PROACTIVE_KB_ENABLED"):
@@ -170,18 +171,19 @@ async def enqueue_proactive_kb(
 
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
-        owner = await _get_owner_by_bot_id(bot_id, session)
-        if owner:
-            existing = (await session.execute(
-                select(KnowledgeBase).where(
-                    KnowledgeBase.owner_id == owner.id,
-                    func.lower(KnowledgeBase.question) == question.lower(),
-                    KnowledgeBase.answered,
-                )
-            )).scalar_one_or_none()
-            if existing:
-                logger.info("Skipping proactive KB: already exists for %s", bot_id)
-                return
+        if not skip_duplicate_check:
+            owner = await _get_owner_by_bot_id(bot_id, session)
+            if owner:
+                existing = (await session.execute(
+                    select(KnowledgeBase).where(
+                        KnowledgeBase.owner_id == owner.id,
+                        func.lower(KnowledgeBase.question) == question.lower(),
+                        KnowledgeBase.answered,
+                    )
+                )).scalar_one_or_none()
+                if existing:
+                    logger.info("Skipping proactive KB: already exists for %s", bot_id)
+                    return
 
         engine = session.bind
         dialect_name = "sqlite"
