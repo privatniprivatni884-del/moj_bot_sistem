@@ -650,26 +650,24 @@ class PrivacyControl(Base, IdentifiedMixin, TimestampMixin):
 
 
 class CrossBotPropagationLog(Base, IdentifiedMixin, TimestampMixin):
-    """Log of KB entry propagation attempts between bots."""
+    """Log of KB entry propagation attempts between bots (for rollback/audit)."""
     __tablename__ = "f_cross_bot_propagation_log"
     __table_args__ = (
-        Index("ix_propagation_log_template", "template"),
-        Index("ix_propagation_log_source", "source_bot_id"),
-        Index("ix_propagation_log_target", "target_bot_id"),
-        Index("ix_propagation_log_entry", "kb_entry_id"),
+        Index("ix_cross_bot_propagation_log_entry", "crossbot_kb_entry_id"),
+        Index("ix_cross_bot_propagation_log_status", "status"),
         {"schema": FATHER_SCHEMA},
     )
 
+    crossbot_kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     template: Mapped[str] = mapped_column(String(255), nullable=False)
-    source_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    target_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    action: Mapped[str] = mapped_column(String(30), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), nullable=False)
-    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_bot_ids: Mapped[list[str]] = mapped_column(JSONB_VARIANT, nullable=False)
+    source_bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    answer_text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")  # active, revoked
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    revoke_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class CrossTemplateBridgeLog(Base, IdentifiedMixin, TimestampMixin):
