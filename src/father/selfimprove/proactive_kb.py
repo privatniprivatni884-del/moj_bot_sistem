@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -12,9 +13,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.father.selfimprove.answer_generators import get_generator
+from src.father.selfimprove.answer_generators import AnswerResult, get_generator
 from src.father.selfimprove.counter import increment_question_counter
-from src.father.selfimprove.normalize import normalize_for_counter
+from src.father.selfimprove.normalize import normalize_for_counter, normalize_question
 from src.models.child import KnowledgeBase, Location, Owner, ScheduleOverride, Service
 from src.models.father import FATHER_SCHEMA, BotRegistry, ProactiveKBQueue
 
@@ -26,6 +27,9 @@ __all__ = [
     "process_proactive_kb_queue",
     "generate_answer",
     "_get_business_context",
+    "find_similar_kb",
+    "merge_fields",
+    "_normalize_question_tokenized",
 ]
 
 
@@ -53,6 +57,21 @@ def _get_strategy() -> str:
 
 def _get_queue_ttl_days() -> int:
     return int(os.environ.get("PROACTIVE_KB_QUEUE_TTL_DAYS", "30"))
+
+
+def _get_similarity_threshold() -> float:
+    return float(os.environ.get("PROACTIVE_KB_SIMILARITY_THRESHOLD", "0.85"))
+
+
+def _get_kb_validity_days() -> int:
+    return int(os.environ.get("PROACTIVE_KB_KB_VALIDITY_DAYS", "365"))
+
+
+def _normalize_question_tokenized(text: str) -> set[str]:
+    """Normalize question and return set of word tokens for similarity comparison."""
+    normalized = normalize_question(text)
+    words = re.findall(r"[a-zšđčćž0-9]+", normalized)
+    return set(words)
 
 
 async def _get_owner_id(bot_id: str, session) -> int | None:
@@ -83,6 +102,48 @@ async def _get_owner_by_bot_id(bot_id: str, session) -> Owner | None:
         )).scalar_one_or_none()
     # Fallback: get first owner (test path)
     return (await session.execute(select(Owner).limit(1))).scalar_one_or_none()
+
+
+async def find_similar_kb(bot_id: str, question: str, intent: str, session) -> KnowledgeBase | None:
+    """Find a matched & answered KnowledgeBase row with high token overlap + same intent."""
+    owner = await _get_owner_by_bot_id(bot_id, session)
+    if not owner:
+        return None
+    norm_tokens = _normalize_question_tokenized(question)
+    candidates = (await session.execute(
+        select(KnowledgeBase).where(
+            KnowledgeBase.owner_id == owner.id,
+            KnowledgeBase.answered.is_(True),
+        )
+    )).scalars().all()
+    best = None
+    best_score = 0.0
+    for kb in candidates:
+        kb_tokens = _normalize_question_tokenized(kb.question)
+        if not kb_tokens:
+            continue
+        overlap = len(norm_tokens & kb_tokens) / max(len(norm_tokens), len(kb_tokens), 1)
+        if overlap > best_score:
+            best_score = overlap
+            best = kb
+    if best_score >= _get_similarity_threshold():
+        return best
+    return None
+
+
+async def merge_fields(session, existing: KnowledgeBase, result: AnswerResult) -> bool:
+    """Merge a richer AnswerResult into an existing KB row. Returns True if the
+    merged row is considered 'complete' (auto-written), False if still partial."""
+    if result.answer and result.answer != existing.answer:
+        existing.answer = result.answer
+    existing.updated_at = datetime.now(timezone.utc)
+    existing.last_verified_at = datetime.now(timezone.utc)
+    existing.valid_until = datetime.now(timezone.utc) + timedelta(days=_get_kb_validity_days())
+    existing.confidence = max(existing.confidence or 0.0, result.confidence)
+    partial = result.metadata.get("partial_fields", [])
+    existing.answered = not partial
+    await session.commit()
+    return not partial
 
 
 async def enqueue_proactive_kb(
