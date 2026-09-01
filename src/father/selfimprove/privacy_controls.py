@@ -29,14 +29,16 @@ def _get_template_for_bot(bot_id: str | None, db_cfg: DatabaseConfig) -> str | N
     return None  # placeholder
 
 
-async def _audit(*, actor_type: str, actor_id: str, action: str, bot_id: str | None,
-                 template: str | None, before: dict, after: dict) -> None:
+async def _audit(session, *, actor_type: str, actor_id: str, action: str,
+                 bot_id: str | None, template: str | None,
+                 before: dict, after: dict, reason: str | None = None) -> None:
     """Best-effort audit write; crossbot_audit ships in Task 4."""
     try:
         from src.father.selfimprove.crossbot_audit import write_audit
         await write_audit(actor_type=actor_type, actor_id=actor_id, action=action,
                           entity_type="privacy_control", bot_id=bot_id,
-                          template=template, before=before, after=after)
+                          template=template, before=before, after=after,
+                          reason=reason, db_cfg=None, session=session)
     except ImportError:
         pass
 
@@ -94,9 +96,10 @@ async def grant_consent(db_cfg: DatabaseConfig, bot_id: str | None, data_type: s
             session.add(row)
         await session.flush()
         after = {"owner_consent": True, "enabled": True}
-        await _audit(actor_type="owner" if source == "telegram_command" else "system",
+        await _audit(session, actor_type="owner" if source == "telegram_command" else "system",
                      actor_id=changed_by, action="consent_granted",
-                     bot_id=bot_id, template=template, before=before, after=after)
+                     bot_id=bot_id, template=template, before=before, after=after,
+                     reason=f"consent granted via {source}")
         await session.commit()
         return row
 
@@ -138,8 +141,9 @@ async def revoke_consent(db_cfg: DatabaseConfig, bot_id: str | None, data_type: 
             row.updated_at = datetime.now(timezone.utc)
             await session.flush()
         after = {"owner_consent": False, "enabled": False}
-        await _audit(actor_type="owner", actor_id=changed_by, action="consent_revoked",
-                     bot_id=bot_id, template=template, before=before, after=after)
+        await _audit(session, actor_type="owner", actor_id=changed_by, action="consent_revoked",
+                     bot_id=bot_id, template=template, before=before, after=after,
+                     reason="consent revoked")
         await session.commit()
         return row if row else PrivacyControl(bot_id=bot_id, template=template or "",
                                                data_type=data_type, enabled=False, owner_consent=False)
