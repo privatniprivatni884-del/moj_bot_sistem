@@ -561,28 +561,27 @@ class CrossBotReviewQueue(Base, IdentifiedMixin, TimestampMixin):
 
 
 class CrossTemplateBridge(Base, IdentifiedMixin, TimestampMixin):
-    """Bridges between KB entries across different templates."""
+    """Bridges between templates for cross-template KB sharing."""
     __tablename__ = "f_cross_template_bridge"
     __table_args__ = (
-        UniqueConstraint(
-            "source_template", "target_template", "source_kb_entry_id", name="uq_cross_template_bridge"
-        ),
-        Index("ix_cross_template_bridge_source", "source_template", "source_kb_entry_id"),
-        Index("ix_cross_template_bridge_target", "target_template", "target_kb_entry_id"),
+        UniqueConstraint("source_template", "target_template", name="uq_cross_template_bridge"),
+        Index("ix_cross_template_bridge_source", "source_template"),
+        Index("ix_cross_template_bridge_target", "target_template"),
+        Index("ix_cross_template_bridge_category", "industry_category"),
         {"schema": FATHER_SCHEMA},
     )
 
     source_template: Mapped[str] = mapped_column(String(255), nullable=False)
     target_template: Mapped[str] = mapped_column(String(255), nullable=False)
-    source_kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    target_kb_entry_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    bridge_type: Mapped[str] = mapped_column(String(30), nullable=False)
-    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    industry_category: Mapped[str] = mapped_column(String(100), nullable=False)
+    similarity_score: Mapped[float] = mapped_column(Float, nullable=False)
+    kb_entries_bridged: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    target_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    canary_percentage: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    canary_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="paused")  # paused, canary, active, disabled
+    last_bridge_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ConflictResolutionTraining(Base, IdentifiedMixin, TimestampMixin):
@@ -680,11 +679,13 @@ class CrossTemplateBridgeLog(Base, IdentifiedMixin, TimestampMixin):
     )
 
     bridge_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    action: Mapped[str] = mapped_column(String(30), nullable=False)  # created, canary_started, canary_full, paused, disabled, version_conflict
     source_template: Mapped[str] = mapped_column(String(255), nullable=False)
     target_template: Mapped[str] = mapped_column(String(255), nullable=False)
-    action: Mapped[str] = mapped_column(String(30), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), nullable=False)
-    details: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    source_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    target_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    log_metadata: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    changed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
