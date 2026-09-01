@@ -713,19 +713,20 @@ class CrossBotExperiment(Base, IdentifiedMixin, TimestampMixin):
 
 
 class CrossBotRateLimitState(Base, IdentifiedMixin, TimestampMixin):
-    """Rate limiting state for cross-bot operations per bot."""
+    """Rate limiting state for cross-bot operations per bot per template."""
     __tablename__ = "f_cross_bot_rate_limit_state"
     __table_args__ = (
-        UniqueConstraint("bot_id", "operation", "window_start", name="uq_rate_limit_state"),
-        Index("ix_rate_limit_bot_op", "bot_id", "operation"),
+        UniqueConstraint("bot_id", "template", "window_start", name="uq_rate_limit_state"),
+        Index("ix_rate_limit_bot_template", "bot_id", "template"),
         {"schema": FATHER_SCHEMA},
     )
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    operation: Mapped[str] = mapped_column(String(50), nullable=False)
-    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    operations_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    dead_letter_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_operation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
