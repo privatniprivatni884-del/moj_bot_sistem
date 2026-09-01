@@ -627,22 +627,23 @@ class CrossBotAnalyticsDaily(Base, IdentifiedMixin, TimestampMixin):
 
 
 class PrivacyControl(Base, IdentifiedMixin, TimestampMixin):
-    """Per-bot privacy controls for KB propagation and mining."""
+    """Per-bot/per-template privacy controls for KB propagation, schedule mining, missing services."""
     __tablename__ = "f_privacy_control"
     __table_args__ = (
-        UniqueConstraint("bot_id", "control_type", name="uq_privacy_control"),
+        UniqueConstraint("bot_id", "template", "data_type", name="uq_privacy_control"),
         Index("ix_privacy_control_bot", "bot_id"),
         {"schema": FATHER_SCHEMA},
     )
 
-    bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    control_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # NULL = template-level
+    template: Mapped[str] = mapped_column(String(255), nullable=False)
+    data_type: Mapped[str] = mapped_column(String(50), nullable=False)  # kb_propagation, schedule_mining, missing_service_detection
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
-    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    owner_consent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    consent_source: Mapped[str | None] = mapped_column(String(50), nullable=True)  # telegram_command, web_ui, migration
+    consent_changed_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    audit_ref: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class CrossBotPropagationLog(Base, IdentifiedMixin, TimestampMixin):

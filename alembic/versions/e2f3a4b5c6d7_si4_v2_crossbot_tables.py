@@ -146,14 +146,17 @@ def upgrade() -> None:
     op.create_table(
         "f_privacy_control",
         sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
-        sa.Column("bot_id", sa.String(255), nullable=False),
-        sa.Column("control_type", sa.String(30), nullable=False),
+        sa.Column("bot_id", sa.String(255), nullable=True),  # NULL = template-level
+        sa.Column("template", sa.String(255), nullable=False),
+        sa.Column("data_type", sa.String(50), nullable=False),
         sa.Column("enabled", sa.Boolean(), nullable=False, default=True),
-        sa.Column("config", sa.JSON(), nullable=True),
-        sa.Column("updated_by", sa.String(255), nullable=True),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column("owner_consent", sa.Boolean(), nullable=False, default=False),
+        sa.Column("consent_source", sa.String(50), nullable=True),
+        sa.Column("consent_changed_by", sa.String(255), nullable=True),
+        sa.Column("consented_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("audit_ref", sa.BigInteger(), nullable=True),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("bot_id", "control_type", name="uq_privacy_control"),
+        sa.UniqueConstraint("bot_id", "template", "data_type", name="uq_privacy_control"),
         sa.Index("ix_privacy_control_bot", "bot_id"),
         **schema_arg,
     )
