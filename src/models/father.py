@@ -406,6 +406,16 @@ class BanditState(Base, IdentifiedMixin, TimestampMixin):
     beta: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rewards: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # Gaussian Thompson Sampling
+    mu: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    sigma2: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    n_obs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # UCB
+    ucb_sum_rewards: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    ucb_n_pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Contextual bandits (LinTS)
+    contextual_A: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    contextual_b: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
 
 
 class BanditAllocationLog(Base, IdentifiedMixin, TimestampMixin):
