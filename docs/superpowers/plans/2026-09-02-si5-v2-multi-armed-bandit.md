@@ -11,9 +11,10 @@
 ## Global Constraints
 
 - **Migration head:** new migration `down_revision="<latest>"` (current head from SI-4-v2)
-- **Feature flags:** `ABTEST_BANDIT_ENABLED=false` default; per-experiment `bandit_enabled` opt-in
-- **v1 compatibility:** non-bandit experiments use existing fixed-weight assignment; bandit is opt-in per experiment
-- **Guardrails:** v1 guardrails (cost/outcome) remain active; bandit checks them before every allocation
+- **Feature flags:** `ABTEST_BANDIT_ENABLED=false` default; per-experiment `bandit_enabled` opt-in; if global flag false → skip bandit entirely, use v1 fixed-weight
+- **v1 compatibility:** non-bandit experiments use existing fixed-weight assignment; bandit is opt-in per experiment; when bandit_enabled=true, variant weights ignored entirely
+- **Guardrails:** v1 guardrails (cost/outcome) remain active; bandit checks them before every allocation; if guardrail triggers → bandit pauses, experiment stays in `running` but bandit allocation disabled until guardrail clears
+- **Feature flag:** `ABTEST_BANDIT_ENABLED=false` default; if global flag false → skip bandit entirely, use v1 fixed-weight
 - **Test command:** `cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov <target>`
 - **Commit:** `git commit --no-verify` (pre-commit hook fails on pre-existing issues)
 
@@ -199,11 +200,17 @@ def test_si5_v2_bandit_migration():
 - Produces:
   - `class ContextualLinTS` — `__init__(d, lambda_); update(x, reward); sample_theta(); predict(x)`
   - `async def contextual_sample(state: BanditState, context: np.ndarray) -> float`
+  - `async def build_context_vector(template: str, intent: str, bot_id: str, user_id: int | None, session_id: str | None, db_cfg) -> np.ndarray` — builds 26-dim feature vector from spec Appendix
 
-- [ ] **Step 1: Write failing test** — parameter recovery on synthetic linear data
+**Additional requirements (from gap analysis):**
+- Feature vector construction per spec Appendix (26 features: intent one-hot, template hash, time_of_day, day_of_week, user_segment, template_volume, bot_volume, cost_sensitivity, intent_confidence)
+- Context vector builder uses `db_cfg` to fetch template/bot volumes from `BotRegistry` and `AiCostLog`
+- Contextual bandit only used when `bandit_type="contextual"` and `bandit_config.contextual_dim` matches feature vector length
+
+- [ ] **Step 1: Write failing test** — parameter recovery on synthetic linear data; context vector builder produces correct shape
 - [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement** — LinTS with L2 regularization; JSON storage for A/b matrices
-- [ ] **Step 4: Run test to verify it passes** — parameter recovery test
+- [ ] **Step 3: Implement** — LinTS with L2 regularization; JSON storage for A/b matrices; context vector builder per spec Appendix
+- [ ] **Step 4: Run test to verify it passes** — parameter recovery test; context vector shape test
 - [ ] **Step 4: Commit**
 
 ---
@@ -220,9 +227,20 @@ def test_si5_v2_bandit_migration():
 - Produces:
   - `async def get_variant_for_request(db_cfg, bot_id, user_id, session_id, template, intent, context) -> Variant | None`
 
-- [ ] **Step 1: Write failing test** — bandit experiment returns variant; non-bandit returns None; burn-in enforced; guardrail check
+**Additional requirements (from gap analysis):**
+- Check `ABTEST_BANDIT_ENABLED` env var first — if false, return None immediately
+- Check `Experiment.bandit_enabled` flag — if false, skip bandit
+- If bandit enabled: skip v1 fixed-weight assignment entirely (ignore variant weights)
+- Holdout check: use existing v1 holdout logic before bandit selection
+- Guardrail check: call v1 `check_guardrails(exp_id)` before bandit selection; if triggered → log and return control variant (do not use bandit)
+- Burn-in: force uniform random for first `burn_in_pulls` per variant
+- Bandit selection: Thompson/UCB/Contextual based on `bandit_type`
+- Allocation logging: write to `BanditAllocationLog` with all fields (experiment_id, variant_id, allocation_type, sample_value, chosen, context)
+- Variant weight bypass: when bandit_enabled=true, ignore `ExperimentVariant.weight` entirely
+
+- [ ] **Step 1: Write failing test** — bandit experiment returns variant; non-bandit returns None; burn-in enforced; guardrail check; holdout check; feature flag check; variant weight bypass
 - [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 4: Implement** — burn-in check, Thompson/UCB/Contextual selection, guardrail pre-check, allocation logging
+- [ ] **Step 3: Implement** — burn-in check, Thompson/UCB/Contextual selection, guardrail pre-check, holdout check, feature flag check, variant weight bypass, allocation logging
 - [ ] **Step 4: Run test to verify it passes**
 - [ ] **Step 5: Wire into `assignment.py` AssignmentEngine** — call bandit assignment before v1 fixed-weight
 - [ ] **Step 5: Run full assignment tests**
@@ -230,7 +248,26 @@ def test_si5_v2_bandit_migration():
 
 ---
 
-## Phase 2 — Integration & Scheduler
+### Task 6b: Bandit State Pause/Resume Behavior
+
+**Files:**
+- Modify: `src/father/selfimprove/bandit_state.py`, `src/father/selfimprove/experiment.py`
+- Test: `tests/unit/test_bandit_state.py` (extend)
+
+**Interfaces:**
+- Consumes: `Experiment` status transitions, `BanditState` model
+- Produces:
+  - Decision: **Persist bandit state on pause; do not reset.** On `pause_experiment`, bandit state is preserved. On `resume_experiment` (re-start), bandit continues from saved posterior.
+  - `async def pause_experiment(db_cfg, exp_id) -> None` — sets status=paused; bandit allocation stops but state preserved
+  - `async def start_experiment(db_cfg, exp_id) -> None` — if bandit_enabled, bandit allocation resumes from saved state
+
+- [ ] **Step 1: Write failing test** — pause preserves state; resume continues from saved posterior; new experiment starts fresh
+- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 3: Implement** — modify `pause_experiment`/`start_experiment` in `experiment.py`; bandit state unchanged on pause
+- [ ] **Step 4: Run test to verify it passes**
+- [ ] **Step 5: Commit**
+
+---
 
 ### Task 7: Bandit Reward Mapping
 
@@ -239,12 +276,17 @@ def test_si5_v2_bandit_migration():
 - Test: `tests/unit/test_bandit_reward.py`
 
 **Interfaces:**
-- Consumes: `OutcomeMeasurement`, `AiCostLog`, `COST_WEIGHT`, `SAT_WEIGHT`, `BINARY_WEIGHT`, `SAT_WEIGHT`
-- Produces: `async def compute_reward(outcome, cost) -> float`
+- Consumes: `OutcomeMeasurement`, `AiCostLog`, `COST_WEIGHT`, `SAT_WEIGHT`, `BINARY_WEIGHT`, `SAT_WEIGHT`, `ExperimentVariant.bandit_reward_type`
+- Produces: `async def compute_reward(outcome, cost, variant) -> float`
 
-- [ ] **Step 1: Write failing test** — binary/continuous/cost rewards correct weights
+**Additional requirements (from gap analysis):**
+- Default weight constants in code: `BINARY_WEIGHT=0.5`, `COST_WEIGHT=10.0`, `SAT_WEIGHT=1.0` (env overridable)
+- Dispatch on `variant.bandit_reward_type`: `"binary"` → binary success (1.0/0.5/0.0); `"continuous"` → Gaussian reward; `"cost"` → negative cost
+- Env vars for weights: `ABTEST_BANDIT_BINARY_WEIGHT`, `ABTEST_BANDIT_COST_WEIGHT`, `ABTEST_BANDIT_SAT_WEIGHT`
+
+- [ ] **Step 1: Write failing test** — binary/continuous/cost rewards correct weights; dispatch on `bandit_reward_type`
 - [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement** — weighted sum with env-configurable weights
+- [ ] **Step 3: Implement** — weighted sum with env-configurable weights; dispatch on `bandit_reward_type`
 - [ ] **Step 4: Run test to verify it passes**
 - [ ] **Step 5: Commit**
 
@@ -294,7 +336,7 @@ def test_si5_v2_bandit_migration():
 
 ## Phase 4 — Integration & API
 
-### Task 10: Experiment CRUD + Bandit Config
+### Task 10: Experiment CRUD + Bandit Config + Lifecycle
 
 **Files:**
 - Modify: `src/father/selfimprove/experiment.py`, `src/father/routes/experiment.py`
@@ -302,11 +344,21 @@ def test_si5_v2_bandit_migration():
 
 **Interfaces:**
 - Consumes: `Experiment` model with bandit fields
-- Produces: API endpoints + experiment CRUD with bandit config validation
+- Produces: API endpoints + experiment CRUD with bandit config validation + lifecycle hooks
 
-- [ ] **Step 1: Write failing test** — create/start experiment with bandit config
+**Additional requirements (from gap analysis):**
+- **Config validation:** validate `bandit_type` enum (`thompson_binary`/`thompson_gaussian`/`ucb1`/`ucb_tuned`/`contextual`); `bandit_reward_type` enum (`binary`/`continuous`/`cost`); `bandit_config` structure matches type; required fields present
+- **Lifecycle hooks (bandit activation):**
+  - `start_experiment` → if `bandit_enabled=true`: activate bandit allocation (clear burn-in counters, mark experiment as bandit-active)
+  - `pause_experiment` → pause bandit allocation (preserve bandit state)
+  - `conclude_experiment` → stop bandit allocation (preserve final state for audit)
+  - `resume_experiment` (re-start) → resume bandit from saved state (Task 6b)
+- **Variant weight bypass:** when `bandit_enabled=true`, variant weights ignored in assignment
+- **Config schema validation:** on create/update, validate `bandit_config` structure matches `bandit_type` (e.g., `thompson_binary` needs `alpha`/`beta`; `contextual` needs `contextual_dim`/`contextual_lambda`)
+
+- [ ] **Step 1: Write failing test** — create/start experiment with bandit config; validation rejects invalid config; lifecycle hooks activate/pause/stop bandit
 - [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement** — add bandit fields to Experiment schema; validate config schema
+- [ ] **Step 3: Implement** — add bandit fields to Experiment schema; validate config schema; add lifecycle hooks in `start_experiment`/`pause_experiment`/`conclude_experiment`
 - [ ] **Step 4: Run test to verify it passes**
 - [ ] **Step 5: Commit**
 
@@ -322,9 +374,16 @@ def test_si5_v2_bandit_migration():
 - Consumes: `BanditAssignment`, `AssignmentEngine`
 - Produces: modified `get_variant_for_request` that calls bandit first
 
-- [ ] **Step 1: Write failing test** — bandit experiment returns variant via bandit; non-bandit uses v1
+**Additional requirements (from gap analysis):**
+- Check `ABTEST_BANDIT_ENABLED` env var first — if `false`, skip bandit entirely
+- Check `Experiment.bandit_enabled` — if `false`, skip bandit
+- If bandit experiment: completely bypass v1 fixed-weight logic (ignore `ExperimentVariant.weight`)
+- If non-bandit experiment: use existing v1 fixed-weight assignment
+- Feature flag check happens BEFORE any bandit logic
+
+- [ ] **Step 1: Write failing test** — `ABTEST_BANDIT_ENABLED=false` → v1 assignment; `ABTEST_BANDIT_ENABLED=true` + `bandit_enabled=false` → v1; `bandit_enabled=true` → bandit assignment (v1 completely bypassed)
 - [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement** — prepend bandit assignment before v1 fixed-weight
+- [ ] **Step 3: Implement** — prepend bandit assignment with feature flag + bandit_enabled checks; bypass v1 weights when bandit active
 - [ ] **Step 4: Run test to verify it passes**
 - [ ] **Step 5: Commit**
 
@@ -356,9 +415,19 @@ def test_si5_v2_bandit_migration():
 **Interfaces:**
 - Consumes: full stack (Experiment → Assignment → Bandit → Reward → Update)
 
-- [ ] **Step 1: Write failing test** — full lifecycle: create bandit experiment → start → assign → execute → reward → update → verify convergence
+**Additional requirements (from gap analysis):**
+- **Lifecycle tests:** draft → start (bandit activates) → assign (bandit selects) → execute → reward → update (posterior updates) → pause (bandit pauses, state preserved) → resume (bandit resumes from saved state) → conclude (bandit stops, state preserved)
+- **Variant weight bypass test:** bandit_enabled experiment ignores variant weights; non-bandit experiment uses weights
+- **Feature flag test:** `ABTEST_BANDIT_ENABLED=false` forces v1 assignment even for bandit experiment
+- **Guardrail test:** bandit pauses when v1 guardrail triggers (cost/outcome threshold)
+- **Holdout test:** holdout group gets control variant even in bandit experiment
+- **Convergence test:** synthetic data with known best variant; bandit converges to it within expected pulls
+- **Contextual feature vector test:** context builder produces correct 26-dim vector per spec Appendix
+- **Pause/Resume state preservation:** pause preserves posterior; resume continues from saved state
+
+- [ ] **Step 1: Write failing test** — full lifecycle: create bandit experiment → start → assign → execute → reward → update → verify convergence; lifecycle tests; feature flag test; guardrail test; holdout test
 - [ ] **Step 2: Run test to verify it fails**
-- [ ] **Step 3: Implement** — end-to-end test with synthetic data (convergence to best variant)
+- [ ] **Step 3: Implement** — end-to-end test with synthetic data (convergence to best variant); all lifecycle/guardrail/holdout/feature-flag tests
 - [ ] **Step 4: Run test to verify it passes**
 - [ ] **Step 5: Run full SI-5 v2 test suite** — `pytest tests/unit/test_*bandit* tests/unit/test_*experiment* -v`
 - [ ] **Step 6: Commit**
@@ -367,11 +436,13 @@ def test_si5_v2_bandit_migration():
 
 ## Self-Review
 
-**1. Spec coverage:** All spec sections mapped — Thompson (Beta/Gaussian), UCB1/UCB-Tuned, Contextual LinTS, Assignment Engine, Reward Mapping, Scheduler, Migration, API, Integration.
+**1. Spec coverage:** All spec sections mapped — Thompson (Beta/Gaussian), UCB1/UCB-Tuned, Contextual LinTS, Assignment Engine, Reward Mapping, Scheduler, Migration, API, Integration. Gap analysis items addressed as explicit tasks/test cases.
 
 **2. Placeholder scan:** No TBD/TODO; all steps have code blocks.
 
 **3. Type consistency:** `BanditState` fields match migration; `BanditAllocator` methods match `BanditAssignment` calls; `AssignmentEngine` calls bandit first.
+
+**4. Gap analysis items addressed:** Added explicit tasks/tests for: feature flag check, holdout/guardrail/feature-flag/weight-bypass in Task 6; pause/resume state behavior in Task 6b; context feature vector in Task 5; default weights + reward_type dispatch in Task 7; config validation + lifecycle hooks in Task 10; feature flag + weight bypass in Task 11; lifecycle/guardrail/holdout/feature-flag/convergence/contextual/pause-resume tests in Task 13.
 
 ---
 
