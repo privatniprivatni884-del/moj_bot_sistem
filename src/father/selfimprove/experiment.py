@@ -56,9 +56,8 @@ async def create_experiment(
         return exp
 
 
-async def start_experiment(exp_id: int) -> None:
-    cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
+async def start_experiment(db_cfg: DatabaseConfig, exp_id: int) -> None:
+    sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
         if exp is None:
@@ -67,9 +66,8 @@ async def start_experiment(exp_id: int) -> None:
         await session.commit()
 
 
-async def pause_experiment(exp_id: int) -> None:
-    cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
+async def pause_experiment(db_cfg: DatabaseConfig, exp_id: int) -> None:
+    sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
         if exp is None:
