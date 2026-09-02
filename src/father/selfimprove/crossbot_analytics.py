@@ -1,0 +1,158 @@
+"""Daily analytics aggregation for cross-bot system (SI-4-v2 §3.5)."""
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from sqlalchemy import select, func
+from src.config import DatabaseConfig
+from src.database import get_sessionmaker
+from src.models.father import (
+    CrossBotAnalyticsDaily, CrossBotQualityGate, CrossBotReviewQueue,
+    CrossBotConflict, CrossBotKBEntry, AiCostLog, BotRegistry, MissingServiceCandidate,
+)
+from src.father.selfimprove.missing_service_detector import MissingServiceCandidate as MSC
+
+__all__ = ["compute_daily_analytics"]
+
+
+async def compute_daily_analytics(db_cfg, target_date: date) -> None:
+    """Compute and upsert daily analytics per template."""
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        # Get active templates
+        templates = (await session.execute(
+            select(BotRegistry.template).where(
+                BotRegistry.is_active.is_(True),
+            ).distinct()
+        )).scalars().all()
+
+        for template in templates:
+            # Compute metrics for this template & date
+            start = datetime.combine(target_date, datetime.min.time(), tzinfo=timezone.utc)
+            end = datetime.combine(target_date, datetime.max.time(), tzinfo=timezone.utc)
+
+            # Quality gate counts
+            qg = (await session.execute(
+                select(
+                    func.count().label("total"),
+                    func.sum(func.cast(CrossBotQualityGate.gate_status == "auto_propagate", int)).label("auto"),
+                    func.sum(func.cast(CrossBotQualityGate.gate_status == "review", int)).label("review"),
+                    func.sum(func.cast(CrossBotQualityGate.gate_status == "failed", int)).label("failed"),
+                ).where(
+                    CrossBotQualityGate.template == template,
+                    CrossBotQualityGate.evaluated_at >= start,
+                    CrossBotQualityGate.evaluated_at <= end,
+                )
+            )).first()
+
+            # Review queue counts
+            rq = (await session.execute(
+                select(
+                    func.count().label("total"),
+                    func.sum(func.cast(CrossBotReviewQueue.status == "approved", int)).label("approved"),
+                    func.sum(func.cast(CrossBotReviewQueue.status == "rejected", int)).label("rejected"),
+                ).where(
+                    CrossBotReviewQueue.template == template,
+                    CrossBotReviewQueue.created_at >= start,
+                    CrossBotReviewQueue.created_at <= end,
+                )
+            )).first()
+
+            # Conflict counts
+            cf = (await session.execute(
+                select(
+                    func.count().label("total"),
+                    func.sum(func.cast(CrossBotConflict.resolution == "auto", int)).label("auto"),
+                    func.sum(func.cast(CrossBotConflict.resolution == "manual", int)).label("manual"),
+                ).where(
+                    CrossBotConflict.template == template,
+                    CrossBotConflict.created_at >= start,
+                    CrossBotConflict.created_at <= end,
+                )
+            )).first()
+
+            # Missing service counts
+            ms = (await session.execute(
+                select(func.count()).where(
+                    MSC.template == template,
+                    MSC.detected_at >= start,
+                    MSC.detected_at <= end,
+                )
+            )).scalar()
+
+            ms_prop = (await session.execute(
+                select(func.count()).where(
+                    MSC.template == template,
+                    MSC.status == "propagated",
+                    MSC.detected_at >= start,
+                    MSC.detected_at <= end,
+                )
+            )).scalar()
+
+            # Avg confidence
+            avg_conf = (await session.execute(
+                select(func.avg(CrossBotQualityGate.confidence)).where(
+                    CrossBotQualityGate.template == template,
+                    CrossBotQualityGate.evaluated_at >= start,
+                    CrossBotQualityGate.evaluated_at <= end,
+                )
+            )).scalar()
+
+            # Cost aggregation: cross-bot system calls
+            cost_total = (await session.execute(
+                select(
+                    func.sum(AiCostLog.input_tokens + AiCostLog.output_tokens),
+                    func.sum(AiCostLog.cost),
+                ).where(
+                    AiCostLog.bot_id.like("crossbot:%"),
+                    AiCostLog.created_at >= start,
+                    AiCostLog.created_at <= end,
+                )
+            )).first()
+
+            cost_auto = (await session.execute(
+                select(
+                    func.sum(AiCostLog.input_tokens + AiCostLog.output_tokens),
+                    func.sum(AiCostLog.cost),
+                ).where(
+                    AiCostLog.bot_id.like("crossbot:%"),
+                    AiCostLog.agent_role.in_(["crossbot_quality_gate", "crossbot_ml_conflict"]),
+                    AiCostLog.created_at >= start,
+                    AiCostLog.created_at <= end,
+                )
+            )).first()
+
+            # Upsert analytics row
+            existing = (await session.execute(
+                select(CrossBotAnalyticsDaily).where(
+                    CrossBotAnalyticsDaily.template == template,
+                    CrossBotAnalyticsDaily.date == target_date,
+                )
+            )).scalar_one_or_none()
+
+            if existing:
+                row = existing
+            else:
+                row = CrossBotAnalyticsDaily(template=template, date=target_date)
+                session.add(row)
+
+            row.patterns_mined = 0  # not tracked yet
+            row.kb_propagated = qg.total if qg else 0
+            row.kb_auto_propagated = qg.auto if qg else 0
+            row.kb_reviewed = rq.total if rq else 0
+            row.kb_approved = rq.approved if rq else 0
+            row.kb_rejected = rq.rejected if rq else 0
+            row.conflicts_detected = cf.total if cf else 0
+            row.conflicts_auto_resolved = cf.auto if cf else 0
+            row.conflicts_manual = cf.manual if cf else 0
+            row.missing_services_detected = ms or 0
+            row.missing_services_propagated = ms_prop or 0
+            row.avg_propagation_latency_hours = None
+            row.avg_confidence = avg_conf
+            row.cross_template_bridges = 0
+            row.cost_llm_tokens = cost_total[0] if cost_total and cost_total[0] else 0
+            row.cost_llm_usd = cost_total[1] if cost_total and cost_total[1] else 0.0
+            row.cost_auto_llm_tokens = cost_auto[0] if cost_auto and cost_auto[0] else 0
+            row.cost_auto_llm_usd = cost_auto[1] if cost_auto and cost_auto[1] else 0.0
+            row.ab_experiments_running = 0
+
+            await session.commit()
