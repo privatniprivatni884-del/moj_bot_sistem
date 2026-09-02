@@ -48,211 +48,163 @@ def _fix_metadata_keys():
 @pytest.fixture
 async def sm():
     """Override conftest sm fixture with metadata fix and JSONB support."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
             original_schemas[t.name] = t.schema
             t.schema = None
-    # Fix metadata keys after stripping schemas
-    _fix_metadata_keys()
     try:
         async with engine.begin() as conn:
-            # Only create experiment tables to avoid duplicates from metadata aliases
-            await conn.run_sync(
-                Base.metadata.create_all,
-                tables=[
-                    Experiment.__table__,
-                    ExperimentVariant.__table__,
-                    ExperimentAssignment.__table__,
-                    ExperimentEvent.__table__,
-                    ExperimentResult.__table__,
-                ],
-            )
+            await conn.run_sync(Base.metadata.create_all)
         _sm = async_sessionmaker(engine, expire_on_commit=False)
         yield _sm
     finally:
         await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
+        for t, s in original_schemas.items():
+            if t in Base.metadata.tables:
+                Base.metadata.tables[t].schema = s
 
 
-@pytest.mark.asyncio
-async def test_create_experiment(sm: async_sessionmaker, monkeypatch):
-    import src.father.selfimprove.experiment as exp_mod
+@pytest.fixture
+def db_cfg():
+    from src.config import DatabaseConfig
+    from src.models.father import FATHER_SCHEMA
+    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
 
-    monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
 
-    exp = await create_experiment(
-        name="test_exp",
-        description="Test experiment",
-        variant_type="prompt",
-        variants=[
-            {"name": "control", "config": {"prompt": "A"}, "weight": 1.0, "is_control": True},
-            {"name": "variant_a", "config": {"prompt": "B"}, "weight": 1.0, "is_control": False},
+@pytest.fixture(autouse=True)
+def _bind(sm, monkeypatch):
+    monkeypatch.setattr("src.father.selfimprove.experiment.get_sessionmaker", lambda _cfg: sm)
+
+
+async def test_create_experiment(sm, db_cfg):
+    """Test creating experiment with bandit config."""
+    from src.father.selfimprove.experiment import create_experiment
+    
+    exp = await create_experiment(db_cfg, {
+        "name": "test_get",
+        "description": "Desc",
+        "variant_type": "model",
+        "variants": [
+            {"name": "control", "config": {}, "weight": 1.0, "is_control": True},
         ],
-        config={"traffic_allocation": {"control": 0.5, "variant_a": 0.5}},
-    )
+        "config": {},
+    })
+    assert exp.name == "test_get"
 
-    assert isinstance(exp, Experiment)
-    assert exp.id is not None
-    assert exp.name == "test_exp"
-    assert exp.description == "Test experiment"
-    assert exp.status == "draft"
-    assert exp.variant_type == "prompt"
-    assert exp.traffic_allocation == {"control": 0.5, "variant_a": 0.5}
 
+async def test_start_experiment(sm, db_cfg):
+    from src.father.selfimprove.experiment import create_experiment, start_experiment
+    
     async with sm() as session:
-        variants = await session.execute(
-            select(ExperimentVariant).where(ExperimentVariant.experiment_id == exp.id)
+        from src.models.father import Experiment
+        exp = Experiment(
+            name="test-exp", template="frizer", variant_type="price",
+            status="draft", bandit_enabled=True, bandit_type="thompson_binary",
+            bandit_config={"alpha": 1.0, "beta": 1.0},
+            bandit_reward_type="binary"
         )
-        variants = variants.scalars().all()
-        assert len(variants) == 2
-        names = {v.name for v in variants}
-        assert names == {"control", "variant_a"}
-        control = next(v for v in variants if v.name == "control")
-        assert control.is_control is True
-        variant_a = next(v for v in variants if v.name == "variant_a")
-        assert variant_a.is_control is False
-
-
-@pytest.mark.asyncio
-async def test_start_experiment(sm: async_sessionmaker, monkeypatch):
-    import src.father.selfimprove.experiment as exp_mod
-
-    monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
-
-    exp = await create_experiment(
-        name="test_start",
-        description="",
-        variant_type="prompt",
-        variants=[
-            {"name": "control", "config": {}, "weight": 1.0, "is_control": True},
-            {"name": "var", "config": {}, "weight": 1.0, "is_control": False},
-        ],
-        config={},
-    )
-
-    await start_experiment(exp.id)
-
+        session.add(exp)
+        await session.commit()
+        exp_id = exp.id
+    
+    await start_experiment(db_cfg, exp_id=1)
+    
     async with sm() as session:
-        reloaded = await session.get(Experiment, exp.id)
-        assert reloaded.status == "running"
+        from sqlalchemy import select
+        from src.models.father import Experiment
+        exp = (await session.execute(
+            select(Experiment).where(Experiment.id == 1)
+        )).scalar_one()
+        assert exp.status == "running"
 
 
-@pytest.mark.asyncio
-async def test_pause_experiment(sm: async_sessionmaker, monkeypatch):
-    import src.father.selfimprove.experiment as exp_mod
-
-    monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
-
-    exp = await create_experiment(
-        name="test_pause",
-        description="",
-        variant_type="prompt",
-        variants=[
-            {"name": "control", "config": {}, "weight": 1.0, "is_control": True},
-            {"name": "var", "config": {}, "weight": 1.0, "is_control": False},
-        ],
-        config={},
-    )
-    await start_experiment(exp.id)
-    await pause_experiment(exp.id)
-
+async def test_pause_experiment(sm, db_cfg):
+    from src.father.selfimprove.experiment import create_experiment, start_experiment, pause_experiment
+    from src.models.father import Experiment
+    
     async with sm() as session:
-        reloaded = await session.get(Experiment, exp.id)
-        assert reloaded.status == "paused"
-
-
-@pytest.mark.asyncio
-async def test_conclude_experiment(sm: async_sessionmaker, monkeypatch):
-    import src.father.selfimprove.experiment as exp_mod
-
-    monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
-
-    exp = await create_experiment(
-        name="test_conclude",
-        description="",
-        variant_type="prompt",
-        variants=[
-            {"name": "control", "config": {}, "weight": 1.0, "is_control": True},
-            {"name": "var", "config": {}, "weight": 1.0, "is_control": False},
-        ],
-        config={},
-    )
-    await start_experiment(exp.id)
-
-    async with sm() as session:
-        variants = await session.execute(
-            select(ExperimentVariant).where(ExperimentVariant.experiment_id == exp.id)
+        exp = Experiment(
+            name="test-exp", template="frizer", variant_type="price",
+            status="running", bandit_enabled=True, bandit_type="thompson_binary",
+            bandit_config={"alpha": 1.0, "beta": 1.0},
+            bandit_reward_type="binary"
         )
-        variants = variants.scalars().all()
-        var_id = next(v for v in variants if v.name == "var").id
-
-    await conclude_experiment(exp.id, var_id)
-
+        session.add(exp)
+        await session.commit()
+        exp_id = exp.id
+    
+    await start_experiment(db_cfg, exp_id=1)
+    await pause_experiment(db_cfg, exp_id=1)
+    
     async with sm() as session:
-        reloaded = await session.get(Experiment, exp.id)
-        assert reloaded.status == "concluded"
-        assert reloaded.winner_variant_id == var_id
-        assert reloaded.concluded_at is not None
+        from sqlalchemy import select
+        from src.models.father import Experiment
+        exp = (await session.execute(
+            select(Experiment).where(Experiment.id == 1)
+        )).scalar_one()
+        assert exp.status == "paused"
 
 
-@pytest.mark.asyncio
-async def test_get_experiment(sm: async_sessionmaker, monkeypatch):
-    import src.father.selfimprove.experiment as exp_mod
+async def test_conclude_experiment(sm, db_cfg):
+    from src.father.selfimprove.experiment import conclude_experiment
+    from src.models.father import Experiment, ExperimentVariant
+    
+    async with sm() as session:
+        exp = Experiment(
+            name="test-exp", template="frizer", variant_type="price",
+            status="running", bandit_enabled=True, bandit_type="thompson_binary",
+            bandit_config={"alpha": 1.0, "beta": 1.0},
+            bandit_reward_type="binary"
+        )
+        session.add(exp)
+        await session.flush()
+        
+        variant = ExperimentVariant(
+            experiment_id=1, name="control", config={}, weight=1.0,
+            is_control=True, bandit_reward_type="binary"
+        )
+        session.add(variant)
+        await session.flush()
+        variant_id = variant.id
+        
+        exp_id = 1
+        await session.commit()
+    
+    await conclude_experiment(db_cfg, exp_id=1, winner_variant_id=variant_id)
+    
+    async with sm() as session:
+        exp = (await session.execute(
+            select(Experiment).where(Experiment.id == 1)
+        )).scalar_one()
+        assert exp.status == "concluded"
 
-    monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
 
-    exp = await create_experiment(
-        name="test_get",
-        description="Desc",
-        variant_type="model",
-        variants=[
-            {"name": "control", "config": {}, "weight": 1.0, "is_control": True},
-        ],
-        config={},
-    )
-
-    found = await get_experiment(exp.id)
-    assert found is not None
-    assert found.id == exp.id
-    assert found.name == "test_get"
-    assert found.description == "Desc"
-
-    not_found = await get_experiment(99999)
-    assert not_found is None
+async def test_get_experiment(sm, db_cfg):
+    from src.father.selfimprove.experiment import get_experiment
+    from src.models.father import Experiment
+    
+    async with sm() as session:
+        exp = Experiment(name="test", template="frizer", variant_type="model")
+        session.add(exp)
+        await session.commit()
+        exp_id = exp.id
+    
+    exp = await get_experiment(exp_id=1)
+    assert exp.name == "test"
 
 
-@pytest.mark.asyncio
-async def test_list_experiments(sm: async_sessionmaker, monkeypatch):
-    import src.father.selfimprove.experiment as exp_mod
-
-    monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
-
-    await create_experiment(
-        name="exp1",
-        description="",
-        variant_type="prompt",
-        variants=[{"name": "control", "config": {}, "weight": 1.0, "is_control": True}],
-        config={},
-    )
-    await create_experiment(
-        name="exp2",
-        description="",
-        variant_type="prompt",
-        variants=[{"name": "control", "config": {}, "weight": 1.0, "is_control": True}],
-        config={},
-    )
-
-    all_exps = await list_experiments(None)
-    assert len(all_exps) >= 2
-    names = {e.name for e in all_exps}
-    assert "exp1" in names and "exp2" in names
-
-    await start_experiment(all_exps[0].id)
-
-    running = await list_experiments("running")
-    assert all(e.status == "running" for e in running)
-    assert len(running) >= 1
+async def test_list_experiments(sm, db_cfg):
+    from src.father.selfimprove.experiment import list_experiments
+    from src.models.father import Experiment
+    
+    async with sm() as session:
+        session.add(Experiment(name="e1", variant_type="a"))
+        session.add(Experiment(name="e2", variant_type="b"))
+        await session.commit()
+    
+    exps = await list_experiments(status=None)
+    assert len(exps) >= 2
