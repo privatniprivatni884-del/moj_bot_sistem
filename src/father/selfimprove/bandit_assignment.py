@@ -1,97 +1,286 @@
-"""Cross-bot approval workflow (SI-5 v2 §3.2)."""
+"""Bandit assignment engine (SI-5 v2 §3.5/3.6/3.5)."""
 from __future__ import annotations
+
+import os
+import hashlib
 
 from sqlalchemy import select
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.father.selfimprove.crossbot_audit import write_audit
-from src.models.father import CrossBotReviewQueue
+from src.father.selfimprove.bandit_state import upsert_bandit_state, get_bandit_state
+from src.father.selfimprove.bandit_allocator import (
+    thompson_sample_binary, thompson_sample_gaussian,
+    ucb1_score, ucb_tuned_score, contextual_sample,
+    build_context_vector
+)
+from src.models.father import (
+    BanditState, Experiment, ExperimentVariant, BotRegistry,
+    ExperimentAssignment,
+)
 
-__all__ = ["enqueue_for_review", "review_approve", "review_reject", "build_cross_bot_digest"]
+__all__ = ["get_variant_for_request"]
 
 
-async def enqueue_for_review(db_cfg, *, template, question_hash, question_text,
-                             answer_text, intent, source_bot_id, confidence,
-                             target_bots: list[str]) -> int:
-    sm = get_sessionmaker(db_cfg)
-    async with sm() as session:
-        item = CrossBotReviewQueue(
-            template=template, question_hash=question_hash,
-            question_text=question_text, answer_text=answer_text, intent=intent,
-            source_bot_id=source_bot_id, confidence=confidence,
-            target_bots=target_bots, status="pending",
+def _ab_enabled() -> bool:
+    return os.environ.get("ABTEST_BANDIT_ENABLED", "false").lower() == "true"
+
+
+async def _resolve_template(sm, bot_id: str, fallback: str) -> str:
+    """Resolve a bot's template from BotRegistry, falling back to the provided template."""
+    result = await sm.execute(
+        select(BotRegistry.template).where(
+            BotRegistry.bot_id == bot_id, BotRegistry.is_active.is_(True)
         )
-        session.add(item)
-        await session.commit()
-        return item.id
+    )
+    template = result.scalar_one_or_none()
+    return template if template else fallback
 
 
-async def review_approve(db_cfg, item_id, reviewer="godfather", edited_answer=None) -> dict:
-    sm = get_sessionmaker(db_cfg)
-    async with sm() as session:
-        item = (await session.execute(
-            select(CrossBotReviewQueue).where(CrossBotReviewQueue.id == item_id)
-        )).scalar_one_or_none()
-        if not item:
-            raise ValueError(f"Review item {item_id} not found")
-        if edited_answer is not None:
-            item.status = "edited"
-            item.edited_answer = edited_answer
-        else:
-            item.status = "approved"
-        item.reviewed_by = reviewer
-        from sqlalchemy import func
-        item.reviewed_at = func.now()
-        template = item.template
-        await session.commit()
-    await write_audit(actor_type=reviewer, actor_id=reviewer, action="review_approve",
-                      entity_type="cross_bot_review", entity_id=item_id,
-                      bot_id=None, template=template, reason="approved" if edited_answer is None else "edited",
-                      db_cfg=None, session=None)
-    return {"status": item.status, "item_id": item_id}
+async def _select_experiment(sm, template: str, intent: str):
+    """Select the running experiment most relevant for this request."""
+    from sqlalchemy import select as sa_select
+    from src.models.father import Experiment
+    result = await sm.execute(
+        select(Experiment).where(Experiment.status == "running")
+    )
+    running = list(result.scalars().all())
+    
+    if not running:
+        return None
+    
+    running.sort(key=lambda e: e.id or 0, reverse=True)
+    for exp in running:
+        if exp.name and exp.name.lower() == template.lower():
+            return exp
+    for exp in running:
+        if intent and exp.name and intent.lower() in exp.name.lower():
+            return exp
+    return running[0]
 
 
-async def review_reject(db_cfg, item_id, reviewer="godfather", reason=None) -> dict:
-    sm = get_sessionmaker(db_cfg)
-    async with sm() as session:
-        item = (await session.execute(
-            select(CrossBotReviewQueue).where(CrossBotReviewQueue.id == item_id)
-        )).scalar_one_or_none()
-        if not item:
-            raise ValueError(f"Review item {item_id} not found")
-        item.status = "rejected"
-        item.reviewed_by = reviewer
-        item.review_notes = reason
-        from sqlalchemy import func
-        item.reviewed_at = func.now()
-        await session.commit()
-    await write_audit(actor_type=reviewer, actor_id=reviewer, action="review_reject",
-                      entity_type="cross_bot_review", entity_id=item_id,
-                      bot_id=None, template=item.template, reason=reason, db_cfg=None, session=None)
-    return {"status": "rejected", "item_id": item_id}
+async def _get_variants_for_experiment(exp_id: int, sm):
+    """Get all variants for an experiment."""
+    from sqlalchemy import select
+    from src.models.father import ExperimentVariant
+    result = await sm.execute(
+        select(sm.registry.mapped_classes["ExperimentVariant"]).where(
+            "experiment_id == :exp_id"
+        ).params(exp_id=exp_id)
+    )
+    return list(result.scalars().all())
 
 
-async def build_cross_bot_digest(db_cfg) -> dict:
-    sm = get_sessionmaker(db_cfg)
+def _hash_to_float(key: str) -> float:
+    """Deterministically hash a string to a float in [0, 1)."""
+    h = hashlib.md5(key.encode()).hexdigest()
+    return int(h[:8], 16) / 0xFFFFFFFF
+
+
+async def _select_variant_by_weight(variants: list, rand: float):
+    """Select a variant based on weights."""
+    if not variants:
+        return None
+    total_weight = sum(v.weight for v in variants)
+    if total_weight <= 0:
+        return None
+    threshold = rand * total_weight
+    cumulative = 0.0
+    for v in variants:
+        cumulative += v.weight
+        if threshold < cumulative:
+            return v
+    return variants[-1]
+
+
+async def _get_template_bot_count(template: str) -> int:
+    from src.models.father import BotRegistry
+    from src.database import get_sessionmaker
+    from src.config import DatabaseConfig
+    sm = get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
     async with sm() as session:
         from sqlalchemy import select
-        pending = (await session.execute(
-            select(CrossBotReviewQueue).where(
-                CrossBotReviewQueue.status == "pending"
-            ).order_by(CrossBotReviewQueue.created_at)
+        from src.models.father import BotRegistry
+        return len((await sm().execute(
+            select(BotRegistry).where(BotRegistry.template == template)
+        )).scalars().all())
+
+
+async def get_variant_for_request(
+    bot_id: str,
+    user_id: str,
+    session_id: str,
+    template: str,
+    intent: str,
+) -> "ExperimentVariant | None":
+    """
+    Hybrid assignment: bot-level > template-level > user/session-level.
+    Also applies holdout and ramp. The bot's template is resolved from
+    BotRegistry when available.
+    """
+    if not _ab_enabled():
+        return None  # Bandit globally disabled, fall back to v1
+    
+    from src.config import DatabaseConfig
+    from src.database import get_sessionmaker
+    from src.models.father import Experiment
+    
+    # Check global feature flag first
+    if not _ab_enabled():
+        return None  # Bandit globally disabled, fall back to v1
+    
+    cfg = DatabaseConfig()
+    sm = get_sessionmaker(None)
+
+    # Resolve the bot's actual template from BotRegistry when registered.
+    resolved_template = await _resolve_template(sm, bot_id, template)
+
+    # Select the running experiment most relevant for this request.
+    sm = get_sessionmaker(None)
+    exp = await _select_experiment(sm, template, intent)
+    if exp is None:
+        return None
+
+    exp_id = exp.id
+
+    # Check holdout
+    if exp.holdout_percentage > 0:
+        holdout_key = f"{exp.id}:{bot_id}:{user_id}:{session_id}"
+        holdout_hash = _hash_to_float(holdout_key)
+        if holdout_hash < exp.holdout_percentage:
+            return None
+
+    # Check ramp
+    if exp.ramp_config and isinstance(exp.ramp_config, dict):
+        ramp_pct = exp.ramp_config.get("percentage", 1.0)
+        if ramp_pct < 1.0:
+            ramp_key = f"{exp_id}:ramp:{bot_id}:{user_id}:{session_id}"
+            ramp_hash = _hash_to_float(ramp_key)
+            if ramp_hash >= ramp_pct:
+                return None
+
+    # Check if bandit is enabled for this experiment
+    if not exp.bandit_enabled:
+        # Fall back to v1 fixed-weight assignment
+        return await _v1_get_variant(exp.id, None, None, None, None, None)
+
+    # BANDIT IS ENABLED - use bandit allocation
+    return await _bandit_get_variant(exp, bot_id, user_id, session_id)
+
+
+async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: str, template: str, intent: str):
+    """Legacy v1 fixed-weight assignment."""
+    from src.config import DatabaseConfig
+    from src.database import get_sessionmaker
+    from src.models.father import ExperimentVariant
+    from sqlalchemy import select
+    from src.config import DatabaseConfig
+    from src.database import get_sessionmaker
+    
+    cfg = DatabaseConfig()
+    sm = get_sessionmaker(None)
+    async with sm() as session:
+        from src.models.father import ExperimentVariant
+        from sqlalchemy import select
+        variants = (await sm().execute(
+            select(sm.registry.mapped_classes["ExperimentVariant"]).where(
+                "experiment_id == :exp_id"
+            ).params(exp_id=exp_id)
         )).scalars().all()
-        items = []
-        for item in pending:
-            items.append({
-                "item_id": item.id,
-                "template": item.template,
-                "source_bot": item.source_bot_id,
-                "question": item.question_text,
-                "answer": item.answer_text,
-                "intent": item.intent,
-                "confidence": item.confidence,
-                "proposal": f"Propagate answer across {len(item.target_bots or [])} bots in template {item.template}",
-                "target_bot_count": len(item.target_bots or []),
-                "expires_at": item.expires_at.isoformat() if item.expires_at else None,
-            })
-    return {"cross_bot_review_queue": items}
+        
+        if not variants:
+            return None
+        
+        total_weight = sum(v.weight for v in variants)
+        if total_weight <= 0:
+            return None
+        
+        import hashlib
+        assignment_key = f"{exp_id}:{bot_id}:{user_id}:{session_id}"
+        h = hashlib.md5(assignment_key.encode()).hexdigest()
+        rand = int(h[:8], 16) / 0xFFFFFFFF
+        
+        threshold = rand * total_weight
+        cumulative = 0.0
+        for v in variants:
+            cumulative += v.weight
+            if threshold < cumulative:
+                return v
+        return variants[-1]
+
+
+async def _bandit_get_variant(exp, bot_id, user_id, session_id):
+    """Get variant using bandit allocation."""
+    from sqlalchemy import select
+    from src.models.father import BanditState, ExperimentVariant
+    from src.database import get_sessionmaker
+    from src.config import DatabaseConfig
+    
+    sm = get_sessionmaker(None)
+    
+    # Get bandit state for all variants in this experiment
+    variants = (await sm().execute(
+        select(sm.registry.mapped_classes["ExperimentVariant"]).where(
+            "experiment_id == :exp_id"
+        ).params(exp_id=exp.id)
+    )).scalars().all()
+    
+    if not variants:
+        return None
+    
+    # Check burn-in
+    burn_in_pulls = exp.burn_in_pulls or 10
+    
+    # Determine bandit type
+    bandit_type = exp.bandit_type or "thompson_binary"
+    
+    if exp.bandit_type == "thompson_binary":
+        return await _thompson_binary_select(exp.id, variants)
+    elif exp.bandit_type == "thompson_gaussian":
+        return await _thompson_gaussian_select(exp.id, variants)
+    elif exp.bandit_type == "ucb1":
+        return await _ucb1_select(exp.id, variants)
+    elif exp.bandit_type == "ucb_tuned":
+        return await _ucb_tuned_select(exp.id, variants)
+    elif exp.bandit_type == "contextual":
+        return await _contextual_select(exp.id, variants)
+    
+    return None
+
+
+async def _thompson_binary_select(exp_id: int, variants):
+    from src.father.selfimprove.bandit_state import get_bandit_state
+    from src.father.selfimprove.bandit_allocator import thompson_sample_binary
+    
+    best_variant = None
+    best_sample = -1.0
+    
+    for v in variants:
+        # Get or create bandit state for this variant
+        state = await get_bandit_state(None, 0, v.id)
+        if state is None:
+            # Initialize with prior
+            sample = 0.5  # default
+        else:
+            sample = await thompson_sample_binary(state)
+        
+        if sample > best_sample:
+            best_sample = sample
+            best_variant = v
+    
+    return best_variant
+
+
+async def _thompson_gaussian_select(exp_id: int, variants):
+    pass  # TODO
+
+
+async def _ucb1_select(exp_id: int, variants):
+    pass  # TODO
+
+
+async def _ucb_tuned_select(exp_id: int, variants):
+    pass  # TODO
+
+
+async def _contextual_select(exp_id: int, variants):
+    pass  # TODO

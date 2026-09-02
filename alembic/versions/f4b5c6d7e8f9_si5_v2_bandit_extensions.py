@@ -36,6 +36,10 @@ def upgrade() -> None:
     schema_arg = _schema_arg()
     fs = None if _is_sqlite() else FATHER_SCHEMA
 
+    # Add template column to f_experiments
+    with op.batch_alter_table("f_experiments", schema=fs) as batch_op:
+        batch_op.add_column(sa.Column("template", sa.String(255), nullable=True))
+
     # Add columns to f_bandit_state for Gaussian TS, UCB, Contextual
     with op.batch_alter_table("f_bandit_state", schema=fs) as batch_op:
         batch_op.add_column(sa.Column("mu", sa.Float(), nullable=False, server_default="0.0"))
@@ -58,3 +62,6 @@ def downgrade() -> None:
         batch_op.drop_column("n_obs")
         batch_op.drop_column("sigma2")
         batch_op.drop_column("mu")
+
+    with op.batch_alter_table("f_experiments", schema=fs) as batch_op:
+        batch_op.drop_column("template")

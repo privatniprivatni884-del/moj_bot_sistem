@@ -323,6 +323,7 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
     bandit_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     bandit_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     bandit_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    bandit_reward_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     burn_in_pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     exploitation_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.95)
 

@@ -55,12 +55,12 @@ Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/specs/2026
 
 | # | Stavka | Prioritet | Status |
 |---|--------|-----------|--------|
-| SI-4-v2-1 | Privacy granular controls | Srednji | 📋 Planirano |
-| SI-4-v2-2 | Quality/approval workflow | Srednji | 📋 Planirano |
-| SI-4-v2-3 | Weighted learning metrics | Srednji | 📋 Planirano |
-| SI-4-v2-4 | Analytics dashboard | Srednji | 📋 Planirano |
-| SI-4-v2-5 | Cross-template learning | Nizak | 📋 Planirano |
-| SI-4-v2-6 | ML conflict resolution | Nizak | 📋 Planirano |
+| SI-4-v2-1 | Privacy granular controls | Srednji | ✅ **Završeno** (commit b41b073) |
+| SI-4-v2-2 | Quality/approval workflow | Srednji | ✅ **Završeno** (commit 0b02a92) |
+| SI-4-v2-3 | Weighted learning metrics | Srednji | ✅ **Završeno** (commit 853d0f1) |
+| SI-4-v2-4 | Analytics dashboard | Srednji | ✅ **Završeno** (commit 5dd9945) |
+| SI-4-v2-5 | Cross-template learning | Nizak | ✅ **Završeno** (commit cda4d79) |
+| SI-4-v2-6 | ML conflict resolution | Nizak | ✅ **Završeno** (commit 313428f) |
 
 
 ### SI-5 v2 Follow-ups (per spec)

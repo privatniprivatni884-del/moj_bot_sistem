@@ -41,9 +41,9 @@ def upgrade() -> None:
     # ============================================================
     op.create_table(
         "f_bandit_state",
-        sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
-        sa.Column("experiment_id", sa.BigInteger(), nullable=False),
-        sa.Column("variant_id", sa.BigInteger(), nullable=False),
+        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.Column("experiment_id", sa.Integer(), nullable=False),
+        sa.Column("variant_id", sa.Integer(), nullable=False),
         sa.Column("alpha", sa.Float(), nullable=False, server_default="1.0"),
         sa.Column("beta", sa.Float(), nullable=False, server_default="1.0"),
         sa.Column("pulls", sa.Integer(), nullable=False, server_default="0"),
@@ -51,6 +51,16 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("experiment_id", "variant_id", name="uq_bandit_state_exp_var"),
+        sa.ForeignKeyConstraint(
+            ["experiment_id"],
+            [f"{FATHER_SCHEMA}.f_experiments.id"],
+            name="fk_bandit_state_experiment"
+        ),
+        sa.ForeignKeyConstraint(
+            ["variant_id"],
+            [f"{FATHER_SCHEMA}.f_experiment_variants.id"],
+            name="fk_bandit_state_variant"
+        ),
         **schema_arg,
     )
 
@@ -59,9 +69,9 @@ def upgrade() -> None:
     # ============================================================
     op.create_table(
         "f_bandit_allocation_log",
-        sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
-        sa.Column("experiment_id", sa.BigInteger(), nullable=False),
-        sa.Column("variant_id", sa.BigInteger(), nullable=False),
+        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.Column("experiment_id", sa.Integer(), nullable=False),
+        sa.Column("variant_id", sa.Integer(), nullable=False),
         sa.Column("allocation_probability", sa.Float(), nullable=False),
         sa.Column("method", sa.String(50), nullable=False),  # 'thompson', 'epsilon_greedy', 'ucb', etc.
         sa.Column("context", sa.JSON(), nullable=True),
@@ -69,6 +79,16 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.Index("ix_bandit_alloc_log_exp", "experiment_id"),
         sa.Index("ix_bandit_alloc_log_exp_created", "experiment_id", "created_at"),
+        sa.ForeignKeyConstraint(
+            ["experiment_id"],
+            [f"{FATHER_SCHEMA}.f_experiments.id"],
+            name="fk_bandit_alloc_log_experiment"
+        ),
+        sa.ForeignKeyConstraint(
+            ["variant_id"],
+            [f"{FATHER_SCHEMA}.f_experiment_variants.id"],
+            name="fk_bandit_alloc_log_variant"
+        ),
         **schema_arg,
     )
 
