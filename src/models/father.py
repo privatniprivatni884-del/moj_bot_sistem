@@ -309,6 +309,11 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
     sequential_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     winner_variant_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     concluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bandit_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    bandit_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    bandit_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    burn_in_pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    exploitation_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.95)
 
 
 class ExperimentVariant(Base, IdentifiedMixin, TimestampMixin):
@@ -326,6 +331,7 @@ class ExperimentVariant(Base, IdentifiedMixin, TimestampMixin):
     config: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
     weight: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     is_control: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    bandit_reward_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
 
 class ExperimentAssignment(Base, IdentifiedMixin, TimestampMixin):
@@ -385,6 +391,37 @@ class ExperimentResult(Base, IdentifiedMixin, TimestampMixin):
     tokens_per_interaction: Mapped[float | None] = mapped_column(Float, nullable=True)
     success_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
 
+
+class BanditState(Base, IdentifiedMixin, TimestampMixin):
+    """Posterior parameters per variant for Thompson Sampling bandit."""
+    __tablename__ = "f_bandit_state"
+    __table_args__ = (
+        UniqueConstraint("experiment_id", "variant_id", name="uq_bandit_state_exp_var"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    variant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    alpha: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    beta: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rewards: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+
+class BanditAllocationLog(Base, IdentifiedMixin, TimestampMixin):
+    """Allocation history for bandit experiments."""
+    __tablename__ = "f_bandit_allocation_log"
+    __table_args__ = (
+        Index("ix_bandit_alloc_log_exp", "experiment_id"),
+        Index("ix_bandit_alloc_log_exp_created", "experiment_id", "created_at"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    variant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    allocation_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    method: Mapped[str] = mapped_column(String(50), nullable=False)
+    context: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
 
 
 class QuestionCounter(Base, IdentifiedMixin, TimestampMixin):
