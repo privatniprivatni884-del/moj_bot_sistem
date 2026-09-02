@@ -24,8 +24,8 @@ def _review_threshold() -> float:
     return float(os.environ.get("CROSS_BOT_REVIEW_THRESHOLD", "0.4"))
 
 
-async def _get_template_bot_count(template: str) -> int:
-    sm = get_sessionmaker(None)
+async def _get_template_bot_count(template: str, db_cfg=None) -> int:
+    sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         return len((await session.execute(
             select(BotRegistry).where(BotRegistry.template == template)
@@ -36,8 +36,8 @@ def _stability(template: str) -> float:
     return 0.95  # placeholder; Phase 3 wires template-history stability
 
 
-async def evaluate_propagation_candidate(candidate: CrossBotKBEntry) -> dict:
-    total = max(await _get_template_bot_count(candidate.template), 1)
+async def evaluate_propagation_candidate(candidate: CrossBotKBEntry, db_cfg=None) -> dict:
+    total = max(await _get_template_bot_count(candidate.template, db_cfg), 1)
     breakdown = {
         "source_conf": (candidate.confidence or 0.0) * 0.5,
         "volume_weight": min((candidate.source_bot_appointments or 0) / 1000, 1.0) * 0.2,
@@ -63,7 +63,7 @@ async def evaluate_pending_candidates(db_cfg) -> list[dict]:
             select(CrossBotKBEntry).where(CrossBotKBEntry.quality_gate_status.is_(None))
         )).scalars().all()
         for cand in pending:
-            res = await evaluate_propagation_candidate(cand)
+            res = await evaluate_propagation_candidate(cand, db_cfg)
             cand.quality_gate_status = res["status"]
             cand.confidence = res["confidence"]
             cand.confidence_breakdown = res["breakdown"]

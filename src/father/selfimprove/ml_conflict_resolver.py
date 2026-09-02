@@ -49,6 +49,7 @@ async def persist_resolution_outcome(db_cfg, conflict, resolution: str, answer: 
         row = ConflictResolutionTraining(
             template=conflict.template,
             question_hash=conflict.question_hash,
+            question_text=conflict.question_text,
             features=features,
             resolution=resolution,
             resolved_answer=answer,

@@ -538,3 +538,10 @@ pa P3 (Faza E; Faza D je završena).
 - **Admin panel (F5) i Godfather dashboard (F6) su isti feature** — rade se kao jedno (vidi stavku 2/4).
 - **Redosled izvođenja** — P1-1 (migracije), P1-3 (CI), P2 (monitoring, TLS, ops docs), P3 (Faza E)
   su svi Završeno (2026-08-18/20). Preostale otvorene stavke su navedene na vrhu ovog fajla.
+
+### SI-3-v2 Task 1 Follow-up (backlog)
+- [ ] **Plan-mandated**: `KnowledgeBase.source_question_id` FK missing from model (cross-metadata FK resolution failure in `c7d8e9f0a1b2`); FK created in migration only. *Requires pre-existing migration chain fix first.*
+- [ ] **Plan-mandated**: Test deviates from brief (brief's test uses sync SQLite + missing prerequisite tables); implemented test is functional.
+- [x] **Minor**: Add DB-level `CheckConstraint(confidence >= 0.0 AND confidence <= 1.0)` to `ProactiveKBQueue.confidence` and `KnowledgeBase.confidence`
+- [x] **Minor**: Extract FK constraint name to constant (avoid duplication in upgrade/downgrade)
+- [ ] **Minor**: Test boilerplate cleanup (child schema duplication via raw SQL)

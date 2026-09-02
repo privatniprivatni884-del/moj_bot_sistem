@@ -43,10 +43,10 @@ async def test_revoke_sets_answer_false(sm, db_cfg):
         entry = CrossBotKBEntry(template="frizer", question_hash="h", question_text="q",
                                 answer_text="a", intent="price", language="sr", source_bot_id="bot-1")
         session.add(entry); await session.flush()
-        kg = KnowledgeBase(owner_id=owner.id, question="q", answer="a", answered=True, cross_bot_source=True)
+        kg = KnowledgeBase(owner_id=owner.id, question="q", answer="a", answered=True, cross_bot_source=True, template="frizer")
         session.add(kg); await session.flush()
         session.add(CrossBotPropagationLog(
-            crossbot_kb_entry_id=entry.id, template="frizer", question_hash="h",
+            crossbot_kb_entry_id=entry.id, template="frizer", question_hash="h", question_text="q",
             target_bot_ids=["bot-2"], source_bot_id="bot-1", answer_text="a", status="active",
         ))
         _id = entry.id

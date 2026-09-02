@@ -27,16 +27,21 @@ async def revoke_propagation(db_cfg, crossbot_kb_entry_id, revoked_by, reason=No
         if entry:
             entry.propagation_active = False
         if log_entry:
-            # Revoke propagated cross_bot_source entries with matching question
-            rows = (await session.execute(
-                select(KnowledgeBase).where(
-                    KnowledgeBase.answered.is_(True),
-                    KnowledgeBase.cross_bot_source.is_(True),
-                )
-            )).scalars().all()
-            for kg in rows:
-                kg.answered = False
-                revoked += 1
+            # Revoke only the specific target bots from this propagation
+            target_bot_ids = log_entry.target_bot_ids or []
+            for target_bot_id in target_bot_ids:
+                # Find the propagated KB entry for this target bot
+                rows = (await session.execute(
+                    select(KnowledgeBase).where(
+                        KnowledgeBase.answered.is_(True),
+                        KnowledgeBase.cross_bot_source.is_(True),
+                        KnowledgeBase.question.ilike(f"%{log_entry.question_text}%"),
+                        KnowledgeBase.template == log_entry.template,
+                    )
+                )).scalars().all()
+                for kg in rows:
+                    kg.answered = False
+                    revoked += 1
             log_entry.status = "revoked"
             from sqlalchemy import func
             log_entry.revoked_at = func.now()

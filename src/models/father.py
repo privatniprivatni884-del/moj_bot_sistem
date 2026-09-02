@@ -478,6 +478,7 @@ class CrossBotKBEntry(Base, IdentifiedMixin, TimestampMixin):
     template: Mapped[str] = mapped_column(String(255), nullable=False)
     question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
     answer_text: Mapped[str] = mapped_column(Text, nullable=False)
     intent: Mapped[str] = mapped_column(String(50), nullable=False)
     language: Mapped[str] = mapped_column(String(10), nullable=False, default="sr")
@@ -506,6 +507,7 @@ class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
 
     template: Mapped[str] = mapped_column(String(255), nullable=False)
     question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
     intent: Mapped[str] = mapped_column(String(50), nullable=False, default="other")
     conflicting_answers: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
@@ -546,6 +548,7 @@ class CrossBotReviewQueue(Base, IdentifiedMixin, TimestampMixin):
 
     template: Mapped[str] = mapped_column(String(255), nullable=False)
     question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
     answer_text: Mapped[str] = mapped_column(Text, nullable=False)
     intent: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -596,6 +599,7 @@ class ConflictResolutionTraining(Base, IdentifiedMixin, TimestampMixin):
 
     template: Mapped[str] = mapped_column(String(255), nullable=False)
     question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
     features: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
     resolution: Mapped[str] = mapped_column(String(50), nullable=False)
     resolved_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -662,6 +666,7 @@ class CrossBotPropagationLog(Base, IdentifiedMixin, TimestampMixin):
     crossbot_kb_entry_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     template: Mapped[str] = mapped_column(String(255), nullable=False)
     question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
     target_bot_ids: Mapped[list[str]] = mapped_column(JSONB_VARIANT, nullable=False)
     source_bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     answer_text: Mapped[str] = mapped_column(Text, nullable=False)

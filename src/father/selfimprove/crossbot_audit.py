@@ -13,19 +13,18 @@ async def write_audit(*, actor_type: str, actor_id: str, action: str,
                       template=None, before=None, after=None, reason=None,
                       db_cfg: DatabaseConfig | None = None,
                       session=None) -> None:
-    if session is not None:
-        session.add(CrossBotAuditLog(
+    """Write audit log entry. If session provided, caller manages commit; otherwise creates own session."""
+    async def _insert(sess):
+        sess.add(CrossBotAuditLog(
             actor_type=actor_type, actor_id=actor_id, action=action,
             entity_type=entity_type, entity_id=entity_id, bot_id=bot_id,
             template=template, before=before, after=after, reason=reason,
         ))
-        await session.commit()
+
+    if session is not None:
+        await _insert(session)
     else:
         sm = get_sessionmaker(db_cfg)
         async with sm() as session:
-            session.add(CrossBotAuditLog(
-                actor_type=actor_type, actor_id=actor_id, action=action,
-                entity_type=entity_type, entity_id=entity_id, bot_id=bot_id,
-                template=template, before=before, after=after, reason=reason,
-            ))
+            await _insert(session)
             await session.commit()

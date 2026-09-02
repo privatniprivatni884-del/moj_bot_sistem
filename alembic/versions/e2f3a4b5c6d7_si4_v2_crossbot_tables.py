@@ -116,6 +116,7 @@ def upgrade() -> None:
         sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
         sa.Column("template", sa.String(255), nullable=False),
         sa.Column("question_hash", sa.String(64), nullable=False),
+        sa.Column("question_text", sa.Text(), nullable=False),
         sa.Column("features", sa.JSON(), nullable=False, server_default="{}"),
         sa.Column("resolution", sa.String(50), nullable=False),
         sa.Column("resolved_answer", sa.Text(), nullable=True),

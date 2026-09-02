@@ -52,7 +52,7 @@ async def _async_return(val):
 
 async def test_high_confidence_auto_propagate():
     import src.father.selfimprove.crossbot_quality as cq
-    cq._get_template_bot_count = lambda t: _async_return(10)
+    cq._get_template_bot_count = lambda t, db: _async_return(10)
     res = await cq.evaluate_propagation_candidate(_entry())
     assert res["status"] == "auto_propagate"
     assert res["confidence"] >= 0.7
@@ -61,13 +61,13 @@ async def test_high_confidence_auto_propagate():
 
 async def test_low_confidence_fails():
     import src.father.selfimprove.crossbot_quality as cq
-    cq._get_template_bot_count = lambda t: _async_return(10)
+    cq._get_template_bot_count = lambda t, db: _async_return(10)
     res = await cq.evaluate_propagation_candidate(_entry(conf=0.2, vol=0, unique=1))
     assert res["status"] == "failed"
 
 
 async def test_review_threshold():
     import src.father.selfimprove.crossbot_quality as cq
-    cq._get_template_bot_count = lambda t: _async_return(10)
+    cq._get_template_bot_count = lambda t, db: _async_return(10)
     res = await cq.evaluate_propagation_candidate(_entry(conf=0.5, vol=500, unique=5))
     assert res["status"] == "review"
