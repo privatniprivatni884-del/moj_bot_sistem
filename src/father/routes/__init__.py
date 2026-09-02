@@ -12,6 +12,7 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     cron_cross_bot,  # noqa: F401
     cron_proactive_kb,  # noqa: F401
     crossbot,  # noqa: F401
+    experiment,  # noqa: F401
     events,  # noqa: F401
     fallback,  # noqa: F401
     feature_requests,  # noqa: F401
@@ -30,6 +31,18 @@ def setup_routes(app):
     app.router.add_post("/cron/abtest", abtest_api.abtest_cron)
     app.router.add_post("/cron/kb-staleness", cron_kb_staleness)
     app.router.add_post("/cron/kb-digest", cron_kb_digest)
+    app.router.add_post("/cron/bandit-persist", cron_bandit_persist)
+    app.router.add_post("/cron/bandit-cleanup", cron_bandit_cleanup)
+
+    # Experiment routes
+    app.router.add_post("/api/experiments", experiment.create_experiment_handler)
+    app.router.add_post("/api/experiments/{exp_id}/start", experiment.start_experiment_handler)
+    app.router.add_post("/api/experiments/{exp_id}/pause", experiment.pause_experiment_handler)
+    app.router.add_post("/api/experiments/{exp_id}/resume", experiment.resume_experiment_handler)
+    app.router.add_post("/api/experiments/{exp_id}/conclude", experiment.conclude_experiment_handler)
+    app.router.add_get("/api/experiments/{exp_id}", experiment.get_experiment_handler)
+    app.router.add_get("/api/experiments", experiment.list_experiments_handler)
+    app.router.add_post("/api/experiments/validate-config", experiment.validate_bandit_config_handler)
 
 
 async def cron_kb_staleness(app: web.Application) -> web.Response:
@@ -50,5 +63,27 @@ async def cron_kb_digest(app: web.Application) -> web.Response:
         from src.father.selfimprove.kb_review import build_digest
         digest = await build_digest(db_cfg)
         return web.json_response({"status": "ok", "digest": digest})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def cron_bandit_persist(app: web.Application) -> web.Response:
+    """Cron endpoint for persisting bandit state (every 5 min)."""
+    db_cfg = app["db_cfg"]
+    try:
+        from src.father.selfimprove.bandit_scheduler import cron_bandit_persist
+        await cron_bandit_persist(app)
+        return web.json_response({"status": "ok"})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def cron_bandit_cleanup(app: web.Application) -> web.Response:
+    """Cron endpoint for cleaning up old bandit allocation logs (daily 03:00)."""
+    db_cfg = app["db_cfg"]
+    try:
+        from src.father.selfimprove.bandit_scheduler import cron_bandit_cleanup
+        await cron_bandit_cleanup(app)
+        return web.json_response({"status": "ok"})
     except Exception as e:
         return web.json_response({"status": "error", "error": str(e)}, status=500)
