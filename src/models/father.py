@@ -277,19 +277,29 @@ class OutcomeMeasurement(Base, IdentifiedMixin):
     __tablename__ = "f_outcome_measurements"
     __table_args__ = {"schema": FATHER_SCHEMA}
 
-    decision_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
-    metric_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    metric_value: Mapped[float] = mapped_column(Float, nullable=False)
-    measurement_window_days: Mapped[int] = mapped_column(Integer, nullable=False)
-    sample_before: Mapped[int] = mapped_column(Integer, nullable=False)
-    sample_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    experiment_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    variant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    window_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    question_reduction_rate: Mapped[float] = mapped_column(Float, nullable=False)
     p_value: Mapped[float | None] = mapped_column(Float, nullable=True)
     outcome_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    cost_per_interaction: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tokens_per_interaction: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sample_size: Mapped[int] = mapped_column(Integer, nullable=False)
     measured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    details: Mapped[str] = mapped_column(Text, server_default="{}")
+    # Legacy fields for backward compatibility
+    decision_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    bot_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    metric_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    metric_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    measurement_window_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sample_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sample_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    outcome_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    details: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 
@@ -300,6 +310,7 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
+    template: Mapped[str] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
     variant_type: Mapped[str] = mapped_column(String(20), nullable=False)
     traffic_allocation: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
