@@ -63,7 +63,7 @@ async def create_experiment(db_cfg, data: dict) -> Any:
             raise ValueError("bandit_type required when bandit_enabled=true")
         await validate_bandit_config(bandit_type, bandit_config, bandit_reward_type)
     
-    cfg = DatabaseConfig()
+    cfg = db_cfg
     sm = get_sessionmaker(cfg)
     async with sm() as session:
         exp = Experiment(
@@ -159,15 +159,15 @@ async def conclude_experiment(db_cfg, exp_id: int, winner_variant_id: int) -> No
         await session.commit()
 
 
-async def get_experiment(exp_id: int) -> Experiment | None:
-    cfg = DatabaseConfig()
+async def get_experiment(db_cfg, exp_id: int) -> Experiment | None:
+    cfg = db_cfg
     sm = get_sessionmaker(cfg)
     async with sm() as session:
         return await session.get(Experiment, exp_id)
 
 
-async def list_experiments(status: str | None) -> list:
-    cfg = DatabaseConfig()
+async def list_experiments(db_cfg, status: str | None) -> list:
+    cfg = db_cfg
     sm = get_sessionmaker(cfg)
     async with sm() as session:
         stmt = select(Experiment)

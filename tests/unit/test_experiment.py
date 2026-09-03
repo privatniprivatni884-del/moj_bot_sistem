@@ -193,7 +193,7 @@ async def test_get_experiment(sm, db_cfg):
         await session.commit()
         exp_id = exp.id
     
-    exp = await get_experiment(exp_id=1)
+    exp = await get_experiment(db_cfg, exp_id=1)
     assert exp.name == "test"
 
 
@@ -206,5 +206,5 @@ async def test_list_experiments(sm, db_cfg):
         session.add(Experiment(name="e2", variant_type="b"))
         await session.commit()
     
-    exps = await list_experiments(status=None)
+    exps = await list_experiments(db_cfg, status=None)
     assert len(exps) >= 2

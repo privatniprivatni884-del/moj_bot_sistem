@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import select
 from src.config import DatabaseConfig
-from src.father.selfimprove.assignment import get_variant_for_request
+from src.father.selfimprove.bandit_assignment import get_variant_for_request
 from src.models.father import FATHER_SCHEMA, Experiment, ExperimentVariant, BotRegistry
 
 
@@ -37,10 +37,9 @@ def _bind(sm, monkeypatch):
     import os
     os.environ["ABTEST_BANDIT_ENABLED"] = "true"
     monkeypatch.setattr("src.father.selfimprove.assignment.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.bandit_assignment.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.bandit_state.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.bandit_allocator.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setenv("ABTEST_BANDIT_ENABLED", "true")
 
 
 async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):
@@ -78,7 +77,7 @@ async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):
 
 async def test_bandit_assignment_when_enabled(sm, db_cfg):
     """Test that bandit assignment is used when enabled."""
-    from src.father.selfimprove.assignment import get_variant_for_request
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment, ExperimentVariant
     
     async with sm() as session:
@@ -108,7 +107,7 @@ async def test_bandit_assignment_when_enabled(sm, db_cfg):
 
 async def test_bandit_bypasses_v1_weights(sm, db_cfg):
     """Test that bandit experiment ignores variant weights."""
-    from src.father.selfimprove.assignment import get_variant_for_request
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment, ExperimentVariant
     
     async with sm() as session:
@@ -138,7 +137,7 @@ async def test_bandit_bypasses_v1_weights(sm, db_cfg):
 
 async def test_holdout_respected_in_bandit(sm, db_cfg):
     """Test that holdout group is respected in bandit experiments."""
-    from src.father.selfimprove.assignment import get_variant_for_request
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment
     
     async with sm() as session:
@@ -153,7 +152,7 @@ async def test_holdout_respected_in_bandit(sm, db_cfg):
         await session.commit()
         exp_id = 1
     
-    from src.father.selfimprove.assignment import get_variant_for_request
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     # Test user in holdout group (should return None)
     # This is a probabilistic test - we can't easily test holdout deterministically
     # Just verify the function doesn't crash
@@ -167,7 +166,7 @@ async def test_holdout_respected_in_bandit(sm, db_cfg):
 
 async def test_ramp_up_respected_in_bandit(sm, db_cfg):
     """Test that ramp-up config is respected in bandit experiments."""
-    from src.father.selfimprove.assignment import get_variant_for_request
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment
     
     async with sm() as session:
@@ -181,7 +180,7 @@ async def test_ramp_up_respected_in_bandit(sm, db_cfg):
         session.add(exp)
         await session.commit()
     
-    from src.father.selfimprove.assignment import get_variant_for_request
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     variant = await get_variant_for_request(
         bot_id="bot-1", user_id="user-1", session_id="sess-1",
         template="frizer", intent="price"

@@ -1,21 +1,21 @@
 """Bandit assignment engine (SI-5 v2 §3.5/3.6/3.5)."""
 from __future__ import annotations
 
-import os
 import hashlib
+import os
 
 from sqlalchemy import select
+
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.father.selfimprove.bandit_state import upsert_bandit_state, get_bandit_state
 from src.father.selfimprove.bandit_allocator import (
-    thompson_sample_binary, thompson_sample_gaussian,
-    ucb1_score, ucb_tuned_score, contextual_sample,
-    build_context_vector
+    thompson_sample_binary,
 )
+from src.father.selfimprove.bandit_state import get_bandit_state
 from src.models.father import (
-    BanditState, Experiment, ExperimentVariant, BotRegistry,
-    ExperimentAssignment,
+    BotRegistry,
+    Experiment,
+    ExperimentVariant,
 )
 
 __all__ = ["get_variant_for_request"]
@@ -27,27 +27,27 @@ def _ab_enabled() -> bool:
 
 async def _resolve_template(sm, bot_id: str, fallback: str) -> str:
     """Resolve a bot's template from BotRegistry, falling back to the provided template."""
-    result = await sm.execute(
-        select(BotRegistry.template).where(
-            BotRegistry.bot_id == bot_id, BotRegistry.is_active.is_(True)
+    async with sm() as session:
+        result = await session.execute(
+            select(BotRegistry.template).where(
+                BotRegistry.bot_id == bot_id, BotRegistry.is_active.is_(True)
+            )
         )
-    )
-    template = result.scalar_one_or_none()
+        template = result.scalar_one_or_none()
     return template if template else fallback
 
 
 async def _select_experiment(sm, template: str, intent: str):
     """Select the running experiment most relevant for this request."""
-    from sqlalchemy import select as sa_select
-    from src.models.father import Experiment
-    result = await sm.execute(
-        select(Experiment).where(Experiment.status == "running")
-    )
-    running = list(result.scalars().all())
-    
+    async with sm() as session:
+        result = await session.execute(
+            select(Experiment).where(Experiment.status == "running")
+        )
+        running = list(result.scalars().all())
+
     if not running:
         return None
-    
+
     running.sort(key=lambda e: e.id or 0, reverse=True)
     for exp in running:
         if exp.name and exp.name.lower() == template.lower():
@@ -61,7 +61,7 @@ async def _select_experiment(sm, template: str, intent: str):
 async def _get_variants_for_experiment(exp_id: int, sm):
     """Get all variants for an experiment."""
     from sqlalchemy import select
-    from src.models.father import ExperimentVariant
+
     result = await sm.execute(
         select(sm.registry.mapped_classes["ExperimentVariant"]).where(
             "experiment_id == :exp_id"
@@ -93,12 +93,12 @@ async def _select_variant_by_weight(variants: list, rand: float):
 
 
 async def _get_template_bot_count(template: str) -> int:
-    from src.models.father import BotRegistry
-    from src.database import get_sessionmaker
     from src.config import DatabaseConfig
+    from src.models.father import BotRegistry
     sm = get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
     async with sm() as session:
         from sqlalchemy import select
+
         from src.models.father import BotRegistry
         return len((await sm().execute(
             select(BotRegistry).where(BotRegistry.template == template)
@@ -119,15 +119,13 @@ async def get_variant_for_request(
     """
     if not _ab_enabled():
         return None  # Bandit globally disabled, fall back to v1
-    
-    from src.config import DatabaseConfig
+
     from src.database import get_sessionmaker
-    from src.models.father import Experiment
-    
+
     # Check global feature flag first
     if not _ab_enabled():
         return None  # Bandit globally disabled, fall back to v1
-    
+
     cfg = DatabaseConfig()
     sm = get_sessionmaker(None)
 
@@ -169,36 +167,33 @@ async def get_variant_for_request(
 
 async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: str, template: str, intent: str):
     """Legacy v1 fixed-weight assignment."""
-    from src.config import DatabaseConfig
-    from src.database import get_sessionmaker
-    from src.models.father import ExperimentVariant
     from sqlalchemy import select
+
     from src.config import DatabaseConfig
     from src.database import get_sessionmaker
-    
+
     cfg = DatabaseConfig()
     sm = get_sessionmaker(None)
     async with sm() as session:
-        from src.models.father import ExperimentVariant
         from sqlalchemy import select
         variants = (await sm().execute(
             select(sm.registry.mapped_classes["ExperimentVariant"]).where(
                 "experiment_id == :exp_id"
             ).params(exp_id=exp_id)
         )).scalars().all()
-        
+
         if not variants:
             return None
-        
+
         total_weight = sum(v.weight for v in variants)
         if total_weight <= 0:
             return None
-        
+
         import hashlib
         assignment_key = f"{exp_id}:{bot_id}:{user_id}:{session_id}"
         h = hashlib.md5(assignment_key.encode()).hexdigest()
         rand = int(h[:8], 16) / 0xFFFFFFFF
-        
+
         threshold = rand * total_weight
         cumulative = 0.0
         for v in variants:
@@ -211,30 +206,29 @@ async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: st
 async def _bandit_get_variant(exp, bot_id, user_id, session_id):
     """Get variant using bandit allocation."""
     from sqlalchemy import select
-    from src.models.father import BanditState, ExperimentVariant
-    from src.database import get_sessionmaker
-    from src.config import DatabaseConfig
-    
-    sm = get_sessionmaker(None)
-    
+
+    import src.database as database
+    from src.models.father import ExperimentVariant
+
+    sm = database.get_sessionmaker(None)
+
     # Get bandit state for all variants in this experiment
-    variants = (await sm().execute(
-        select(sm.registry.mapped_classes["ExperimentVariant"]).where(
-            "experiment_id == :exp_id"
-        ).params(exp_id=exp.id)
-    )).scalars().all()
-    
+    async with sm() as session:
+        variants = (await session.execute(
+            select(ExperimentVariant).where(ExperimentVariant.experiment_id == exp.id)
+        )).scalars().all()
+
     if not variants:
         return None
-    
+
     # Check burn-in
     burn_in_pulls = exp.burn_in_pulls or 10
-    
+
     # Determine bandit type
     bandit_type = exp.bandit_type or "thompson_binary"
-    
+
     if exp.bandit_type == "thompson_binary":
-        return await _thompson_binary_select(exp.id, variants)
+        return await _thompson_binary_select(exp.id, variants, exp.bandit_config or {})
     elif exp.bandit_type == "thompson_gaussian":
         return await _thompson_gaussian_select(exp.id, variants)
     elif exp.bandit_type == "ucb1":
@@ -243,30 +237,36 @@ async def _bandit_get_variant(exp, bot_id, user_id, session_id):
         return await _ucb_tuned_select(exp.id, variants)
     elif exp.bandit_type == "contextual":
         return await _contextual_select(exp.id, variants)
-    
+
     return None
 
 
-async def _thompson_binary_select(exp_id: int, variants):
-    from src.father.selfimprove.bandit_state import get_bandit_state
-    from src.father.selfimprove.bandit_allocator import thompson_sample_binary
-    
+async def _thompson_binary_select(exp_id: int, variants, bandit_config: dict):
+    import random
+
+    import src.database as database
+
+    sm = database.get_sessionmaker(None)
     best_variant = None
     best_sample = -1.0
-    
+
+    # Get prior from bandit_config
+    prior_alpha = bandit_config.get("alpha", 1.0)
+    prior_beta = bandit_config.get("beta", 1.0)
+
     for v in variants:
         # Get or create bandit state for this variant
-        state = await get_bandit_state(None, 0, v.id)
+        state = await get_bandit_state(None, exp_id, v.id)
         if state is None:
-            # Initialize with prior
-            sample = 0.5  # default
+            # Sample from prior Beta(alpha, beta)
+            sample = random.betavariate(prior_alpha, prior_beta)
         else:
             sample = await thompson_sample_binary(state)
-        
+
         if sample > best_sample:
             best_sample = sample
             best_variant = v
-    
+
     return best_variant
 
 

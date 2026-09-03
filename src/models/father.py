@@ -28,7 +28,7 @@ JSONB_VARIANT = JSONB().with_variant(JSON(), "sqlite")
 
 class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_questions"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     target: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -39,7 +39,7 @@ class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
 
 class BotAnswer(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_answers"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     question_id: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -48,7 +48,7 @@ class BotAnswer(Base, IdentifiedMixin, TimestampMixin):
 
 class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_registry"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     token_encrypted: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -73,7 +73,7 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
 
 class DailyReport(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "daily_reports"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     report_date: Mapped[datetime] = mapped_column(
@@ -88,7 +88,7 @@ class DailyReport(Base, IdentifiedMixin, TimestampMixin):
 
 class AnalyticsAggregate(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "analytics_aggregates"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     period: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -101,7 +101,7 @@ class AnalyticsAggregate(Base, IdentifiedMixin, TimestampMixin):
 
 class ExtensionLog(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "extension_logs"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     extension: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -110,7 +110,7 @@ class ExtensionLog(Base, IdentifiedMixin, TimestampMixin):
 
 class MonthlyReport(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "monthly_reports"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     month: Mapped[str] = mapped_column(String(7), nullable=False)
@@ -129,7 +129,7 @@ class MonthlyReport(Base, IdentifiedMixin, TimestampMixin):
 
 class BotDeployment(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_deployments"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     version: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -139,7 +139,7 @@ class BotDeployment(Base, IdentifiedMixin, TimestampMixin):
 
 class FeatureRequest(Base, IdentifiedMixin):
     __tablename__ = "feature_requests_father"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     child_bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     request_type: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -156,7 +156,7 @@ class FeatureRequest(Base, IdentifiedMixin):
 
 class AiInsight(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_ai_insights"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     insight_type: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -202,7 +202,7 @@ class AiDecision(Base, IdentifiedMixin, TimestampMixin):
 
 class AiCostLog(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "ai_cost_log"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     agent_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
     model: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -219,7 +219,7 @@ class AiCostLog(Base, IdentifiedMixin, TimestampMixin):
 
 class AiDecisionLog(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "ai_decision_log"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     decision_id: Mapped[int] = mapped_column(Integer, nullable=False)
     event_type: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -245,7 +245,7 @@ class BotEvent(Base, IdentifiedMixin, TimestampMixin):
 
 class SupervisorReport(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "supervisor_reports"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     period: Mapped[str] = mapped_column(String(20), nullable=False)
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -261,7 +261,7 @@ class SupervisorReport(Base, IdentifiedMixin, TimestampMixin):
 
 class QuestionLog(Base, IdentifiedMixin):
     __tablename__ = "f_question_log"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     event_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -275,7 +275,7 @@ class QuestionLog(Base, IdentifiedMixin):
 
 class OutcomeMeasurement(Base, IdentifiedMixin):
     __tablename__ = "f_outcome_measurements"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     experiment_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     variant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
@@ -306,7 +306,7 @@ class OutcomeMeasurement(Base, IdentifiedMixin):
 class Experiment(Base, IdentifiedMixin, TimestampMixin):
     """A/B experiment definition."""
     __tablename__ = "f_experiments"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
@@ -367,7 +367,7 @@ class ExperimentAssignment(Base, IdentifiedMixin, TimestampMixin):
 class ExperimentEvent(Base, IdentifiedMixin, TimestampMixin):
     """Event log for experiment analysis/debugging."""
     __tablename__ = "f_experiment_events"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     experiment_id: Mapped[int] = mapped_column(
         Integer, nullable=False
@@ -562,7 +562,7 @@ class CrossBotKBEntry(Base, IdentifiedMixin, TimestampMixin):
 class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
     """Conflicting answers across bots pending/auto/manual resolution."""
     __tablename__ = "f_cross_bot_conflicts"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = {}
 
     template: Mapped[str] = mapped_column(String(255), nullable=False)
     question_hash: Mapped[str] = mapped_column(String(64), nullable=False)
