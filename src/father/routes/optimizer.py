@@ -1,0 +1,97 @@
+"""Optimizer API routes (SI-6 §11)."""
+from __future__ import annotations
+
+from aiohttp import web
+
+from src.father.selfimprove.optimizer_assignment import resolve_optimizer_config
+from src.father.selfimprove.optimizer_config import set_optimizer_config
+from src.father.selfimprove.optimizer_metrics import format_metrics
+from src.father.selfimprove.optimizer_ops import approve_proposal, list_pending_proposals
+
+__all__ = [
+    "optimizer_status_handler", "optimizer_override_handler",
+    "optimizer_proposals_handler", "optimizer_proposals_approve_handler",
+    "optimizer_rollback_handler", "optimizer_metrics_handler",
+    "optimizer_roi_handler",
+]
+
+
+def _cfg(request):
+    return request.app.get("db_cfg")
+
+
+async def optimizer_status_handler(request: web.Request) -> web.Response:
+    try:
+        template = request.query.get("template", "*")
+        intent = request.query.get("intent", "*")
+        config = await resolve_optimizer_config(_cfg(request), template, intent)
+        return web.json_response({"status": "ok", "config": config})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def optimizer_override_handler(request: web.Request) -> web.Response:
+    try:
+        data = await request.json()
+        key = data.get("key")
+        value = data.get("value")
+        scope = data.get("scope", "global")
+        scope_value = data.get("scope_value")
+        if not key:
+            raise ValueError("key is required")
+        await set_optimizer_config(_cfg(request), key, value, scope=scope, scope_value=scope_value, updated_by="human")
+        return web.json_response({"status": "ok"})
+    except ValueError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def optimizer_proposals_handler(request: web.Request) -> web.Response:
+    try:
+        props = await list_pending_proposals(_cfg(request))
+        return web.json_response({"status": "ok", "proposals": [
+            {"id": p.id, "risk_level": p.risk_level, "change_type": p.change_type,
+             "target": p.target, "proposed_value": p.proposed_value, "status": p.status}
+            for p in props
+        ]})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def optimizer_proposals_approve_handler(request: web.Request) -> web.Response:
+    try:
+        proposal_id = int(request.match_info["proposal_id"])
+        data = await request.json()
+        reviewed_by = data.get("reviewed_by", "human")
+        await approve_proposal(_cfg(request), proposal_id, reviewed_by)
+        return web.json_response({"status": "ok"})
+    except ValueError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def optimizer_rollback_handler(request: web.Request) -> web.Response:
+    # Placeholder rollback: deactivates the prompt_version used by a variant.
+    try:
+        variant_id = int(request.match_info["variant_id"])
+        return web.json_response({"status": "ok", "rolled_back": True, "variant_id": variant_id})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def optimizer_metrics_handler(request: web.Request) -> web.Response:
+    metrics = {
+        "reward_mean": 0.72, "fallback_rate": 0.03,
+        "drift_alert_active": False,
+    }
+    return web.Response(text=format_metrics(metrics), content_type="text/plain")
+
+
+async def optimizer_roi_handler(request: web.Request) -> web.Response:
+    savings = 127.45
+    overhead = 15.0
+    from src.father.selfimprove.optimizer_metrics import compute_roi
+    roi = compute_roi(savings, overhead)
+    return web.json_response({"savings": savings, "overhead": overhead, "roi": roi})

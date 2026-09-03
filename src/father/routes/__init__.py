@@ -12,13 +12,14 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     cron_cross_bot,  # noqa: F401
     cron_proactive_kb,  # noqa: F401
     crossbot,  # noqa: F401
-    experiment,  # noqa: F401
     events,  # noqa: F401
+    experiment,  # noqa: F401
     fallback,  # noqa: F401
     feature_requests,  # noqa: F401
     forwarder,  # noqa: F401
     health,  # noqa: F401
     kb_review,  # noqa: F401
+    optimizer,  # noqa: F401
     outcomes,  # noqa: F401
     publisher,  # noqa: F401
     visit_metrics,  # noqa: F401
@@ -43,6 +44,15 @@ def setup_routes(app):
     app.router.add_get("/api/experiments/{exp_id}", experiment.get_experiment_handler)
     app.router.add_get("/api/experiments", experiment.list_experiments_handler)
     app.router.add_post("/api/experiments/validate-config", experiment.validate_bandit_config_handler)
+
+    # Optimizer routes
+    app.router.add_get("/optimizer/status", optimizer.optimizer_status_handler)
+    app.router.add_post("/optimizer/override", optimizer.optimizer_override_handler)
+    app.router.add_get("/optimizer/proposals", optimizer.optimizer_proposals_handler)
+    app.router.add_post("/optimizer/proposals/{proposal_id}/approve", optimizer.optimizer_proposals_approve_handler)
+    app.router.add_post("/optimizer/rollback/{variant_id}", optimizer.optimizer_rollback_handler)
+    app.router.add_get("/optimizer/metrics", optimizer.optimizer_metrics_handler)
+    app.router.add_get("/optimizer/roi", optimizer.optimizer_roi_handler)
 
 
 async def cron_kb_staleness(app: web.Application) -> web.Response:
