@@ -32,7 +32,7 @@ def drift_alert_ks(reward_samples_a, reward_samples_b, p_threshold: float = 0.01
 async def check_drift(db_cfg, experiment_id: int) -> list[str]:
     """Return a list of drift alert strings; empty if no drift."""
     from src.father.selfimprove.bandit_state import get_all_bandit_states
-    states = await get_all_bandit_states(None, experiment_id)
+    states = await get_all_bandit_states(db_cfg, experiment_id)
     alerts: list[str] = []
     if not states:
         return alerts
