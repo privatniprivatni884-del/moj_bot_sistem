@@ -85,6 +85,7 @@ Okriveno prilikom Task 13 regression sweep / spec coverage check (2026-09-04). S
 | SI-6/7-v1-2 | **§9 Auto-rollback cron** — hourly provera `reward < baseline - 2σ` 24h → auto-pause variant + restore parent + audit/alert (trenutno samo manualni `POST /optimizer/rollback/{variant_id}`). | Srednji | 📋 Planirano |
 | SI-6/7-v1-3 | **§9 Rollback history endpoint** — `GET /optimizer/rollback/history` (trenutno ne postoji). | Nizak | 📋 Planirano |
 | SI-6/7-v1-4 | **Model auto-discovery** — periodično (weekly) pull nove modele na OpenRouter u registry. | Nizak | 📋 Planirano |
+| SI-6/7-v1-5 | **§11 `POST /optimizer/proposals/{id}/reject` endpoint** — (pronađeno u final whole-branch review; trenutno nedostaje) | Nizak | 📋 Planirano |
 
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
