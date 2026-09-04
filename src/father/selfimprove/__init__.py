@@ -17,6 +17,11 @@ from src.father.selfimprove.assignment import (
     get_user_assignment,
     get_variant_for_request,
 )
+from src.father.selfimprove.cohort_criteria import (
+    _build_user_profile,
+    _matches_criteria,
+    evaluate_reeval_trigger,
+)
 from src.father.selfimprove.conflict_resolver import resolve_answers
 from src.father.selfimprove.crossbot_mining import mine_patterns
 from src.father.selfimprove.detect import GapProposal, detect_gap
@@ -118,4 +123,7 @@ __all__ = [
     "try_auto_rollback",
     "detect_missing_services",
     "propagate_kb_answer",
+    "_build_user_profile",
+    "_matches_criteria",
+    "evaluate_reeval_trigger",
 ]
