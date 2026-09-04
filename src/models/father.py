@@ -910,6 +910,23 @@ class ModelRegistryRow(Base, IdentifiedMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
+class CohortDefinition(Base, IdentifiedMixin, TimestampMixin):
+    """Cohort definition with criteria-driven assignment."""
+    __tablename__ = "f_cohort_definition"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    name: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    display_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    criteria: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    reeval_cron: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    reeval_trigger: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    assignment_ttl_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
 _bound_schema = FATHER_SCHEMA
 _father_tables: list = []
 

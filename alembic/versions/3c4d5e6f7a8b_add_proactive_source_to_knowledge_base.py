@@ -19,14 +19,33 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def upgrade() -> None:
-    is_sqlite = op.get_bind().dialect.name == "sqlite"
+def _column_exists(conn, table: str, column: str, schema: str | None) -> bool:
+    """Check if a column exists in a table."""
+    insp = sa.inspect(conn)
+    try:
+        cols = insp.get_columns(table, schema=schema)
+        return any(c["name"] == column for c in cols)
+    except Exception:
+        return False
 
-    with op.batch_alter_table("knowledge_base", schema=None if is_sqlite else "child") as batch_op:
-        batch_op.add_column(sa.Column("proactive_source", sa.Boolean(), nullable=False, server_default=sa.false()))
+
+def upgrade() -> None:
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    schema = None if is_sqlite else "child"
+
+    # Idempotentno: kolona moze vec da postoji od alignment migration (c7d8e9f0a1b2)
+    # koji kreira tabele iz model metadata.
+    if not _column_exists(conn, "knowledge_base", "proactive_source", schema):
+        with op.batch_alter_table("knowledge_base", schema=schema) as batch_op:
+            batch_op.add_column(sa.Column("proactive_source", sa.Boolean(), nullable=False, server_default=sa.false()))
 
 
 def downgrade() -> None:
-    is_sqlite = op.get_bind().dialect.name == "sqlite"
-    with op.batch_alter_table("knowledge_base", schema=None if is_sqlite else "child") as batch_op:
-        batch_op.drop_column("proactive_source")
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    schema = None if is_sqlite else "child"
+
+    if _column_exists(conn, "knowledge_base", "proactive_source", schema):
+        with op.batch_alter_table("knowledge_base", schema=schema) as batch_op:
+            batch_op.drop_column("proactive_source")

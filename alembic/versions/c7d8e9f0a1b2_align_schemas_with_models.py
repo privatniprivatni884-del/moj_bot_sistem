@@ -50,8 +50,79 @@ _DRIFT_COLUMNS = {
     ("monthly_reports", "visited_not_booked", "INTEGER"),
 }
 
-# Tabele koje trenutno kreira SAMO runtime create_all — migracija ih mora
-# napraviti na fresh install (telo se generiše iz modela, ne ručno).
+# Father tabele koje IMAJU sopstvene migracije posle ove.
+# Ove tabele NE SMEJU da se kreiraju ovde, jer će ih njihove migracije
+# kreirati sa pravim šemama i indeksima.
+_FATHER_TABLES_WITH_OWN_MIGRATIONS = {
+    "f_ai_insights",
+    "f_ai_decisions",
+    "f_bot_questions",
+    "f_bot_answers",
+    "f_bot_events",
+    "f_bot_deployments",
+    "f_feature_requests",
+    "f_ai_cost_log",
+    "f_ai_decision_log",
+    "f_question_log",
+    "f_outcome_measurements",
+    "f_question_counter",
+    "f_proactive_kb_queue",
+    "f_cross_bot_patterns",
+    "f_missing_service_candidates",
+    "f_cross_bot_kb_entries",
+    "f_cross_bot_conflicts",
+    "f_cross_bot_quality_gate",
+    "f_cross_bot_review_queue",
+    "f_cross_template_bridge",
+    "f_conflict_resolution_training",
+    "f_cross_bot_analytics_daily",
+    "f_privacy_control",
+    "f_cross_bot_propagation_log",
+    "f_cross_template_bridge_log",
+    "f_cross_bot_experiment",
+    "f_cross_bot_rate_limit_state",
+    "f_conflict_model_registry",
+    "f_cross_bot_audit_log",
+    "f_prompt_versions",
+    "f_optimizer_config",
+    "f_optimizer_change_proposals",
+    "f_model_registry",
+    "f_cohort_definition",
+    "f_experiments",
+    "f_experiment_variants",
+    "f_experiment_assignments",
+    "f_experiment_events",
+    "f_experiment_results",
+    "f_bandit_state",
+    "f_bandit_allocation_log",
+    "bot_registry",
+}
+
+# Father tabele koje u modelu NEMU schema (bug u modelu) ali TREBAJU da budu u father šemi.
+# Ovde ih isključujemo iz child_tables da ne bi se kreirale bez šeme.
+_FATHER_TABLES_WITHOUT_SCHEMA_IN_MODEL = {
+    "f_ai_insights",
+    "f_cross_bot_conflicts",
+    "f_experiment_events",
+    "f_experiments",
+    "f_model_registry",
+    "f_optimizer_change_proposals",
+    "f_optimizer_config",
+    "f_outcome_measurements",
+    "f_prompt_versions",
+    "f_question_log",
+    "f_ai_cost_log",
+    "f_ai_decision_log",
+    "analytics_aggregates",
+    "bot_answers",
+    "bot_deployments",
+    "bot_questions",
+    "bot_registry",
+    "daily_reports",
+    "extension_logs",
+    "feature_requests_father",
+    "monthly_reports",
+}
 
 
 def _qual(table: str, schema: str | None) -> str:
@@ -80,17 +151,31 @@ def _table_exists(conn, schema: str | None, table: str) -> bool:
 
 
 def _create_missing_tables(conn, is_sqlite: bool) -> None:
-    """Kreira nedostajuće father+godfather+child tabele iz modela (checkfirst)."""
+    """Kreira nedostajuće child tabele iz modela (checkfirst).
+
+    Father/Godfather tabele su isključene jer imaju sopstvene migracije.
+    Takođe isključujemo father tabele koje u modelu nemaju schema (bug).
+    """
     from src.models.child import Base as ChildBase
     from src.models.father import Base as FatherBase
     from src.models.godfather import Base as GodfatherBase
 
-    father_tables = [t for t in FatherBase.metadata.sorted_tables
-                     if t.schema == FATHER_SCHEMA]
-    godfather_tables = [t for t in GodfatherBase.metadata.sorted_tables
-                        if t.schema == GODFATHER_SCHEMA]
-    child_tables = [t for t in ChildBase.metadata.sorted_tables
-                    if not t.schema]
+    # Samo child tabele (bez šeme) - one nemaju sopstvene migracije
+    # Isključujemo father tabele koje u modelu nemaju schema (bug u modelu)
+    child_tables = [
+        t for t in ChildBase.metadata.sorted_tables
+        if not t.schema and t.name not in _FATHER_TABLES_WITHOUT_SCHEMA_IN_MODEL
+    ]
+
+    # Father tabele BEZ sopstvenih migracija (ako postoje takve)
+    father_tables = [
+        t for t in FatherBase.metadata.sorted_tables
+        if t.schema == FATHER_SCHEMA and t.name not in _FATHER_TABLES_WITH_OWN_MIGRATIONS
+    ]
+    godfather_tables = [
+        t for t in GodfatherBase.metadata.sorted_tables
+        if t.schema == GODFATHER_SCHEMA and t.name not in _FATHER_TABLES_WITH_OWN_MIGRATIONS
+    ]
 
     if is_sqlite:
         from sqlalchemy import MetaData
@@ -100,9 +185,12 @@ def _create_missing_tables(conn, is_sqlite: bool) -> None:
             t.to_metadata(target, schema=None)
         target.create_all(bind=conn, checkfirst=True)
     else:
-        FatherBase.metadata.create_all(bind=conn, tables=father_tables, checkfirst=True)
-        GodfatherBase.metadata.create_all(bind=conn, tables=godfather_tables, checkfirst=True)
-        ChildBase.metadata.create_all(bind=conn, tables=child_tables, checkfirst=True)
+        if father_tables:
+            FatherBase.metadata.create_all(bind=conn, tables=father_tables, checkfirst=True)
+        if godfather_tables:
+            GodfatherBase.metadata.create_all(bind=conn, tables=godfather_tables, checkfirst=True)
+        if child_tables:
+            ChildBase.metadata.create_all(bind=conn, tables=child_tables, checkfirst=True)
 
 
 def _add_column(conn, schema: str | None, table: str, col: str, ctype: str) -> None:
@@ -149,7 +237,7 @@ def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
 
-    # 1. Kreiraj nedostajuće father+godfather tabele (fresh install)
+    # 1. Kreiraj nedostajuće child tabele (fresh install)
     _create_missing_tables(conn, is_sqlite)
 
     # 2. Guarded ADD COLUMN za drift kolone (father shema; child tabela je u
