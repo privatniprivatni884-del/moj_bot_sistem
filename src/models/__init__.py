@@ -22,6 +22,7 @@ from src.models.child import (
 from src.models.father import (
     UserCohortHistory,
     CohortHealth,
+    CohortAssignmentTTL,
     FATHER_SCHEMA,
     AiCostLog,
     AiDecision,
@@ -106,6 +107,7 @@ __all__ = [
     "UserCohort",
     "UserCohortHistory",
     "CohortHealth",
+    "CohortAssignmentTTL",
     "FATHER_SCHEMA",
     "FatherRegistry",
     "SystemReport",

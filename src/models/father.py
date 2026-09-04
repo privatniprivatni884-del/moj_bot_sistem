@@ -1,5 +1,6 @@
 from datetime import datetime, date
 
+import sqlalchemy as sa
 from sqlalchemy import (
     CheckConstraint,
     JSON,
@@ -324,6 +325,11 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
     bandit_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
     bandit_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     bandit_reward_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Cohort extensions (SI-5 v2-3)
+    cohort_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    cohort_allocation: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    assignment_ttl_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cohort_consistency: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     burn_in_pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     exploitation_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.95)
 
@@ -980,6 +986,21 @@ class CohortHealth(Base, IdentifiedMixin):
     drift_alert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     size_alert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+
+class CohortAssignmentTTL(Base):
+    """Per-experiment cohort assignment TTL configuration."""
+    __tablename__ = "f_cohort_assignment_ttl"
+    __table_args__ = (
+        sa.PrimaryKeyConstraint("experiment_id", "cohort_name"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(
+        BigInteger, sa.ForeignKey("f_experiments.id"), nullable=False, primary_key=True
+    )
+    cohort_name: Mapped[str] = mapped_column(String(50), nullable=False, primary_key=True)
+    ttl_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    reeval_on_expiry: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 _bound_schema = FATHER_SCHEMA
 _father_tables: list = []
