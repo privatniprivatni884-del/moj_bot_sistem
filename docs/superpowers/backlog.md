@@ -35,8 +35,8 @@ Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog in
 | SI-3-v2 | **Quality gates + confidence + human review queue** — validacija LLM odgovora, confidence scoring, human review queue za low-confidence, retry/dead-letter poboljšanja | Srednji | 📋 Planirano (v2) |
 | SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | ✅ **Završeno 2026-08-30** (commits `f49a243..6a85473`) | `mine_patterns`, `detect_missing_services`, `backfill_crossbot`; spec: `docs/superpowers/specs/2026-08-29-si4-crossbot-patternmining-design.md`; v2: privacy granular controls, quality/approval workflow, weighted learning metrics, analytics dashboard, cross-template learning, ML conflict resolution |
 | SI-5 | **Prompt/Workflow A/B Testing** — framework za testiranje varijanti | Nizak | ✅ **Završeno 2026-08-30** (commits `ce2d4ac..1aba6bd`) | Spec: `docs/superpowers/plans/2026-08-30-si5-abtesting.md`; v2: multi-armed bandits, power analysis, segmentation, cross-template experiments, dashboard UI |
-| SI-6 | **Model Selection Optimizer** — auto-switch modela po task tipu | Nizak | 📋 Planirano | Cost tracker + accuracy data → optimal model po use-case-u |
-| SI-7 | **Code/Heuristic Self-Modification** — LLM menja promptove/heuristike na osnovu outcomes | Nizak | 📋 Planirano | Više faza; zahteva Phase 1-3 kao foundation |
+| SI-6 | **Model Selection Optimizer** — auto-switch modela po task tipu | Nizak | ✅ **Završeno (v1) 2026-09-04** (grana `feat/si6-si7-optimizer`) | Bandit-driven reward/ordering + model registry + fallback; v2 follow-up: §8 golden-set eval |
+| SI-7 | **Code/Heuristic Self-Modification** — LLM menja promptove/heuristike na osnovu outcomes | Nizak | ✅ **Završeno (v1) 2026-09-04** (grana `feat/si6-si7-optimizer`) | Change proposals + manual rollback + daily analyst cron + drift; v2 follow-up: §9 auto-rollback |
 
 ### Arhitektura faze:
 1. **OutcomeTracker** (read-only analytics) → 2. **Auto-approve** (safe writes) → 3. **Proactive KB** → 4. **Cross-Bot** → 5. **A/B Test** → 6. **Model Opt** → 7. **Self-Mod**
@@ -73,6 +73,19 @@ Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/plans/2026
 | SI-5-v2-3 | Segmentation / cohort-based experiments | Srednji | 📋 Planirano |
 | SI-5-v2-4 | Cross-template experiment support | Nizak | 📋 Planirano |
 | SI-5-v2-5 | Experiment dashboard UI (Grafana/Metabase) | Nizak | 📋 Planirano |
+
+
+### SI-6/SI-7 v1 Follow-ups (per spec)
+Stavke vezane za dizajn specifikaciju: `docs/superpowers/specs/2026-09-03-si6-si7-model-selection-selfmod-design.md`
+Okriveno prilikom Task 13 regression sweep / spec coverage check (2026-09-04). SI-6+SI-7 v1 pokriva: bandit reward/ordering/guardrail, model registry + fallback, prompt versioning, drift detekcija, metrics, change proposals + manual rollback endpoint, daily analyst cron, feature flag `OPTIMIZER_ENABLED`. Sledeće je svesno odloženo (NISAM proširivao scope u v1):
+
+| # | Stavka | Prioritet | Status |
+|---|--------|-----------|--------|
+| SI-6/7-v1-1 | **§8 Golden-set eval + LLM-as-Judge pre-deploy gate** — `evaluate_variant(variant, golden_set)` koja pokreće variantu na golden set-u, kvalitet meri LLM-as-Judge; `eval_quality < min_quality` ILI `eval_latency > max_latency` → reject pre bandit-a. | Srednji | 📋 Planirano |
+| SI-6/7-v1-2 | **§9 Auto-rollback cron** — hourly provera `reward < baseline - 2σ` 24h → auto-pause variant + restore parent + audit/alert (trenutno samo manualni `POST /optimizer/rollback/{variant_id}`). | Srednji | 📋 Planirano |
+| SI-6/7-v1-3 | **§9 Rollback history endpoint** — `GET /optimizer/rollback/history` (trenutno ne postoji). | Nizak | 📋 Planirano |
+| SI-6/7-v1-4 | **Model auto-discovery** — periodično (weekly) pull nove modele na OpenRouter u registry. | Nizak | 📋 Planirano |
+| SI-6/7-v1-5 | **§11 `POST /optimizer/proposals/{id}/reject` endpoint** — (pronađeno u final whole-branch review; trenutno nedostaje) | Nizak | 📋 Planirano |
 
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).

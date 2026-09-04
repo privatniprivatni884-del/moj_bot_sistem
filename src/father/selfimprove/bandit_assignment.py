@@ -12,6 +12,7 @@ from src.father.selfimprove.bandit_allocator import (
     thompson_sample_binary,
 )
 from src.father.selfimprove.bandit_state import get_bandit_state
+from src.father.selfimprove.optimizer_assignment import optimizer_enabled
 from src.models.father import (
     BotRegistry,
     Experiment,
@@ -155,6 +156,15 @@ async def get_variant_for_request(
             ramp_hash = _hash_to_float(ramp_key)
             if ramp_hash >= ramp_pct:
                 return None
+
+    # Optimizer override layer (SI-6): only active when OPTIMIZER_ENABLED=true.
+    # Off by default; shadow mode resolves config without changing variant selection.
+    if optimizer_enabled():
+        from src.father.selfimprove import optimizer_assignment
+        _optimizer_context = await optimizer_assignment.select_optimizer_variant(None, exp, template, intent)
+        # Shadow-mode note: future Task (Phase 4 extension) will materialize
+        # an ExperimentVariant/BanditState for (prompt_version, model) and select via bandit.
+        # For now resolve config and continue; variant selection proceeds normally.
 
     # Check if bandit is enabled for this experiment
     if not exp.bandit_enabled:
