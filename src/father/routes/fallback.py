@@ -18,9 +18,7 @@ from src.father.auth import require_auth
 from src.father.groq_client import DEFAULT_GROQ_MODEL, chat_completion
 from src.father.rate_limit import FixedWindowLimiter, PerBotCircuitBreaker
 from src.father.routes import routes
-from src.father.selfimprove.counter import increment_question_counter
-from src.father.selfimprove.proactive_kb import enqueue_proactive_kb
-from src.father.selfimprove.intent import detect_intent, language_detect
+from src.father.selfimprove.hooks import run_fallback_detection
 from src.father.validation import is_valid_bot_id
 from src.models.child import (
     BotQuestion,
@@ -242,26 +240,6 @@ async def _child_session(request: web.Request, bot_id: str):
         yield session
 
 
-async def _run_detection(bot_id: str, text: str, context: str, db_cfg) -> None:
-    try:
-        from src.father.selfimprove.detect import detect_gap
-        from src.father.selfimprove.proposals import create_or_bump_proposal
-
-        proposal = await detect_gap(bot_id, text, context)
-        if proposal and proposal.matched:
-            await create_or_bump_proposal(db_cfg, bot_id, proposal)
-
-        # NEW: increment proactive KB counter and enqueue if threshold reached
-        intent = detect_intent(text)
-        if intent != "other":
-            language = language_detect(text)
-            count = await increment_question_counter(bot_id, text, intent, language, db_cfg)
-            if count > 0:
-                await enqueue_proactive_kb(bot_id, text, intent, language, count, db_cfg)
-    except Exception:
-        logger.exception("Self-improve detection failed (bot_id=%s)", bot_id)
-
-
 @routes.post("/api/fallback")
 @require_auth
 async def fallback_handler(request: web.Request) -> web.Response:
@@ -384,7 +362,9 @@ async def fallback_handler(request: web.Request) -> web.Response:
     # Self-improving: detekcija u pozadini — klijent odmah dobija odgovor,
     # bez čekanja na LLM round-trip detekcije. Samo za unknown (NE out_of_domain).
     if answer_type == "unknown":
-        task = asyncio.create_task(_run_detection(bot_id, text, context, request.app["db_cfg"]))
+        task = asyncio.create_task(
+            run_fallback_detection(bot_id, text, context, request.app["db_cfg"])
+        )
         _detection_tasks.add(task)
         task.add_done_callback(_detection_tasks.discard)
 
