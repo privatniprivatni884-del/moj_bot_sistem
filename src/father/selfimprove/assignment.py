@@ -13,6 +13,9 @@ from src.models import (
     ExperimentAssignment,
     ExperimentVariant,
 )
+from src.father.selfimprove.cohort_registry import resolve_cohort_precedence
+from src.father.selfimprove.cohort_assignment import get_cohort_variant
+from src.father.selfimprove.cohort_registry import assign_user_cohort
 
 
 async def _resolve_template(sm: async_sessionmaker, bot_id: str, fallback: str) -> str:
@@ -193,7 +196,7 @@ async def get_variant_for_request(
     intent: str,
 ) -> ExperimentVariant | None:
     """
-    Hybrid assignment: bot-level > template-level > user/session-level.
+    Hybrid assignment: bot-level > template-level > cohort-level > user/session-level.
     Also applies holdout and ramp. The bot's template is resolved from
     BotRegistry when available.
     """
@@ -236,7 +239,24 @@ async def get_variant_for_request(
     if template_variant:
         return template_variant
 
-    # Priority 3: User/session-level assignment
+    # Priority 3: Cohort-level assignment (NEW)
+    if exp.cohort_enabled:
+        cohort_name = await resolve_cohort_precedence(int(user_id), cfg)
+        if cohort_name:
+            # Check per-cohort holdout
+            alloc = exp.cohort_allocation.get(cohort_name, {})
+            if alloc.get("holdout", 0) > 0:
+                holdout_key = f"{exp_id}:cohort:{cohort_name}:{user_id}:{session_id}"
+                if _hash_to_float(holdout_key) < alloc["holdout"]:
+                    return None
+
+            cohort_variant = await get_cohort_variant(sm, exp, cohort_name)
+            if cohort_variant:
+                # Persist cohort assignment
+                await assign_entity(exp_id, cohort_variant.id, "cohort", cohort_name)
+                return cohort_variant
+
+    # Priority 4: User/session-level assignment
     user_variant = await get_user_assignment(exp_id, user_id, session_id)
     if user_variant:
         return user_variant
