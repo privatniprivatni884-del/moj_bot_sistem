@@ -619,7 +619,7 @@ class TestFallbackEndpoint:
             ),
             patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
             patch(
-                "src.father.routes.fallback._run_detection",
+                "src.father.routes.fallback.run_fallback_detection",
                 new=AsyncMock(return_value=None),
             ) as mock_run,
         ):
@@ -659,7 +659,7 @@ class TestFallbackEndpoint:
             ),
             patch("src.father.routes.fallback._query_knowledge_base", return_value=None),
             patch(
-                "src.father.routes.fallback._run_detection",
+                "src.father.routes.fallback.run_fallback_detection",
                 new=AsyncMock(return_value=None),
             ) as mock_run,
         ):

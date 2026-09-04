@@ -11,7 +11,7 @@ from src.father.selfimprove.proactive_kb import (
     process_proactive_kb_queue,
 )
 from src.father.selfimprove.intent import detect_intent
-from src.father.routes.fallback import _run_detection
+from src.father.selfimprove.hooks import run_fallback_detection
 from src.models.child import Owner
 from src.models.father import FATHER_SCHEMA, ProactiveKBQueue, QuestionCounter
 
@@ -194,7 +194,7 @@ async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypa
     })()
 
     # First call - count = 1 (below threshold)
-    await _run_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
+    await run_fallback_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
     
     async with sm() as session:
         from src.father.selfimprove.counter import QuestionCounter
@@ -205,7 +205,7 @@ async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypa
         assert len(queue_count) == 0
 
     # Second call - count = 2 (threshold reached, should enqueue)
-    await _run_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
+    await run_fallback_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
     
     async with sm() as session:
         counter = (await session.execute(select(QuestionCounter))).scalar_one()
