@@ -20,6 +20,7 @@ from src.models.child import (
     BotQuestion as ChildBotQuestion,
 )
 from src.models.father import (
+    UserCohortHistory,
     FATHER_SCHEMA,
     AiCostLog,
     AiDecision,
@@ -102,6 +103,7 @@ __all__ = [
     "ExperimentVariant",
     "CohortDefinition",
     "UserCohort",
+    "UserCohortHistory",
     "FATHER_SCHEMA",
     "FatherRegistry",
     "SystemReport",

@@ -945,6 +945,21 @@ class UserCohort(Base, IdentifiedMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # No auto timestamps - IdentifiedMixin only gives id
+
+class UserCohortHistory(Base, IdentifiedMixin):
+    """Audit trail for user cohort changes."""
+    __tablename__ = "f_user_cohort_history"
+    __table_args__ = ({"schema": FATHER_SCHEMA},)
+
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    old_cohort: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    new_cohort: Mapped[str] = mapped_column(String(50), nullable=False)
+    reason: Mapped[str] = mapped_column(String(100), nullable=False)
+    changed_by: Mapped[str] = mapped_column(String(50), nullable=False, default="system")
+    cohort_history_metadata: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={}, name="metadata")
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 _bound_schema = FATHER_SCHEMA
 _father_tables: list = []
 
