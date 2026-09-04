@@ -960,6 +960,27 @@ class UserCohortHistory(Base, IdentifiedMixin):
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class CohortHealth(Base, IdentifiedMixin):
+    """Cohort health metrics snapshot."""
+    __tablename__ = "f_cohort_health"
+    __table_args__ = (
+        UniqueConstraint("cohort_name", "measured_at", name="uq_cohort_health_cohort_time"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    cohort_name: Mapped[str] = mapped_column(String(50), nullable=False)
+    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    total_users: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    active_users: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    new_users_24h: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    churned_users_24h: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    assignment_stability_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    drift_rate_24h: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reeval_triggered_24h: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    drift_alert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    size_alert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 _bound_schema = FATHER_SCHEMA
 _father_tables: list = []
 
