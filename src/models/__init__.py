@@ -47,6 +47,7 @@ from src.models.father import (
     ProactiveKBQueue,
     QuestionCounter,
     QuestionLog,
+    UserCohort,
 )
 from src.models.godfather import (
     GODFATHER_SCHEMA,
@@ -100,6 +101,7 @@ __all__ = [
     "ExperimentResult",
     "ExperimentVariant",
     "CohortDefinition",
+    "UserCohort",
     "FATHER_SCHEMA",
     "FatherRegistry",
     "SystemReport",

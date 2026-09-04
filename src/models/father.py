@@ -927,6 +927,24 @@ class CohortDefinition(Base, IdentifiedMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
+
+
+class UserCohort(Base, IdentifiedMixin):
+    """Global user cohort registry."""
+    __tablename__ = "f_user_cohort"
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_user_cohort_user"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    cohort_name: Mapped[str] = mapped_column(String(50), nullable=False)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    cohort_metadata: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={}, name="metadata")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    # No auto timestamps - IdentifiedMixin only gives id
 _bound_schema = FATHER_SCHEMA
 _father_tables: list = []
 
