@@ -54,3 +54,9 @@ def setup_scheduler(app):
         from src.father.selfimprove.experiment_scheduler import abtest_cron
 
         asyncio.create_task(run_daily_at("05:00", lambda: abtest_cron(app)))
+
+    # SI-7 LLM Analyst cron - daily at 06:00 UTC
+    if app.get("si7_analyst_enabled", False):
+        from scripts.si7_analyst import run_analyst_once
+
+        asyncio.create_task(run_daily_at("06:00", lambda: run_analyst_once(app["db_cfg"])))
