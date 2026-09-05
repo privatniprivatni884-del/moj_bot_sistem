@@ -100,6 +100,15 @@ async def create_experiment(db_cfg, data: dict) -> Any:
                 is_control=v.get("is_control", False),
             ))
 
+        # Cross-template fields
+        cross_template_enabled = bool(data.get("cross_template_enabled", False))
+        exp.cross_template_enabled = cross_template_enabled
+        if cross_template_enabled:
+            exp.source_template = data.get("source_template")
+            exp.target_templates = data.get("target_templates") or []
+            exp.bridge_strategy = data.get("bridge_strategy")
+            exp.propagation_mode = data.get("propagation_mode")
+
         await session.commit()
         await session.refresh(exp)
         return exp

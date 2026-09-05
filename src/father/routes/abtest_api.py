@@ -45,6 +45,12 @@ def _experiment_dict(exp) -> dict[str, Any]:
         "sequential_config": exp.sequential_config,
         "winner_variant_id": exp.winner_variant_id,
         "concluded_at": exp.concluded_at.isoformat() if exp.concluded_at else None,
+        "cross_template_enabled": exp.cross_template_enabled,
+        "source_template": exp.source_template,
+        "target_templates": exp.target_templates,
+        "bridge_strategy": exp.bridge_strategy,
+        "propagation_mode": exp.propagation_mode,
+        "pause_reason": exp.pause_reason,
     }
 
 
@@ -67,11 +73,20 @@ async def create_handler(request: web.Request) -> web.Response:
 
     try:
         exp = await create_experiment(
-            name=name,
-            description=body.get("description") or "",
-            variant_type=variant_type,
-            variants=variants,
-            config=body.get("config") or {},
+            request.app["db_cfg"],
+            {
+                "name": name,
+                "description": body.get("description") or "",
+                "variant_type": variant_type,
+                "variants": variants,
+                "config": body.get("config") or {},
+                # Cross-template fields
+                "cross_template_enabled": body.get("cross_template_enabled", False),
+                "source_template": body.get("source_template"),
+                "target_templates": body.get("target_templates"),
+                "bridge_strategy": body.get("bridge_strategy"),
+                "propagation_mode": body.get("propagation_mode"),
+            },
         )
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
