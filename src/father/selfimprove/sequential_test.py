@@ -31,6 +31,8 @@ __all__ = [
     "SequentialConfigError",
     "update_sequential_test",
     "should_stop_early",
+    "update_cohort_sequential_test",
+    "should_stop_early_for_cohort",
     "_norm_ppf",
     "reset_sequential_state",
 ]
@@ -86,6 +88,10 @@ class _ExperimentState:
 
 # In-memory state keyed by experiment id. Not persisted (documented limitation).
 _STATE: dict[int, _ExperimentState] = {}
+
+
+# In-memory state keyed by (experiment_id, cohort_name). Not persisted.
+_COHORT_STATE: dict[tuple[int, str], _ExperimentState] = {}
 
 
 def _norm_cdf(x: float) -> float:
@@ -264,9 +270,80 @@ def should_stop_early(exp_id: int) -> bool:
     return state.last_result.stop
 
 
+async def update_cohort_sequential_test(
+    exp_id: int,
+    cohort_name: str,
+    variant_results: dict[int, dict[str, Any]],
+    *,
+    method: str = _METHOD_POCOCK,
+    alpha: float = 0.05,
+    max_looks: int = 3,
+) -> SequentialResult:
+    """Advance the sequential test for ``exp_id`` and ``cohort_name`` one look and return the result.
+
+    Parameters
+    ----------
+    exp_id:
+        The experiment identifier this update belongs to.
+    cohort_name:
+        The cohort name this update belongs to.
+    variant_results:
+        Mapping of ``variant_id -> {"p_value": <two-sided p-value>}`` for the
+        current look. The smallest p-value drives the observed statistic.
+    method:
+        ``"pocock"`` or ``"obrien_fleming"``.
+    alpha:
+        Overall (family) significance level.
+    max_looks:
+        Maximum number of looks ``K``; the look counter never exceeds this.
+
+    Returns
+    -------
+    SequentialResult
+        Describes whether to stop, the boundary/observed statistics, and which
+        variant (if any) crossed the boundary.
+    """
+    _validate_config(method=method, alpha=alpha, max_looks=max_looks)
+    observed_z, stopped_variant_id = _observed_stat(variant_results)
+
+    key = (exp_id, cohort_name)
+    state = _COHORT_STATE.setdefault(key, _ExperimentState())
+    next_look = min(state.look + 1, max_looks)
+    boundary_z = _compute_boundary(method=method, alpha=alpha, look=next_look, max_looks=max_looks)
+    stop = observed_z >= boundary_z
+    alpha_spent = 2.0 * (1.0 - _norm_cdf(boundary_z))
+
+    result = SequentialResult(
+        stop=stop,
+        look=next_look,
+        max_looks=max_looks,
+        boundary_z=boundary_z,
+        observed_z=observed_z,
+        stopped_variant_id=stopped_variant_id if stop else None,
+        alpha_spent=alpha_spent,
+        method=method,
+    )
+    state.look = next_look
+    state.last_result = result
+    return result
+
+
+async def should_stop_early_for_cohort(exp_id: int, cohort_name: str) -> bool:
+    """Return ``True`` when the most recent sequential update for the cohort crossed a boundary.
+
+    Returns ``False`` for experiments/cohorts that have never been updated (no state).
+    """
+    key = (exp_id, cohort_name)
+    state = _COHORT_STATE.get(key)
+    if state is None or state.last_result is None:
+        return False
+    return state.last_result.stop
+
+
 def reset_sequential_state() -> None:
     """Clear all in-memory sequential state (mainly for tests)."""
     _STATE.clear()
+    _COHORT_STATE.clear()
 
 
 # Backwards-friendly alias used by tests.
