@@ -801,6 +801,8 @@ class CrossBotExperiment(Base, IdentifiedMixin, TimestampMixin):
     traffic_allocation: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_experiment_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    bridge_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
