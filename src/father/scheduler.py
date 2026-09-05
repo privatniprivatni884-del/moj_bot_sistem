@@ -43,11 +43,23 @@ def setup_scheduler(app):
 
         asyncio.create_task(run_daily_at("03:00", lambda: cron_proactive_kb(app)))
 
+    # Cohort re-evaluation cron - daily at 03:30 UTC
+    if app.get("cohort_enabled", False):
+        from src.father.selfimprove.cohort_scheduler import cron_cohort_reeval
+
+        asyncio.create_task(run_daily_at("03:30", lambda: cron_cohort_reeval(app)))
+
     # Cross-bot mining cron - daily at 04:00 UTC
     if app.get("cross_bot_enabled", False):
         from src.father.routes.cron_cross_bot import cron_cross_bot
 
         asyncio.create_task(run_daily_at("04:00", lambda: cron_cross_bot(app)))
+
+    # Cohort health metrics cron - daily at 04:30 UTC
+    if app.get("cohort_enabled", False):
+        from src.father.selfimprove.cohort_scheduler import cron_cohort_health
+
+        asyncio.create_task(run_daily_at("04:30", lambda: cron_cohort_health(app)))
 
     # Experiment A/B test cron - daily at 05:00 UTC
     if app.get("experiment_abtest_enabled", False):
@@ -60,3 +72,4 @@ def setup_scheduler(app):
         from scripts.si7_analyst import run_analyst_once
 
         asyncio.create_task(run_daily_at("06:00", lambda: run_analyst_once(app["db_cfg"])))
+
