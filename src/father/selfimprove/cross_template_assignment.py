@@ -121,7 +121,7 @@ async def _get_cross_template_variant(
 
     if variant:
         entry = await _record_cross_template_assignment(
-            exp.id, variant.id, bridge.id, target_template, "canary", f"b{bot_id}:{user_id}"
+            exp.id, variant.id, bridge.id, target_template, bridge.status, f"b{bot_id}:{user_id}"
         )
         session.add(entry)
     return variant
