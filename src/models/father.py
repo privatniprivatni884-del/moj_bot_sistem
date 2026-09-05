@@ -565,6 +565,27 @@ class CrossBotKBEntry(Base, IdentifiedMixin, TimestampMixin):
     target_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
 
+class CrossBotExperimentEntry(Base, IdentifiedMixin, TimestampMixin):
+    """Links SI-5 experiments to cross-bot KB entries during propagation."""
+    __tablename__ = "f_cross_bot_experiment_entry"
+    __table_args__ = (
+        Index("ix_cross_bot_exp_entry_exp", "experiment_id"),
+        Index("ix_cross_bot_exp_entry_kb", "crossbot_kb_entry_id"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    crossbot_kb_entry_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    variant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    bucket: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    assignment_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    bridge_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    template: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    propagated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=sa.func.now())
+    outcome_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    outcome_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
     """Conflicting answers across bots pending/auto/manual resolution."""
     __tablename__ = "f_cross_bot_conflicts"
