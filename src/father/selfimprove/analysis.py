@@ -19,7 +19,13 @@ from src.father.selfimprove.outcome_tracker import (
     SIGNIFICANCE_THRESHOLD,
     measure_outcome,
 )
-from src.models import AiCostLog, AiDecision, ExperimentResult, ExperimentVariant
+from src.models import (
+    AiCostLog,
+    AiDecision,
+    ExperimentAssignment,
+    ExperimentResult,
+    ExperimentVariant,
+)
 
 __all__ = [
     "VariantMetrics",
@@ -28,6 +34,8 @@ __all__ = [
     "compute_variant_metrics",
     "persist_results",
     "classify_variant_outcome",
+    "compute_cohort_metrics",
+    "aggregate_results_by_cohort",
 ]
 
 
@@ -211,3 +219,65 @@ async def persist_results(
             existing.tokens_per_interaction = vm.tokens_per_interaction
             existing.success_rate = vm.success_rate
         await session.commit()
+
+
+async def compute_cohort_metrics(
+    exp_id: int, cohort_name: str, window_days: int, db_cfg: DatabaseConfig | None = None
+) -> dict:
+    """Compute metrics for a specific cohort within experiment."""
+    if db_cfg is None:
+        db_cfg = DatabaseConfig()
+    sm = get_sessionmaker(db_cfg)
+
+    async with sm() as session:
+        # Get all assignments for this cohort in this experiment
+        assignments = await session.execute(
+            select(ExperimentAssignment).where(
+                ExperimentAssignment.experiment_id == exp_id,
+                ExperimentAssignment.assignment_type == "cohort",
+                ExperimentAssignment.assignment_key == cohort_name,
+            )
+        )
+        assigned_variant_ids = [row[0].variant_id for row in assignments.all()]
+
+        if not assigned_variant_ids:
+            return {}
+
+        # Compute metrics for these variants
+        from src.father.selfimprove.analysis import compute_variant_metrics
+        variant_metrics = []
+        for vid in assigned_variant_ids:
+            vm = await compute_variant_metrics(exp_id, vid, window_days, db_cfg=db_cfg)
+            variant_metrics.append(vm)
+
+        # Aggregate
+        return {
+            "cohort_name": cohort_name,
+            "variants": variant_metrics,
+            "window_days": window_days,
+        }
+
+
+async def aggregate_results_by_cohort(
+    exp_id: int, window_days: int = 7, db_cfg: DatabaseConfig | None = None
+) -> dict[str, dict]:
+    """Returns {cohort_name: cohort_results} for all cohorts in experiment."""
+    if db_cfg is None:
+        db_cfg = DatabaseConfig()
+    sm = get_sessionmaker(db_cfg)
+
+    async with sm() as session:
+        # Get all distinct cohorts for this experiment
+        result = await session.execute(
+            select(ExperimentAssignment.assignment_key).where(
+                ExperimentAssignment.experiment_id == exp_id,
+                ExperimentAssignment.assignment_type == "cohort",
+            ).distinct()
+        )
+        cohort_names = [row[0] for row in result.all()]
+
+    results = {}
+    for cohort in cohort_names:
+        results[cohort] = await compute_cohort_metrics(exp_id, cohort, window_days, db_cfg)
+
+    return results

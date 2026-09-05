@@ -9,6 +9,7 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     analytics,  # noqa: F401
     bots,  # noqa: F401
     client_metrics,  # noqa: F401
+    cohort_api,  # noqa: F401
     cron_cross_bot,  # noqa: F401
     cron_proactive_kb,  # noqa: F401
     crossbot,  # noqa: F401
@@ -36,6 +37,24 @@ def setup_routes(app):
     app.router.add_post("/cron/bandit-cleanup", cron_bandit_cleanup)
     app.router.add_post("/cron/cohort-reeval", cron_cohort_reeval)
     app.router.add_post("/cron/cohort-health", cron_cohort_health)
+
+    # Cohort API routes
+    from .cohort_api import (
+        assign_user_to_cohort,
+        create_cohort_definition,
+        get_cohort_health,
+        get_experiment_results_by_cohort,
+        list_cohort_definitions,
+        trigger_manual_reeval,
+        update_cohort_definition,
+    )
+    app.router.add_post("/abtest/cohorts/definitions", create_cohort_definition)
+    app.router.add_get("/abtest/cohorts/definitions", list_cohort_definitions)
+    app.router.add_put("/abtest/cohorts/definitions/{name}", update_cohort_definition)
+    app.router.add_post("/abtest/cohorts/assign", assign_user_to_cohort)
+    app.router.add_get("/abtest/cohorts/health", get_cohort_health)
+    app.router.add_get("/abtest/experiments/{id}/results/by-cohort", get_experiment_results_by_cohort)
+    app.router.add_post("/abtest/cohorts/reeval/{user_id}", trigger_manual_reeval)
 
     # Experiment routes
     app.router.add_post("/api/experiments", experiment.create_experiment_handler)
@@ -117,4 +136,3 @@ async def cron_cohort_health(app: web.Application) -> web.Response:
         return web.json_response({"status": "ok"})
     except Exception as e:
         return web.json_response({"status": "error", "error": str(e)}, status=500)
-

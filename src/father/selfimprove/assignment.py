@@ -7,15 +7,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
+from src.father.selfimprove.cohort_assignment import get_cohort_variant
+from src.father.selfimprove.cohort_registry import resolve_cohort_precedence
 from src.models import (
     BotRegistry,
     Experiment,
     ExperimentAssignment,
     ExperimentVariant,
 )
-from src.father.selfimprove.cohort_registry import resolve_cohort_precedence
-from src.father.selfimprove.cohort_assignment import get_cohort_variant
-from src.father.selfimprove.cohort_registry import assign_user_cohort
 
 
 async def _resolve_template(sm: async_sessionmaker, bot_id: str, fallback: str) -> str:
