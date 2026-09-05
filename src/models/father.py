@@ -330,6 +330,13 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
     cohort_allocation: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     assignment_ttl_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cohort_consistency: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Cross-template extensions (SI-5 v2-4)
+    cross_template_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_template: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    target_templates: Mapped[list[str] | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    bridge_strategy: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    propagation_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    pause_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     burn_in_pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     exploitation_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.95)
 
