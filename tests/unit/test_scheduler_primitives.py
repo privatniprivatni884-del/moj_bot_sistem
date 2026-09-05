@@ -1,6 +1,5 @@
 # tests/unit/test_scheduler_primitives.py
 import asyncio
-import pytest
 from src.father.scheduler import run_every_minutes, run_hourly
 
 def test_run_every_minutes_fires_after_interval(monkeypatch):
