@@ -680,6 +680,25 @@ class CrossTemplateBridge(Base, IdentifiedMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="paused")  # paused, canary, active, disabled
     last_bridge_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Capacity & rate limiting (SI-5 v2-4 §11.1)
+    max_concurrent_experiments: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    max_rps: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = unlimited
+    current_experiments: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    current_rps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_rps_reset: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=sa.func.now())
+
+    # Per-bridge guardrail config (SI-5 v2-4 §11.4)
+    guardrail_cost_multiplier: Mapped[float] = mapped_column(Float, nullable=False, default=2.0)
+    guardrail_outcome_p_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.1)
+    guardrail_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    guardrail_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    guardrail_pause_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    guardrail_pause_metadata: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+
+    # Experiment coupling (SI-5 v2-4 §5.1/5.2, §3.3)
+    ab_experiments_running: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_propagated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
 
 class ConflictResolutionTraining(Base, IdentifiedMixin, TimestampMixin):
     """Training data for ML conflict resolution models."""
