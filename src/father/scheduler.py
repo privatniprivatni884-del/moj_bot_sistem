@@ -6,6 +6,11 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+from src.father.selfimprove.cross_template_scheduler import (
+    cron_bridge_guardrails,
+    cron_cross_template_version_check,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -102,4 +107,12 @@ def setup_scheduler(app):
         from scripts.si7_analyst import run_analyst_once
 
         asyncio.create_task(run_daily_at("06:00", lambda: run_analyst_once(app["db_cfg"])))
+
+    # Cross-template bridge guardrails cron - every 5 minutes
+    if app.get("cross_template_enabled", False):
+        asyncio.create_task(run_every_minutes(5, lambda: cron_bridge_guardrails(app)))
+
+    # Cross-template version check cron - hourly
+    if app.get("cross_template_enabled", False):
+        asyncio.create_task(run_hourly(lambda: cron_cross_template_version_check(app)))
 
