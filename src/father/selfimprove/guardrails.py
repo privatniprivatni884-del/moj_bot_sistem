@@ -8,11 +8,13 @@ from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
+from src.father.selfimprove.analysis import compute_cohort_metrics
 from src.models import AiCostLog, Experiment, ExperimentResult, ExperimentVariant
 
 __all__ = [
     "GuardrailResult",
     "check_guardrails",
+    "check_cohort_guardrails",
     "evaluate_cost_guardrail",
     "evaluate_outcome_guardrail",
 ]
@@ -25,6 +27,7 @@ class GuardrailResult:
     paused: bool
     reason: str = ""
     variant_id: int | None = None
+    cohort_name: str | None = None
 
 
 async def evaluate_cost_guardrail(exp_id: int, variant_id: int, threshold: float) -> bool:
@@ -113,6 +116,61 @@ async def check_guardrails(exp_id: int) -> GuardrailResult:
                 variant_id=variant.id,
             )
     return GuardrailResult(paused=False)
+
+
+async def check_cohort_guardrails(exp_id: int, cohort_name: str) -> GuardrailResult:
+    """Evaluate cost/outcome guardrails per cohort."""
+    cfg = DatabaseConfig()
+    sm = get_sessionmaker(cfg)
+    async with sm() as session:
+        exp = await session.get(Experiment, exp_id)
+        if exp is None:
+            raise ValueError(f"Experiment {exp_id} not found")
+        if exp.status != "running":
+            return GuardrailResult(paused=False, cohort_name=cohort_name)
+        config = exp.guardrail_config or {}
+        if not config.get("enabled", True):
+            return GuardrailResult(paused=False, cohort_name=cohort_name)
+
+    # Get cohort metrics
+    cohort_data = await compute_cohort_metrics(exp_id, cohort_name, window_days=7, db_cfg=cfg)
+    if not cohort_data or not cohort_data.get("variants"):
+        return GuardrailResult(paused=False, cohort_name=cohort_name)
+
+    variants = cohort_data["variants"]
+    control = next((v for v in variants if v.is_control), None)
+    if control is None:
+        return GuardrailResult(paused=False, cohort_name=cohort_name)
+
+    control_cost = control.cost_per_interaction or 0.0
+    max_cost_multiplier = config.get("max_cost_per_cohort")
+    p_threshold = config.get("p_value_threshold", 0.1)
+
+    for variant in variants:
+        if variant.is_control:
+            continue
+        # Cost guardrail: variant cost > threshold * control_cost (only if control_cost > 0)
+        if max_cost_multiplier is not None and variant.cost_per_interaction is not None and control_cost > 0:
+            threshold = float(max_cost_multiplier) * control_cost
+            if variant.cost_per_interaction > threshold:
+                await _pause_experiment(exp_id)
+                return GuardrailResult(
+                    paused=True,
+                    reason=f"cohort cost threshold exceeded ({max_cost_multiplier}x control)",
+                    variant_id=variant.variant_id,
+                    cohort_name=cohort_name,
+                )
+        # Outcome guardrail: worsened AND p < 0.1
+        if p_threshold is not None and variant.outcome_status == "worsened" and variant.p_value is not None:
+            if variant.p_value < float(p_threshold):
+                await _pause_experiment(exp_id)
+                return GuardrailResult(
+                    paused=True,
+                    reason=f"cohort outcome worsened (p < {p_threshold})",
+                    variant_id=variant.variant_id,
+                    cohort_name=cohort_name,
+                )
+    return GuardrailResult(paused=False, cohort_name=cohort_name)
 
 
 async def _pause_experiment(exp_id: int) -> None:
