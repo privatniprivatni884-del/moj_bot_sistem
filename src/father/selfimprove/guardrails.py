@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
@@ -10,6 +11,7 @@ from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.father.selfimprove.analysis import compute_cohort_metrics
 from src.models import AiCostLog, Experiment, ExperimentResult, ExperimentVariant
+from src.models.father import CrossBotExperimentEntry, CrossTemplateBridge
 
 __all__ = [
     "GuardrailResult",
@@ -17,6 +19,8 @@ __all__ = [
     "check_cohort_guardrails",
     "evaluate_cost_guardrail",
     "evaluate_outcome_guardrail",
+    "check_bridge_guardrails",
+    "calc_bridge_cost",
 ]
 
 
@@ -28,6 +32,7 @@ class GuardrailResult:
     reason: str = ""
     variant_id: int | None = None
     cohort_name: str | None = None
+    bridge_id: int | None = None
 
 
 async def evaluate_cost_guardrail(exp_id: int, variant_id: int, threshold: float) -> bool:
@@ -181,3 +186,122 @@ async def _pause_experiment(exp_id: int) -> None:
         if exp is not None:
             exp.status = "paused"
             await session.commit()
+
+
+def _env_bool_guard(name: str, default: bool = False) -> bool:
+    import os
+
+    val = os.environ.get(name)
+    if val is None:
+        return default
+    return val.lower() == "true"
+
+
+async def calc_bridge_cost(bridge_id: int, db_cfg, hours: int = 1) -> float:
+    """Sum AiCostLog cost for experiment entries routed through this bridge."""
+    from sqlalchemy import func, select
+
+    from src.database import get_sessionmaker
+    from src.models.father import AiCostLog, CrossBotExperimentEntry
+
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
+
+        # Get variant_ids for entries assigned through this bridge
+        entry_variant_ids = await session.execute(
+            select(CrossBotExperimentEntry.variant_id).where(
+                CrossBotExperimentEntry.bridge_id == bridge_id,
+                CrossBotExperimentEntry.assignment_type.in_(["canary", "propagated"]),
+                CrossBotExperimentEntry.outcome_measured_at >= cutoff,
+            )
+        )
+        variant_ids = [row[0] for row in entry_variant_ids.all()]
+
+        if not variant_ids:
+            return 0.0
+
+        cost = await session.scalar(
+            select(func.coalesce(func.sum(AiCostLog.cost), 0.0)).where(
+                AiCostLog.experiment_variant_id.in_(variant_ids),
+                AiCostLog.created_at >= cutoff,
+            )
+        )
+        return float(cost or 0.0)
+
+
+async def check_bridge_guardrails(bridge_id: int, db_cfg) -> GuardrailResult:
+    """Evaluate cost/outcome guardrails per bridge (spec §11.4)."""
+
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        bridge = await session.get(CrossTemplateBridge, bridge_id)
+        if not bridge or not bridge.guardrail_enabled:
+            return GuardrailResult(paused=False, bridge_id=bridge_id)
+
+        # Cost guardrail: bridge cost > multiplier * (control cost for source template experiment)
+        window_cost = await calc_bridge_cost(bridge_id, db_cfg, hours=1)
+
+        if window_cost > 0:
+            # Find the running cross-template experiment for this bridge's source_template
+            exp_result = await session.execute(
+                select(Experiment).where(
+                    Experiment.cross_template_enabled.is_(True),
+                    Experiment.source_template == bridge.source_template,
+                    Experiment.status == "running",
+                )
+            )
+            exp = exp_result.scalars().first()
+
+            control_cost = 0.0
+            if exp:
+                # Get control variant for this experiment
+                control_variant = await session.execute(
+                    select(ExperimentVariant).where(
+                        ExperimentVariant.experiment_id == exp.id,
+                        ExperimentVariant.is_control.is_(True),
+                    )
+                )
+                control_variant = control_variant.scalars().first()
+                if control_variant:
+                    cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
+                    control_cost_result = await session.scalar(
+                        select(func.coalesce(func.sum(AiCostLog.cost), 0.0)).where(
+                            AiCostLog.experiment_id == exp.id,
+                            AiCostLog.experiment_variant_id == control_variant.id,
+                            AiCostLog.created_at >= cutoff,
+                        )
+                    )
+                    control_cost = float(control_cost_result or 0.0)
+
+            # Check if bridge cost exceeds multiplier * control cost
+            if control_cost > 0 and window_cost > bridge.guardrail_cost_multiplier * control_cost:
+                return GuardrailResult(
+                    paused=True,
+                    reason=f"bridge_cost_threshold: {window_cost:.2f} > {bridge.guardrail_cost_multiplier}x control ({control_cost:.2f})",
+                    bridge_id=bridge_id,
+                )
+
+            # Outcome-p threshold check: examine recent entry outcome_status
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
+            failed = await session.scalar(
+                select(func.count(CrossBotExperimentEntry.id)).where(
+                    CrossBotExperimentEntry.bridge_id == bridge_id,
+                    CrossBotExperimentEntry.outcome_status.in_(["failed", "worsened"]),
+                    CrossBotExperimentEntry.outcome_measured_at >= cutoff,
+                )
+            )
+            total = await session.scalar(
+                select(func.count(CrossBotExperimentEntry.id)).where(
+                    CrossBotExperimentEntry.bridge_id == bridge_id,
+                    CrossBotExperimentEntry.outcome_measured_at >= cutoff,
+                )
+            )
+            if total and (failed or 0) / total >= bridge.guardrail_outcome_p_threshold:
+                return GuardrailResult(
+                    paused=True,
+                    reason=f"bridge_outcome_threshold: {(failed or 0)}/{total} failed",
+                    bridge_id=bridge_id,
+                )
+
+    return GuardrailResult(paused=False, bridge_id=bridge_id)
