@@ -35,6 +35,36 @@ async def run_daily_at(time_str: str, coro_factory) -> None:
             logger.exception("Scheduled job failed")
 
 
+async def run_every_minutes(minutes: int, coro_factory) -> None:
+    """Run coro_factory() every `minutes` minutes (first run after interval)."""
+    if minutes <= 0:
+        raise ValueError("minutes must be positive")
+    try:
+        while True:
+            await asyncio.sleep(minutes * 60)
+            try:
+                await coro_factory()
+            except Exception:
+                logger.exception(f"run_every_minutes({minutes}) job failed")
+    except asyncio.CancelledError:
+        pass
+
+
+async def run_hourly(coro_factory) -> None:
+    """Run coro_factory() every hour on the hour."""
+    try:
+        while True:
+            now = datetime.now(timezone.utc)
+            next_hour = (now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1))
+            await asyncio.sleep((next_hour - now).total_seconds())
+            try:
+                await coro_factory()
+            except Exception:
+                logger.exception("run_hourly job failed")
+    except asyncio.CancelledError:
+        pass
+
+
 def setup_scheduler(app):
     """Register scheduled jobs."""
     # Proactive KB cron - daily at 03:00 UTC
