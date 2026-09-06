@@ -166,3 +166,75 @@ async def capabilities_handler(request: web.Request) -> web.Response:
         return web.json_response({"status": "error", "error": str(e)}, status=404)
     except Exception as e:
         return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def list_cross_bot_experiments_handler(request: web.Request) -> web.Response:
+    try:
+        from src.database import get_sessionmaker
+        from src.father.selfimprove.crossbot_experiment_api import list_cross_bot_experiments
+        sm = get_sessionmaker(request.app.get("db_cfg"))
+        async with sm() as session:
+            rows = await list_cross_bot_experiments(session)
+            return web.json_response({"status": "ok", "experiments": rows})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def create_cross_bot_experiment_handler(request: web.Request) -> web.Response:
+    try:
+        data = await request.json()
+        from src.database import get_sessionmaker
+        from src.father.selfimprove.crossbot_experiment_api import create_cross_bot_experiment
+        sm = get_sessionmaker(request.app.get("db_cfg"))
+        async with sm() as session:
+            exp = await create_cross_bot_experiment(
+                session,
+                name=data["name"],
+                template=data.get("template"),
+                source_experiment_id=data.get("source_experiment_id"),
+                bridge_id=data.get("bridge_id"),
+                description=data.get("description"),
+            )
+            await session.commit()
+            return web.json_response({"status": "ok", "id": exp.id, "name": exp.name})
+    except KeyError as e:
+        return web.json_response({"status": "error", "error": f"missing field: {e}"}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def cross_bot_entries_handler(request: web.Request) -> web.Response:
+    try:
+        exp_id = int(request.match_info["id"])
+        from src.database import get_sessionmaker
+        from src.father.selfimprove.crossbot_experiment_api import get_cross_bot_entries
+        sm = get_sessionmaker(request.app.get("db_cfg"))
+        async with sm() as session:
+            entries = await get_cross_bot_entries(session, exp_id)
+            rows = [{
+                "id": e.id, "experiment_id": e.experiment_id, "variant_id": e.variant_id,
+                "bridge_id": e.bridge_id, "template": e.template,
+                "assignment_type": e.assignment_type, "bucket": e.bucket,
+                "outcome_status": e.outcome_status,
+                "propagated_at": e.propagated_at.isoformat() if e.propagated_at else None,
+            } for e in entries]
+            return web.json_response({"status": "ok", "entries": rows})
+    except ValueError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=404)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def cross_bot_propagation_handler(request: web.Request) -> web.Response:
+    try:
+        exp_id = int(request.match_info["id"])
+        from src.database import get_sessionmaker
+        from src.father.selfimprove.crossbot_experiment_api import get_cross_bot_propagation
+        sm = get_sessionmaker(request.app.get("db_cfg"))
+        async with sm() as session:
+            prop = await get_cross_bot_propagation(session, exp_id)
+            return web.json_response({"status": "ok", "propagation": prop})
+    except ValueError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=404)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)

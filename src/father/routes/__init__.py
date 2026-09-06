@@ -66,6 +66,12 @@ def setup_routes(app):
     app.router.add_post("/abtest/bridges/{bridge_id}/guardrails/check", cross_template_api.bridge_guardrails_check_handler)
     app.router.add_get("/abtest/experiments/{id}/capabilities", cross_template_api.capabilities_handler)
 
+    # Cross-bot experiment API (SI-5 v2-4 §6.2)
+    app.router.add_get("/abtest/cross-bot/experiments", cross_template_api.list_cross_bot_experiments_handler)
+    app.router.add_post("/abtest/cross-bot/experiments", cross_template_api.create_cross_bot_experiment_handler)
+    app.router.add_get("/abtest/cross-bot/experiments/{id}/entries", cross_template_api.cross_bot_entries_handler)
+    app.router.add_get("/abtest/cross-bot/experiments/{id}/propagation", cross_template_api.cross_bot_propagation_handler)
+
     # Experiment routes
     app.router.add_post("/api/experiments", experiment.create_experiment_handler)
     app.router.add_post("/api/experiments/{exp_id}/start", experiment.start_experiment_handler)

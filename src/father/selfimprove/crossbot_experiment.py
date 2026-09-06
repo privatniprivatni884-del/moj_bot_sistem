@@ -1,12 +1,18 @@
-"""A/B experiment integration bridge (SI-4-v2 §3.8 / SI-5)."""
+"""A/B experiment integration bridge (SI-4-v2 §3.8 / SI-5), repaired for SI-5 v2-4."""
 from __future__ import annotations
 
-import os
 import hashlib
+import os
+from datetime import datetime, timezone
+
 from sqlalchemy import select
-from src.config import DatabaseConfig
+
 from src.database import get_sessionmaker
-from src.models.father import Experiment, ExperimentVariant, ExperimentAssignment, CrossBotExperiment
+from src.models.father import (
+    CrossBotExperimentEntry,
+    Experiment,
+    ExperimentVariant,
+)
 
 __all__ = ["maybe_assign_experiment", "conclude_crossbot_arm"]
 
@@ -23,50 +29,41 @@ def _get_experiment_bucket(bot_id: str, template: str, experiment_id: int) -> st
 
 
 async def maybe_assign_experiment(db_cfg, bot_id: str, template: str, answer_source: str) -> bool:
-    """Check if an active SI-5 experiment targets this template; if so, route answer_source
-    ('propagated' vs 'local') and record CrossBotExperiment assignment. Returns True if assigned."""
+    """Check if an active SI-5 experiment targets this template; record a
+    CrossBotExperimentEntry for the routed assignment. Returns True if assigned."""
     if not _ab_enabled():
         return False
 
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
-        # Find active experiment targeting this template
         exp = (await session.execute(
             select(Experiment).where(
                 Experiment.status == "running",
                 Experiment.template == template,
             )
         )).scalar_one_or_none()
-
         if not exp:
             return False
 
-        # Check if already assigned
-        existing = (await session.execute(
-            select(CrossBotExperiment).where(
-                CrossBotExperiment.experiment_id == exp.id,
-                CrossBotExperiment.crossbot_kb_entry_id.is_(None),  # simplified: per-template for now
-            )
-        )).scalar_one_or_none()
-
-        # Get variant assignment (deterministic)
         bucket = _get_experiment_bucket(bot_id, template, exp.id)
-
-        # Only assign if answer_source matches the bucket (simplified: propagated=even, local=odd)
         if (answer_source == "propagated" and bucket != "propagated") or \
            (answer_source == "local" and bucket != "local"):
             return False
 
-        # Record assignment
         variant = (await session.execute(
             select(ExperimentVariant).where(ExperimentVariant.experiment_id == exp.id)
         )).scalars().first()
+        if not variant:
+            return False
 
-        session.add(CrossBotExperiment(
+        session.add(CrossBotExperimentEntry(
             experiment_id=exp.id,
-            variant_id=variant.id if variant else None,
+            variant_id=variant.id,
             template=template,
+            assignment_type=bucket,
             bucket=bucket,
+            outcome_status=None,
+            propagated_at=datetime.now(timezone.utc),
         ))
         await session.commit()
         return True
