@@ -1,0 +1,92 @@
+<div class="chart-box">
+    <h3>Sekvencijalni test granice — Eksperiment #{{ exp_id }}</h3>
+    <canvas id="sequentialChart"></canvas>
+</div>
+<a class="btn btn-primary" href="/dashboard/outcomes/{{ bot_id }}/export/sequential?exp_id={{ exp_id }}&format=csv">Preuzmi CSV</a>
+
+<script>
+(function () {
+    const data = {{ data | tojson }};
+    const looks = data.looks || [];
+
+    if (looks.length === 0) {
+        return;
+    }
+
+    const labels = looks.map(function (l) { return 'Look ' + l.look + ' (' + l.date + ')'; });
+    const pValues = looks.map(function (l) { return l.p_value; });
+    const upperBounds = looks.map(function (l) { return l.upper_bound; });
+    const lowerBounds = looks.map(function (l) { return l.lower_bound; });
+    const stopped = looks.some(function (l) { return l.stopped; });
+
+    if (window.dashboardCharts && window.dashboardCharts.sequential) {
+        window.dashboardCharts.sequential.destroy();
+    }
+    window.dashboardCharts = window.dashboardCharts || {};
+    window.dashboardCharts.sequential = new Chart(document.getElementById('sequentialChart'), {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'p-vrednost',
+                    data: pValues,
+                    borderColor: '#4299e1',
+                    backgroundColor: 'rgba(66, 153, 225, 0.1)',
+                    fill: false,
+                    tension: 0.2,
+                    pointRadius: 5,
+                    pointHoverRadius: 7,
+                },
+                {
+                    label: 'Gornja granica',
+                    data: upperBounds,
+                    borderColor: '#e53e3e',
+                    borderDash: [5, 5],
+                    fill: false,
+                    pointRadius: 0,
+                    borderWidth: 2,
+                },
+                {
+                    label: 'Donja granica',
+                    data: lowerBounds,
+                    borderColor: '#e53e3e',
+                    borderDash: [5, 5],
+                    fill: false,
+                    pointRadius: 0,
+                    borderWidth: 2,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            scales: {
+                x: { title: { display: true, text: 'Pogled (Look)' } },
+                y: {
+                    title: { display: true, text: 'Vrednost' },
+                    type: 'linear',
+                },
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: stopped ? 'TEST ZAUSTAVLJEN — granica prekršena' : 'Test u toku',
+                    color: stopped ? '#e53e3e' : '#48bb78',
+                    font: { size: 14, weight: 'bold' },
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function (context) {
+                            if (context.datasetIndex === 0) {
+                                const look = looks[context.dataIndex];
+                                return 'p = ' + context.parsed.y.toFixed(4) + (look.stopped ? ' — ZAUSTAVLJEN' : '');
+                            }
+                            return context.dataset.label + ': ' + context.parsed.y.toFixed(3);
+                        },
+                    },
+                },
+            },
+        },
+    });
+})();
+</script>

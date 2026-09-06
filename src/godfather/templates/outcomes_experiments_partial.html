@@ -1,3 +1,12 @@
+<div class="outcome-tabs" style="display:flex; gap:0.5rem; margin-bottom:1rem; flex-wrap:wrap;">
+    <a href="/dashboard/outcomes/{{ bot_id }}/experiments" hx-get="/dashboard/outcomes/{{ bot_id }}/experiments" hx-target="#outcome-content" class="active">Eksperimenti</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/bandit" hx-get="/dashboard/outcomes/{{ bot_id }}/bandit" hx-target="#outcome-content">Bandit</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/sequential" hx-get="/dashboard/outcomes/{{ bot_id }}/sequential" hx-target="#outcome-content">Sekvencijalni</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/guardrails" hx-get="/dashboard/outcomes/{{ bot_id }}/guardrails" hx-target="#outcome-content">Guardrails</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/cross-template" hx-get="/dashboard/outcomes/{{ bot_id }}/cross-template" hx-target="#outcome-content">Cross-Template</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/create" hx-get="/dashboard/outcomes/{{ bot_id }}/create" hx-target="#outcome-content" class="btn btn-success" style="margin-left:auto;">+ Novo</a>
+</div>
+
 <div class="card">
     <h2>A/B Eksperimenti (window {{ window_days }}d)</h2>
     {% for exp in experiments %}

@@ -1,0 +1,169 @@
+<div class="card">
+    <h2>Kreiraj novi eksperiment</h2>
+    {% if error %}
+    <div class="alert-card">
+        <h3>Greška: {{ error }}</h3>
+    </div>
+    {% endif %}
+    {% if success %}
+    <div style="background:#c6f6d5;color:#22543d;padding:0.75rem 1rem;border-radius:6px;margin-bottom:1rem;">
+        {{ success }}
+    </div>
+    {% endif %}
+
+    <form hx-post="/dashboard/experiments/create" hx-target="#create-result" hx-swap="outerHTML">
+        <div style="display:grid; gap:1rem; grid-template-columns: 1fr 1fr;">
+            <div>
+                <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Naziv eksperimenta</label>
+                <input type="text" name="name" required style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+            </div>
+            <div>
+                <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Template</label>
+                <select name="template" required style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                    {% for t in templates %}
+                    <option value="{{ t.name }}">{{ t.display_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Tip varijante</label>
+                <select name="variant_type" required style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                    <option value="ab">A/B Test</option>
+                    <option value="bandit">Bandit (Thompson Sampling)</option>
+                    <option value="sequential">Sekvencijalni test</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Holdout %</label>
+                <input type="number" name="holdout" min="0" max="50" value="10" step="1" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+            </div>
+        </div>
+
+        <div style="margin-top:1rem;">
+            <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Traffic Allocation (JSON)</label>
+            <textarea name="traffic_allocation" rows="3" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px; font-family:monospace; font-size:0.85rem;" placeholder='{"control": 0.5, "treatment": 0.5}'>{% if traffic_allocation %}{{ traffic_allocation }}{% else %}{"control": 0.5, "treatment": 0.5}{% endif %}</textarea>
+            <small style="color:#718096;">JSON objekat sa variant_name → weight mapiranjem. Suma mora biti 1.0.</small>
+        </div>
+
+        <div style="margin-top:1rem;">
+            <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Varijante</label>
+            <div id="variants-container">
+                <div class="variant-row" style="display:grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap:0.5rem; align-items:end; margin-bottom:0.5rem;">
+                    <input type="text" name="variant_names" placeholder="Naziv varijante (npr. control)" required style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                    <input type="number" name="variant_weights" placeholder="Weight" min="0" max="1" step="0.01" value="0.5" required style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                    <select name="variant_is_control" style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                        <option value="false">Treatment</option>
+                        <option value="true">Control</option>
+                    </select>
+                    <textarea name="variant_configs" placeholder="JSON config" rows="1" style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px; font-family:monospace; font-size:0.8rem;">{}</textarea>
+                    <button type="button" onclick="removeVariant(this)" class="btn btn-danger" style="padding:0.5rem;">×</button>
+                </div>
+            </div>
+            <button type="button" onclick="addVariant()" class="btn btn-primary" style="margin-top:0.5rem;">+ Dodaj varijantu</button>
+        </div>
+
+        <div style="margin-top:1.5rem; padding:1rem; background:#f7fafc; border-radius:6px;">
+            <h4 style="margin-bottom:0.75rem;">Bandit Config (opciono)</h4>
+            <div style="display:grid; gap:0.5rem; grid-template-columns: 1fr 1fr;">
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Metod</label>
+                    <select name="bandit_method" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                        <option value="thompson">Thompson Sampling</option>
+                        <option value="ucb">UCB</option>
+                        <option value="epsilon_greedy">Epsilon Greedy</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Eksploracija (epsilon)</label>
+                    <input type="number" name="bandit_epsilon" min="0" max="1" step="0.01" value="0.1" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:1.5rem; padding:1rem; background:#f7fafc; border-radius:6px;">
+            <h4 style="margin-bottom:0.75rem;">Sequential Config (opciono)</h4>
+            <div style="display:grid; gap:0.5rem; grid-template-columns: 1fr 1fr 1fr;">
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Metod</label>
+                    <select name="sequential_method" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                        <option value="pocock">Pocock</option>
+                        <option value="obf">O'Brien-Fleming</option>
+                        <option value="pocock_approx">Pocock (approx)</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Alpha (ukupno)</label>
+                    <input type="number" name="sequential_alpha" min="0.001" max="0.5" step="0.001" value="0.05" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                </div>
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Max Looks</label>
+                    <input type="number" name="sequential_max_looks" min="1" max="10" value="3" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:1.5rem; padding:1rem; background:#f7fafc; border-radius:6px;">
+            <h4 style="margin-bottom:0.75rem;">Guardrails (opciono)</h4>
+            <div style="display:grid; gap:0.5rem; grid-template-columns: 1fr 1fr 1fr;">
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Cost Threshold</label>
+                    <input type="number" name="guardrail_cost_threshold" min="0" step="0.01" placeholder="npr. 100.0" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                </div>
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Error Rate Threshold</label>
+                    <input type="number" name="guardrail_error_threshold" min="0" max="1" step="0.01" placeholder="npr. 0.05" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                </div>
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Latency P99 (ms)</label>
+                    <input type="number" name="guardrail_latency_threshold" min="0" placeholder="npr. 5000" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:1.5rem; padding:1rem; background:#f7fafc; border-radius:6px;">
+            <h4 style="margin-bottom:0.75rem;">Cross-Template (opciono)</h4>
+            <div style="display:grid; gap:0.5rem; grid-template-columns: 1fr 1fr;">
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Target Templates (JSON lista)</label>
+                    <textarea name="cross_template_targets" rows="2" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px; font-family:monospace; font-size:0.85rem;" placeholder='["kozmeticki_salon", "masaza"]'></textarea>
+                </div>
+                <div>
+                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Canary %</label>
+                    <input type="number" name="cross_template_canary" min="0" max="100" step="1" value="10" style="width:100%; padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:1.5rem; display:flex; gap:1rem;">
+            <button type="submit" class="btn btn-primary">Kreiraj eksperiment</button>
+            <button type="button" onclick="document.querySelector('form').reset()" class="btn" style="background:#a0aec0;">Resetuj</button>
+        </div>
+    </form>
+</div>
+
+<script>
+function addVariant() {
+    const container = document.getElementById('variants-container');
+    const div = document.createElement('div');
+    div.className = 'variant-row';
+    div.style.cssText = 'display:grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap:0.5rem; align-items:end; margin-bottom:0.5rem;';
+    div.innerHTML = `
+        <input type="text" name="variant_names" placeholder="Naziv varijante" required style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+        <input type="number" name="variant_weights" placeholder="Weight" min="0" max="1" step="0.01" value="0.5" required style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+        <select name="variant_is_control" style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px;">
+            <option value="false">Treatment</option>
+            <option value="true">Control</option>
+        </select>
+        <textarea name="variant_configs" placeholder="JSON config" rows="1" style="padding:0.5rem; border:1px solid #e2e8f0; border-radius:4px; font-family:monospace; font-size:0.8rem;">{}</textarea>
+        <button type="button" onclick="removeVariant(this)" class="btn btn-danger" style="padding:0.5rem;">×</button>
+    `;
+    container.appendChild(div);
+}
+
+function removeVariant(btn) {
+    const rows = document.querySelectorAll('.variant-row');
+    if (rows.length > 1) {
+        btn.closest('.variant-row').remove();
+    }
+}
+</script>

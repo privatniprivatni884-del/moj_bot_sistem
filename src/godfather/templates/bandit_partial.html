@@ -1,0 +1,85 @@
+<div class="chart-box">
+    <h3>Bandit Alokacija — Eksperiment #{{ exp_id }}</h3>
+    <canvas id="banditChart"></canvas>
+</div>
+<a class="btn btn-primary" href="/dashboard/outcomes/{{ bot_id }}/export/bandit?exp_id={{ exp_id }}&format=csv">Preuzmi CSV</a>
+
+<script>
+(function () {
+    const data = {{ data | tojson }};
+    const variants = data.variants || [];
+
+    // Collect all unique dates across variants
+    const allDates = new Set();
+    variants.forEach(function (v) {
+        v.allocations.forEach(function (a) {
+            if (a.date) allDates.add(a.date);
+        });
+    });
+    const labels = Array.from(allDates).sort();
+
+    // Build datasets for stacked area chart
+    const colors = [
+        'rgba(66, 153, 225, 0.6)',
+        'rgba(72, 187, 120, 0.6)',
+        'rgba(229, 62, 62, 0.6)',
+        'rgba(237, 137, 54, 0.6)',
+        'rgba(159, 122, 234, 0.6)',
+        'rgba(245, 101, 101, 0.6)',
+    ];
+
+    const datasets = variants.map(function (v, idx) {
+        const color = colors[idx % colors.length];
+        const borderColor = color.replace('0.6', '1');
+        const dataPoints = labels.map(function (date) {
+            const alloc = v.allocations.find(function (a) { return a.date === date; });
+            return alloc ? alloc.probability : 0;
+        });
+        return {
+            label: v.name,
+            data: dataPoints,
+            backgroundColor: color,
+            borderColor: borderColor,
+            borderWidth: 1,
+            fill: true,
+        };
+    });
+
+    if (window.dashboardCharts && window.dashboardCharts.bandit) {
+        window.dashboardCharts.bandit.destroy();
+    }
+    window.dashboardCharts = window.dashboardCharts || {};
+    window.dashboardCharts.bandit = new Chart(document.getElementById('banditChart'), {
+        type: 'line',
+        data: { labels: labels, datasets: datasets },
+        options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            stacked: true,
+            scales: {
+                x: { title: { display: true, text: 'Datum' } },
+                y: {
+                    title: { display: true, text: 'Verovatnoća alokacije' },
+                    min: 0,
+                    max: 1,
+                    stacked: true,
+                },
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: function (context) {
+                            const variant = variants[context.datasetIndex];
+                            const alloc = variant.allocations.find(function (a) { return a.date === context.label; });
+                            if (alloc) {
+                                return variant.name + ': ' + alloc.probability.toFixed(3) + ' (α=' + (alloc.alpha || '?') + ', β=' + (alloc.beta || '?') + ')';
+                            }
+                            return variant.name + ': ' + context.parsed.y.toFixed(3);
+                        },
+                    },
+                },
+            },
+        },
+    });
+})();
+</script>

@@ -12,9 +12,55 @@
     <p>Izaberite tab.</p>
 </div>
 <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<script>
+(function () {
+    const botId = "{{ bot_id }}";
+
+    // SSE connection for real-time updates on experiment tabs
+    function connectSSE(tabName) {
+        if (window.sseConnections && window.sseConnections[tabName]) {
+            return;
+        }
+        window.sseConnections = window.sseConnections || {};
+
+        const evtSource = new EventSource("/dashboard/outcomes/" + botId + "/sse?tab=" + tabName);
+        evtSource.onmessage = function (e) {
+            const data = JSON.parse(e.data);
+            if (data.type === "update" && data.tab === tabName) {
+                // Trigger HTMX reload of the tab content
+                const tabLink = document.querySelector('.outcome-tabs a[href*="/' + tabName + '"]');
+                if (tabLink) {
+                    tabLink.click();
+                }
+            }
+        };
+        evtSource.onerror = function () {
+            evtSource.close();
+            // Reconnect after 5 seconds
+            setTimeout(function () { connectSSE(tabName); }, 5000);
+        };
+        window.sseConnections[tabName] = evtSource;
+    }
+
+    // Connect SSE for experiment-related tabs when they are clicked
+    document.addEventListener('htmx:afterSwap', function (evt) {
+        if (evt.detail.target.id === 'outcome-content') {
+            const url = evt.detail.pathInfo.requestPath;
+            if (url.includes('/bandit')) connectSSE('bandit');
+            else if (url.includes('/sequential')) connectSSE('sequential');
+            else if (url.includes('/guardrails')) connectSSE('guardrails');
+            else if (url.includes('/cross-template')) connectSSE('cross-template');
+        }
+    });
+
+    // Initial connection for experiments tab if it's the default
+    // (The actual tab content loads via HTMX, so we rely on the htmx:afterSwap event)
+})();
+</script>
 <style>
     .outcome-tabs { display:flex; gap:0.75rem; margin-bottom:1rem; flex-wrap:wrap; }
     .outcome-tabs a { padding:0.5rem 1rem; background:#edf2f7; border-radius:6px; text-decoration:none; color:#2d3748; }
     .outcome-tabs a:hover { background:#e2e8f0; }
+    .outcome-tabs a.active { background:#4299e1; color:#fff; }
 </style>
 {% endblock %}
