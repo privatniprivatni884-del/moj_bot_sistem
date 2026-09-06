@@ -12,6 +12,7 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     cohort_api,  # noqa: F401
     cron_cross_bot,  # noqa: F401
     cron_proactive_kb,  # noqa: F401
+    cross_template_api,  # noqa: F401
     crossbot,  # noqa: F401
     events,  # noqa: F401
     experiment,  # noqa: F401
@@ -55,6 +56,21 @@ def setup_routes(app):
     app.router.add_get("/abtest/cohorts/health", get_cohort_health)
     app.router.add_get("/abtest/experiments/{id}/results/by-cohort", get_experiment_results_by_cohort)
     app.router.add_post("/abtest/cohorts/reeval/{user_id}", trigger_manual_reeval)
+
+    # Cross-template experiment API (SI-5 v2-4)
+    app.router.add_get("/abtest/experiments/{id}/results/cross-template", cross_template_api.cross_template_results_handler)
+    app.router.add_get("/abtest/experiments/{id}/bridges", cross_template_api.list_experiment_bridges_handler)
+    app.router.add_post("/abtest/experiments/{id}/bridges/{bridge_id}/promote", cross_template_api.promote_bridge_handler)
+    app.router.add_post("/abtest/experiments/{id}/bridges/{bridge_id}/retract", cross_template_api.retract_handler)
+    app.router.add_get("/abtest/experiments/{id}/bridges/{bridge_id}/capacity", cross_template_api.bridge_capacity_handler)
+    app.router.add_post("/abtest/bridges/{bridge_id}/guardrails/check", cross_template_api.bridge_guardrails_check_handler)
+    app.router.add_get("/abtest/experiments/{id}/capabilities", cross_template_api.capabilities_handler)
+
+    # Cross-bot experiment API (SI-5 v2-4 §6.2)
+    app.router.add_get("/abtest/cross-bot/experiments", cross_template_api.list_cross_bot_experiments_handler)
+    app.router.add_post("/abtest/cross-bot/experiments", cross_template_api.create_cross_bot_experiment_handler)
+    app.router.add_get("/abtest/cross-bot/experiments/{id}/entries", cross_template_api.cross_bot_entries_handler)
+    app.router.add_get("/abtest/cross-bot/experiments/{id}/propagation", cross_template_api.cross_bot_propagation_handler)
 
     # Experiment routes
     app.router.add_post("/api/experiments", experiment.create_experiment_handler)

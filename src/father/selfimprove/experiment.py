@@ -1,18 +1,25 @@
 """Experiment CRUD + Bandit config + lifecycle (SI-5 v2)."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
 
-from src.config import DatabaseConfig
 from src.database import get_sessionmaker
+from src.father.selfimprove.cross_template_experiment import (
+    conclude_experiment_with_bridges,
+    pause_experiment_with_bridges,
+    resume_experiment_with_bridges,
+    start_experiment_with_bridges,
+)
 from src.models.father import Experiment, ExperimentVariant
-
 
 VALID_BANDIT_TYPES = {"thompson_binary", "thompson_gaussian", "ucb1", "ucb_tuned", "contextual"}
 VALID_REWARD_TYPES = {"binary", "continuous", "cost"}
+
+logger = logging.getLogger(__name__)
 
 
 def _validate_bandit_config(bandit_type: str, bandit_config: dict) -> None:
@@ -46,7 +53,7 @@ async def validate_bandit_config(bandit_type: str, bandit_config: dict, bandit_r
     if bandit_type not in ["ucb1", "ucb_tuned"] and not bandit_config:
         raise ValueError(f"bandit_config required for {bandit_type}")
     _validate_bandit_config(bandit_type, bandit_config)
-    
+
     if bandit_reward_type not in VALID_REWARD_TYPES:
         raise ValueError(f"Invalid bandit_reward_type: {bandit_reward_type}")
 
@@ -57,12 +64,12 @@ async def create_experiment(db_cfg, data: dict) -> Any:
     bandit_type = data.get("bandit_type")
     bandit_config = data.get("bandit_config", {})
     bandit_reward_type = data.get("bandit_reward_type", "binary")
-    
+
     if bandit_enabled:
         if not bandit_type:
             raise ValueError("bandit_type required when bandit_enabled=true")
         await validate_bandit_config(bandit_type, bandit_config, bandit_reward_type)
-    
+
     cfg = db_cfg
     sm = get_sessionmaker(cfg)
     async with sm() as session:
@@ -82,7 +89,7 @@ async def create_experiment(db_cfg, data: dict) -> Any:
         )
         session.add(exp)
         await session.flush()
-        
+
         # Add variants if provided
         for v in data.get("variants", []):
             session.add(ExperimentVariant(
@@ -92,7 +99,16 @@ async def create_experiment(db_cfg, data: dict) -> Any:
                 weight=v.get("weight", 1.0),
                 is_control=v.get("is_control", False),
             ))
-        
+
+        # Cross-template fields
+        cross_template_enabled = bool(data.get("cross_template_enabled", False))
+        exp.cross_template_enabled = cross_template_enabled
+        if cross_template_enabled:
+            exp.source_template = data.get("source_template")
+            exp.target_templates = data.get("target_templates") or []
+            exp.bridge_strategy = data.get("bridge_strategy")
+            exp.propagation_mode = data.get("propagation_mode")
+
         await session.commit()
         await session.refresh(exp)
         return exp
@@ -117,6 +133,13 @@ async def start_experiment(db_cfg, exp_id: int) -> None:
                 pass
         await session.commit()
 
+    # Cross-template bridge activation (SI-5 v2-4)
+    if exp.cross_template_enabled:
+        try:
+            await start_experiment_with_bridges(db_cfg, exp.id)
+        except Exception as e:
+            logger.warning(f"Bridge activation for exp {exp.id} failed: {e}")
+
 
 async def pause_experiment(db_cfg, exp_id: int) -> None:
     sm = get_sessionmaker(db_cfg)
@@ -126,6 +149,13 @@ async def pause_experiment(db_cfg, exp_id: int) -> None:
             raise ValueError(f"Experiment {exp_id} not found")
         exp.status = "paused"
         await session.commit()
+
+    # Cross-template bridge drain (SI-5 v2-4 §11.2)
+    if exp.cross_template_enabled:
+        try:
+            await pause_experiment_with_bridges(db_cfg, exp.id)
+        except Exception as e:
+            logger.warning(f"Bridge drain for exp {exp.id} failed: {e}")
 
 
 async def resume_experiment(db_cfg, exp_id: int) -> None:
@@ -140,6 +170,13 @@ async def resume_experiment(db_cfg, exp_id: int) -> None:
         exp.status = "running"
         # Bandit state is preserved (Task 6b) - no reset needed
         await session.commit()
+
+    # Cross-template bridge resume (SI-5 v2-4 §11.2)
+    if exp.cross_template_enabled:
+        try:
+            await resume_experiment_with_bridges(db_cfg, exp.id)
+        except Exception as e:
+            logger.warning(f"Bridge resume for exp {exp.id} failed: {e}")
 
 
 async def conclude_experiment(db_cfg, exp_id: int, winner_variant_id: int) -> None:
@@ -157,6 +194,13 @@ async def conclude_experiment(db_cfg, exp_id: int, winner_variant_id: int) -> No
         exp.concluded_at = datetime.now(timezone.utc)
         # Bandit state preserved for audit (Task 6b)
         await session.commit()
+
+    # Cross-template winner propagation (SI-5 v2-4 §3.3, §5.2)
+    if exp.cross_template_enabled:
+        try:
+            await conclude_experiment_with_bridges(db_cfg, exp.id, winner_variant_id)
+        except Exception as e:
+            logger.warning(f"Bridge conclusion for exp {exp.id} failed: {e}")
 
 
 async def get_experiment(db_cfg, exp_id: int) -> Experiment | None:

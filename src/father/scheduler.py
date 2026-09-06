@@ -6,6 +6,11 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+from src.father.selfimprove.cross_template_scheduler import (
+    cron_bridge_guardrails,
+    cron_cross_template_version_check,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -33,6 +38,36 @@ async def run_daily_at(time_str: str, coro_factory) -> None:
             break
         except Exception:
             logger.exception("Scheduled job failed")
+
+
+async def run_every_minutes(minutes: int, coro_factory) -> None:
+    """Run coro_factory() every `minutes` minutes (first run after interval)."""
+    if minutes <= 0:
+        raise ValueError("minutes must be positive")
+    try:
+        while True:
+            await asyncio.sleep(minutes * 60)
+            try:
+                await coro_factory()
+            except Exception:
+                logger.exception(f"run_every_minutes({minutes}) job failed")
+    except asyncio.CancelledError:
+        pass
+
+
+async def run_hourly(coro_factory) -> None:
+    """Run coro_factory() every hour on the hour."""
+    try:
+        while True:
+            now = datetime.now(timezone.utc)
+            next_hour = (now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1))
+            await asyncio.sleep((next_hour - now).total_seconds())
+            try:
+                await coro_factory()
+            except Exception:
+                logger.exception("run_hourly job failed")
+    except asyncio.CancelledError:
+        pass
 
 
 def setup_scheduler(app):
@@ -72,4 +107,12 @@ def setup_scheduler(app):
         from scripts.si7_analyst import run_analyst_once
 
         asyncio.create_task(run_daily_at("06:00", lambda: run_analyst_once(app["db_cfg"])))
+
+    # Cross-template bridge guardrails cron - every 5 minutes
+    if app.get("cross_template_enabled", False):
+        asyncio.create_task(run_every_minutes(5, lambda: cron_bridge_guardrails(app)))
+
+    # Cross-template version check cron - hourly
+    if app.get("cross_template_enabled", False):
+        asyncio.create_task(run_hourly(lambda: cron_cross_template_version_check(app)))
 

@@ -330,6 +330,13 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
     cohort_allocation: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     assignment_ttl_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cohort_consistency: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Cross-template extensions (SI-5 v2-4)
+    cross_template_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source_template: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    target_templates: Mapped[list[str] | None] = mapped_column(JSONB_VARIANT, nullable=True)
+    bridge_strategy: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    propagation_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    pause_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     burn_in_pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     exploitation_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.95)
 
@@ -565,6 +572,27 @@ class CrossBotKBEntry(Base, IdentifiedMixin, TimestampMixin):
     target_template_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
 
+class CrossBotExperimentEntry(Base, IdentifiedMixin, TimestampMixin):
+    """Links SI-5 experiments to cross-bot KB entries during propagation."""
+    __tablename__ = "f_cross_bot_experiment_entry"
+    __table_args__ = (
+        Index("ix_cross_bot_exp_entry_exp", "experiment_id"),
+        Index("ix_cross_bot_exp_entry_kb", "crossbot_kb_entry_id"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    experiment_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    crossbot_kb_entry_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    variant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    bucket: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    assignment_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    bridge_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    template: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    propagated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=sa.func.now())
+    outcome_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    outcome_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class CrossBotConflict(Base, IdentifiedMixin, TimestampMixin):
     """Conflicting answers across bots pending/auto/manual resolution."""
     __tablename__ = "f_cross_bot_conflicts"
@@ -651,6 +679,25 @@ class CrossTemplateBridge(Base, IdentifiedMixin, TimestampMixin):
     canary_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="paused")  # paused, canary, active, disabled
     last_bridge_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Capacity & rate limiting (SI-5 v2-4 §11.1)
+    max_concurrent_experiments: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    max_rps: Mapped[int | None] = mapped_column(Integer, nullable=True)  # None = unlimited
+    current_experiments: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    current_rps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_rps_reset: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=sa.func.now())
+
+    # Per-bridge guardrail config (SI-5 v2-4 §11.4)
+    guardrail_cost_multiplier: Mapped[float] = mapped_column(Float, nullable=False, default=2.0)
+    guardrail_outcome_p_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.1)
+    guardrail_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    guardrail_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    guardrail_pause_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    guardrail_pause_metadata: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
+
+    # Experiment coupling (SI-5 v2-4 §5.1/5.2, §3.3)
+    ab_experiments_running: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_propagated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ConflictResolutionTraining(Base, IdentifiedMixin, TimestampMixin):
@@ -780,6 +827,8 @@ class CrossBotExperiment(Base, IdentifiedMixin, TimestampMixin):
     traffic_allocation: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_experiment_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    bridge_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

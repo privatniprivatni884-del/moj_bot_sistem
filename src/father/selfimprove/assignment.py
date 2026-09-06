@@ -91,6 +91,11 @@ def _select_variant_by_weight(
     return variants[-1]
 
 
+from src.father.selfimprove.cross_template_assignment import (  # noqa: E402
+    get_variant_for_request_cross_template,
+)
+
+
 async def get_bot_assignment(exp_id: int, bot_id: str) -> ExperimentVariant | None:
     """Get bot-level assignment for an experiment."""
     cfg = DatabaseConfig()
@@ -193,13 +198,15 @@ async def get_variant_for_request(
     session_id: str,
     template: str,
     intent: str,
+    *,
+    db_cfg: DatabaseConfig | None = None,
 ) -> ExperimentVariant | None:
     """
     Hybrid assignment: bot-level > template-level > cohort-level > user/session-level.
     Also applies holdout and ramp. The bot's template is resolved from
     BotRegistry when available.
     """
-    cfg = DatabaseConfig()
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
     sm = get_sessionmaker(cfg)
 
     # Resolve the bot's actual template from BotRegistry when registered.
@@ -211,6 +218,14 @@ async def get_variant_for_request(
         return None
 
     exp_id = exp.id
+
+    # Cross-template path (SI-5 v2-4): enabled experiments route via bridges first
+    if exp and exp.cross_template_enabled:
+        ct_variant = await get_variant_for_request_cross_template(
+            sm, bot_id, user_id, session_id, resolved_template, intent, db_cfg
+        )
+        if ct_variant:
+            return ct_variant
 
     # Check holdout
     if exp.holdout_percentage > 0:
