@@ -339,6 +339,13 @@ class Experiment(Base, IdentifiedMixin, TimestampMixin):
     pause_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     burn_in_pulls: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     exploitation_threshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.95)
+    # Audit trail columns (SI-5 v2-5)
+    created_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    started_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paused_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    concluded_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
 
 class ExperimentVariant(Base, IdentifiedMixin, TimestampMixin):
