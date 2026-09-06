@@ -14,6 +14,20 @@ from src.father.selfimprove.metrics import (
     get_outcomes_trending,
 )
 from src.godfather.auth import require_web_session
+from src.godfather.services import (
+    conclude_experiment_web,
+    create_experiment_web,
+    export_bandit_csv,
+    export_experiments_csv,
+    export_guardrails_csv,
+    export_sequential_csv,
+    get_bandit_visualization,
+    get_cross_template_results,
+    get_guardrail_history,
+    get_sequential_visualization,
+    pause_experiment_web,
+    start_experiment_web,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +100,136 @@ async def handle_outcomes_dashboard(request: web.Request):
     return {"bot_id": bot_id}
 
 
+@require_web_session
+@aiohttp_jinja2.template("bandit_partial.html")
+async def handle_outcomes_bandit(request: web.Request):
+    bot_id = request.match_info["bot_id"]
+    exp_id = int(request.query.get("exp_id", "0"))
+    try:
+        data = await get_bandit_visualization(bot_id, exp_id, request.app["db_cfg"])
+    except Exception:
+        logger.exception("Bandit visualization failed for %s", bot_id)
+        raise web.HTTPInternalServerError()
+    return {"bot_id": bot_id, "exp_id": exp_id, "data": data}
+
+
+@require_web_session
+@aiohttp_jinja2.template("sequential_partial.html")
+async def handle_outcomes_sequential(request: web.Request):
+    bot_id = request.match_info["bot_id"]
+    exp_id = int(request.query.get("exp_id", "0"))
+    try:
+        data = await get_sequential_visualization(bot_id, exp_id, request.app["db_cfg"])
+    except Exception:
+        logger.exception("Sequential visualization failed for %s", bot_id)
+        raise web.HTTPInternalServerError()
+    return {"bot_id": bot_id, "exp_id": exp_id, "data": data}
+
+
+@require_web_session
+@aiohttp_jinja2.template("guardrails_partial.html")
+async def handle_outcomes_guardrails(request: web.Request):
+    bot_id = request.match_info["bot_id"]
+    exp_id = int(request.query.get("exp_id", "0"))
+    try:
+        data = await get_guardrail_history(bot_id, exp_id, request.app["db_cfg"])
+    except Exception:
+        logger.exception("Guardrail history failed for %s", bot_id)
+        raise web.HTTPInternalServerError()
+    return {"bot_id": bot_id, "exp_id": exp_id, "data": data}
+
+
+@require_web_session
+@aiohttp_jinja2.template("cross_template_partial.html")
+async def handle_outcomes_cross_template(request: web.Request):
+    bot_id = request.match_info["bot_id"]
+    exp_id = int(request.query.get("exp_id", "0"))
+    try:
+        data = await get_cross_template_results(bot_id, exp_id, request.app["db_cfg"])
+    except Exception:
+        logger.exception("Cross-template results failed for %s", bot_id)
+        raise web.HTTPInternalServerError()
+    return {"bot_id": bot_id, "exp_id": exp_id, "data": data}
+
+
+@require_web_session
+@aiohttp_jinja2.template("create_partial.html")
+async def handle_create_experiment_form(request: web.Request):
+    return {}
+
+
+@require_web_session
+async def handle_create_experiment(request: web.Request) -> web.Response:
+    data = await request.post()
+    required = ["name", "template", "variant_type"]
+    missing = [f for f in required if not data.get(f)]
+    if missing:
+        return await aiohttp_jinja2.render_template_async(
+            "create_partial.html", request, {"error": f"Missing required fields: {', '.join(missing)}"}
+        )
+    exp = await create_experiment_web(request.app["db_cfg"], dict(data), "web_user")
+    return await aiohttp_jinja2.render_template_async(
+        "create_partial.html", request, {"success": f"Experiment created with ID: {exp.id}"}
+    )
+
+
+@require_web_session
+async def handle_start_experiment(request: web.Request) -> web.Response:
+    exp_id = int(request.match_info["id"])
+    await start_experiment_web(request.app["db_cfg"], exp_id, "web_user")
+    return web.json_response({"ok": True})
+
+
+@require_web_session
+async def handle_pause_experiment(request: web.Request) -> web.Response:
+    exp_id = int(request.match_info["id"])
+    await pause_experiment_web(request.app["db_cfg"], exp_id, "web_user")
+    return web.json_response({"ok": True})
+
+
+@require_web_session
+async def handle_conclude_experiment(request: web.Request) -> web.Response:
+    data = await request.post()
+    exp_id = int(request.match_info["id"])
+    winner_id = int(data.get("winner_variant_id"))
+    await conclude_experiment_web(request.app["db_cfg"], exp_id, winner_id, "web_user")
+    return web.json_response({"ok": True})
+
+
+@require_web_session
+async def handle_export(request: web.Request) -> web.Response:
+    bot_id = request.match_info["bot_id"]
+    etype = request.match_info["etype"]
+    exp_id = int(request.query.get("exp_id", "0"))
+
+    if etype == "experiments":
+        csv_data = await export_experiments_csv(bot_id, request.app["db_cfg"])
+        filename = f"experiments_{bot_id}.csv"
+    elif etype == "bandit":
+        if not exp_id:
+            raise web.HTTPBadRequest(text="exp_id required for bandit export")
+        csv_data = await export_bandit_csv(exp_id, request.app["db_cfg"])
+        filename = f"bandit_{bot_id}_exp{exp_id}.csv"
+    elif etype == "sequential":
+        if not exp_id:
+            raise web.HTTPBadRequest(text="exp_id required for sequential export")
+        csv_data = await export_sequential_csv(exp_id, request.app["db_cfg"])
+        filename = f"sequential_{bot_id}_exp{exp_id}.csv"
+    elif etype == "guardrails":
+        if not exp_id:
+            raise web.HTTPBadRequest(text="exp_id required for guardrails export")
+        csv_data = await export_guardrails_csv(exp_id, request.app["db_cfg"])
+        filename = f"guardrails_{bot_id}_exp{exp_id}.csv"
+    else:
+        raise web.HTTPBadRequest(text=f"Unknown export type: {etype}")
+
+    return web.Response(
+        text=csv_data,
+        content_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 outcome_routes = web.RouteTableDef()
 
 
@@ -112,3 +256,53 @@ async def _cost(request: web.Request) -> web.Response:
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/experiments")
 async def _experiments(request: web.Request) -> web.Response:
     return await handle_outcomes_experiments(request)
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/bandit")
+async def _bandit(request: web.Request) -> web.Response:
+    return await handle_outcomes_bandit(request)
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/sequential")
+async def _sequential(request: web.Request) -> web.Response:
+    return await handle_outcomes_sequential(request)
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/guardrails")
+async def _guardrails(request: web.Request) -> web.Response:
+    return await handle_outcomes_guardrails(request)
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/cross-template")
+async def _cross_template(request: web.Request) -> web.Response:
+    return await handle_outcomes_cross_template(request)
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/create")
+async def _create_form(request: web.Request) -> web.Response:
+    return await handle_create_experiment_form(request)
+
+
+@outcome_routes.post("/dashboard/experiments/create")
+async def _create_experiment(request: web.Request) -> web.Response:
+    return await handle_create_experiment(request)
+
+
+@outcome_routes.post("/dashboard/experiments/{id}/start")
+async def _start_experiment(request: web.Request) -> web.Response:
+    return await handle_start_experiment(request)
+
+
+@outcome_routes.post("/dashboard/experiments/{id}/pause")
+async def _pause_experiment(request: web.Request) -> web.Response:
+    return await handle_pause_experiment(request)
+
+
+@outcome_routes.post("/dashboard/experiments/{id}/conclude")
+async def _conclude_experiment(request: web.Request) -> web.Response:
+    return await handle_conclude_experiment(request)
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/export/{etype}")
+async def _export(request: web.Request) -> web.Response:
+    return await handle_export(request)
