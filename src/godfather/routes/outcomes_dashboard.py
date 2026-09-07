@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 
 import aiohttp_jinja2
@@ -306,3 +308,42 @@ async def _conclude_experiment(request: web.Request) -> web.Response:
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/export/{etype}")
 async def _export(request: web.Request) -> web.Response:
     return await handle_export(request)
+
+
+@require_web_session
+async def handle_outcomes_sse(request: web.Request) -> web.StreamResponse:
+    """SSE stream for real-time experiment events (bandit, sequential, guardrails)."""
+    bot_id = request.match_info["bot_id"]
+
+    from src.godfather.services import get_experiment_events
+
+    response = web.StreamResponse()
+    response.headers["Content-Type"] = "text/event-stream"
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Connection"] = "keep-alive"
+    response.headers["Retry-After"] = "10000"
+    await response.prepare(request)
+
+    try:
+        last_state = {"bandit": {}, "sequential": {}, "guardrails": {}}
+        while True:
+            try:
+                events = await get_experiment_events("", last_state, request.app["db_cfg"])
+                for event in events:
+                    await response.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
+            except Exception as e:
+                logger.warning("SSE event poll error: %s", e)
+            await asyncio.sleep(10)  # Poll every 10 seconds
+    except asyncio.CancelledError:
+        pass
+    except Exception as e:
+        logger.exception("SSE stream error for bot %s: %s", bot_id, e)
+    finally:
+        # Clean up if needed
+        pass
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/sse")
+async def handle_outcomes_sse_route(request: web.Request) -> web.StreamResponse:
+    return await handle_outcomes_sse(request)
+
