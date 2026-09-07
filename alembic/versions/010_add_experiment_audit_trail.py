@@ -4,9 +4,9 @@ Revision ID: 010_add_experiment_audit_trail
 Revises: 009_extend_cross_template_bridge
 Create Date: 2026-09-06
 """
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 
 revision = '010_add_experiment_audit_trail'
 down_revision = '009_extend_cross_template_bridge'
