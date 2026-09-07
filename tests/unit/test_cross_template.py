@@ -1,20 +1,24 @@
 import pytest
+
 from src.config import DatabaseConfig
 from src.father.selfimprove.cross_template import (
-    build_template_bridges, activate_bridge_canary, promote_canary,
+    activate_bridge_canary,
+    build_template_bridges,
 )
-from src.models.father import FATHER_SCHEMA, CrossTemplateBridge, BotRegistry, CrossBotKBEntry
+from src.models.father import FATHER_SCHEMA, BotRegistry, CrossBotKBEntry, CrossTemplateBridge
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)

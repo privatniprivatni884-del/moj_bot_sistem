@@ -3,11 +3,16 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timezone
-from sqlalchemy import select, func
-from src.config import DatabaseConfig
+
+from sqlalchemy import select
+
 from src.database import get_sessionmaker
-from src.father.selfimprove.crossbot_audit import write_audit
-from src.models.father import CrossTemplateBridge, CrossTemplateBridgeLog, BotRegistry, CrossBotKBEntry
+from src.models.father import (
+    BotRegistry,
+    CrossBotKBEntry,
+    CrossTemplateBridge,
+    CrossTemplateBridgeLog,
+)
 
 __all__ = ["build_template_bridges", "activate_bridge_canary", "promote_canary", "check_template_version_conflict"]
 
@@ -173,7 +178,7 @@ async def promote_canary(db_cfg, bridge_id) -> dict:
 
 async def check_template_version_conflict(db_cfg, bridge_id) -> list[str]:
     sm = get_sessionmaker(db_cfg)
-    conflicts = []
+
     async with sm() as session:
         bridge = (await session.execute(
             select(CrossTemplateBridge).where(CrossTemplateBridge.id == bridge_id)
