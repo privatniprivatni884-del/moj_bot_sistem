@@ -72,7 +72,7 @@ Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/plans/2026
 | SI-5-v2-2 | Statistical power analysis & sample size calculator | Srednji | 📋 Planirano |
 | SI-5-v2-3 | Segmentation / cohort-based experiments | Srednji | ✅ **Završeno 2026-09-04** (grana `feat/si5-v2-3-cohort`, merge commit `0b122d0`) — CohortDefinition, UserCohort, UserCohortHistory, CohortHealth, CohortAssignmentTTL, Experiment extensions, CohortRegistry, CohortCriteria, CohortAssignment, updated AssignmentEngine, CohortScheduler, per-cohort analysis/sequential/guardrails, API endpoints, integration tests |
 | SI-5-v2-4 | Cross-template experiment support | Nizak | ✅ **Završeno 2026-09-06** |
-| SI-5-v2-5 | Experiment dashboard UI (Grafana/Metabase) | Nizak | 📋 Planirano |
+| SI-5-v2-5 | Experiment dashboard UI (Grafana/Metabase) | Nizak | ✅ **Završeno 2026-09-06** |
 
 
 ### SI-6/SI-7 v1 Follow-ups (per spec)
