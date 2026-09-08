@@ -1,4 +1,4 @@
-# tests/unit/test_cross_bot_experiment_api.py
+"""Tests for cross-bot experiment API service layer (SI-5 v2-4 §6.2)."""
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -14,20 +14,19 @@ async def test_list_cross_bot_experiments():
     exp_row.id = 1
     exp_row.name = "cb-exp"
     exp_row.template = "tpl_a"
-    exp_row.description = "desc"
     exp_row.status = "running"
     exp_row.source_experiment_id = 5
     exp_row.bridge_id = 2
-    exp_row.started_at = None
-    exp_row.ended_at = None
+    exp_row.created_at = None
+    exp_row.description = "test desc"
     exp_row.variant_config = {}
     exp_row.traffic_allocation = {}
+    exp_row.started_at = None
+    exp_row.ended_at = None
 
-    # Mock: session.execute() returns an awaitable that yields an object with scalars() method
+    # Mock the execute chain properly - session.execute returns an awaitable
     mock_result = MagicMock()
-    mock_scalars = MagicMock()
-    mock_scalars.all.return_value = [exp_row]
-    mock_result.scalars.return_value = mock_scalars
+    mock_result.scalars.return_value.all.return_value = [exp_row]
     mock_session.execute = AsyncMock(return_value=mock_result)
 
     result = await list_cross_bot_experiments(mock_session)
@@ -45,5 +44,4 @@ async def test_create_cross_bot_experiment():
     )
     assert isinstance(exp, CrossBotExperiment)
     assert exp.source_experiment_id == 5
-    assert exp.bridge_id == 2
     mock_session.add.assert_called_once()

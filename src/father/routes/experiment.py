@@ -4,16 +4,15 @@ from __future__ import annotations
 from aiohttp import web
 
 from src.father.selfimprove.experiment import (
-    create_experiment,
-    start_experiment,
-    pause_experiment,
-    resume_experiment,
     conclude_experiment,
+    create_experiment,
     get_experiment,
     list_experiments,
+    pause_experiment,
+    resume_experiment,
+    start_experiment,
     validate_bandit_config,
 )
-from src.config import DatabaseConfig
 
 
 async def create_experiment_handler(request: web.Request) -> web.Response:
@@ -21,7 +20,7 @@ async def create_experiment_handler(request: web.Request) -> web.Response:
     try:
         data = await request.json()
         db_cfg = request.app["db_cfg"]
-        
+
         exp = await create_experiment(db_cfg, data)
         return web.json_response({
             "status": "ok",
@@ -60,7 +59,6 @@ async def pause_experiment_handler(request: web.Request) -> web.Response:
     """Pause an experiment (pause bandit allocation if enabled)."""
     try:
         exp_id = int(request.match_info["exp_id"])
-        db_cfg = request.app["db_cfg"]
         await pause_experiment(request.app["db_cfg"], exp_id)
         return web.json_response({"status": "ok"})
     except ValueError as e:
@@ -73,7 +71,6 @@ async def resume_experiment_handler(request: web.Request) -> web.Response:
     """Resume a paused experiment (resume bandit allocation from saved state)."""
     try:
         exp_id = int(request.match_info["exp_id"])
-        db_cfg = request.app["db_cfg"]
         await resume_experiment(request.app["db_cfg"], exp_id)
         return web.json_response({"status": "ok"})
     except ValueError as e:
@@ -90,7 +87,7 @@ async def conclude_experiment_handler(request: web.Request) -> web.Response:
         winner_variant_id = data.get("winner_variant_id")
         if winner_variant_id is None:
             raise ValueError("winner_variant_id is required")
-        
+
         await conclude_experiment(request.app["db_cfg"], exp_id, winner_variant_id)
         return web.json_response({"status": "ok"})
     except ValueError as e:
@@ -103,11 +100,10 @@ async def get_experiment_handler(request: web.Request) -> web.Response:
     """Get experiment details."""
     try:
         exp_id = int(request.match_info["exp_id"])
-        db_cfg = request.app["db_cfg"]
         exp = await get_experiment(request.app["db_cfg"], exp_id)
         if exp is None:
             return web.json_response({"status": "error", "error": "Experiment not found"}, status=404)
-        
+
         return web.json_response({
             "status": "ok",
             "experiment": {
@@ -120,7 +116,6 @@ async def get_experiment_handler(request: web.Request) -> web.Response:
                 "bandit_type": exp.bandit_type,
                 "bandit_config": exp.bandit_config,
                 "bandit_reward_type": exp.bandit_reward_type,
-                "status": exp.status,
             }
         })
     except ValueError as e:
@@ -133,9 +128,8 @@ async def list_experiments_handler(request: web.Request) -> web.Response:
     """List experiments with optional status filter."""
     try:
         status = request.query.get("status")
-        db_cfg = request.app["db_cfg"]
         experiments = await list_experiments(request.app["db_cfg"], status)
-        
+
         return web.json_response({
             "status": "ok",
             "experiments": [
@@ -162,7 +156,7 @@ async def validate_bandit_config_handler(request: web.Request) -> web.Response:
         bandit_type = data.get("bandit_type")
         bandit_config = data.get("bandit_config", {})
         bandit_reward_type = data.get("bandit_reward_type", "binary")
-        
+
         await validate_bandit_config(bandit_type, bandit_config, bandit_reward_type)
         return web.json_response({"status": "ok", "valid": True})
     except ValueError as e:
