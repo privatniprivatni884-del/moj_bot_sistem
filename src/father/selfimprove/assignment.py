@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import hashlib
 
 from sqlalchemy import select
@@ -226,6 +227,15 @@ async def get_variant_for_request(
         )
         if ct_variant:
             return ct_variant
+
+    # Bandit path (SI-5 v2-1): bandit experiments use bandit allocation
+    if exp.bandit_enabled and os.environ.get("ABTEST_BANDIT_ENABLED", "false").lower() == "true":
+        from src.father.selfimprove.bandit_assignment import get_variant_for_request
+        bv = await get_variant_for_request(
+            bot_id, user_id, session_id, resolved_template, intent, db_cfg
+        )
+        if bv:
+            return bv
 
     # Check holdout
     if exp.holdout_percentage > 0:
