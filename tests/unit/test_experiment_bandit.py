@@ -347,3 +347,215 @@ async def test_conclude_experiment_sets_concluded_audit(sm, db_cfg):
         assert exp.concluded_by == "test-user"
         assert exp.concluded_at is not None
         assert isinstance(exp.concluded_at, datetime)
+
+
+async def test_experiment_api_includes_all_bandit_fields(sm, db_cfg):
+    """Test that experiment API returns all bandit config fields including burn_in_pulls and exploitation_threshold."""
+    from src.father.selfimprove.experiment import create_experiment, get_experiment, list_experiments
+    
+    # Create experiment with bandit config
+    exp = await create_experiment(db_cfg, {
+        "name": "test-bandit-exp",
+        "template": "frizer",
+        "variant_type": "price",
+        "bandit_enabled": True,
+        "bandit_type": "thompson_binary",
+        "bandit_config": {"alpha": 1.0, "beta": 1.0},
+        "bandit_reward_type": "binary",
+        "burn_in_pulls": 20,
+        "exploitation_threshold": 0.9,
+    })
+    
+    # Verify the returned experiment object has all fields
+    assert exp.bandit_enabled is True
+    assert exp.bandit_type == "thompson_binary"
+    assert exp.bandit_config == {"alpha": 1.0, "beta": 1.0}
+    assert exp.bandit_reward_type == "binary"
+    assert exp.burn_in_pulls == 20
+    assert exp.exploitation_threshold == 0.9
+    
+    # Verify get_experiment returns all fields
+    exp_get = await get_experiment(db_cfg, exp.id)
+    assert exp_get.bandit_enabled is True
+    assert exp_get.bandit_type == "thompson_binary"
+    assert exp_get.bandit_config == {"alpha": 1.0, "beta": 1.0}
+    assert exp_get.bandit_reward_type == "binary"
+    assert exp_get.burn_in_pulls == 20
+    assert exp_get.exploitation_threshold == 0.9
+    
+    # Verify list_experiments returns bandit fields
+    experiments = await list_experiments(db_cfg, None)
+    exp_list = next(e for e in experiments if e.id == exp.id)
+    assert exp_list.bandit_enabled is True
+    assert exp_list.bandit_type == "thompson_binary"
+    # list_experiments may not return all fields, but should at least return these two
+
+
+class TestExperimentAPISerialization:
+    """Tests for experiment API handlers serialization of bandit fields."""
+    
+    def make_request(self, method: str, path: str, match_info: dict | None = None, app: dict | None = None):
+        """Create a mocked request with proper app dict."""
+        from unittest.mock import MagicMock
+        from aiohttp.test_utils import make_mocked_request
+        
+        mock_app = MagicMock()
+        mock_app.__app_dict = app or {"db_cfg": MagicMock()}
+        mock_app.__getitem__ = lambda self, key: self.__app_dict[key]
+        mock_app.__setitem__ = lambda self, key, value: self.__app_dict.__setitem__(key, value)
+        
+        request = make_mocked_request(method, path, app=mock_app, match_info=match_info or {})
+        return request
+    
+    def parse_json_response(self, resp):
+        """Parse JSON from web.Response."""
+        import json
+        return json.loads(resp.body.decode())
+    
+    def reload_experiment_routes(self):
+        """Reload the experiment routes module to pick up patches."""
+        import importlib
+        import src.father.routes.experiment as exp_routes
+        importlib.reload(exp_routes)
+        return exp_routes
+
+    async def test_create_experiment_handler_returns_all_bandit_fields(self):
+        """Test that create_experiment_handler returns burn_in_pulls and exploitation_threshold."""
+        from unittest.mock import AsyncMock, MagicMock, patch
+        
+        mock_exp = MagicMock()
+        mock_exp.id = 1
+        mock_exp.name = "test-exp"
+        mock_exp.template = "frizer"
+        mock_exp.variant_type = "price"
+        mock_exp.status = "draft"
+        mock_exp.bandit_enabled = True
+        mock_exp.bandit_type = "thompson_binary"
+        mock_exp.bandit_config = {"alpha": 1.0, "beta": 1.0}
+        mock_exp.bandit_reward_type = "binary"
+        mock_exp.burn_in_pulls = 15
+        mock_exp.exploitation_threshold = 0.85
+        
+        with patch("src.father.selfimprove.experiment.create_experiment", new=AsyncMock(return_value=mock_exp)):
+            exp_routes = self.reload_experiment_routes()
+            request = self.make_request("POST", "/api/experiments", {})
+            request.json = AsyncMock(return_value={
+                "name": "test-exp",
+                "template": "frizer",
+                "variant_type": "price",
+                "bandit_enabled": True,
+                "bandit_type": "thompson_binary",
+                "bandit_config": {"alpha": 1.0, "beta": 1.0},
+                "bandit_reward_type": "binary",
+                "burn_in_pulls": 15,
+                "exploitation_threshold": 0.85,
+            })
+            
+            resp = await exp_routes.create_experiment_handler(request)
+            
+            assert resp.status == 200
+            data = self.parse_json_response(resp)
+            assert data["status"] == "ok"
+            
+            exp_data = data["experiment"]
+            # Verify all bandit fields are in the response
+            assert exp_data["bandit_enabled"] is True
+            assert exp_data["bandit_type"] == "thompson_binary"
+            assert exp_data["bandit_config"] == {"alpha": 1.0, "beta": 1.0}
+            assert exp_data["bandit_reward_type"] == "binary"
+            assert exp_data["burn_in_pulls"] == 15
+            assert exp_data["exploitation_threshold"] == 0.85
+
+    async def test_get_experiment_handler_returns_all_bandit_fields(self):
+        """Test that get_experiment_handler returns burn_in_pulls and exploitation_threshold."""
+        from unittest.mock import AsyncMock, MagicMock, patch
+        
+        mock_exp = MagicMock()
+        mock_exp.id = 1
+        mock_exp.name = "test-exp"
+        mock_exp.template = "frizer"
+        mock_exp.variant_type = "price"
+        mock_exp.status = "running"
+        mock_exp.bandit_enabled = True
+        mock_exp.bandit_type = "thompson_binary"
+        mock_exp.bandit_config = {"alpha": 1.0, "beta": 1.0}
+        mock_exp.bandit_reward_type = "binary"
+        mock_exp.burn_in_pulls = 20
+        mock_exp.exploitation_threshold = 0.9
+        
+        with patch("src.father.selfimprove.experiment.get_experiment", new=AsyncMock(return_value=mock_exp)):
+            exp_routes = self.reload_experiment_routes()
+            request = self.make_request("GET", "/api/experiments/1", {"exp_id": "1"})
+            
+            resp = await exp_routes.get_experiment_handler(request)
+            
+            assert resp.status == 200
+            data = self.parse_json_response(resp)
+            assert data["status"] == "ok"
+            
+            exp_data = data["experiment"]
+            # Verify all bandit fields are in the response
+            assert exp_data["bandit_enabled"] is True
+            assert exp_data["bandit_type"] == "thompson_binary"
+            assert exp_data["bandit_config"] == {"alpha": 1.0, "beta": 1.0}
+            assert exp_data["bandit_reward_type"] == "binary"
+            assert exp_data["burn_in_pulls"] == 20
+            assert exp_data["exploitation_threshold"] == 0.9
+
+    async def test_list_experiments_handler_returns_bandit_fields(self):
+        """Test that list_experiments_handler returns bandit fields."""
+        from unittest.mock import AsyncMock, MagicMock, patch
+        
+        mock_exp1 = MagicMock()
+        mock_exp1.id = 1
+        mock_exp1.name = "exp1"
+        mock_exp1.template = "frizer"
+        mock_exp1.variant_type = "ab"
+        mock_exp1.status = "running"
+        mock_exp1.bandit_enabled = True
+        mock_exp1.bandit_type = "thompson_binary"
+        mock_exp1.bandit_config = {"alpha": 1.0, "beta": 1.0}
+        mock_exp1.bandit_reward_type = "binary"
+        mock_exp1.burn_in_pulls = 10
+        mock_exp1.exploitation_threshold = 0.95
+        
+        mock_exp2 = MagicMock()
+        mock_exp2.id = 2
+        mock_exp2.name = "exp2"
+        mock_exp2.template = "frizer"
+        mock_exp2.variant_type = "ab"
+        mock_exp2.status = "draft"
+        mock_exp2.bandit_enabled = False
+        mock_exp2.bandit_type = None
+        mock_exp2.bandit_config = None
+        mock_exp2.bandit_reward_type = None
+        mock_exp2.burn_in_pulls = 10
+        mock_exp2.exploitation_threshold = 0.95
+        
+        with patch("src.father.selfimprove.experiment.list_experiments", new=AsyncMock(return_value=[mock_exp1, mock_exp2])):
+            exp_routes = self.reload_experiment_routes()
+            request = self.make_request("GET", "/api/experiments", {})
+            
+            resp = await exp_routes.list_experiments_handler(request)
+            
+            assert resp.status == 200
+            data = self.parse_json_response(resp)
+            assert data["status"] == "ok"
+            assert len(data["experiments"]) == 2
+            
+            # Verify bandit fields in list response
+            exp1_data = data["experiments"][0]
+            assert exp1_data["bandit_enabled"] is True
+            assert exp1_data["bandit_type"] == "thompson_binary"
+            assert exp1_data["bandit_config"] == {"alpha": 1.0, "beta": 1.0}
+            assert exp1_data["bandit_reward_type"] == "binary"
+            assert exp1_data["burn_in_pulls"] == 10
+            assert exp1_data["exploitation_threshold"] == 0.95
+            
+            exp2_data = data["experiments"][1]
+            assert exp2_data["bandit_enabled"] is False
+            assert exp2_data["bandit_type"] is None
+            assert exp2_data["bandit_config"] is None
+            assert exp2_data["bandit_reward_type"] is None
+            assert exp2_data["burn_in_pulls"] == 10
+            assert exp2_data["exploitation_threshold"] == 0.95

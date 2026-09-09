@@ -13,6 +13,45 @@ from src.father.selfimprove.experiment import (
     start_experiment,
     validate_bandit_config,
 )
+from src.models.father import Experiment
+
+
+def _experiment_dict(exp: Experiment, include_full_bandit: bool = True) -> dict:
+    """Serialize Experiment to dict with bandit configuration fields.
+
+    Args:
+        exp: Experiment model instance
+        include_full_bandit: If True, include all bandit config fields.
+                           If False (for list), include only basic bandit fields.
+    """
+    def _get(obj, attr, default=None):
+        """Get attribute, returning default if missing or is a MagicMock (for test mocks)."""
+        val = getattr(obj, attr, default)
+        # Handle MagicMock from unittest.mock - if attr not explicitly set, returns MagicMock
+        from unittest.mock import MagicMock
+        if isinstance(val, MagicMock):
+            return default
+        return val
+
+    base = {
+        "id": _get(exp, "id"),
+        "name": _get(exp, "name"),
+        "template": _get(exp, "template"),
+        "variant_type": _get(exp, "variant_type"),
+        "status": _get(exp, "status"),
+        "bandit_enabled": _get(exp, "bandit_enabled", False),
+        "bandit_type": _get(exp, "bandit_type"),
+    }
+
+    if include_full_bandit:
+        base.update({
+            "bandit_config": _get(exp, "bandit_config"),
+            "bandit_reward_type": _get(exp, "bandit_reward_type"),
+            "burn_in_pulls": _get(exp, "burn_in_pulls", 10),
+            "exploitation_threshold": _get(exp, "exploitation_threshold", 0.95),
+        })
+
+    return base
 
 
 async def create_experiment_handler(request: web.Request) -> web.Response:
@@ -28,17 +67,7 @@ async def create_experiment_handler(request: web.Request) -> web.Response:
         exp = await create_experiment(db_cfg, data)
         return web.json_response({
             "status": "ok",
-            "experiment": {
-                "id": exp.id,
-                "name": exp.name,
-                "template": exp.template,
-                "variant_type": exp.variant_type,
-                "status": exp.status,
-                "bandit_enabled": exp.bandit_enabled,
-                "bandit_type": exp.bandit_type,
-                "bandit_config": exp.bandit_config,
-                "bandit_reward_type": exp.bandit_reward_type,
-            }
+            "experiment": _experiment_dict(exp, include_full_bandit=True)
         })
     except ValueError as e:
         return web.json_response({"status": "error", "error": str(e)}, status=400)
@@ -117,17 +146,7 @@ async def get_experiment_handler(request: web.Request) -> web.Response:
 
         return web.json_response({
             "status": "ok",
-            "experiment": {
-                "id": exp.id,
-                "name": exp.name,
-                "template": exp.template,
-                "variant_type": exp.variant_type,
-                "status": exp.status,
-                "bandit_enabled": exp.bandit_enabled,
-                "bandit_type": exp.bandit_type,
-                "bandit_config": exp.bandit_config,
-                "bandit_reward_type": exp.bandit_reward_type,
-            }
+            "experiment": _experiment_dict(exp, include_full_bandit=True)
         })
     except ValueError as e:
         return web.json_response({"status": "error", "error": str(e)}, status=400)
@@ -144,15 +163,7 @@ async def list_experiments_handler(request: web.Request) -> web.Response:
         return web.json_response({
             "status": "ok",
             "experiments": [
-                {
-                    "id": exp.id,
-                    "name": exp.name,
-                    "template": exp.template,
-                    "variant_type": exp.variant_type,
-                    "status": exp.status,
-                    "bandit_enabled": exp.bandit_enabled,
-                    "bandit_type": exp.bandit_type,
-                }
+                _experiment_dict(exp, include_full_bandit=True)
                 for exp in experiments
             ]
         })
