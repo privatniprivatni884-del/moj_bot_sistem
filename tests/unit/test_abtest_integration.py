@@ -461,6 +461,7 @@ class TestFullLifecycle:
         )
         from src.father.selfimprove.guardrails import check_guardrails
         from src.father.selfimprove.variant_executor import execute_prompt_variant
+        from src.config import DatabaseConfig
 
         async def fake_chat_completion(*args, **kwargs):
             return "mocked llm reply"
@@ -474,16 +475,17 @@ class TestFullLifecycle:
 
         sm = abtest_bean.sm
         exp_id = abtest_bean.exp_id
+        db_cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
 
         # create -> draft
-        exp = await get_experiment(exp_id)
+        exp = await get_experiment(db_cfg, exp_id)
         assert exp is not None
         assert exp.status == "draft"
         assert len(abtest_bean.variants) == 2
 
         # start -> running
-        await start_experiment(exp_id)
-        assert (await get_experiment(exp_id)).status == "running"
+        await start_experiment(db_cfg, exp_id)
+        assert (await get_experiment(db_cfg, exp_id)).status == "running"
 
         # assign -> deterministic control/treatment variant
         assign_kwargs = dict(
@@ -525,7 +527,7 @@ class TestFullLifecycle:
 
         # conclude -> winner recorded, status concluded
         winner = abtest_bean.control.id
-        await conclude_experiment(exp_id, winner)
-        concluded = await get_experiment(exp_id)
+        await conclude_experiment(db_cfg, exp_id, winner)
+        concluded = await get_experiment(db_cfg, exp_id)
         assert concluded.status == "concluded"
         assert concluded.winner_variant_id == winner

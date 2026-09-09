@@ -136,18 +136,20 @@ async def seed_bots(sm, *, template: str = "ab_lifecycle", count: int = 2) -> li
 async def abtest_bean(abtest_sm, abtest_patch):
     """Seeded bots plus a draft experiment with control/treatment variants."""
     from src.father.selfimprove.experiment import create_experiment
+    from src.config import DatabaseConfig
 
     bots = await seed_bots(abtest_sm, template="ab_lifecycle")
-    exp = await create_experiment(
-        name="ab_lifecycle",
-        description="Full lifecycle experiment",
-        variant_type="prompt",
-        variants=[
+    db_cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
+    exp = await create_experiment(db_cfg, {
+        "name": "ab_lifecycle",
+        "description": "Full lifecycle experiment",
+        "variant_type": "prompt",
+        "variants": [
             _variant_spec("control", _CONTROL_PROMPT, is_control=True),
             _variant_spec("treatment", _TREATMENT_PROMPT, is_control=False),
         ],
-        config=_EXPERIMENT_CONFIG,
-    )
+        "config": _EXPERIMENT_CONFIG,
+    })
     async with abtest_sm() as session:
         variants = (
             (

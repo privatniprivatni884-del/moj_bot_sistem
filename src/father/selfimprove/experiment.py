@@ -64,6 +64,7 @@ async def create_experiment(db_cfg, data: dict) -> Any:
     bandit_type = data.get("bandit_type")
     bandit_config = data.get("bandit_config", {})
     bandit_reward_type = data.get("bandit_reward_type", "binary")
+    created_by = data.get("created_by")
 
     if bandit_enabled:
         if not bandit_type:
@@ -86,6 +87,7 @@ async def create_experiment(db_cfg, data: dict) -> Any:
             bandit_reward_type=bandit_reward_type,
             burn_in_pulls=data.get("burn_in_pulls", 10),
             exploitation_threshold=data.get("exploitation_threshold", 0.95),
+            created_by=created_by,
         )
         session.add(exp)
         await session.flush()
@@ -114,7 +116,7 @@ async def create_experiment(db_cfg, data: dict) -> Any:
         return exp
 
 
-async def start_experiment(db_cfg, exp_id: int) -> None:
+async def start_experiment(db_cfg, exp_id: int, actor: str | None = None) -> None:
     """Start experiment - activate bandit if enabled."""
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -122,6 +124,9 @@ async def start_experiment(db_cfg, exp_id: int) -> None:
         if exp is None:
             raise ValueError(f"Experiment {exp_id} not found")
         exp.status = "running"
+        if actor:
+            exp.started_by = actor
+            exp.started_at = datetime.now(timezone.utc)
         if exp.bandit_enabled:
             # Reset burn-in counters for bandit variants
             from src.models.father import ExperimentVariant
@@ -141,13 +146,16 @@ async def start_experiment(db_cfg, exp_id: int) -> None:
             logger.warning(f"Bridge activation for exp {exp.id} failed: {e}")
 
 
-async def pause_experiment(db_cfg, exp_id: int) -> None:
+async def pause_experiment(db_cfg, exp_id: int, actor: str | None = None) -> None:
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
         if exp is None:
             raise ValueError(f"Experiment {exp_id} not found")
         exp.status = "paused"
+        if actor:
+            exp.paused_by = actor
+            exp.paused_at = datetime.now(timezone.utc)
         await session.commit()
 
     # Cross-template bridge drain (SI-5 v2-4 §11.2)
@@ -158,7 +166,7 @@ async def pause_experiment(db_cfg, exp_id: int) -> None:
             logger.warning(f"Bridge drain for exp {exp.id} failed: {e}")
 
 
-async def resume_experiment(db_cfg, exp_id: int) -> None:
+async def resume_experiment(db_cfg, exp_id: int, actor: str | None = None) -> None:
     """Resume paused experiment - resume bandit from saved state."""
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -169,6 +177,7 @@ async def resume_experiment(db_cfg, exp_id: int) -> None:
             raise ValueError(f"Experiment {exp_id} is not paused")
         exp.status = "running"
         # Bandit state is preserved (Task 6b) - no reset needed
+        # Note: started_by/started_at are preserved from original start
         await session.commit()
 
     # Cross-template bridge resume (SI-5 v2-4 §11.2)
@@ -179,7 +188,7 @@ async def resume_experiment(db_cfg, exp_id: int) -> None:
             logger.warning(f"Bridge resume for exp {exp.id} failed: {e}")
 
 
-async def conclude_experiment(db_cfg, exp_id: int, winner_variant_id: int) -> None:
+async def conclude_experiment(db_cfg, exp_id: int, winner_variant_id: int, actor: str | None = None) -> None:
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
@@ -192,6 +201,8 @@ async def conclude_experiment(db_cfg, exp_id: int, winner_variant_id: int) -> No
         exp.status = "concluded"
         exp.winner_variant_id = winner_variant_id
         exp.concluded_at = datetime.now(timezone.utc)
+        if actor:
+            exp.concluded_by = actor
         # Bandit state preserved for audit (Task 6b)
         await session.commit()
 

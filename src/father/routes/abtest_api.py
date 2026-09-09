@@ -97,7 +97,7 @@ async def create_handler(request: web.Request) -> web.Response:
 @routes.get("/abtest/experiments")
 async def list_handler(request: web.Request) -> web.Response:
     status = request.query.get("status") or None
-    experiments = await list_experiments(status)
+    experiments = await list_experiments(request.app["db_cfg"], status)
     return web.json_response({"experiments": [_experiment_dict(e) for e in experiments]})
 
 
@@ -106,7 +106,7 @@ async def _transition(request: web.Request, fn) -> web.Response:
     if exp_id is None:
         return web.json_response({"error": "invalid experiment id"}, status=400)
     try:
-        await fn(exp_id)
+        await fn(request.app["db_cfg"], exp_id)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=404)
     return web.json_response({"ok": True, "id": exp_id})
@@ -135,7 +135,7 @@ async def conclude_handler(request: web.Request) -> web.Response:
     if not isinstance(winner_id, int):
         return web.json_response({"error": "winner_variant_id (int) is required"}, status=400)
     try:
-        await conclude_experiment(exp_id, winner_id)
+        await conclude_experiment(request.app["db_cfg"], exp_id, winner_id)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=404)
     return web.json_response({"ok": True, "id": exp_id})
@@ -146,7 +146,7 @@ async def results_handler(request: web.Request) -> web.Response:
     exp_id = _parse_exp_id(request)
     if exp_id is None:
         return web.json_response({"error": "invalid experiment id"}, status=400)
-    exp = await get_experiment(exp_id)
+    exp = await get_experiment(request.app["db_cfg"], exp_id)
     if exp is None:
         return web.json_response({"error": f"Experiment {exp_id} not found"}, status=404)
     try:

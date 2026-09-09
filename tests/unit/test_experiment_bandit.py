@@ -188,3 +188,162 @@ async def test_validate_bandit_config(sm, db_cfg):
     # Invalid reward_type
     with pytest.raises(ValueError, match="Invalid bandit_reward_type"):
         await validate_bandit_config("thompson_binary", {"alpha": 1.0, "beta": 1.0}, "invalid_reward")
+
+
+async def test_create_experiment_sets_created_by(sm, db_cfg):
+    """Test that create_experiment sets created_by audit field."""
+    from src.father.selfimprove.experiment import create_experiment
+    from src.models.father import Experiment
+    from sqlalchemy import select
+    
+    exp = await create_experiment(db_cfg, {
+        "name": "test-exp",
+        "template": "frizer",
+        "variant_type": "price",
+        "created_by": "test-user",
+    })
+    
+    assert exp.created_by == "test-user"
+    
+    # Verify persisted in DB
+    async with sm() as session:
+        exp_db = (await session.execute(
+            select(Experiment).where(Experiment.id == exp.id)
+        )).scalar_one()
+        assert exp_db.created_by == "test-user"
+
+
+async def test_start_experiment_sets_started_audit(sm, db_cfg):
+    """Test that start_experiment sets started_by and started_at audit fields."""
+    from src.father.selfimprove.experiment import start_experiment
+    from src.models.father import Experiment
+    from sqlalchemy import select
+    from datetime import datetime, timezone
+    
+    async with sm() as session:
+        exp = Experiment(
+            name="test-exp", template="frizer", variant_type="price",
+            status="draft", bandit_enabled=True, bandit_type="thompson_binary",
+            bandit_config={"alpha": 1.0, "beta": 1.0},
+            bandit_reward_type="binary"
+        )
+        session.add(exp)
+        await session.commit()
+        exp_id = exp.id
+    
+    await start_experiment(db_cfg, exp_id, actor="test-user")
+    
+    async with sm() as session:
+        exp = (await session.execute(
+            select(Experiment).where(Experiment.id == 1)
+        )).scalar_one()
+        assert exp.status == "running"
+        assert exp.started_by == "test-user"
+        assert exp.started_at is not None
+        assert isinstance(exp.started_at, datetime)
+
+
+async def test_pause_experiment_sets_paused_audit(sm, db_cfg):
+    """Test that pause_experiment sets paused_by and paused_at audit fields."""
+    from src.father.selfimprove.experiment import start_experiment, pause_experiment
+    from src.models.father import Experiment
+    from sqlalchemy import select
+    from datetime import datetime, timezone
+    
+    async with sm() as session:
+        exp = Experiment(
+            name="test-exp", template="frizer", variant_type="price",
+            status="running", bandit_enabled=True, bandit_type="thompson_binary",
+            bandit_config={"alpha": 1.0, "beta": 1.0},
+            bandit_reward_type="binary"
+        )
+        session.add(exp)
+        await session.commit()
+        exp_id = exp.id
+    
+    await start_experiment(db_cfg, exp_id, actor="test-user")
+    await pause_experiment(db_cfg, exp_id, actor="test-user")
+    
+    async with sm() as session:
+        exp = (await session.execute(
+            select(Experiment).where(Experiment.id == 1)
+        )).scalar_one()
+        assert exp.status == "paused"
+        assert exp.paused_by == "test-user"
+        assert exp.paused_at is not None
+        assert isinstance(exp.paused_at, datetime)
+
+
+async def test_resume_experiment_preserves_started_audit(sm, db_cfg):
+    """Test that resume_experiment preserves started_by/started_at and doesn't reset them."""
+    from src.father.selfimprove.experiment import start_experiment, pause_experiment, resume_experiment
+    from src.models.father import Experiment
+    from sqlalchemy import select
+    from datetime import datetime, timezone
+    
+    async with sm() as session:
+        exp = Experiment(
+            name="test-exp", template="frizer", variant_type="price",
+            status="running", bandit_enabled=True, bandit_type="thompson_binary",
+            bandit_config={"alpha": 1.0, "beta": 1.0},
+            bandit_reward_type="binary"
+        )
+        session.add(exp)
+        await session.commit()
+        exp_id = exp.id
+    
+    await start_experiment(db_cfg, exp_id, actor="user-1")
+    await pause_experiment(db_cfg, exp_id, actor="user-2")
+    await resume_experiment(db_cfg, exp_id, actor="user-3")
+    
+    async with sm() as session:
+        exp = (await session.execute(
+            select(Experiment).where(Experiment.id == 1)
+        )).scalar_one()
+        assert exp.status == "running"
+        # started_by should be from original start
+        assert exp.started_by == "user-1"
+        assert exp.started_at is not None
+        # paused_by should be from pause
+        assert exp.paused_by == "user-2"
+        assert exp.paused_at is not None
+
+
+async def test_conclude_experiment_sets_concluded_audit(sm, db_cfg):
+    """Test that conclude_experiment sets concluded_by and concluded_at audit fields."""
+    from src.father.selfimprove.experiment import conclude_experiment
+    from src.models.father import Experiment, ExperimentVariant
+    from sqlalchemy import select
+    from datetime import datetime, timezone
+    
+    async with sm() as session:
+        exp = Experiment(
+            name="test-exp", template="frizer", variant_type="price",
+            status="running", bandit_enabled=True, bandit_type="thompson_binary",
+            bandit_config={"alpha": 1.0, "beta": 1.0},
+            bandit_reward_type="binary"
+        )
+        session.add(exp)
+        await session.flush()
+        
+        variant = ExperimentVariant(
+            experiment_id=1, name="control", config={}, weight=1.0,
+            is_control=True, bandit_reward_type="binary"
+        )
+        session.add(variant)
+        await session.flush()
+        variant_id = variant.id
+        
+        exp_id = 1
+        await session.commit()
+    
+    await conclude_experiment(db_cfg, exp_id=1, winner_variant_id=variant_id, actor="test-user")
+    
+    async with sm() as session:
+        exp = (await session.execute(
+            select(Experiment).where(Experiment.id == 1)
+        )).scalar_one()
+        assert exp.status == "concluded"
+        assert exp.concluded_by == "test-user"
+        assert exp.concluded_at is not None
+        assert isinstance(exp.concluded_at, datetime)

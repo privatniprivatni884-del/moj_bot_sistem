@@ -20,6 +20,10 @@ async def create_experiment_handler(request: web.Request) -> web.Response:
     try:
         data = await request.json()
         db_cfg = request.app["db_cfg"]
+        # Extract actor from header for audit trail
+        actor = request.headers.get("X-Actor")
+        if actor:
+            data["created_by"] = actor
 
         exp = await create_experiment(db_cfg, data)
         return web.json_response({
@@ -47,7 +51,8 @@ async def start_experiment_handler(request: web.Request) -> web.Response:
     try:
         exp_id = int(request.match_info["exp_id"])
         db_cfg = request.app["db_cfg"]
-        await start_experiment(db_cfg, exp_id)
+        actor = request.headers.get("X-Actor")
+        await start_experiment(db_cfg, exp_id, actor=actor)
         return web.json_response({"status": "ok"})
     except ValueError as e:
         return web.json_response({"status": "error", "error": str(e)}, status=400)
@@ -59,7 +64,9 @@ async def pause_experiment_handler(request: web.Request) -> web.Response:
     """Pause an experiment (pause bandit allocation if enabled)."""
     try:
         exp_id = int(request.match_info["exp_id"])
-        await pause_experiment(request.app["db_cfg"], exp_id)
+        db_cfg = request.app["db_cfg"]
+        actor = request.headers.get("X-Actor")
+        await pause_experiment(db_cfg, exp_id, actor=actor)
         return web.json_response({"status": "ok"})
     except ValueError as e:
         return web.json_response({"status": "error", "error": str(e)}, status=400)
@@ -71,7 +78,9 @@ async def resume_experiment_handler(request: web.Request) -> web.Response:
     """Resume a paused experiment (resume bandit allocation from saved state)."""
     try:
         exp_id = int(request.match_info["exp_id"])
-        await resume_experiment(request.app["db_cfg"], exp_id)
+        db_cfg = request.app["db_cfg"]
+        actor = request.headers.get("X-Actor")
+        await resume_experiment(db_cfg, exp_id, actor=actor)
         return web.json_response({"status": "ok"})
     except ValueError as e:
         return web.json_response({"status": "error", "error": str(e)}, status=400)
@@ -88,7 +97,9 @@ async def conclude_experiment_handler(request: web.Request) -> web.Response:
         if winner_variant_id is None:
             raise ValueError("winner_variant_id is required")
 
-        await conclude_experiment(request.app["db_cfg"], exp_id, winner_variant_id)
+        db_cfg = request.app["db_cfg"]
+        actor = request.headers.get("X-Actor")
+        await conclude_experiment(db_cfg, exp_id, winner_variant_id, actor=actor)
         return web.json_response({"status": "ok"})
     except ValueError as e:
         return web.json_response({"status": "error", "error": str(e)}, status=400)

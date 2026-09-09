@@ -214,7 +214,7 @@ async def run_experiment_cron(db_cfg: DatabaseConfig | None = None, window_days:
                 if sequential.stop and should_stop_early(exp.id):
                     winner = sequential.stopped_variant_id
                     if winner is not None:
-                        await conclude_experiment(exp.id, winner)
+                        await conclude_experiment(db_cfg, exp.id, winner, actor="scheduler")
                         summary["concluded"].append(
                             {"experiment_id": exp.id, "winner_variant_id": winner}
                         )
