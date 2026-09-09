@@ -29,6 +29,9 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
 
 
 def setup_routes(app):
+    # Register all routes defined on the shared RouteTableDef
+    app.router.add_routes(routes)
+
     app.router.add_post("/cron/proactive-kb", cron_proactive_kb.cron_proactive_kb)
     app.router.add_post("/cron/cross-bot", cron_cross_bot.cron_cross_bot)
     app.router.add_post("/cron/abtest", abtest_api.abtest_cron)

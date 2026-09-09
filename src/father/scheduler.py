@@ -6,6 +6,10 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+from src.father.selfimprove.bandit_scheduler import (
+    cron_bandit_cleanup,
+    cron_bandit_persist,
+)
 from src.father.selfimprove.cross_template_scheduler import (
     cron_bridge_guardrails,
     cron_cross_template_version_check,
@@ -115,4 +119,12 @@ def setup_scheduler(app):
     # Cross-template version check cron - hourly
     if app.get("cross_template_enabled", False):
         asyncio.create_task(run_hourly(lambda: cron_cross_template_version_check(app)))
+
+    # Bandit persistence cron - every 5 minutes
+    if app.get("bandit_enabled", False):
+        asyncio.create_task(run_every_minutes(5, lambda: cron_bandit_persist(app)))
+
+    # Bandit cleanup cron - daily at 03:00 UTC
+    if app.get("bandit_enabled", False):
+        asyncio.create_task(run_daily_at("03:00", lambda: cron_bandit_cleanup(app)))
 
