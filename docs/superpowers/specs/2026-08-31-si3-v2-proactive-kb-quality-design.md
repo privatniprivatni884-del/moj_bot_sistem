@@ -442,3 +442,328 @@ language_preference: Mapped[str | None] = mapped_column(String(10), nullable=Tru
 ## 12. Approval Gate
 
 > **Spec written and committed to `docs/superpowers/specs/2026-08-31-si3-v2-proactive-kb-quality-design.md`. Please review it and let me know if you want to make any changes before we start writing out the implementation plan.**
+
+---
+
+## 13. Amendments (Design Gap Review — 2026-09-10)
+
+Following design-gap-review against current implementation, the following gaps were identified and are addressed as **amendments** to this spec. Each amendment is marked with severity: 🔴 Blocker / 🟡 Important / ⚪ Minor.
+
+### 13.1 🔴 Scheduler Registration Missing for Digest & Staleness
+
+**Finding:** Spec §7 defines `cron_kb_daily_digest` (06:00 daily) and `cron_kb_staleness_check` (monthly 01. 04:00), but `src/father/scheduler.py::setup_scheduler()` does not register them.
+
+**Amendment:** Add to `setup_scheduler()` in `src/father/scheduler.py`:
+
+```python
+# Daily KB digest - 06:00 UTC
+if app.get("kb_digest_enabled", False):
+    from src.father.routes import cron_kb_digest
+    asyncio.create_task(run_daily_at("06:00", lambda: cron_kb_digest(app)))
+
+# Monthly KB staleness check - 1st of month 04:00 UTC
+if app.get("kb_staleness_enabled", False):
+    from src.father.routes import cron_kb_staleness
+    # Custom monthly scheduler needed (run_daily_at doesn't support monthly)
+    asyncio.create_task(run_monthly_at(1, "04:00", lambda: cron_kb_staleness(app)))
+```
+
+**New helper needed** in `scheduler.py`:
+```python
+async def run_monthly_at(day: int, time_str: str, coro_factory) -> None:
+    """Run coro_factory() on `day` of each month at `time_str` UTC."""
+    hour, minute = map(int, time_str.split(":"))
+    while True:
+        now = datetime.now(timezone.utc)
+        next_run = now.replace(day=day, hour=hour, minute=minute, second=0, microsecond=0)
+        if next_run <= now:
+            # Next month
+            if next_run.month == 12:
+                next_run = next_run.replace(year=next_run.year + 1, month=1)
+            else:
+                next_run = next_run.replace(month=next_run.month + 1)
+        wait_seconds = (next_run - now).total_seconds()
+        logger.info("Monthly run at %s (in %.0f seconds)", next_run.isoformat(), wait_seconds)
+        try:
+            await asyncio.sleep(wait_seconds)
+        except asyncio.CancelledError:
+            break
+        try:
+            await coro_factory()
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Monthly job failed")
+```
+
+**Config:** Add `kb_digest_enabled`, `kb_staleness_enabled` feature flags (default `false`).
+
+---
+
+### 13.2 🔴 Telegram `/kb_review` Command Missing
+
+**Finding:** Spec §3.4 and §6 define interactive Telegram command `/kb_review` with inline keyboard (✅ Odobri | ✏️ Izmeni | ❌ Odbaci). No handler exists in `src/handlers/` or `src/bot/`.
+
+**Amendment:** Add new files:
+
+1. **`src/handlers/kb_review.py`** — handler with conversation state for edit flow:
+   - `/kb_review` → sends digest with inline keyboard per review item
+   - Callback `kb_review:{action}:{item_id}` → approve/reject
+   - Callback `kb_review:edit:{item_id}` → enters conversation waiting for edited answer text
+   - On text receive → calls `review_approve(db_cfg, item_id, edited_answer=text)`
+
+2. **Register in `src/bot/child.py`** (or `father.py` for Owner-only) with `ConversationHandler`.
+
+3. **API endpoint** `POST /api/kb-review/{item_id}` already exists in `src/father/routes/kb_review.py` — verify it handles `action=edit` with `edited_answer`.
+
+---
+
+### 13.3 🔴 Daily Digest Not Delivered via Telegram
+
+**Finding:** Spec §3.6 requires digest sent to Owner (per bot) and Godfather (global) via Telegram at 06:00. Current `cron_kb_digest` in `routes/__init__.py` only returns JSON.
+
+**Amendment:** Modify `cron_kb_digest` to send Telegram messages:
+
+```python
+async def cron_kb_digest(app: web.Application) -> web.Response:
+    db_cfg = app["db_cfg"]
+    try:
+        from src.father.selfimprove.kb_review import build_digest
+        from src.father.telegram import send_message  # or bot instance from app
+        digest = await build_digest(db_cfg)
+        
+        # Send to Godfather
+        godfather_id = os.environ.get("GODFATHER_OWNER_ID")
+        if godfather_id and digest["cross_bot_review_queue"]:
+            msg = _format_digest(digest, "Godfather Global Review")
+            await send_message(int(godfather_id), msg, inline_keyboard=_build_review_keyboard(digest["cross_bot_review_queue"]))
+        
+        # Send to each Owner (per bot)
+        for item in digest["review_queue"]:
+            bot_registry = await _get_bot_registry(item["bot_id"], db_cfg)
+            if bot_registry:
+                msg = _format_digest({"review_queue": [item], "stats": digest["stats"]}, f"Review: {item['bot_id']}")
+                await send_message(bot_registry.owner_telegram_id, msg, inline_keyboard=_build_review_keyboard([item]))
+        
+        return web.json_response({"status": "ok", "digest": digest, "sent": True})
+    except Exception as e:
+        logger.exception("KB digest cron failed")
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+```
+
+**Helper functions** `_format_digest`, `_build_review_keyboard` to be added in `kb_review.py` or new `kb_digest.py`.
+
+---
+
+### 13.4 🔴 Review Item TTL Expiry (7 Days) Not Implemented
+
+**Finding:** Spec §4 config `PROACTIVE_KB_REVIEW_TTL_DAYS=7` and §7 `cron_kb_review_expiry` (06:00 daily) — review items older than 7 days → `failed`. Not implemented.
+
+**Amendment:** Add cron job and logic:
+
+1. **New cron endpoint** `cron_kb_review_expiry` in `routes/__init__.py`:
+```python
+async def cron_kb_review_expiry(app: web.Application) -> web.Response:
+    db_cfg = app["db_cfg"]
+    try:
+        from src.father.selfimprove.proactive_kb import expire_old_reviews
+        count = await expire_old_reviews(db_cfg)
+        return web.json_response({"status": "ok", "expired": count})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+```
+
+2. **New function** in `proactive_kb.py`:
+```python
+async def expire_old_reviews(db_cfg: DatabaseConfig, ttl_days: int = 7) -> int:
+    from datetime import datetime, timedelta, timezone
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=ttl_days)
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            update(ProactiveKBQueue)
+            .where(ProactiveKBQueue.status == "review")
+            .where(ProactiveKBQueue.created_at < cutoff)
+            .values(status="failed", error_message="Review TTL expired", retry_count=3)
+        )
+        await session.commit()
+        return result.rowcount
+```
+
+3. **Register in scheduler** (daily 06:00, same as digest):
+```python
+if app.get("kb_digest_enabled", False):
+    asyncio.create_task(run_daily_at("06:00", lambda: cron_kb_review_expiry(app)))
+```
+
+---
+
+### 13.5 🔴 Exponential Backoff Retry Missing
+
+**Finding:** Spec §3.5 defines exponential backoff `2^retry_count * 1h` (max 24h). Current `proactive_kb.py` increments `retry_count` but processes immediately on next cron (03:00 daily).
+
+**Amendment:** Add `next_retry_at` column to `ProactiveKBQueue` and modify processing logic:
+
+1. **Migration:** Add column:
+```python
+next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+```
+
+2. **In `process_proactive_kb_queue`** — filter by `next_retry_at IS NULL OR next_retry_at <= now`:
+```python
+items = (await session.execute(
+    select(ProactiveKBQueue).where(
+        ProactiveKBQueue.status.in_(["pending", "failed"]),
+        or_(ProactiveKBQueue.next_retry_at.is_(None), ProactiveKBQueue.next_retry_at <= now_utc)
+    ).order_by(ProactiveKBQueue.created_at).limit(batch_limit)
+)).scalars().all()
+```
+
+3. **On failure**, set `next_retry_at`:
+```python
+from datetime import timedelta
+backoff_hours = min(2 ** item.retry_count, 24)
+item.next_retry_at = datetime.now(timezone.utc) + timedelta(hours=backoff_hours)
+```
+
+---
+
+### 13.6 🟡 BotRegistry.template Not Passed to enqueue_proactive_kb
+
+**Finding:** Spec §3.2 flow shows `enqueue_proactive_kb(..., template, db_cfg)`. Current `hooks.py` calls `enqueue_proactive_kb(bot_id, text, intent, language, count, db_cfg)` without template.
+
+**Amendment:** Update `hooks.py` and `proactive_kb.py`:
+
+1. **`hooks.py`** — fetch template:
+```python
+async def run_fallback_detection(bot_id: str, text: str, context: str, db_cfg) -> None:
+    # ... existing code ...
+    template = None
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        registry = (await session.execute(
+            select(BotRegistry).where(BotRegistry.bot_id == bot_id)
+        )).scalar_one_or_none()
+        template = registry.template if registry else None
+    
+    count = await increment_question_counter(bot_id, text, intent, language, db_cfg)
+    if count > 0:
+        await enqueue_proactive_kb(bot_id, text, intent, language, count, db_cfg, template=template)
+```
+
+2. **`proactive_kb.py::enqueue_proactive_kb`** — add `template` param and store in queue:
+```python
+async def enqueue_proactive_kb(..., template: str | None = None) -> None:
+    # ... existing code ...
+    if dialect_name == "sqlite":
+        stmt = sqlite_insert(ProactiveKBQueue).values(
+            # ... existing ...
+            template=template,
+        )
+    # ... same for postgresql ...
+```
+
+---
+
+### 13.7 🟡 Per-Bot Config Table (ProactiveKBConfig) Not Implemented
+
+**Finding:** Spec §5.10 defines `ProactiveKBConfig(bot_id PK, config JSONB)` with env fallback. Table doesn't exist.
+
+**Amendment:** Add model, migration, and config reader:
+
+1. **Model** in `src/models/father.py`:
+```python
+class ProactiveKBConfig(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "f_proactive_kb_config"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    bot_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    config: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+```
+
+2. **Config reader** in `proactive_kb.py`:
+```python
+async def _get_bot_config(bot_id: str, session) -> dict:
+    config = (await session.execute(
+        select(ProactiveKBConfig).where(ProactiveKBConfig.bot_id == bot_id)
+    )).scalar_one_or_none()
+    if config and config.enabled:
+        return config.config
+    return {}
+```
+
+3. **Env fallback precedence:** env var > per-bot config > global default.
+
+---
+
+### 13.8 🟡 Review Edit Flow (Telegram Input Prompt) Not Implemented
+
+**Finding:** Spec §3.4 defines edit action: inline button `✏️ Izmeni` → input prompt → submit → `review_approve(edited_answer=...)`. Not implemented.
+
+**Amendment:** Extend `src/handlers/kb_review.py` (see 13.2) with `ConversationHandler`:
+- State `WAITING_EDIT` — stores `item_id` in `context.user_data`
+- On text message → calls `review_approve(db_cfg, item_id, edited_answer=text)` → ends conversation
+- Timeout (5 min) → cancels edit
+
+---
+
+### 13.9 ⚪ Test Coverage Gaps for v2 Features
+
+**Finding:** Spec §8 lists tests. Current tests cover core logic but miss:
+- Telegram `/kb_review` handler (integration)
+- Digest delivery (integration + mock Telegram)
+- Review TTL expiry (unit)
+- Exponential backoff (unit)
+- Per-bot config (unit)
+
+**Amendment:** Add to §8 Testing Strategy:
+
+| Test | Coverage |
+|------|----------|
+| Integration: `/kb_review` handler | Approve/reject/edit via inline keyboard → correct KB + queue status |
+| Integration: digest delivery | `cron_kb_digest` sends Telegram messages with correct formatting |
+| Unit: review TTL expiry | Items > 7 days → status=failed |
+| Unit: exponential backoff | retry_count=1 → 2h, retry_count=2 → 4h, retry_count=3 → 8h (max 24h) |
+| Unit: per-bot config | Env > bot config > default precedence |
+
+---
+
+### 13.10 ⚪ Config Updates
+
+Add to §4 Configuration table:
+
+| Env Var | Default | Description |
+|---------|---------|-------------|
+| `KB_DIGEST_ENABLED` | `false` | Enable daily digest cron + Telegram delivery |
+| `KB_STALENESS_ENABLED` | `false` | Enable monthly staleness check cron |
+| `KB_REVIEW_TTL_DAYS` | `7` | Review item TTL before auto-expiry to failed |
+| `PROACTIVE_KB_MAX_RETRY_HOURS` | `24` | Max backoff hours (cap for exponential) |
+
+---
+
+### 13.11 🟡 Data Model — Add next_retry_at Column
+
+Add to §5.1 `ProactiveKBQueue` extensions:
+
+```python
+next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+```
+
+And add index: `ProactiveKBQueue(status, next_retry_at)` for efficient filtering.
+
+---
+
+### 13.12 🟡 Data Model — ProactiveKBConfig Table
+
+Add to §5 Data Model Changes:
+
+```python
+class ProactiveKBConfig(Base, IdentifiedMixin, TimestampMixin):
+    __tablename__ = "f_proactive_kb_config"
+    __table_args__ = {"schema": FATHER_SCHEMA}
+
+    bot_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    config: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+```
