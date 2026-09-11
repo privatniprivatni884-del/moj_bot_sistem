@@ -75,3 +75,10 @@ tar xzf <backup>.config.tgz -C /  # pa prepisivanje u /opt/moj_bot_sistem
 - `father`+`godfather` statične šeme: Alembic (`alembic upgrade head`).
 - Per-bot child šeme: runtime `create_all` + guarded ALTER (dinamične).
 - Drift-test: `tests/unit/test_schema_alignment.py`; fresh-install: `tests/unit/test_fresh_install.py`.
+
+## SI-3 v2 — Proactive KB Quality Gates
+
+Env varijable za kontrolu feature flagova (default `false`):
+
+- `KB_DIGEST_ENABLED=true` — omogući dnevni digest review queue-a na 06:00 UTC (šalje se Owner-u po botu i Godfather-u globalno preko Telegrama).
+- `KB_STALENESS_ENABLED=true` — omogući mesečnu proveru KB staleness-a (1. u mesecu 04:00 UTC) — označava zastarele KB unose i re-queue-uje ih za regeneraciju.

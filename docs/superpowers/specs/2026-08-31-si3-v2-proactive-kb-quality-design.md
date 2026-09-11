@@ -449,7 +449,7 @@ language_preference: Mapped[str | None] = mapped_column(String(10), nullable=Tru
 
 Following design-gap-review against current implementation, the following gaps were identified and are addressed as **amendments** to this spec. Each amendment is marked with severity: 🔴 Blocker / 🟡 Important / ⚪ Minor.
 
-### 13.1 🔴 Scheduler Registration Missing for Digest & Staleness
+### 13.1 🔴 Scheduler Registration Missing for Digest & Staleness — [x] implemented
 
 **Finding:** Spec §7 defines `cron_kb_daily_digest` (06:00 daily) and `cron_kb_staleness_check` (monthly 01. 04:00), but `src/father/scheduler.py::setup_scheduler()` does not register them.
 
@@ -500,7 +500,7 @@ async def run_monthly_at(day: int, time_str: str, coro_factory) -> None:
 
 ---
 
-### 13.2 🔴 Telegram `/kb_review` Command Missing
+### 13.2 🔴 Telegram `/kb_review` Command Missing — [x] implemented
 
 **Finding:** Spec §3.4 and §6 define interactive Telegram command `/kb_review` with inline keyboard (✅ Odobri | ✏️ Izmeni | ❌ Odbaci). No handler exists in `src/handlers/` or `src/bot/`.
 
@@ -518,7 +518,7 @@ async def run_monthly_at(day: int, time_str: str, coro_factory) -> None:
 
 ---
 
-### 13.3 🔴 Daily Digest Not Delivered via Telegram
+### 13.3 🔴 Daily Digest Not Delivered via Telegram — [x] implemented
 
 **Finding:** Spec §3.6 requires digest sent to Owner (per bot) and Godfather (global) via Telegram at 06:00. Current `cron_kb_digest` in `routes/__init__.py` only returns JSON.
 
@@ -555,7 +555,7 @@ async def cron_kb_digest(app: web.Application) -> web.Response:
 
 ---
 
-### 13.4 🔴 Review Item TTL Expiry (7 Days) Not Implemented
+### 13.4 🔴 Review Item TTL Expiry (7 Days) Not Implemented — [x] implemented
 
 **Finding:** Spec §4 config `PROACTIVE_KB_REVIEW_TTL_DAYS=7` and §7 `cron_kb_review_expiry` (06:00 daily) — review items older than 7 days → `failed`. Not implemented.
 
@@ -598,7 +598,7 @@ if app.get("kb_digest_enabled", False):
 
 ---
 
-### 13.5 🔴 Exponential Backoff Retry Missing
+### 13.5 🔴 Exponential Backoff Retry Missing — [x] implemented
 
 **Finding:** Spec §3.5 defines exponential backoff `2^retry_count * 1h` (max 24h). Current `proactive_kb.py` increments `retry_count` but processes immediately on next cron (03:00 daily).
 
@@ -628,7 +628,7 @@ item.next_retry_at = datetime.now(timezone.utc) + timedelta(hours=backoff_hours)
 
 ---
 
-### 13.6 🟡 BotRegistry.template Not Passed to enqueue_proactive_kb
+### 13.6 🟡 BotRegistry.template Not Passed to enqueue_proactive_kb — [x] implemented
 
 **Finding:** Spec §3.2 flow shows `enqueue_proactive_kb(..., template, db_cfg)`. Current `hooks.py` calls `enqueue_proactive_kb(bot_id, text, intent, language, count, db_cfg)` without template.
 
@@ -665,7 +665,7 @@ async def enqueue_proactive_kb(..., template: str | None = None) -> None:
 
 ---
 
-### 13.7 🟡 Per-Bot Config Table (ProactiveKBConfig) Not Implemented
+### 13.7 🟡 Per-Bot Config Table (ProactiveKBConfig) Not Implemented — [x] implemented
 
 **Finding:** Spec §5.10 defines `ProactiveKBConfig(bot_id PK, config JSONB)` with env fallback. Table doesn't exist.
 
@@ -697,7 +697,7 @@ async def _get_bot_config(bot_id: str, session) -> dict:
 
 ---
 
-### 13.8 🟡 Review Edit Flow (Telegram Input Prompt) Not Implemented
+### 13.8 🟡 Review Edit Flow (Telegram Input Prompt) Not Implemented — [x] implemented
 
 **Finding:** Spec §3.4 defines edit action: inline button `✏️ Izmeni` → input prompt → submit → `review_approve(edited_answer=...)`. Not implemented.
 
@@ -708,7 +708,7 @@ async def _get_bot_config(bot_id: str, session) -> dict:
 
 ---
 
-### 13.9 ⚪ Test Coverage Gaps for v2 Features
+### 13.9 ⚪ Test Coverage Gaps for v2 Features — [x] implemented
 
 **Finding:** Spec §8 lists tests. Current tests cover core logic but miss:
 - Telegram `/kb_review` handler (integration)
@@ -729,7 +729,7 @@ async def _get_bot_config(bot_id: str, session) -> dict:
 
 ---
 
-### 13.10 ⚪ Config Updates
+### 13.10 ⚪ Config Updates — [x] implemented
 
 Add to §4 Configuration table:
 
@@ -742,7 +742,7 @@ Add to §4 Configuration table:
 
 ---
 
-### 13.11 🟡 Data Model — Add next_retry_at Column
+### 13.11 🟡 Data Model — Add next_retry_at Column — [x] implemented
 
 Add to §5.1 `ProactiveKBQueue` extensions:
 
@@ -754,7 +754,7 @@ And add index: `ProactiveKBQueue(status, next_retry_at)` for efficient filtering
 
 ---
 
-### 13.12 🟡 Data Model — ProactiveKBConfig Table
+### 13.12 🟡 Data Model — ProactiveKBConfig Table — [x] implemented
 
 Add to §5 Data Model Changes:
 
