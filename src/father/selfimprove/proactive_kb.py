@@ -357,6 +357,13 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
             item.status = "processing"
             await session.commit()
 
+            bot_cfg = await _get_bot_config(item.bot_id, session)
+            bot_cfg = dict(bot_cfg or {})
+            if bot_cfg.get("enabled") is False:
+                item.status = "pending"
+                await session.commit()
+                continue
+
             try:
                 # Duplicate exact match short-circuit
                 owner = await _get_owner_by_bot_id(item.bot_id, session)
