@@ -6,16 +6,29 @@ import logging
 
 from sqlalchemy import func, select
 
-from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.father.selfimprove.proactive_kb import _get_owner_by_bot_id
 from src.father.selfimprove.crossbot_review import build_cross_bot_digest
+from src.father.selfimprove.proactive_kb import _get_owner_by_bot_id
 from src.models.child import KnowledgeBase
-from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
+from src.models.father import ProactiveKBQueue
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["review_approve", "review_reject", "build_digest", "_get_review_item"]
+__all__ = ["review_approve", "review_reject", "build_digest", "_get_review_item", "format_review_queue"]
+
+
+def format_review_queue(items: list[dict]) -> tuple[str, int]:
+    """Render review queue items as a Telegram message. Returns (text, count)."""
+    if not items:
+        return "Nema stavki za pregled.", 0
+    lines = [f"\U0001F4CB Review Queue ({len(items)} stavki)\n"]
+    for it in items:
+        lines.append(
+            f"{it['item_id']}. {it.get('bot_id', '?')} | \"{it.get('question', '')}\" | "
+            f"{it.get('intent', '')} | conf {it.get('confidence', 0.0):.2f}\n"
+            f"   \U0001F4AC {it.get('generated_answer', '')}"
+        )
+    return "\n".join(lines), len(items)
 
 
 async def _get_review_item(db_cfg, item_id: int, session=None):

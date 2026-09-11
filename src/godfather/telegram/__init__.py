@@ -41,6 +41,14 @@ from src.godfather.telegram.confirm import (
     cmd_toggle_father_confirm,
     cmd_toggle_father_start,
 )
+from src.godfather.telegram.kb_review import (
+    EDIT_PATTERN,
+    REVIEW_PATTERN,
+    cmd_kb_review,
+    kb_review_callback,
+    kb_review_edit_handler,
+    kb_review_edit_text_handler,
+)
 from src.godfather.telegram.pagination import pagination_callback
 from src.godfather.telegram.proposal_callbacks import (
     gap_approve_handler,
@@ -72,6 +80,13 @@ def register_handlers(application) -> None:
     )
     application.add_handler(
         CallbackQueryHandler(gap_reject_handler, pattern=r"^gap_reject:\d+$")
+    )
+
+    application.add_handler(
+        CallbackQueryHandler(kb_review_callback, pattern=REVIEW_PATTERN)
+    )
+    application.add_handler(
+        CallbackQueryHandler(kb_review_edit_handler, pattern=EDIT_PATTERN)
     )
 
     application.add_handler(
@@ -149,5 +164,11 @@ def register_handlers(application) -> None:
     )
 
     application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, kb_review_edit_text_handler)
+    )
+    application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, gap_edit_text_handler)
     )
+
+    if getattr(application, "bot_data", {}).get("kb_review_enabled", True):
+        application.add_handler(CommandHandler(registry.names("kb_review"), cmd_kb_review))

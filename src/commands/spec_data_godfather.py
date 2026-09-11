@@ -19,6 +19,7 @@ from src.godfather.telegram.handlers import (
     cmd_template,
     cmd_templates,
 )
+from src.godfather.telegram.kb_review import cmd_kb_review
 from src.godfather.telegram.pagination import cmd_fathers, cmd_features
 
 GODFATHER_COMMANDS: list[CommandSpec] = [
@@ -77,4 +78,8 @@ GODFATHER_COMMANDS: list[CommandSpec] = [
     CommandSpec(id="bot_profile", bot="godfather", handler=cmd_profil,
                 names={"sr": "profil", "en": "profile"}, category="botovi",
                 help={"sr": "Prikaz profila bota", "en": "Show bot profile"}),
+    CommandSpec(id="kb_review", bot="godfather", handler=cmd_kb_review,
+                names={"sr": "kb_review", "en": "kb_review"}, category="sistem",
+                help={"sr": "Pregled predloga za KB", "en": "Review KB proposals"},
+                owner_only=True),
 ]
