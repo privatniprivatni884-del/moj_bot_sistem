@@ -4,16 +4,15 @@ import pytest
 from sqlalchemy import select
 
 from src.config import DatabaseConfig
+from src.father.selfimprove.hooks import run_fallback_detection
 from src.father.selfimprove.proactive_kb import (
     enqueue_proactive_kb,
     generate_answer,
     increment_question_counter,
     process_proactive_kb_queue,
 )
-from src.father.selfimprove.intent import detect_intent
-from src.father.selfimprove.hooks import run_fallback_detection
 from src.models.child import Owner
-from src.models.father import FATHER_SCHEMA, ProactiveKBQueue, QuestionCounter
+from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
 
 
 @pytest.fixture
@@ -136,6 +135,12 @@ async def test_process_queue_creates_kb(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,empty")
     await _seed_owner(sm)
 
+    # Seed bot config (enabled)
+    async with sm() as session:
+        from src.models.father import ProactiveKBConfig
+        session.add(ProactiveKBConfig(bot_id="bot-1", config={"threshold": 5}, enabled=True))
+        await session.commit()
+
     # Seed queue item
     async with sm() as session:
         session.add(ProactiveKBQueue(
@@ -173,6 +178,12 @@ async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypa
     monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,empty")
     await _seed_owner(sm)
 
+    # Seed bot config (enabled)
+    async with sm() as session:
+        from src.models.father import ProactiveKBConfig
+        session.add(ProactiveKBConfig(bot_id="bot-1", config={"threshold": 5}, enabled=True))
+        await session.commit()
+
     # Mock the business context to return a known service
     async def fake_get_context(bot_id):
         return "Usluge: šišanje 500 RSD 30min"
@@ -182,20 +193,9 @@ async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypa
     import src.father.selfimprove.proposals as proposals_module
     monkeypatch.setattr(proposals_module, "create_or_bump_proposal", AsyncMock(return_value=None))
 
-    # Mock db_cfg in request app
-    class MockApp:
-        def get(self, key):
-            if key == "db_cfg":
-                return db_cfg
-            return None
-
-    request = type('Request', (), {
-        'app': MockApp(),
-    })()
-
     # First call - count = 1 (below threshold)
     await run_fallback_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
-    
+
     async with sm() as session:
         from src.father.selfimprove.counter import QuestionCounter
         counter = (await session.execute(select(QuestionCounter))).scalar_one()
@@ -206,7 +206,7 @@ async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypa
 
     # Second call - count = 2 (threshold reached, should enqueue)
     await run_fallback_detection("bot-1", "koliko kosta sisanje?", "business context", db_cfg)
-    
+
     async with sm() as session:
         counter = (await session.execute(select(QuestionCounter))).scalar_one()
         assert counter.count == 2
@@ -236,6 +236,12 @@ async def test_quality_gate_review_branch(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "llm,empty")
     await _seed_owner(sm)
 
+    # Seed bot config (enabled)
+    async with sm() as session:
+        from src.models.father import ProactiveKBConfig
+        session.add(ProactiveKBConfig(bot_id="bot-1", config={"threshold": 5}, enabled=True))
+        await session.commit()
+
     async with sm() as session:
         session.add(ProactiveKBQueue(
             bot_id="bot-1", question_text="koliko kosta bojenje?",
@@ -260,3 +266,36 @@ async def test_quality_gate_review_branch(sm, db_cfg, monkeypatch):
         assert item.status == "review"
         assert item.confidence == 0.5
         assert item.generated_answer == "Bojenje kosta 1000 RSD"
+
+
+async def test_process_queue_skips_disabled_bot(sm, db_cfg, monkeypatch):
+    """Queue item for disabled bot should stay pending, not be processed."""
+    monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
+    monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,empty")
+    await _seed_owner(sm)
+
+    async with sm() as session:
+        from src.models.father import ProactiveKBConfig
+        session.add(ProactiveKBConfig(bot_id="bot-disabled", config={"threshold": 5}, enabled=False))
+        session.add(ProactiveKBQueue(
+            bot_id="bot-disabled",
+            question_text="koliko kosta sisanje?",
+            normalized_question="sr:price:koliko kosta sisanje",
+            intent="price",
+            language="sr",
+            occurrence_count=3,
+            status="pending",
+        ))
+        await session.commit()
+
+    async def fake_get_context(bot_id):
+        return "Usluge: šišanje 500 RSD 30min"
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+
+    stats = await process_proactive_kb_queue(10, db_cfg)
+    assert stats["processed"] == 0
+    assert stats["created"] == 0
+
+    async with sm() as session:
+        item = (await session.execute(select(ProactiveKBQueue))).scalar_one()
+        assert item.status == "pending"

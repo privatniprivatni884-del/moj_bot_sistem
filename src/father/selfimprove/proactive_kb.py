@@ -359,7 +359,7 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
 
             bot_cfg = await _get_bot_config(item.bot_id, session)
             bot_cfg = dict(bot_cfg or {})
-            if bot_cfg.get("enabled") is False:
+            if not bot_cfg:
                 item.status = "pending"
                 await session.commit()
                 continue
