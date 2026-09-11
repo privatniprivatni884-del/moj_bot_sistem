@@ -37,6 +37,7 @@ def setup_routes(app):
     app.router.add_post("/cron/abtest", abtest_api.abtest_cron)
     app.router.add_post("/cron/kb-staleness", cron_kb_staleness)
     app.router.add_post("/cron/kb-digest", cron_kb_digest)
+    app.router.add_post("/cron/kb-review-expiry", cron_kb_review_expiry)
     app.router.add_post("/cron/bandit-persist", cron_bandit_persist)
     app.router.add_post("/cron/bandit-cleanup", cron_bandit_cleanup)
     app.router.add_post("/cron/cohort-reeval", cron_cohort_reeval)
@@ -113,6 +114,17 @@ async def cron_kb_digest(app: web.Application) -> web.Response:
         from src.father.selfimprove.kb_review import build_digest
         digest = await build_digest(db_cfg)
         return web.json_response({"status": "ok", "digest": digest})
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def cron_kb_review_expiry(app: web.Application) -> web.Response:
+    """Cron endpoint to expire stale review items (daily 06:00)."""
+    db_cfg = app["db_cfg"]
+    try:
+        from src.father.selfimprove.proactive_kb import expire_old_reviews
+        expired = await expire_old_reviews(db_cfg)
+        return web.json_response({"status": "ok", "expired": expired})
     except Exception as e:
         return web.json_response({"status": "error", "error": str(e)}, status=500)
 

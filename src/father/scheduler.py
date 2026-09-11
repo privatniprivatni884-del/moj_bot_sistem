@@ -74,6 +74,35 @@ async def run_hourly(coro_factory) -> None:
         pass
 
 
+async def run_monthly_at(day: int, time_str: str, coro_factory) -> None:
+    """Run coro_factory() on `day` of each month at `time_str` UTC."""
+    hour, minute = map(int, time_str.split(":"))
+    while True:
+        now = datetime.now(timezone.utc)
+        try:
+            next_run = now.replace(day=day, hour=hour, minute=minute, second=0, microsecond=0)
+        except ValueError:
+            next_run = now.replace(day=28, hour=hour, minute=minute, second=0, microsecond=0)
+        if next_run <= now:
+            year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
+            try:
+                next_run = next_run.replace(year=year, month=month)
+            except ValueError:
+                next_run = next_run.replace(year=year, month=month, day=28)
+        wait_seconds = (next_run - now).total_seconds()
+        logger.info("Monthly run at %s (in %.0f seconds)", next_run.isoformat(), wait_seconds)
+        try:
+            await asyncio.sleep(wait_seconds)
+        except asyncio.CancelledError:
+            break
+        try:
+            await coro_factory()
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Monthly job failed")
+
+
 def setup_scheduler(app):
     """Register scheduled jobs."""
     # Proactive KB cron - daily at 03:00 UTC
@@ -127,4 +156,16 @@ def setup_scheduler(app):
     # Bandit cleanup cron - daily at 03:00 UTC
     if app.get("bandit_enabled", False):
         asyncio.create_task(run_daily_at("03:00", lambda: cron_bandit_cleanup(app)))
+
+    # KB staleness check - monthly 1st at 04:00 UTC
+    if app.get("kb_staleness_enabled", False):
+        from src.father.routes import cron_kb_staleness
+
+        asyncio.create_task(run_monthly_at(1, "04:00", lambda: cron_kb_staleness(app)))
+
+    # KB review expiry - daily 06:00 UTC (travels with digest flag)
+    if app.get("kb_digest_enabled", False):
+        from src.father.routes import cron_kb_review_expiry
+
+        asyncio.create_task(run_daily_at("06:00", lambda: cron_kb_review_expiry(app)))
 
