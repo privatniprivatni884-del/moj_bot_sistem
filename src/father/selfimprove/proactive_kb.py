@@ -169,7 +169,7 @@ async def merge_fields(session, existing: KnowledgeBase, result: AnswerResult) -
 
 async def enqueue_proactive_kb(
     bot_id: str, question: str, intent: str, language: str, count: int, db_cfg: DatabaseConfig,
-    skip_duplicate_check: bool = False
+    skip_duplicate_check: bool = False, template: str | None = None,
 ) -> None:
     """Enqueue item for proactive KB processing."""
     if not _env_bool("PROACTIVE_KB_ENABLED"):
@@ -215,6 +215,7 @@ async def enqueue_proactive_kb(
                 language=language,
                 occurrence_count=count,
                 status="pending",
+                template=template,
             )
             stmt = stmt.on_conflict_do_update(
                 index_elements=["bot_id", "normalized_question", "intent", "language"],
@@ -230,6 +231,7 @@ async def enqueue_proactive_kb(
                 language=language,
                 occurrence_count=count,
                 status="pending",
+                template=template,
             )
             stmt = stmt.on_conflict_do_update(
                 index_elements=["bot_id", "normalized_question", "intent", "language"],
