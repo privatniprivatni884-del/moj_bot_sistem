@@ -51,13 +51,13 @@ def _make_context(owner_id: int = 42, db_cfg=None, user_data=None):
 # ---------------------------------------------------------------------------
 
 def test_fmt_review_queue_renders_items():
-    from src.godfather.telegram.kb_review import _fmt_review_queue
+    from src.father.selfimprove.kb_review import format_review_queue
 
     items = [
         {"item_id": 1, "bot_id": "frizer-001", "question": "koliko kosta bojenje",
          "intent": "price", "confidence": 0.62, "generated_answer": "Bojenje 1200 RSD"},
     ]
-    text, count = _fmt_review_queue(items)
+    text, count = format_review_queue(items)
     assert count == 1
     assert "frizer-001" in text
     assert "0.62" in text
@@ -65,9 +65,9 @@ def test_fmt_review_queue_renders_items():
 
 
 def test_fmt_review_queue_empty():
-    from src.godfather.telegram.kb_review import _fmt_review_queue
+    from src.father.selfimprove.kb_review import format_review_queue
 
-    text, count = _fmt_review_queue([])
+    text, count = format_review_queue([])
     assert count == 0
     assert "Nema" in text
 

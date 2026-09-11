@@ -141,6 +141,8 @@ async def _telegram_bot_task(app: web.Application) -> None:
 
     try:
         await application.initialize()
+        from src.godfather.telegram.kb_review import register_jobs
+        register_jobs(application)
         from telegram import BotCommand
 
         from src.commands.registry import registry

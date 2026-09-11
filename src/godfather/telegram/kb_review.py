@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
+import datetime as _dt
 import logging
+import os
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from src.father.selfimprove.kb_review import (
     build_digest,
+    format_review_queue,
     review_approve,
     review_reject,
-)
-from src.father.selfimprove.kb_review import (
-    format_review_queue as _fmt_review_queue,
 )
 from src.godfather.telegram.auth import require_owner
 
@@ -21,6 +21,56 @@ logger = logging.getLogger(__name__)
 
 REVIEW_PATTERN = r"^kb_review:(approve|reject):(\d+)$"
 EDIT_PATTERN = r"^kb_review:edit:(\d+)$"
+
+
+def _digest_text_for(digest: dict) -> str:
+    stats = digest.get("stats", {})
+    lines = [
+        "\U0001F4CB Dnevni pregled KB predloga",
+        f"auto: {stats.get('auto_written', 0)} | review: {stats.get('review_pending', 0)} "
+        f"| odobreno: {stats.get('approved', 0)} | odbijeno: {stats.get('rejected', 0)} "
+        f"| failed: {stats.get('failed', 0)}",
+    ]
+    text, count = format_review_queue(digest.get("review_queue", []))
+    if count:
+        lines.append(text)
+    cross_bot = digest.get("cross_bot_review_queue", [])
+    if cross_bot:
+        lines.append("\n\U0001F517 Cross-bot review:")
+        for it in cross_bot:
+            lines.append(
+                f"{it.get('bot_id', '?')} | \"{it.get('question', '')}\" | "
+                f"{it.get('intent', '')} | conf {it.get('confidence', 0.0):.2f}\n"
+                f"   \U0001F4AC {it.get('generated_answer', '')}"
+            )
+    return "\n".join(lines)
+
+
+async def send_digest(application, db_cfg) -> int:
+    digest = await build_digest(db_cfg)
+    owner_id = application.bot_data.get("owner_id") or os.environ.get("GODFATHER_OWNER_ID")
+    if not owner_id:
+        return 0
+    text = _digest_text_for(digest)
+    if not digest.get("review_queue") and not digest.get("cross_bot_review_queue"):
+        return 0
+    await application.bot.send_message(int(owner_id), text)
+    return 1
+
+
+async def send_digest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    try:
+        app = context.application
+        await send_digest(app, app.bot_data.get("db_cfg"))
+    except Exception:
+        logger.exception("Periodic KB digest failed")
+
+
+def register_jobs(application) -> None:
+    if os.environ.get("KB_DIGEST_ENABLED", "false").lower() == "true":
+        application.job_queue.run_daily(
+            send_digest_job, time=_dt.time(hour=6, minute=0)
+        )
 
 
 def _kb_keyboard(item_id: int) -> InlineKeyboardMarkup:
@@ -56,7 +106,7 @@ async def cmd_kb_review(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await update.message.reply_text("\u26a0\ufe0f Gre\u0161ka pri u\u010ditavanju review queue.")
         return
     queue = digest.get("review_queue", [])
-    text, count = _fmt_review_queue(queue)
+    text, count = format_review_queue(queue)
     if count == 0:
         await update.message.reply_text("Nema stavki za pregled.")
         return
