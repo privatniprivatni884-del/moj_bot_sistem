@@ -1,19 +1,27 @@
-"""SI-7 self-modification loop: proposals, risk routing, budgets."""
+"""SI-7 self-modification loop: proposals, risk routing, budgets, auto-rollback."""
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from typing import Any
 
 from sqlalchemy import func, select
 
 import src.database as database
+from src.father.selfimprove.bandit_state import get_all_bandit_states
 from src.father.selfimprove.optimizer_config import get_optimizer_config
 from src.father.selfimprove.prompt_versioning import create_prompt_version  # noqa: F401
-from src.models.father import OptimizerChangeProposal
+from src.models.father import (
+    Experiment,
+    ExperimentEvent,
+    ExperimentVariant,
+    OptimizerChangeProposal,
+    PromptVersion,
+)
 
 __all__ = [
     "classify_risk", "create_change_proposal", "RISK_BUDGETS",
     "budget_available", "apply_low_risk_proposal", "list_pending_proposals",
-    "approve_proposal",
+    "approve_proposal", "auto_rollback_check", "auto_rollback",
 ]
 
 RISK_BUDGETS = {"low": 3, "medium": 1, "high": 1}
@@ -109,3 +117,176 @@ async def approve_proposal(db_cfg, proposal_id: int, reviewed_by: str = "human")
         p.reviewed_at = datetime.now(timezone.utc)
         await session.commit()
     return {"ok": True, "proposal_id": p.id}
+
+
+async def auto_rollback_check(db_cfg: Any) -> dict:
+    """Hourly cron: rollback variants with reward < baseline - 2σ.
+
+    Args:
+        db_cfg: Database configuration
+
+    Returns:
+        Dict with rollback results: rolled_back, skipped_insufficient_pulls, skipped_disabled, details
+    """
+    # Check if auto-rollback is enabled
+    enabled = await get_optimizer_config(db_cfg, "auto_rollback.enabled", default=True)
+    if not enabled:
+        return {"skipped_disabled": True, "rolled_back": 0, "details": []}
+
+    min_pulls = await get_optimizer_config(db_cfg, "auto_rollback.min_pulls", default=20)
+    sigma_multiplier = await get_optimizer_config(db_cfg, "auto_rollback.sigma_multiplier", default=2.0)
+
+    sm = database.get_sessionmaker(db_cfg)
+    rolled_back_count = 0
+    skipped_insufficient = 0
+    details = []
+
+    async with sm() as session:
+        # Get all active experiments
+        exp_result = await session.execute(
+            select(Experiment).where(Experiment.status == "running")
+        )
+        experiments = list(exp_result.scalars().all())
+
+        for exp in experiments:
+            # Get all bandit states for this experiment
+            states = await get_all_bandit_states(db_cfg, exp.id)
+            if len(states) < 2:
+                continue  # Need at least control + 1 variant
+
+            # Calculate rewards per variant (rewards / pulls)
+            variant_rewards = {}
+            for state in states:
+                if state.pulls and state.pulls > 0:
+                    variant_rewards[state.variant_id] = state.rewards / state.pulls
+
+            if not variant_rewards:
+                continue
+
+            # Find baseline: control variant reward OR max reward
+            baseline_reward = None
+            for state in states:
+                variant = await session.get(ExperimentVariant, state.variant_id)
+                if variant and variant.is_control:
+                    baseline_reward = variant_rewards.get(state.variant_id, 0.0)
+                    break
+
+            if baseline_reward is None:
+                # No control variant found, use max reward as baseline
+                baseline_reward = max(variant_rewards.values())
+
+            # Calculate sigma (std dev of rewards)
+            rewards_list = list(variant_rewards.values())
+            sigma = 0.1
+            if len(rewards_list) >= 2:
+                import statistics
+                try:
+                    sigma = statistics.stdev(rewards_list)
+                except statistics.StatisticsError:
+                    sigma = 0.1
+
+            threshold = baseline_reward - (sigma_multiplier * sigma)
+
+            # Check each variant
+            for state in states:
+                variant = await session.get(ExperimentVariant, state.variant_id)
+                if not variant:
+                    continue
+
+                reward = variant_rewards.get(state.variant_id, 0.0)
+                pulls = state.pulls or 0
+
+                if pulls < min_pulls:
+                    skipped_insufficient += 1
+                    details.append({
+                        "variant_id": state.variant_id,
+                        "experiment_id": exp.id,
+                        "reason": f"insufficient pulls ({pulls} < {min_pulls})",
+                        "reward": reward,
+                        "threshold": threshold,
+                    })
+                    continue
+
+                if reward < threshold:
+                    # Trigger rollback
+                    await auto_rollback(db_cfg, state.variant_id, f"reward {reward:.3f} < baseline {baseline_reward:.3f} - {sigma_multiplier}σ ({threshold:.3f})")
+                    rolled_back_count += 1
+                    details.append({
+                        "variant_id": state.variant_id,
+                        "experiment_id": exp.id,
+                        "reason": f"reward < baseline - {sigma_multiplier}σ",
+                        "reward": reward,
+                        "baseline": baseline_reward,
+                        "threshold": threshold,
+                        "sigma": sigma,
+                    })
+
+    return {
+        "rolled_back": rolled_back_count,
+        "skipped_insufficient_pulls": skipped_insufficient,
+        "skipped_disabled": False,
+        "details": details,
+    }
+
+
+async def auto_rollback(db_cfg: Any, variant_id: int, reason: str) -> dict:
+    """Rollback a variant by deactivating its PromptVersion and setting weight=0.
+
+    Args:
+        db_cfg: Database configuration
+        variant_id: ExperimentVariant ID to rollback
+        reason: Reason for rollback
+
+    Returns:
+        Dict with rollback result
+    """
+    sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        # Get the variant
+        variant = await session.get(ExperimentVariant, variant_id)
+        if not variant:
+            raise ValueError(f"Variant {variant_id} not found")
+
+        # Find associated PromptVersion via config
+        prompt_version_id = variant.config.get("prompt_version_id") if variant.config else None
+        prompt_version = None
+        parent_version = None
+
+        if prompt_version_id:
+            prompt_version = await session.get(PromptVersion, prompt_version_id)
+            if prompt_version and prompt_version.parent_version_id:
+                parent_version = await session.get(PromptVersion, prompt_version.parent_version_id)
+
+        # Deactivate current prompt version
+        if prompt_version:
+            prompt_version.is_active = False
+
+        # Activate parent version
+        if parent_version:
+            parent_version.is_active = True
+
+        # Set variant weight to 0 (pause bandit allocation)
+        variant.weight = 0.0
+
+        # Log ExperimentEvent
+        event = ExperimentEvent(
+            experiment_id=variant.experiment_id,
+            variant_id=variant_id,
+            event_type="auto_rollback",
+            payload={
+                "reason": reason,
+                "prompt_version_id": prompt_version_id,
+                "parent_version_id": prompt_version.parent_version_id if prompt_version else None,
+                "previous_weight": 1.0,
+            },
+        )
+        session.add(event)
+
+        await session.commit()
+
+    return {
+        "rolled_back": True,
+        "variant_id": variant_id,
+        "experiment_id": variant.experiment_id,
+        "reason": reason,
+    }
