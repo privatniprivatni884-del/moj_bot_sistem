@@ -7,7 +7,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -16,6 +16,13 @@ from src.database import get_sessionmaker
 from src.father.selfimprove.answer_generators import AnswerResult, get_generator
 from src.father.selfimprove.counter import increment_question_counter
 from src.father.selfimprove.normalize import normalize_for_counter, normalize_question
+from src.father.selfimprove.review_ops import (
+    _get_bot_config,
+    _get_max_retry_hours,
+    _get_review_ttl_days,
+    _next_retry_delta,
+    expire_old_reviews,
+)
 from src.models.child import KnowledgeBase, Location, Owner, ScheduleOverride, Service
 from src.models.father import FATHER_SCHEMA, BotRegistry, ProactiveKBQueue
 
@@ -31,6 +38,11 @@ __all__ = [
     "find_similar_kb",
     "merge_fields",
     "_normalize_question_tokenized",
+    "_get_bot_config",
+    "_get_max_retry_hours",
+    "_get_review_ttl_days",
+    "_next_retry_delta",
+    "expire_old_reviews",
 ]
 
 
@@ -330,9 +342,13 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
 
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
+        now_utc = datetime.now(timezone.utc)
         items = (await session.execute(
-            select(ProactiveKBQueue).where(ProactiveKBQueue.status == "pending")
-            .order_by(ProactiveKBQueue.created_at).limit(batch_limit)
+            select(ProactiveKBQueue)
+            .where(ProactiveKBQueue.status.in_(["pending", "failed"]))
+            .where(or_(ProactiveKBQueue.next_retry_at.is_(None), ProactiveKBQueue.next_retry_at <= now_utc))
+            .order_by(ProactiveKBQueue.created_at)
+            .limit(batch_limit)
         )).scalars().all()
 
         for item in items:
@@ -456,6 +472,7 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
                     item.status = "failed"
                     item.error_message = f"Low confidence: {confidence:.2f}"
                     item.retry_count += 1
+                    item.next_retry_at = datetime.now(timezone.utc) + _next_retry_delta(item.retry_count)
                     if item.retry_count >= 3:
                         item.status = "dead_letter"
                     await session.commit()
@@ -466,6 +483,7 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
                 item.status = "failed"
                 item.retry_count += 1
                 item.error_message = str(e)
+                item.next_retry_at = datetime.now(timezone.utc) + _next_retry_delta(item.retry_count)
                 if item.retry_count >= 3:
                     item.status = "dead_letter"
                 await session.commit()
