@@ -1,0 +1,12 @@
+{
+  "name": "booking_v1",
+  "template": "frizer",
+  "intent": "booking",
+  "cases": [
+    {"input": "Hoću termin za bojenje za sutra 10h", "expected_intent": "booking", "expected_quality": "precise"},
+    {"input": "Koliko košta šišanje?", "expected_intent": "pricing", "expected_quality": "price_included"},
+    {"input": "Da li imaš slobodan termin u petak?", "expected_intent": "booking", "expected_quality": "precise"},
+    {"input": "Želim da zakazem pramen", "expected_intent": "booking", "expected_quality": "precise"},
+    {"input": "Cena za bojenje i pramen", "expected_intent": "pricing", "expected_quality": "price_included"}
+  ]
+}
