@@ -1,11 +1,11 @@
-from datetime import datetime, date
+from datetime import date, datetime
 
 import sqlalchemy as sa
 from sqlalchemy import (
-    CheckConstraint,
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -486,6 +486,7 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     __table_args__ = (
         CheckConstraint("confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)", name="ck_proactive_kb_confidence_range"),
         UniqueConstraint("bot_id", "normalized_question", "intent", "language", name="uq_proactive_kb_queue"),
+        Index("ix_proactive_kb_queue_status_retry", "status", "next_retry_at"),
         {"schema": FATHER_SCHEMA},
     )
 
@@ -496,6 +497,7 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     language: Mapped[str] = mapped_column(String(10), nullable=False, default="sr")
     occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -504,6 +506,19 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     generated_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     reviewed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProactiveKBConfig(Base, IdentifiedMixin, TimestampMixin):
+    """Per-bot proactive KB config override (env var fallback otherwise)."""
+    __tablename__ = "f_proactive_kb_config"
+    __table_args__ = (
+        Index("ix_proactive_kb_config_bot", "bot_id"),
+        {"schema": FATHER_SCHEMA},
+    )
+
+    bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True, unique=True)
+    config: Mapped[dict] = mapped_column(JSONB_VARIANT, nullable=False, default={})
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
 class CrossBotPattern(Base, IdentifiedMixin, TimestampMixin):
