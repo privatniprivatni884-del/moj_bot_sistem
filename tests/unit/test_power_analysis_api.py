@@ -42,8 +42,8 @@ class TestSampleSizeHandler:
             request = make_request("POST", "/api/experiments/sample-size")
             request.json = AsyncMock(return_value={
                 "outcome_type": "proportion",
-                "p1": 0.50,
-                "p2": 0.60,
+                "baseline_rate": 0.50,
+                "mde": 0.10,
                 "alpha": 0.05,
                 "power": 0.80,
             })
@@ -65,8 +65,8 @@ class TestSampleSizeHandler:
             request = make_request("POST", "/api/experiments/sample-size")
             request.json = AsyncMock(return_value={
                 "outcome_type": "proportion",
-                "p1": 0.50,
-                "p2": 0.60,
+                "baseline_rate": 0.50,
+                "mde": 0.10,
                 "alpha": 0.05,
                 "power": 0.80,
                 "sequential_method": "pocock",
@@ -83,13 +83,15 @@ class TestSampleSizeHandler:
             assert data["inflation_factor"] > 1.0
 
     async def test_sample_size_continuous(self):
-        """Continuous outcome sample size (Cohen's d)."""
+        """Continuous outcome sample size."""
         with patch("src.father.selfimprove.power_analysis.sample_size_continuous", return_value=64):
             routes = reload_abtest_routes()
             request = make_request("POST", "/api/experiments/sample-size")
             request.json = AsyncMock(return_value={
                 "outcome_type": "continuous",
-                "d": 0.5,
+                "baseline_mean": 0.0,
+                "mde": 0.5,
+                "std_dev": 1.0,
                 "alpha": 0.05,
                 "power": 0.80,
             })
@@ -113,7 +115,7 @@ class TestSampleSizeHandler:
         data = parse_json_response(resp)
         assert "outcome_type" in data["error"]
 
-    async def test_sample_size_missing_p1_p2(self):
+    async def test_sample_size_missing_baseline_mde(self):
         routes = reload_abtest_routes()
         request = make_request("POST", "/api/experiments/sample-size")
         request.json = AsyncMock(return_value={
@@ -123,13 +125,37 @@ class TestSampleSizeHandler:
         resp = await routes.sample_size_handler(request)
         assert resp.status == 400
 
-    async def test_sample_size_equal_proportions(self):
+    async def test_sample_size_invalid_baseline_rate(self):
         routes = reload_abtest_routes()
         request = make_request("POST", "/api/experiments/sample-size")
         request.json = AsyncMock(return_value={
             "outcome_type": "proportion",
-            "p1": 0.50,
-            "p2": 0.50,
+            "baseline_rate": 1.5,
+            "mde": 0.10,
+        })
+
+        resp = await routes.sample_size_handler(request)
+        assert resp.status == 400
+
+    async def test_sample_size_invalid_mde(self):
+        routes = reload_abtest_routes()
+        request = make_request("POST", "/api/experiments/sample-size")
+        request.json = AsyncMock(return_value={
+            "outcome_type": "proportion",
+            "baseline_rate": 0.50,
+            "mde": 0.0,
+        })
+
+        resp = await routes.sample_size_handler(request)
+        assert resp.status == 400
+
+    async def test_sample_size_baseline_plus_mde_exceeds_one(self):
+        routes = reload_abtest_routes()
+        request = make_request("POST", "/api/experiments/sample-size")
+        request.json = AsyncMock(return_value={
+            "outcome_type": "proportion",
+            "baseline_rate": 0.90,
+            "mde": 0.20,
         })
 
         resp = await routes.sample_size_handler(request)
@@ -140,8 +166,8 @@ class TestSampleSizeHandler:
         request = make_request("POST", "/api/experiments/sample-size")
         request.json = AsyncMock(return_value={
             "outcome_type": "proportion",
-            "p1": 0.50,
-            "p2": 0.60,
+            "baseline_rate": 0.50,
+            "mde": 0.10,
             "sequential_method": "bogus",
         })
 
@@ -238,8 +264,8 @@ class TestExperimentSampleSizeHandler:
         mock_exp.id = 1
         mock_exp.power_config = {
             "outcome_type": "proportion",
-            "p1": 0.50,
-            "p2": 0.60,
+            "baseline_rate": 0.50,
+            "mde": 0.10,
             "alpha": 0.05,
             "power": 0.80,
             "sequential_method": "pocock",
@@ -301,7 +327,7 @@ class TestExperimentDictIncludesPowerConfig:
         exp.ramp_config = None
         exp.guardrail_config = None
         exp.sequential_config = None
-        exp.power_config = {"outcome_type": "proportion", "p1": 0.5, "p2": 0.6}
+        exp.power_config = {"outcome_type": "proportion", "baseline_rate": 0.5, "mde": 0.1}
         exp.winner_variant_id = None
         exp.concluded_at = None
         exp.cross_template_enabled = False
@@ -319,4 +345,4 @@ class TestExperimentDictIncludesPowerConfig:
 
         d = _experiment_dict(exp)
         assert "power_config" in d
-        assert d["power_config"] == {"outcome_type": "proportion", "p1": 0.5, "p2": 0.6}
+        assert d["power_config"] == {"outcome_type": "proportion", "baseline_rate": 0.5, "mde": 0.1}

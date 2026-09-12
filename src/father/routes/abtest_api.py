@@ -199,9 +199,9 @@ async def sample_size_handler(request: web.Request) -> web.Response:
 
     Body parameters:
     - outcome_type: "proportion" | "continuous"
-    - p1: baseline proportion (for proportion)
-    - p2: expected proportion (for proportion)
-    - d: Cohen's d effect size (for continuous)
+    - baseline_rate: baseline proportion/mean (for proportion)
+    - mde: minimum detectable effect (absolute difference)
+    - std_dev: standard deviation (for continuous, default 1.0)
     - alpha: significance level (default 0.05)
     - power: target power (default 0.80)
     - two_sided: two-sided test (default true)
@@ -236,21 +236,27 @@ async def sample_size_handler(request: web.Request) -> web.Response:
 
     try:
         if outcome_type == "proportion":
-            p1 = float(body.get("p1", 0))
-            p2 = float(body.get("p2", 0))
-            if not (0.0 <= p1 <= 1.0 and 0.0 <= p2 <= 1.0):
-                return web.json_response({"error": "p1 and p2 must be in [0, 1]"}, status=400)
-            if p1 == p2:
-                return web.json_response({"error": "p1 and p2 must differ"}, status=400)
+            baseline_rate = float(body.get("baseline_rate", 0))
+            mde = float(body.get("mde", 0))
+            if not 0.0 <= baseline_rate <= 1.0:
+                return web.json_response({"error": "baseline_rate must be in [0, 1]"}, status=400)
+            if mde <= 0.0:
+                return web.json_response({"error": "mde must be > 0"}, status=400)
+            if baseline_rate + mde > 1.0:
+                return web.json_response({"error": "baseline_rate + mde must be <= 1"}, status=400)
 
-            fixed_n = sample_size_two_proportion(p1, p2, alpha, power, two_sided)
+            fixed_n = sample_size_two_proportion(baseline_rate, mde, alpha, power, two_sided)
 
         elif outcome_type == "continuous":
-            d = float(body.get("d", 0))
-            if d <= 0:
-                return web.json_response({"error": "effect size d must be > 0"}, status=400)
+            baseline_mean = float(body.get("baseline_mean", 0))
+            mde = float(body.get("mde", 0))
+            std_dev = float(body.get("std_dev", 1.0))
+            if mde <= 0.0:
+                return web.json_response({"error": "mde must be > 0"}, status=400)
+            if std_dev <= 0.0:
+                return web.json_response({"error": "std_dev must be > 0"}, status=400)
 
-            fixed_n = sample_size_continuous(d, alpha, power, two_sided)
+            fixed_n = sample_size_continuous(baseline_mean, mde, std_dev, alpha, power, two_sided)
 
         else:
             return web.json_response(
@@ -330,10 +336,13 @@ async def power_analysis_handler(request: web.Request) -> web.Response:
         and treatment.sample_size > 0
     ):
         # Use average sample size per group
-        n = min(control.sample_size, treatment.sample_size)
-        p1 = control.question_reduction_rate
-        p2 = treatment.question_reduction_rate
-        achieved_power = achieved_power_two_proportion(n, p1, p2, alpha=0.05, two_sided=True)
+        n_control = control.sample_size
+        n_treatment = treatment.sample_size
+        baseline_rate = control.question_reduction_rate
+        mde = treatment.question_reduction_rate - control.question_reduction_rate
+        achieved_power = achieved_power_two_proportion(
+            n_control, n_treatment, baseline_rate, mde, alpha=0.05, two_sided=True
+        )
     else:
         achieved_power = None
 
@@ -389,12 +398,14 @@ async def experiment_sample_size_handler(request: web.Request) -> web.Response:
 
     try:
         if outcome_type == "proportion":
-            p1 = float(power_config.get("p1", 0))
-            p2 = float(power_config.get("p2", 0))
-            fixed_n = sample_size_two_proportion(p1, p2, alpha, power, two_sided)
+            baseline_rate = float(power_config.get("baseline_rate", 0))
+            mde = float(power_config.get("mde", 0))
+            fixed_n = sample_size_two_proportion(baseline_rate, mde, alpha, power, two_sided)
         elif outcome_type == "continuous":
-            d = float(power_config.get("d", 0))
-            fixed_n = sample_size_continuous(d, alpha, power, two_sided)
+            baseline_mean = float(power_config.get("baseline_mean", 0))
+            mde = float(power_config.get("mde", 0))
+            std_dev = float(power_config.get("std_dev", 1.0))
+            fixed_n = sample_size_continuous(baseline_mean, mde, std_dev, alpha, power, two_sided)
         else:
             return web.json_response(
                 {"error": "power_config.outcome_type must be 'proportion' or 'continuous'"}, status=400

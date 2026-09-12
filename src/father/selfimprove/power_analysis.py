@@ -122,9 +122,19 @@ def _validate_alpha_power(alpha: float, power: float) -> None:
         raise ValueError(f"power must be in (0, 1), got {power!r}")
 
 
+def _validate_baseline_mde(baseline_rate: float, mde: float) -> None:
+    """Validate baseline_rate and MDE for proportion outcomes."""
+    if not 0.0 <= baseline_rate <= 1.0:
+        raise ValueError(f"baseline_rate must be in [0, 1], got {baseline_rate!r}")
+    if mde <= 0.0:
+        raise ValueError(f"mde must be > 0, got {mde!r}")
+    if baseline_rate + mde > 1.0:
+        raise ValueError(f"baseline_rate + mde must be <= 1, got {baseline_rate + mde}")
+
+
 def sample_size_two_proportion(
-    p1: float,
-    p2: float,
+    baseline_rate: float,
+    mde: float,
     alpha: float = 0.05,
     power: float = 0.80,
     two_sided: bool = True,
@@ -133,16 +143,17 @@ def sample_size_two_proportion(
 
     Uses the standard formula (Fleiss, Chow et al.):
         n = (z_{1-alpha/2} * sqrt(2*p_bar*(1-p_bar)) + z_{power} * sqrt(p1*(1-p1) + p2*(1-p2)))^2 / (p1 - p2)^2
-    where p_bar = (p1 + p2) / 2.
+    where p_bar = (p1 + p2) / 2, p1 = baseline_rate, p2 = baseline_rate + mde.
 
     For one-sided tests, uses z_{1-alpha} instead of z_{1-alpha/2}.
 
     Parameters
     ----------
-    p1 : float
-        Proportion in control group (baseline rate).
-    p2 : float
-        Proportion in treatment group (expected rate).
+    baseline_rate : float
+        Proportion in control group (baseline rate). Must be in [0, 1].
+    mde : float
+        Minimum detectable effect (absolute difference). Must be > 0.
+        Treatment proportion p2 = baseline_rate + mde.
     alpha : float
         Significance level (default 0.05).
     power : float
@@ -158,16 +169,14 @@ def sample_size_two_proportion(
     Raises
     ------
     ValueError
-        If p1 == p2 (no effect), or inputs out of valid ranges.
+        If baseline_rate + mde > 1, mde <= 0, or inputs out of valid ranges.
     """
-    _validate_proportion(p1, "p1")
-    _validate_proportion(p2, "p2")
+    _validate_baseline_mde(baseline_rate, mde)
     _validate_alpha_power(alpha, power)
 
-    if p1 == p2:
-        raise ValueError("p1 and p2 must differ (no effect to detect)")
-
-    diff = abs(p1 - p2)
+    p1 = baseline_rate
+    p2 = baseline_rate + mde
+    diff = mde  # abs(p1 - p2) == mde since mde > 0
     p_bar = (p1 + p2) / 2.0
 
     if two_sided:
@@ -186,20 +195,26 @@ def sample_size_two_proportion(
 
 
 def sample_size_continuous(
-    d: float,
+    baseline_mean: float,
+    mde: float,
+    std_dev: float = 1.0,
     alpha: float = 0.05,
     power: float = 0.80,
     two_sided: bool = True,
 ) -> int:
     """Sample size per group for two-sample t-test (continuous outcomes).
 
-    Uses Cohen's d (standardized mean difference) with normal approximation:
+    Uses standardized effect size d = mde / std_dev with normal approximation:
         n = 2 * (z_{1-alpha/2} + z_{power})^2 / d^2
 
     Parameters
     ----------
-    d : float
-        Cohen's d (standardized effect size). Must be > 0.
+    baseline_mean : float
+        Mean in control group (baseline). Not used in calculation but kept for API consistency.
+    mde : float
+        Minimum detectable effect (absolute mean difference). Must be > 0.
+    std_dev : float
+        Standard deviation (assumed equal in both groups). Must be > 0.
     alpha : float
         Significance level (default 0.05).
     power : float
@@ -215,12 +230,16 @@ def sample_size_continuous(
     Raises
     ------
     ValueError
-        If d <= 0 or inputs out of valid ranges.
+        If mde <= 0, std_dev <= 0, or inputs out of valid ranges.
     """
     _validate_alpha_power(alpha, power)
 
-    if d <= 0.0:
-        raise ValueError("Effect size d must be > 0")
+    if mde <= 0.0:
+        raise ValueError(f"mde must be > 0, got {mde!r}")
+    if std_dev <= 0.0:
+        raise ValueError(f"std_dev must be > 0, got {std_dev!r}")
+
+    d = mde / std_dev
 
     if two_sided:
         z_alpha = _norm_ppf(1.0 - alpha / 2.0)
@@ -235,25 +254,29 @@ def sample_size_continuous(
 
 
 def achieved_power_two_proportion(
-    n: int,
-    p1: float,
-    p2: float,
+    n_control: int,
+    n_treatment: int,
+    baseline_rate: float,
+    mde: float,
     alpha: float = 0.05,
     two_sided: bool = True,
 ) -> float:
-    """Achieved (post-hoc) power for two-proportion test given sample size.
+    """Achieved (post-hoc) power for two-proportion test given sample sizes.
 
     Uses the same standard formula as sample_size_two_proportion:
         power = Phi( (|p1-p2|*sqrt(n) - z_alpha*sqrt(2*p_bar*(1-p_bar))) / sqrt(p1*(1-p1) + p2*(1-p2)) )
+    where p1 = baseline_rate, p2 = baseline_rate + mde, and n is the harmonic mean of n_control and n_treatment.
 
     Parameters
     ----------
-    n : int
-        Sample size per group.
-    p1 : float
-        Proportion in control group.
-    p2 : float
-        Proportion in treatment group.
+    n_control : int
+        Sample size in control group.
+    n_treatment : int
+        Sample size in treatment group.
+    baseline_rate : float
+        Proportion in control group (baseline rate). Must be in [0, 1].
+    mde : float
+        Minimum detectable effect (absolute difference). Must be > 0.
     alpha : float
         Significance level.
     two_sided : bool
@@ -263,18 +286,25 @@ def achieved_power_two_proportion(
     -------
     float
         Achieved power (0 to 1).
+
+    Raises
+    ------
+    ValueError
+        If baseline_rate + mde > 1, mde <= 0, or sample sizes <= 0.
     """
-    _validate_proportion(p1, "p1")
-    _validate_proportion(p2, "p2")
+    _validate_baseline_mde(baseline_rate, mde)
     _validate_alpha_power(alpha, 0.5)  # just validates alpha range
 
-    if n <= 0:
-        raise ValueError("Sample size n must be > 0")
-    if p1 == p2:
-        raise ValueError("p1 and p2 must differ")
+    if n_control <= 0 or n_treatment <= 0:
+        raise ValueError("Sample sizes must be > 0")
 
-    diff = abs(p1 - p2)
+    p1 = baseline_rate
+    p2 = baseline_rate + mde
+    diff = mde
     p_bar = (p1 + p2) / 2.0
+
+    # Use harmonic mean of sample sizes for power calculation
+    n = 2.0 * n_control * n_treatment / (n_control + n_treatment)
 
     if two_sided:
         z_alpha = _norm_ppf(1.0 - alpha / 2.0)
@@ -290,21 +320,28 @@ def achieved_power_two_proportion(
 
 
 def confidence_interval_two_proportion(
-    n1: int,
-    n2: int,
-    x1: int,
-    x2: int,
+    n_control: int,
+    n_treatment: int,
+    baseline_rate: float,
+    mde: float,
     alpha: float = 0.05,
     method: Literal["wald", "agresti_caffo"] = "wald",
 ) -> tuple[float, float]:
-    """Confidence interval for risk difference (p2 - p1).
+    """Confidence interval for risk difference (p2 - p1) given expected proportions.
+
+    This function computes the expected confidence interval width for planning purposes,
+    using the expected proportions p1 = baseline_rate and p2 = baseline_rate + mde.
 
     Parameters
     ----------
-    n1, n2 : int
-        Sample sizes for group 1 and 2.
-    x1, x2 : int
-        Number of successes in group 1 and 2.
+    n_control : int
+        Sample size for control group.
+    n_treatment : int
+        Sample size for treatment group.
+    baseline_rate : float
+        Expected proportion in control group. Must be in [0, 1].
+    mde : float
+        Expected absolute difference. Must be > 0.
     alpha : float
         Significance level (default 0.05 for 95% CI).
     method : str
@@ -313,41 +350,39 @@ def confidence_interval_two_proportion(
     Returns
     -------
     tuple[float, float]
-        (lower_bound, upper_bound) for p2 - p1.
+        (lower_bound, upper_bound) for p2 - p1 = mde.
 
     Raises
     ------
     ValueError
         For invalid inputs or unknown method.
     """
-    if n1 <= 0 or n2 <= 0:
+    _validate_baseline_mde(baseline_rate, mde)
+
+    if n_control <= 0 or n_treatment <= 0:
         raise ValueError("Sample sizes must be > 0")
-    if not (0 <= x1 <= n1):
-        raise ValueError(f"x1 must be in [0, n1], got x1={x1}, n1={n1}")
-    if not (0 <= x2 <= n2):
-        raise ValueError(f"x2 must be in [0, n2], got x2={x2}, n2={n2}")
     if not 0.0 < alpha < 1.0:
         raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
 
-    p1 = x1 / n1
-    p2 = x2 / n2
-    rd = p2 - p1
+    p1 = baseline_rate
+    p2 = baseline_rate + mde
+    rd = mde  # p2 - p1
 
     z = _norm_ppf(1.0 - alpha / 2.0)
 
     if method == "wald":
-        se = math.sqrt(p1 * (1.0 - p1) / n1 + p2 * (1.0 - p2) / n2)
+        se = math.sqrt(p1 * (1.0 - p1) / n_control + p2 * (1.0 - p2) / n_treatment)
         margin = z * se
         return (rd - margin, rd + margin)
 
     if method == "agresti_caffo":
         # Agresti-Caffo adjustment: add z^2/2 to each cell
         z2 = z * z
-        p1_adj = (x1 + z2 / 2.0) / (n1 + z2)
-        p2_adj = (x2 + z2 / 2.0) / (n2 + z2)
+        p1_adj = (p1 * n_control + z2 / 2.0) / (n_control + z2)
+        p2_adj = (p2 * n_treatment + z2 / 2.0) / (n_treatment + z2)
         rd_adj = p2_adj - p1_adj
         se_adj = math.sqrt(
-            p1_adj * (1.0 - p1_adj) / (n1 + z2) + p2_adj * (1.0 - p2_adj) / (n2 + z2)
+            p1_adj * (1.0 - p1_adj) / (n_control + z2) + p2_adj * (1.0 - p2_adj) / (n_treatment + z2)
         )
         margin = z * se_adj
         return (rd_adj - margin, rd_adj + margin)
@@ -502,17 +537,29 @@ async def suggest_experiment_design(
 
     For now, returns a default power_config dict.
     """
-    return {
-        "outcome_type": outcome_type,
-        "p1": baseline_rate,
-        "p2": baseline_rate + min_detectable_effect if outcome_type == "proportion" else None,
-        "d": min_detectable_effect if outcome_type == "continuous" else None,
-        "alpha": alpha,
-        "power": power,
-        "two_sided": True,
-        "sequential_method": sequential_method,
-        "max_looks": max_looks,
-    }
+    if outcome_type == "proportion":
+        return {
+            "outcome_type": outcome_type,
+            "baseline_rate": baseline_rate,
+            "mde": min_detectable_effect,
+            "alpha": alpha,
+            "power": power,
+            "two_sided": True,
+            "sequential_method": sequential_method,
+            "max_looks": max_looks,
+        }
+    else:
+        return {
+            "outcome_type": outcome_type,
+            "baseline_mean": baseline_rate,
+            "mde": min_detectable_effect,
+            "std_dev": 1.0,
+            "alpha": alpha,
+            "power": power,
+            "two_sided": True,
+            "sequential_method": sequential_method,
+            "max_looks": max_looks,
+        }
 
 
 async def interpret_experiment_result(
@@ -549,10 +596,13 @@ async def interpret_experiment_result(
             control.question_reduction_rate is not None
             and treatment.question_reduction_rate is not None
         ):
-            n = min(control.sample_size, treatment.sample_size)
-            p1 = control.question_reduction_rate
-            p2 = treatment.question_reduction_rate
-            achieved_power = achieved_power_two_proportion(n, p1, p2, alpha=0.05, two_sided=True)
+            n_control = control.sample_size
+            n_treatment = treatment.sample_size
+            baseline_rate = control.question_reduction_rate
+            mde = treatment.question_reduction_rate - control.question_reduction_rate
+            achieved_power = achieved_power_two_proportion(
+                n_control, n_treatment, baseline_rate, mde, alpha=0.05, two_sided=True
+            )
 
             if achieved_power is not None:
                 if achieved_power >= 0.80:
@@ -570,6 +620,5 @@ async def interpret_experiment_result(
         "control_rate": control.question_reduction_rate if control else None,
         "treatment_rate": treatment.question_reduction_rate if treatment else None,
         "control_n": control.sample_size if control else None,
-        "treatment_n": treatment.sample_size if treatment else None,
+        "treatment_n": treatment.sample_size if control else None,
     }
-

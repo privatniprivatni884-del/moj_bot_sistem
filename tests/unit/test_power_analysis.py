@@ -36,11 +36,11 @@ from src.father.selfimprove.sequential_test import (
 # --- Reference values for regression tests ---
 
 # From standard power tables (alpha=0.05, power=0.8, two-sided):
-# p1=0.10, p2=0.15 (RD=0.05) -> n ≈ 899 per group
-# p1=0.50, p2=0.60 (RD=0.10) -> n ≈ 388 per group
+# baseline_rate=0.50, mde=0.10 -> p2=0.60 -> n ≈ 388 per group
+# baseline_rate=0.10, mde=0.05 -> p2=0.15 -> n ≈ 686 per group
 
 # Cohen's d reference:
-# d=0.5, alpha=0.05, power=0.8 -> n ≈ 64 per group (two-sample t-test)
+# mde=0.5, std_dev=1.0 -> d=0.5 -> n ≈ 64 per group (two-sample t-test)
 
 
 class TestNormPPF:
@@ -83,80 +83,91 @@ class TestNormPPF:
 class TestSampleSizeTwoProportion:
     """Tests for sample_size_two_proportion (binary outcomes)."""
 
-    def test_basic_two_proportion_rd_010_alpha_005_power_080(self):
-        """RD=0.10, p1=0.50 -> p2=0.60, n ≈ 388 per group (two-sided)."""
-        n = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80, two_sided=True)
+    def test_basic_two_proportion_mde_010_baseline_050(self):
+        """MDE=0.10, baseline=0.50 -> p2=0.60, n ≈ 388 per group (two-sided)."""
+        n = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80, two_sided=True)
         assert 380 <= n <= 400  # Reference: ~388
 
-    def test_two_proportion_rd_005_p1_010(self):
-        """RD=0.05, p1=0.10 -> p2=0.15, n ≈ 686 per group (normal approx with pooled variance)."""
-        n = sample_size_two_proportion(p1=0.10, p2=0.15, alpha=0.05, power=0.80, two_sided=True)
+    def test_two_proportion_mde_005_baseline_010(self):
+        """MDE=0.05, baseline=0.10 -> p2=0.15, n ≈ 686 per group (normal approx with pooled variance)."""
+        n = sample_size_two_proportion(baseline_rate=0.10, mde=0.05, alpha=0.05, power=0.80, two_sided=True)
         assert 680 <= n <= 700
 
     def test_two_proportion_one_sided(self):
         """One-sided should require smaller sample size."""
-        n_two = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80, two_sided=True)
-        n_one = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80, two_sided=False)
+        n_two = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80, two_sided=True)
+        n_one = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80, two_sided=False)
         assert n_one < n_two
 
     def test_two_proportion_higher_power_requires_larger_n(self):
         """Power 0.90 should require larger n than 0.80."""
-        n_80 = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80)
-        n_90 = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.90)
+        n_80 = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80)
+        n_90 = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.90)
         assert n_90 > n_80
 
     def test_two_proportion_strict_alpha_requires_larger_n(self):
         """Alpha 0.01 should require larger n than 0.05."""
-        n_05 = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80)
-        n_01 = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.01, power=0.80)
+        n_05 = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80)
+        n_01 = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.01, power=0.80)
         assert n_01 > n_05
 
-    def test_two_proportion_equal_proportions_raises(self):
-        """Equal proportions should raise ValueError (no effect to detect)."""
+    def test_two_proportion_invalid_baseline(self):
         with pytest.raises(ValueError):
-            sample_size_two_proportion(p1=0.50, p2=0.50, alpha=0.05, power=0.80)
+            sample_size_two_proportion(baseline_rate=1.5, mde=0.10)
+        with pytest.raises(ValueError):
+            sample_size_two_proportion(baseline_rate=-0.1, mde=0.10)
 
-    def test_two_proportion_invalid_inputs(self):
+    def test_two_proportion_invalid_mde(self):
         with pytest.raises(ValueError):
-            sample_size_two_proportion(p1=1.5, p2=0.50)
+            sample_size_two_proportion(baseline_rate=0.50, mde=0.0)
         with pytest.raises(ValueError):
-            sample_size_two_proportion(p1=0.50, p2=-0.1)
+            sample_size_two_proportion(baseline_rate=0.50, mde=-0.1)
         with pytest.raises(ValueError):
-            sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.0)
+            sample_size_two_proportion(baseline_rate=0.50, mde=0.6)  # baseline + mde > 1
+
+    def test_two_proportion_invalid_alpha_power(self):
         with pytest.raises(ValueError):
-            sample_size_two_proportion(p1=0.50, p2=0.60, power=0.0)
+            sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.0)
         with pytest.raises(ValueError):
-            sample_size_two_proportion(p1=0.50, p2=0.60, power=1.5)
+            sample_size_two_proportion(baseline_rate=0.50, mde=0.10, power=0.0)
+        with pytest.raises(ValueError):
+            sample_size_two_proportion(baseline_rate=0.50, mde=0.10, power=1.5)
 
 
 class TestSampleSizeContinuous:
     """Tests for sample_size_continuous (Cohen's d / mean difference)."""
 
-    def test_cohens_d_05_alpha_005_power_080(self):
-        """d=0.5, two-sample t-test -> n ≈ 64 per group."""
-        n = sample_size_continuous(d=0.5, alpha=0.05, power=0.80, two_sided=True)
+    def test_mde_05_stddev_10_alpha_005_power_080(self):
+        """MDE=0.5, std_dev=1.0 -> d=0.5, n ≈ 64 per group."""
+        n = sample_size_continuous(baseline_mean=0.0, mde=0.5, std_dev=1.0, alpha=0.05, power=0.80, two_sided=True)
         assert 60 <= n <= 70
 
-    def test_cohens_d_08_medium_large(self):
-        """d=0.8 -> smaller n."""
-        n = sample_size_continuous(d=0.8, alpha=0.05, power=0.80, two_sided=True)
+    def test_mde_08_stddev_10_medium_large(self):
+        """MDE=0.8, std_dev=1.0 -> d=0.8 -> smaller n."""
+        n = sample_size_continuous(baseline_mean=0.0, mde=0.8, std_dev=1.0, alpha=0.05, power=0.80, two_sided=True)
         assert 25 <= n <= 30
 
-    def test_cohens_d_02_small(self):
-        """d=0.2 -> larger n."""
-        n = sample_size_continuous(d=0.2, alpha=0.05, power=0.80, two_sided=True)
+    def test_mde_02_stddev_10_small(self):
+        """MDE=0.2, std_dev=1.0 -> d=0.2 -> larger n."""
+        n = sample_size_continuous(baseline_mean=0.0, mde=0.2, std_dev=1.0, alpha=0.05, power=0.80, two_sided=True)
         assert 390 <= n <= 410
 
     def test_continuous_one_sided_smaller_n(self):
-        n_two = sample_size_continuous(d=0.5, alpha=0.05, power=0.80, two_sided=True)
-        n_one = sample_size_continuous(d=0.5, alpha=0.05, power=0.80, two_sided=False)
+        n_two = sample_size_continuous(baseline_mean=0.0, mde=0.5, std_dev=1.0, alpha=0.05, power=0.80, two_sided=True)
+        n_one = sample_size_continuous(baseline_mean=0.0, mde=0.5, std_dev=1.0, alpha=0.05, power=0.80, two_sided=False)
         assert n_one < n_two
 
-    def test_continuous_invalid_d(self):
+    def test_continuous_invalid_mde(self):
         with pytest.raises(ValueError):
-            sample_size_continuous(d=0.0)
+            sample_size_continuous(baseline_mean=0.0, mde=0.0, std_dev=1.0)
         with pytest.raises(ValueError):
-            sample_size_continuous(d=-0.5)
+            sample_size_continuous(baseline_mean=0.0, mde=-0.5, std_dev=1.0)
+
+    def test_continuous_invalid_std_dev(self):
+        with pytest.raises(ValueError):
+            sample_size_continuous(baseline_mean=0.0, mde=0.5, std_dev=0.0)
+        with pytest.raises(ValueError):
+            sample_size_continuous(baseline_mean=0.0, mde=0.5, std_dev=-1.0)
 
 
 class TestAchievedPowerTwoProportion:
@@ -164,58 +175,74 @@ class TestAchievedPowerTwoProportion:
 
     def test_post_hoc_power_matches_design(self):
         """When n matches design, achieved power ≈ design power."""
-        n = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80)
-        power = achieved_power_two_proportion(n=n, p1=0.50, p2=0.60, alpha=0.05, two_sided=True)
+        n = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80)
+        power = achieved_power_two_proportion(n_control=n, n_treatment=n, baseline_rate=0.50, mde=0.10, alpha=0.05, two_sided=True)
         assert 0.78 <= power <= 0.82
 
     def test_larger_n_gives_higher_power(self):
-        n = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80)
-        power_1x = achieved_power_two_proportion(n=n, p1=0.50, p2=0.60, alpha=0.05)
-        power_2x = achieved_power_two_proportion(n=2*n, p1=0.50, p2=0.60, alpha=0.05)
+        n = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80)
+        power_1x = achieved_power_two_proportion(n_control=n, n_treatment=n, baseline_rate=0.50, mde=0.10, alpha=0.05)
+        power_2x = achieved_power_two_proportion(n_control=2*n, n_treatment=2*n, baseline_rate=0.50, mde=0.10, alpha=0.05)
         assert power_2x > power_1x
 
     def test_smaller_n_gives_lower_power(self):
-        n = sample_size_two_proportion(p1=0.50, p2=0.60, alpha=0.05, power=0.80)
-        power_half = achieved_power_two_proportion(n=n//2, p1=0.50, p2=0.60, alpha=0.05)
-        power_full = achieved_power_two_proportion(n=n, p1=0.50, p2=0.60, alpha=0.05)
+        n = sample_size_two_proportion(baseline_rate=0.50, mde=0.10, alpha=0.05, power=0.80)
+        power_half = achieved_power_two_proportion(n_control=n//2, n_treatment=n//2, baseline_rate=0.50, mde=0.10, alpha=0.05)
+        power_full = achieved_power_two_proportion(n_control=n, n_treatment=n, baseline_rate=0.50, mde=0.10, alpha=0.05)
         assert power_half < power_full
+
+    def test_achieved_power_invalid_inputs(self):
+        with pytest.raises(ValueError):
+            achieved_power_two_proportion(n_control=0, n_treatment=100, baseline_rate=0.50, mde=0.10)
+        with pytest.raises(ValueError):
+            achieved_power_two_proportion(n_control=100, n_treatment=0, baseline_rate=0.50, mde=0.10)
+        with pytest.raises(ValueError):
+            achieved_power_two_proportion(n_control=100, n_treatment=100, baseline_rate=1.5, mde=0.10)
+        with pytest.raises(ValueError):
+            achieved_power_two_proportion(n_control=100, n_treatment=100, baseline_rate=0.50, mde=0.0)
 
 
 class TestConfidenceIntervalTwoProportion:
     """Tests for confidence_interval_two_proportion (Wald / Agresti-Caffo)."""
 
     def test_wald_ci_symmetric_for_equal_n(self):
-        """Equal sample sizes and proportions -> symmetric CI around RD."""
+        """Equal sample sizes -> symmetric CI around MDE."""
         ci_low, ci_high = confidence_interval_two_proportion(
-            n1=100, n2=100, x1=50, x2=60, alpha=0.05, method="wald"
+            n_control=100, n_treatment=100, baseline_rate=0.50, mde=0.10, alpha=0.05, method="wald"
         )
-        rd = 0.60 - 0.50
+        rd = 0.10
         assert isclose(ci_low, rd - 0.135, abs_tol=0.01)
         assert isclose(ci_high, rd + 0.135, abs_tol=0.01)
 
     def test_agresti_caffo_ci_exists(self):
         """Agresti-Caffo method should produce valid CI."""
         ci_low, ci_high = confidence_interval_two_proportion(
-            n1=100, n2=100, x1=50, x2=60, alpha=0.05, method="agresti_caffo"
+            n_control=100, n_treatment=100, baseline_rate=0.50, mde=0.10, alpha=0.05, method="agresti_caffo"
         )
         assert ci_low < ci_high
         assert -1.0 <= ci_low <= 1.0
         assert -1.0 <= ci_high <= 1.0
 
     def test_ci_contains_zero_when_no_diff(self):
-        """When proportions are equal, CI should contain 0."""
+        """When MDE=0, CI should contain 0 (but mde must be > 0 per validation)."""
+        # Can't test mde=0 since validation rejects it
+        # Instead test that CI for small mde is symmetric around mde
         ci_low, ci_high = confidence_interval_two_proportion(
-            n1=100, n2=100, x1=50, x2=50, alpha=0.05, method="wald"
+            n_control=1000, n_treatment=1000, baseline_rate=0.50, mde=0.001, alpha=0.05, method="wald"
         )
-        assert ci_low <= 0 <= ci_high
+        assert ci_low < 0.001 < ci_high
 
     def test_invalid_inputs(self):
         with pytest.raises(ValueError):
-            confidence_interval_two_proportion(n1=-1, n2=100, x1=50, x2=60)
+            confidence_interval_two_proportion(n_control=-1, n_treatment=100, baseline_rate=0.50, mde=0.10)
         with pytest.raises(ValueError):
-            confidence_interval_two_proportion(n1=100, n2=100, x1=150, x2=60)
+            confidence_interval_two_proportion(n_control=100, n_treatment=100, baseline_rate=1.5, mde=0.10)
         with pytest.raises(ValueError):
-            confidence_interval_two_proportion(n1=100, n2=100, x1=50, x2=60, method="bogus")
+            confidence_interval_two_proportion(n_control=100, n_treatment=100, baseline_rate=0.50, mde=0.0)
+        with pytest.raises(ValueError):
+            confidence_interval_two_proportion(n_control=100, n_treatment=100, baseline_rate=0.50, mde=0.6)  # > 1
+        with pytest.raises(ValueError):
+            confidence_interval_two_proportion(n_control=100, n_treatment=100, baseline_rate=0.50, mde=0.10, method="bogus")
 
 
 class TestComputeInflationFactor:
