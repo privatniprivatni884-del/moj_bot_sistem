@@ -23,8 +23,9 @@ normal quantile (inverse CDF) ``z = -Phi^-1(p / 2)``.
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 __all__ = [
     "SequentialResult",
@@ -35,6 +36,7 @@ __all__ = [
     "should_stop_early_for_cohort",
     "_norm_ppf",
     "reset_sequential_state",
+    "compute_inflation_factor",
 ]
 
 _METHOD_POCOCK = "pocock"
@@ -100,14 +102,30 @@ def _norm_cdf(x: float) -> float:
 
 
 def _norm_ppf(p: float) -> float:
-    """Standard normal quantile (probit) via Acklam's rational approximation.
+    """Standard normal quantile (probit) using stdlib.
 
-    Accurate to roughly 1e-9 for all ``p`` in (0, 1). Independent of scipy so
-    the module stays a pure-statistics dependency-light unit.
+    Uses ``statistics.NormalDist.inv_cdf`` (Python 3.11+) as primary.
+    Falls back to math.erf-based approximation (Acklam) for older versions.
+
+    Accurate to roughly 1e-9 for all ``p`` in (0, 1).
     """
     if not 0.0 < p < 1.0:
         raise ValueError("p must be in (0, 1)")
 
+    try:
+        return statistics.NormalDist().inv_cdf(p)
+    except AttributeError:
+        pass
+
+    return _norm_ppf_erf(p)
+
+
+def _norm_ppf_erf(p: float) -> float:
+    """Standard normal quantile via math.erf (Acklam's rational approximation).
+
+    Accurate to roughly 1e-9 for all ``p`` in (0, 1). Independent of stdlib
+    NormalDist so the module stays a pure-statistics dependency-light unit.
+    """
     a = [
         -3.969683028665376e01,
         2.209460984245205e02,
@@ -344,6 +362,57 @@ def reset_sequential_state() -> None:
     """Clear all in-memory sequential state (mainly for tests)."""
     _STATE.clear()
     _COHORT_STATE.clear()
+
+
+def compute_inflation_factor(
+    method: Literal["pocock", "obrien_fleming"],
+    max_looks: int,
+    alpha: float = 0.05,
+) -> float:
+    """Inflation factor for sequential (group-sequential) sample size.
+
+    The inflation factor is the ratio of sequential required sample size
+    to fixed-sample required sample size, such that the sequential design
+    achieves the same power at the same overall alpha.
+
+    For Pocock: IF = (z_{1-alpha/2} / z_{1-alpha/(2K)})^2
+    For O'Brien-Fleming: IF = 1 + (alpha/2)*(1-1/K)/(z_{1-alpha/2})^2 (approximation)
+
+    Parameters
+    ----------
+    method : str
+        "pocock" or "obrien_fleming".
+    max_looks : int
+        Maximum number of interim looks K (>= 2).
+    alpha : float
+        Overall type I error rate.
+
+    Returns
+    -------
+    float
+        Inflation factor (>= 1.0).
+
+    Raises
+    ------
+    ValueError
+        For invalid method, max_looks < 2, or invalid alpha.
+    """
+    if method not in ("pocock", "obrien_fleming"):
+        raise ValueError(f"Unknown method: {method!r}. Use 'pocock' or 'obrien_fleming'")
+    if max_looks < 2:
+        raise ValueError(f"max_looks must be >= 2, got {max_looks}")
+    if not 0.0 < alpha < 1.0:
+        raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+
+    z_fixed = _norm_ppf(1.0 - alpha / 2.0)
+
+    if method == "pocock":
+        per_look_alpha = alpha / max_looks
+        z_pocock = _norm_ppf(1.0 - per_look_alpha / 2.0)
+        return (z_fixed / z_pocock) ** 2
+
+    # O'Brien-Fleming: minimal inflation
+    return 1.0 + (alpha / 2.0) * (1.0 - 1.0 / max_looks) / (z_fixed ** 2)
 
 
 # Backwards-friendly alias used by tests.

@@ -14,6 +14,10 @@ from src.father.selfimprove.cross_template_experiment import (
     resume_experiment_with_bridges,
     start_experiment_with_bridges,
 )
+from src.father.selfimprove.power_analysis import (
+    interpret_experiment_result,
+    suggest_experiment_design,
+)
 from src.models.father import Experiment, ExperimentVariant
 
 VALID_BANDIT_TYPES = {"thompson_binary", "thompson_gaussian", "ucb1", "ucb_tuned", "contextual"}
@@ -59,7 +63,7 @@ async def validate_bandit_config(bandit_type: str, bandit_config: dict, bandit_r
 
 
 async def create_experiment(db_cfg, data: dict) -> Any:
-    """Create experiment with bandit config validation."""
+    """Create experiment with bandit config validation and power analysis config."""
     bandit_enabled = data.get("bandit_enabled", False)
     bandit_type = data.get("bandit_type")
     bandit_config = data.get("bandit_config", {})
@@ -70,6 +74,14 @@ async def create_experiment(db_cfg, data: dict) -> Any:
         if not bandit_type:
             raise ValueError("bandit_type required when bandit_enabled=true")
         await validate_bandit_config(bandit_type, bandit_config, bandit_reward_type)
+
+    # Power analysis config: use provided or generate default via placeholder
+    power_config = data.get("power_config")
+    if power_config is None:
+        template = data.get("template")
+        if template:
+            # Placeholder: suggest design based on template
+            power_config = await suggest_experiment_design(db_cfg, template=template)
 
     cfg = db_cfg
     sm = get_sessionmaker(cfg)
@@ -88,6 +100,7 @@ async def create_experiment(db_cfg, data: dict) -> Any:
             burn_in_pulls=data.get("burn_in_pulls", 10),
             exploitation_threshold=data.get("exploitation_threshold", 0.95),
             created_by=created_by,
+            power_config=power_config,
         )
         session.add(exp)
         await session.flush()
@@ -128,14 +141,32 @@ async def start_experiment(db_cfg, exp_id: int, actor: str | None = None) -> Non
             exp.started_by = actor
             exp.started_at = datetime.now(timezone.utc)
         if exp.bandit_enabled:
-            # Reset burn-in counters for bandit variants
+            # Initialize bandit state for each variant with priors from config
+            from src.father.selfimprove.bandit_state import upsert_bandit_state
             from src.models.father import ExperimentVariant
             variants = (await session.execute(
                 select(ExperimentVariant).where(ExperimentVariant.experiment_id == exp.id)
             )).scalars().all()
+            bandit_config = exp.bandit_config or {}
+            bandit_type = exp.bandit_type
             for v in variants:
-                # Reset burn-in counters via bandit state
-                pass
+                if bandit_type == "thompson_binary":
+                    alpha = bandit_config.get("alpha", 1.0)
+                    beta = bandit_config.get("beta", 1.0)
+                    await upsert_bandit_state(db_cfg, exp.id, v.id, alpha=alpha, beta=beta, pulls=0, rewards=0.0)
+                elif bandit_type == "thompson_gaussian":
+                    mu = bandit_config.get("mu", 0.0)
+                    sigma = bandit_config.get("sigma", 1.0)
+                    await upsert_bandit_state(db_cfg, exp.id, v.id, mu=mu, sigma2=sigma*sigma, n_obs=0)
+                elif bandit_type in ("ucb1", "ucb_tuned"):
+                    await upsert_bandit_state(db_cfg, exp.id, v.id, ucb_sum_rewards=0.0, ucb_n_pulls=0)
+                elif bandit_type == "contextual":
+                    contextual_dim = bandit_config.get("contextual_dim", 26)
+                    contextual_lambda = bandit_config.get("contextual_lambda", 1.0)
+                    import numpy as np
+                    a_matrix = contextual_lambda * np.eye(contextual_dim).tolist()
+                    b = np.zeros(contextual_dim).tolist()
+                    await upsert_bandit_state(db_cfg, exp.id, v.id, contextual_A=a_matrix, contextual_b=b)
         await session.commit()
 
     # Cross-template bridge activation (SI-5 v2-4)
@@ -204,6 +235,14 @@ async def conclude_experiment(db_cfg, exp_id: int, winner_variant_id: int, actor
         if actor:
             exp.concluded_by = actor
         # Bandit state preserved for audit (Task 6b)
+
+        # Placeholder: interpret result and store summary
+        try:
+            interpretation = await interpret_experiment_result(db_cfg, exp_id)
+            exp.summary = interpretation
+        except Exception as e:
+            logger.warning(f"Failed to interpret experiment result for exp {exp_id}: {e}")
+
         await session.commit()
 
     # Cross-template winner propagation (SI-5 v2-4 §3.3, §5.2)
