@@ -22,8 +22,27 @@ class MockScalarResult:
 
 
 async def _make_sm(scalars: list, clients: list | None = None):
+    """Create mock session maker with scalar side effects.
+    
+    The scalars list should provide values for (in order):
+    1. new_bookings
+    2. cancellations
+    3. completed
+    4. no_shows
+    5. scheduled_today_confirmed (RPT-2)
+    6. total_appointments_for_today (RPT-2)
+    7. total_spent
+    8. new_clients_today
+    9. unmet
+    10. features
+    
+    If fewer than 10 values provided, pads with zeros for new queries.
+    """
+    # Pad scalars to 10 values for backward compatibility with old tests
+    full_scalars = list(scalars) + [0] * max(0, 10 - len(scalars))
+    
     session = AsyncMock()
-    session.scalar = AsyncMock(side_effect=scalars)
+    session.scalar = AsyncMock(side_effect=full_scalars)
 
     exec_result = MagicMock()
     exec_result.scalars.return_value.all.return_value = clients or []
@@ -32,6 +51,40 @@ async def _make_sm(scalars: list, clients: list | None = None):
 
     sm = MagicMock()
     sm.return_value = session
+    return sm
+
+
+async def _make_sm_with_visit_metrics(
+    scalars: list,
+    clients: list | None = None,
+    visit_metrics: dict | None = None,
+):
+    """Extended mock that also handles visit_metrics compute call."""
+    # Pad scalars to 10 values (old 8 + 2 new RPT-2 queries at the end)
+    full_scalars = list(scalars) + [0] * max(0, 10 - len(scalars))
+    
+    session = AsyncMock()
+    session.scalar = AsyncMock(side_effect=full_scalars)
+
+    exec_result = MagicMock()
+    exec_result.scalars.return_value.all.return_value = clients or []
+    session.execute = AsyncMock(return_value=exec_result)
+    session.__aenter__.return_value = session
+
+    sm = MagicMock()
+    sm.return_value = session
+
+    if visit_metrics is not None:
+        from src.father.visit_metrics import compute_visit_metrics
+
+        original_compute = compute_visit_metrics
+
+        async def mock_compute_visit_metrics(sm_inner, start, end):
+            return visit_metrics
+
+        import src.services.reporter as reporter_mod
+        reporter_mod.compute_visit_metrics = mock_compute_visit_metrics
+
     return sm
 
 
@@ -229,3 +282,171 @@ async def test_daily_questions_review_none_when_no_rows():
 async def test_daily_questions_review_none_without_sm():
     text = await generate_daily_questions_review(None, owner_id=1)
     assert text is None
+
+
+# ===== RPT-1: Visit + Conversion Metrics =====
+
+async def test_report_includes_visit_metrics():
+    """RPT-1: Report includes visited_clients, booked_clients, visited_not_booked, conversion_rate."""
+    visit_metrics = {
+        "per_bot": [
+            {"bot_id": "frizer-1", "visited_clients": 35, "booked_clients": 24, "visited_not_booked": 11}
+        ],
+        "totals": {"bots": 1, "visited_clients": 35, "booked_clients": 24, "visited_not_booked": 11},
+    }
+    # 11 scalars: new_bookings, cancellations, completed, no_shows, total_spent, new_clients, unmet, features, (visit_metrics not called via scalar)
+    # Actually visit_metrics is called via compute_visit_metrics which uses session.execute, not scalar
+    scalars = [5, 2, 3, 1, 150.0, 2, 1, 1]
+    sm = await _make_sm_with_visit_metrics(
+        scalars,
+        [
+            MagicMock(client_name="Marko", total_visits=5, total_spent=75.0),
+            MagicMock(client_name="Ana", total_visits=3, total_spent=45.0),
+        ],
+        visit_metrics=visit_metrics,
+    )
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert isinstance(result, ReportData)
+
+    # RPT-1: New fields in ReportData
+    assert result.visited_clients == 35
+    assert result.booked_clients == 24
+    assert result.visited_not_booked == 11
+    assert abs(result.conversion_rate - 68.57) < 0.1  # 24/35 * 100
+
+    # RPT-1: Text output includes conversion section
+    assert "📈 Konverzija:" in result.text
+    assert "Posetio bota: 35" in result.text
+    assert "Zakazao termin: 24" in result.text
+    assert "Nije zakazao: 11" in result.text
+    assert "Konverzija:" in result.text and "68" in result.text
+
+
+async def test_report_conversion_rate_zero_when_no_visits():
+    """RPT-1: conversion_rate = 0 when visited_clients = 0 (division by zero guard)."""
+    visit_metrics = {
+        "per_bot": [],
+        "totals": {"bots": 0, "visited_clients": 0, "booked_clients": 0, "visited_not_booked": 0},
+    }
+    scalars = [5, 2, 3, 1, 150.0, 2, 1, 1]
+    sm = await _make_sm_with_visit_metrics(
+        scalars,
+        [MagicMock(client_name="Marko", total_visits=5, total_spent=75.0)],
+        visit_metrics=visit_metrics,
+    )
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert result.visited_clients == 0
+    assert result.booked_clients == 0
+    assert result.conversion_rate == 0.0
+    assert "Konverzija: 0.0%" in result.text or "Konverzija: 0%" in result.text
+
+
+# ===== RPT-2: Three Appointment Lines =====
+
+async def test_report_three_appointment_lines():
+    """RPT-2: Three explicit lines - new bookings, scheduled today confirmed, total for today."""
+    visit_metrics = {
+        "per_bot": [],
+        "totals": {"bots": 0, "visited_clients": 0, "booked_clients": 0, "visited_not_booked": 0},
+    }
+    # Scalars order: new_bookings, cancellations, completed, no_shows, total_spent, new_clients, unmet, features
+    # plus: scheduled_today_confirmed, total_appointments_for_today
+    scalars = [5, 2, 3, 1, 150.0, 2, 1, 1, 3, 7]
+    sm = await _make_sm_with_visit_metrics(
+        scalars,
+        [MagicMock(client_name="Marko", total_visits=5, total_spent=75.0)],
+        visit_metrics=visit_metrics,
+    )
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert isinstance(result, ReportData)
+
+    # RPT-2: New fields in ReportData
+    assert result.scheduled_today_confirmed == 3
+    assert result.total_appointments_for_today == 7
+    assert result.total_appointments == 5  # backward compat: new_bookings
+
+    # RPT-2: Three explicit lines in text
+    assert "Novih termina (kreirani danas, confirmed): 5" in result.text
+    assert "Zakazano danas (confirmed): 3" in result.text
+    assert "Ukupno termini za danas (svi statusi): 7" in result.text
+
+
+# ===== RPT-8: Quick Wins (Derived Rates) =====
+
+async def test_report_no_show_rate():
+    """RPT-8: no_show_rate = no_shows / (completed + no_shows) * 100."""
+    visit_metrics = {
+        "per_bot": [],
+        "totals": {"bots": 0, "visited_clients": 0, "booked_clients": 0, "visited_not_booked": 0},
+    }
+    # completed=10, no_shows=2 -> attended=12, no_show_rate=2/12*100=16.67%
+    scalars = [5, 2, 10, 2, 150.0, 2, 1, 1, 3, 7]
+    sm = await _make_sm_with_visit_metrics(
+        scalars,
+        [MagicMock(client_name="Marko", total_visits=5, total_spent=75.0)],
+        visit_metrics=visit_metrics,
+    )
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert abs(result.no_show_rate - 16.67) < 0.1
+    assert "Nedolazaka (no-show):" in result.text
+    assert "16.7%" in result.text or "16.6%" in result.text
+
+
+async def test_report_no_show_rate_zero_when_no_attended():
+    """RPT-8: no_show_rate = 0 when completed + no_shows = 0."""
+    visit_metrics = {
+        "per_bot": [],
+        "totals": {"bots": 0, "visited_clients": 0, "booked_clients": 0, "visited_not_booked": 0},
+    }
+    scalars = [5, 2, 0, 0, 150.0, 2, 1, 1, 3, 7]
+    sm = await _make_sm_with_visit_metrics(
+        scalars,
+        [MagicMock(client_name="Marko", total_visits=5, total_spent=75.0)],
+        visit_metrics=visit_metrics,
+    )
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert result.no_show_rate == 0.0
+    assert "Nedolazaka (no-show): 0.0%" in result.text or "Nedolazaka (no-show): 0%" in result.text
+
+
+async def test_report_cancellation_rate():
+    """RPT-8: cancellation_rate = cancellations / (new_bookings + cancellations) * 100."""
+    visit_metrics = {
+        "per_bot": [],
+        "totals": {"bots": 0, "visited_clients": 0, "booked_clients": 0, "visited_not_booked": 0},
+    }
+    # new_bookings=5, cancellations=2 -> total_created=7, cancellation_rate=2/7*100=28.57%
+    scalars = [5, 2, 10, 2, 150.0, 2, 1, 1, 3, 7]
+    sm = await _make_sm_with_visit_metrics(
+        scalars,
+        [MagicMock(client_name="Marko", total_visits=5, total_spent=75.0)],
+        visit_metrics=visit_metrics,
+    )
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert abs(result.cancellation_rate - 28.57) < 0.1
+    assert "Otkazivanja:" in result.text
+    assert "28.6%" in result.text or "28.5%" in result.text
+
+
+async def test_report_cancellation_rate_zero_when_no_created():
+    """RPT-8: cancellation_rate = 0 when new_bookings + cancellations = 0."""
+    visit_metrics = {
+        "per_bot": [],
+        "totals": {"bots": 0, "visited_clients": 0, "booked_clients": 0, "visited_not_booked": 0},
+    }
+    scalars = [0, 0, 10, 2, 150.0, 2, 1, 1, 3, 7]
+    sm = await _make_sm_with_visit_metrics(
+        scalars,
+        [MagicMock(client_name="Marko", total_visits=5, total_spent=75.0)],
+        visit_metrics=visit_metrics,
+    )
+
+    result = await generate_daily_report(sm, owner_id=1)
+    assert result.cancellation_rate == 0.0
+    assert "Otkazivanja: 0.0%" in result.text or "Otkazivanja: 0%" in result.text

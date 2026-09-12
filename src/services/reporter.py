@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import case, func, select
 
 from src.config import load_config
+from src.father.visit_metrics import compute_visit_metrics
 from src.models.child import Appointment, BotQuestion, ClientHistory, FeatureRequest, UnmetDemand
 from src.services.timezone import now_aware
 
@@ -26,6 +27,17 @@ class ReportData:
     no_shows: int = 0
     new_clients: int = 0
     revenue: float = 0.0
+    # RPT-1: Visit + Conversion metrics
+    visited_clients: int = 0
+    booked_clients: int = 0
+    visited_not_booked: int = 0
+    conversion_rate: float = 0.0
+    # RPT-2: Three appointment counters
+    scheduled_today_confirmed: int = 0
+    total_appointments_for_today: int = 0
+    # RPT-8: Quick wins - derived rates
+    no_show_rate: float = 0.0
+    cancellation_rate: float = 0.0
 
 
 logger = logging.getLogger(__name__)
@@ -208,17 +220,67 @@ async def generate_daily_report(
             or 0
         )
 
+        # RPT-2: Zakazano danas (confirmed, appointment_date == today)
+        scheduled_today_confirmed = (
+            await session.scalar(
+                select(func.count(Appointment.id)).where(
+                    Appointment.owner_id == owner_id,
+                    func.date(Appointment.appointment_date) == today,
+                    Appointment.status == "confirmed",
+                )
+            )
+            or 0
+        )
+
+        # RPT-2: Ukupno termini za danas (svi statusi, appointment_date == today)
+        total_appointments_for_today = (
+            await session.scalar(
+                select(func.count(Appointment.id)).where(
+                    Appointment.owner_id == owner_id,
+                    func.date(Appointment.appointment_date) == today,
+                )
+            )
+            or 0
+        )
+
+    # RPT-1: Visit metrics
+    visit_metrics = await compute_visit_metrics(sm, today, today)
+    totals = visit_metrics.get("totals", {})
+    visited_clients = totals.get("visited_clients", 0)
+    booked_clients = totals.get("booked_clients", 0)
+    visited_not_booked = totals.get("visited_not_booked", 0)
+    conversion_rate = (booked_clients / visited_clients * 100) if visited_clients > 0 else 0.0
+
+    # RPT-8: Quick wins - derived rates
+    attended = completed + no_shows
+    no_show_rate = (no_shows / attended * 100) if attended > 0 else 0.0
+
+    total_created = new_bookings + cancellations
+    cancellation_rate = (cancellations / total_created * 100) if total_created > 0 else 0.0
+
     spent_text = await format_price(total_spent, cfg)
     lines = [
         f"📊 Dnevni izveštaj — {today.strftime('%d.%m.%Y')}",
         "",
         "📋 Statistika:",
-        f"  • Novih termina: {new_bookings}",
+        f"  • Novih termina (kreirani danas, confirmed): {new_bookings}",
+        f"  • Zakazano danas (confirmed): {scheduled_today_confirmed}",
+        f"  • Ukupno termini za danas (svi statusi): {total_appointments_for_today}",
         f"  • Otkazanih: {cancellations}",
         f"  • Dolazaka: {completed}",
         f"  • Nedolazaka: {no_shows}",
         f"  • Novih klijenata: {new_clients_today}",
         f"  • Ukupna potrošnja: {spent_text}",
+        "",
+        "📈 Konverzija:",
+        f"  • Posetio bota: {visited_clients}",
+        f"  • Zakazao termin: {booked_clients}",
+        f"  • Nije zakazao: {visited_not_booked}",
+        f"  • Konverzija: {conversion_rate:.1f}%",
+        "",
+        "📊 Efikasnost:",
+        f"  • Nedolazaka (no-show): {no_show_rate:.1f}%",
+        f"  • Otkazivanja: {cancellation_rate:.1f}%",
         "",
         "👤 Klijenti (top 10):",
     ]
@@ -246,6 +308,14 @@ async def generate_daily_report(
         no_shows=no_shows,
         new_clients=new_clients_today,
         revenue=total_spent,
+        visited_clients=visited_clients,
+        booked_clients=booked_clients,
+        visited_not_booked=visited_not_booked,
+        conversion_rate=conversion_rate,
+        scheduled_today_confirmed=scheduled_today_confirmed,
+        total_appointments_for_today=total_appointments_for_today,
+        no_show_rate=no_show_rate,
+        cancellation_rate=cancellation_rate,
     )
 
 
