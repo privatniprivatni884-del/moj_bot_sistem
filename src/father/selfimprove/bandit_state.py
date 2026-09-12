@@ -6,7 +6,7 @@ from typing import Any
 
 from sqlalchemy import select
 from src.config import DatabaseConfig
-from src.database import get_sessionmaker
+import src.database
 from src.models.father import BanditState
 
 __all__ = ["get_bandit_state", "upsert_bandit_state", "get_all_bandit_states"]
@@ -14,7 +14,7 @@ __all__ = ["get_bandit_state", "upsert_bandit_state", "get_all_bandit_states"]
 
 async def get_bandit_state(db_cfg: DatabaseConfig, experiment_id: int, variant_id: int) -> BanditState | None:
     """Get bandit state by experiment and variant ID."""
-    sm = get_sessionmaker(db_cfg)
+    sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
             select(BanditState).where(
@@ -42,7 +42,7 @@ async def upsert_bandit_state(
     contextual_b: list[float] | None = None,
 ) -> BanditState:
     """Insert or update bandit state for a variant."""
-    sm = get_sessionmaker(db_cfg)
+    sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         state = await session.execute(
             select(BanditState).where(
@@ -89,7 +89,7 @@ async def upsert_bandit_state(
 
 async def get_all_bandit_states(db_cfg: DatabaseConfig, experiment_id: int) -> list[BanditState]:
     """Get all bandit states for an experiment."""
-    sm = get_sessionmaker(db_cfg)
+    sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         result = await session.execute(
             select(BanditState).where(BanditState.experiment_id == experiment_id)

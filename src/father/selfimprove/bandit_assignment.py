@@ -3,17 +3,26 @@ from __future__ import annotations
 
 import hashlib
 import os
+import random
 
+import numpy as np
 from sqlalchemy import select
 
 from src.config import DatabaseConfig
-from src.database import get_sessionmaker
+import src.database
 from src.father.selfimprove.bandit_allocator import (
     thompson_sample_binary,
+    thompson_sample_gaussian,
+    ucb1_score,
+    ucb_tuned_score,
+    contextual_sample,
+    build_context_vector,
 )
 from src.father.selfimprove.bandit_state import get_bandit_state
+from src.father.selfimprove.guardrails import check_guardrails
 from src.father.selfimprove.optimizer_assignment import optimizer_enabled
 from src.models.father import (
+    BanditAllocationLog,
     BotRegistry,
     Experiment,
     ExperimentVariant,
@@ -96,7 +105,7 @@ async def _select_variant_by_weight(variants: list, rand: float):
 async def _get_template_bot_count(template: str) -> int:
     from src.config import DatabaseConfig
     from src.models.father import BotRegistry
-    sm = get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
+    sm = src.database.get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
     async with sm() as session:
         from sqlalchemy import select
 
@@ -112,6 +121,7 @@ async def get_variant_for_request(
     session_id: str,
     template: str,
     intent: str,
+    db_cfg: "DatabaseConfig | None" = None,
 ) -> "ExperimentVariant | None":
     """
     Hybrid assignment: bot-level > template-level > user/session-level.
@@ -121,20 +131,20 @@ async def get_variant_for_request(
     if not _ab_enabled():
         return None  # Bandit globally disabled, fall back to v1
 
-    from src.database import get_sessionmaker
+    from src.config import DatabaseConfig
 
     # Check global feature flag first
     if not _ab_enabled():
         return None  # Bandit globally disabled, fall back to v1
 
-    cfg = DatabaseConfig()
-    sm = get_sessionmaker(None)
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
+    sm = src.database.get_sessionmaker(cfg)
 
     # Resolve the bot's actual template from BotRegistry when registered.
     resolved_template = await _resolve_template(sm, bot_id, template)
 
     # Select the running experiment most relevant for this request.
-    sm = get_sessionmaker(None)
+    sm = src.database.get_sessionmaker(None)
     exp = await _select_experiment(sm, template, intent)
     if exp is None:
         return None
@@ -172,7 +182,7 @@ async def get_variant_for_request(
         return await _v1_get_variant(exp.id, None, None, None, None, None)
 
     # BANDIT IS ENABLED - use bandit allocation
-    return await _bandit_get_variant(exp, bot_id, user_id, session_id)
+    return await _bandit_get_variant(exp, bot_id, user_id, session_id, template, intent, db_cfg)
 
 
 async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: str, template: str, intent: str):
@@ -180,10 +190,9 @@ async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: st
     from sqlalchemy import select
 
     from src.config import DatabaseConfig
-    from src.database import get_sessionmaker
 
     cfg = DatabaseConfig()
-    sm = get_sessionmaker(None)
+    sm = src.database.get_sessionmaker(None)
     async with sm() as session:
         from sqlalchemy import select
         variants = (await sm().execute(
@@ -213,14 +222,15 @@ async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: st
         return variants[-1]
 
 
-async def _bandit_get_variant(exp, bot_id, user_id, session_id):
+async def _bandit_get_variant(exp, bot_id, user_id, session_id, template, intent, db_cfg):
     """Get variant using bandit allocation."""
     from sqlalchemy import select
 
-    import src.database as database
+    from src.config import DatabaseConfig
     from src.models.father import ExperimentVariant
 
-    sm = database.get_sessionmaker(None)
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
+    sm = src.database.get_sessionmaker(cfg)
 
     # Get bandit state for all variants in this experiment
     async with sm() as session:
@@ -231,32 +241,52 @@ async def _bandit_get_variant(exp, bot_id, user_id, session_id):
     if not variants:
         return None
 
-    # Check burn-in
-    burn_in_pulls = exp.burn_in_pulls or 10
+    # Guardrail check BEFORE bandit selection
+    gr = await check_guardrails(exp.id)
+    if gr.paused:
+        # Experiment paused by guardrail - return control variant
+        for v in variants:
+            if v.is_control:
+                return v
+        return variants[0]
+
+    # Burn-in enforcement: force exploration if any variant has < burn_in_pulls
+    burn_in_pulls = exp.burn_in_pulls or 20
+    async with sm() as session:
+        for v in variants:
+            state = await get_bandit_state(cfg, exp.id, v.id)
+            # None state means 0 pulls, which is < burn_in_pulls
+            pulls = state.ucb_n_pulls if state is not None else 0
+            if pulls < burn_in_pulls:
+                return random.choice(variants)
 
     # Determine bandit type
     bandit_type = exp.bandit_type or "thompson_binary"
 
-    if exp.bandit_type == "thompson_binary":
-        return await _thompson_binary_select(exp.id, variants, exp.bandit_config or {})
-    elif exp.bandit_type == "thompson_gaussian":
-        return await _thompson_gaussian_select(exp.id, variants)
-    elif exp.bandit_type == "ucb1":
-        return await _ucb1_select(exp.id, variants)
-    elif exp.bandit_type == "ucb_tuned":
-        return await _ucb_tuned_select(exp.id, variants)
-    elif exp.bandit_type == "contextual":
-        return await _contextual_select(exp.id, variants)
+    if bandit_type == "thompson_binary":
+        return await _thompson_binary_select(exp.id, variants, exp.bandit_config or {}, db_cfg)
+    elif bandit_type == "thompson_gaussian":
+        return await _thompson_gaussian_select(exp.id, variants, db_cfg)
+    elif bandit_type == "ucb1":
+        return await _ucb1_select(exp.id, variants, db_cfg)
+    elif bandit_type == "ucb_tuned":
+        return await _ucb_tuned_select(exp.id, variants, db_cfg)
+    elif bandit_type == "contextual":
+        return await _contextual_select(exp.id, variants, bot_id, user_id, session_id, template, intent, db_cfg)
 
     return None
 
 
-async def _thompson_binary_select(exp_id: int, variants, bandit_config: dict):
+async def _thompson_binary_select(exp_id: int, variants, bandit_config: dict, db_cfg):
     import random
 
-    import src.database as database
+    from src.config import DatabaseConfig
+    from src.father.selfimprove.bandit_state import get_bandit_state
+    from src.models.father import BanditAllocationLog
 
-    sm = database.get_sessionmaker(None)
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
+    sm = src.database.get_sessionmaker(cfg)
+
     best_variant = None
     best_sample = -1.0
 
@@ -264,33 +294,218 @@ async def _thompson_binary_select(exp_id: int, variants, bandit_config: dict):
     prior_alpha = bandit_config.get("alpha", 1.0)
     prior_beta = bandit_config.get("beta", 1.0)
 
-    for v in variants:
-        # Get or create bandit state for this variant
-        state = await get_bandit_state(None, exp_id, v.id)
-        if state is None:
-            # Sample from prior Beta(alpha, beta)
-            sample = random.betavariate(prior_alpha, prior_beta)
-        else:
-            sample = await thompson_sample_binary(state)
+    async with sm() as session:
+        for v in variants:
+            # Get or create bandit state for this variant
+            state = await get_bandit_state(cfg, exp_id, v.id)
+            if state is None:
+                # Sample from prior Beta(alpha, beta)
+                sample = random.betavariate(prior_alpha, prior_beta)
+            else:
+                sample = await thompson_sample_binary(state)
 
-        if sample > best_sample:
-            best_sample = sample
-            best_variant = v
+            # Log allocation
+            log = BanditAllocationLog(
+                experiment_id=exp_id,
+                variant_id=v.id,
+                allocation_probability=sample,
+                method="thompson_binary",
+                context=None,
+            )
+            session.add(log)
+
+            if sample > best_sample:
+                best_sample = sample
+                best_variant = v
+
+        await session.commit()
 
     return best_variant
 
 
-async def _thompson_gaussian_select(exp_id: int, variants):
-    pass  # TODO
+async def _thompson_gaussian_select(exp_id: int, variants, db_cfg):
+    from src.config import DatabaseConfig
+    from src.father.selfimprove.bandit_state import get_bandit_state
+    from src.father.selfimprove.bandit_allocator import thompson_sample_gaussian
+    from src.models.father import BanditAllocationLog
+
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
+    sm = src.database.get_sessionmaker(cfg)
+
+    best_variant = None
+    best_sample = float('-inf')
+
+    async with sm() as session:
+        for v in variants:
+            state = await get_bandit_state(cfg, exp_id, v.id)
+            if state is None:
+                # Sample from prior N(0, 1)
+                sample = float(np.random.normal(0.0, 1.0))
+            else:
+                sample = await thompson_sample_gaussian(state)
+
+            # Log allocation
+            log = BanditAllocationLog(
+                experiment_id=exp_id,
+                variant_id=v.id,
+                allocation_probability=sample,
+                method="thompson_gaussian",
+                context=None,
+            )
+            session.add(log)
+
+            if sample > best_sample:
+                best_sample = sample
+                best_variant = v
+
+        await session.commit()
+
+    return best_variant
 
 
-async def _ucb1_select(exp_id: int, variants):
-    pass  # TODO
+async def _ucb1_select(exp_id: int, variants, db_cfg):
+    from src.config import DatabaseConfig
+    from src.father.selfimprove.bandit_state import get_bandit_state
+    from src.father.selfimprove.bandit_allocator import ucb1_score
+    from src.models.father import BanditAllocationLog
+
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
+    sm = src.database.get_sessionmaker(cfg)
+
+    # Get total pulls across all variants
+    total_pulls = 0
+    async with sm() as session:
+        for v in variants:
+            state = await get_bandit_state(cfg, exp_id, v.id)
+            if state is not None:
+                total_pulls += state.ucb_n_pulls
+
+    best_variant = None
+    best_score = float('-inf')
+
+    async with sm() as session:
+        for v in variants:
+            state = await get_bandit_state(cfg, exp_id, v.id)
+            if state is None or state.ucb_n_pulls == 0:
+                # Force exploration for unpulled variants
+                score = float('inf')
+            else:
+                score = await ucb1_score(state, total_pulls)
+
+            # Log allocation
+            log = BanditAllocationLog(
+                experiment_id=exp_id,
+                variant_id=v.id,
+                allocation_probability=score if score != float('inf') else 0.0,
+                method="ucb1",
+                context=None,
+            )
+            session.add(log)
+
+            if score > best_score:
+                best_score = score
+                best_variant = v
+
+        await session.commit()
+
+    return best_variant
 
 
-async def _ucb_tuned_select(exp_id: int, variants):
-    pass  # TODO
+async def _ucb_tuned_select(exp_id: int, variants, db_cfg):
+    from src.config import DatabaseConfig
+    from src.father.selfimprove.bandit_state import get_bandit_state
+    from src.father.selfimprove.bandit_allocator import ucb_tuned_score
+    from src.models.father import BanditAllocationLog
+
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
+    sm = src.database.get_sessionmaker(cfg)
+
+    # Get total pulls across all variants
+    total_pulls = 0
+    async with sm() as session:
+        for v in variants:
+            state = await get_bandit_state(cfg, exp_id, v.id)
+            if state is not None:
+                total_pulls += state.ucb_n_pulls
+
+    best_variant = None
+    best_score = float('-inf')
+
+    async with sm() as session:
+        for v in variants:
+            state = await get_bandit_state(cfg, exp_id, v.id)
+            if state is None or state.ucb_n_pulls == 0:
+                # Force exploration for unpulled variants
+                score = float('inf')
+            else:
+                score = await ucb_tuned_score(state, total_pulls)
+
+            # Log allocation
+            log = BanditAllocationLog(
+                experiment_id=exp_id,
+                variant_id=v.id,
+                allocation_probability=score if score != float('inf') else 0.0,
+                method="ucb_tuned",
+                context=None,
+            )
+            session.add(log)
+
+            if score > best_score:
+                best_score = score
+                best_variant = v
+
+        await session.commit()
+
+    return best_variant
 
 
-async def _contextual_select(exp_id: int, variants):
-    pass  # TODO
+async def _contextual_select(
+    exp_id: int,
+    variants,
+    bot_id: str,
+    user_id: str,
+    session_id: str,
+    template: str,
+    intent: str,
+    db_cfg,
+):
+    from src.config import DatabaseConfig
+    from src.father.selfimprove.bandit_state import get_bandit_state
+    from src.father.selfimprove.bandit_allocator import contextual_sample, build_context_vector
+    from src.models.father import BanditAllocationLog
+
+    cfg = db_cfg if db_cfg is not None else DatabaseConfig()
+    sm = src.database.get_sessionmaker(cfg)
+
+    # Build context vector
+    context_vec = await build_context_vector(template, intent, bot_id, user_id, session_id, cfg)
+
+    best_variant = None
+    best_sample = float('-inf')
+
+    async with sm() as session:
+        for v in variants:
+            state = await get_bandit_state(cfg, exp_id, v.id)
+            if state is None:
+                # Not initialized - return random
+                sample = float(np.random.normal(0.0, 1.0))
+            else:
+                sample = await contextual_sample(state, context_vec)
+
+            # Log allocation with context
+            log = BanditAllocationLog(
+                experiment_id=exp_id,
+                variant_id=v.id,
+                allocation_probability=sample,
+                method="contextual",
+                context=context_vec.tolist() if isinstance(context_vec, np.ndarray) else context_vec,
+            )
+            session.add(log)
+
+            if sample > best_sample:
+                best_sample = sample
+                best_variant = v
+
+        await session.commit()
+
+    return best_variant

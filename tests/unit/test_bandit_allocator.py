@@ -38,7 +38,7 @@ def db_cfg():
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
-    monkeypatch.setattr("src.father.selfimprove.bandit_allocator.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
 
 
 async def _async_return(val):

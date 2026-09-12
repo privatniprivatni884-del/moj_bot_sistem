@@ -9,7 +9,7 @@ import hashlib
 
 from sqlalchemy import select
 from src.config import DatabaseConfig
-from src.database import get_sessionmaker
+import src.database
 from src.models.father import BanditState, BotRegistry
 
 __all__ = [
@@ -34,7 +34,7 @@ REVIEW_THRESHOLD = _review_threshold()
 
 async def _get_template_bot_count(template: str) -> int:
     from src.models.father import BotRegistry
-    sm = get_sessionmaker(None)
+    sm = src.database.get_sessionmaker(None)
     async with sm() as session:
         return len((await session.execute(
             select(BotRegistry).where(BotRegistry.template == template)
@@ -170,7 +170,7 @@ async def build_context_vector(
     import hashlib
     
     # Get template volume (appointment count)
-    sm = get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
+    sm = src.database.get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
     async with sm() as session:
         bot = (await session.execute(
             select(BotRegistry).where(BotRegistry.bot_id == bot_id)
@@ -262,7 +262,7 @@ async def _build_context_vector_impl(
     from datetime import datetime
     import hashlib
     
-    sm = get_sessionmaker(db_cfg)
+    sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         # Get template volume (appointment count)
         bot = (await session.execute(

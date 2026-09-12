@@ -38,8 +38,7 @@ def _bind(sm, monkeypatch):
     os.environ["ABTEST_BANDIT_ENABLED"] = "true"
     monkeypatch.setattr("src.father.selfimprove.assignment.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.bandit_state.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.bandit_allocator.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.cohort_registry.get_sessionmaker", lambda _cfg: sm)
 
 
 async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):

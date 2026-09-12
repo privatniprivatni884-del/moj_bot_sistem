@@ -74,10 +74,10 @@ async def sm():
 
 @pytest.fixture
 def patched_guardrails(sm, monkeypatch):
-    """Point guardrails.get_sessionmaker at the in-memory sessionmaker."""
-    import src.father.selfimprove.guardrails as guard_mod
+    """Point src.database.get_sessionmaker at the in-memory sessionmaker."""
+    import src.database as db_mod
 
-    monkeypatch.setattr(guard_mod, "get_sessionmaker", lambda _: sm)
+    monkeypatch.setattr(db_mod, "get_sessionmaker", lambda _: sm)
     return sm
 
 

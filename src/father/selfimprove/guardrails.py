@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
-from src.database import get_sessionmaker
+import src.database
 from src.father.selfimprove.analysis import compute_cohort_metrics
 from src.models import AiCostLog, Experiment, ExperimentResult, ExperimentVariant
 from src.models.father import CrossBotExperimentEntry, CrossTemplateBridge
@@ -38,7 +38,7 @@ class GuardrailResult:
 async def evaluate_cost_guardrail(exp_id: int, variant_id: int, threshold: float) -> bool:
     """Return True when summed variant cost exceeds the threshold."""
     cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
+    sm = src.database.get_sessionmaker(cfg)
     async with sm() as session:
         total_cost = await session.scalar(
             select(func.coalesce(func.sum(AiCostLog.cost), 0.0)).where(
@@ -56,7 +56,7 @@ async def evaluate_outcome_guardrail(exp_id: int, variant_id: int, p_threshold: 
     p-value below the configured threshold (excluding significant improvements).
     """
     cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
+    sm = src.database.get_sessionmaker(cfg)
     async with sm() as session:
         latest = await session.scalar(
             select(ExperimentResult)
@@ -79,7 +79,7 @@ async def evaluate_outcome_guardrail(exp_id: int, variant_id: int, p_threshold: 
 async def check_guardrails(exp_id: int) -> GuardrailResult:
     """Evaluate configured guardrails for a running experiment; auto-pause on breach."""
     cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
+    sm = src.database.get_sessionmaker(cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
         if exp is None:
@@ -126,7 +126,7 @@ async def check_guardrails(exp_id: int) -> GuardrailResult:
 async def check_cohort_guardrails(exp_id: int, cohort_name: str) -> GuardrailResult:
     """Evaluate cost/outcome guardrails per cohort."""
     cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
+    sm = src.database.get_sessionmaker(cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
         if exp is None:
@@ -180,7 +180,7 @@ async def check_cohort_guardrails(exp_id: int, cohort_name: str) -> GuardrailRes
 
 async def _pause_experiment(exp_id: int) -> None:
     cfg = DatabaseConfig()
-    sm = get_sessionmaker(cfg)
+    sm = src.database.get_sessionmaker(cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
         if exp is not None:
@@ -200,11 +200,10 @@ def _env_bool_guard(name: str, default: bool = False) -> bool:
 async def calc_bridge_cost(bridge_id: int, db_cfg, hours: int = 1) -> float:
     """Sum AiCostLog cost for experiment entries routed through this bridge."""
     from sqlalchemy import func, select
-
-    from src.database import get_sessionmaker
+    import src.database
     from src.models.father import AiCostLog, CrossBotExperimentEntry
 
-    sm = get_sessionmaker(db_cfg)
+    sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
 
@@ -233,7 +232,7 @@ async def calc_bridge_cost(bridge_id: int, db_cfg, hours: int = 1) -> float:
 async def check_bridge_guardrails(bridge_id: int, db_cfg) -> GuardrailResult:
     """Evaluate cost/outcome guardrails per bridge (spec §11.4)."""
 
-    sm = get_sessionmaker(db_cfg)
+    sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         bridge = await session.get(CrossTemplateBridge, bridge_id)
         if not bridge or not bridge.guardrail_enabled:
