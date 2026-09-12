@@ -12,6 +12,8 @@ Per-experiment order (Task 5 review decision):
 
 The control-relative cost semantic is implemented here (scheduler layer) rather
 than in ``guardrails.py`` (approved, unchanged) per the decided design.
+
+Also includes power monitoring cron (SI-5 v2-2 Phase 2 Task 6).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from src.database import get_sessionmaker
 from src.father.selfimprove.analysis import aggregate_results, persist_results
 from src.father.selfimprove.experiment import conclude_experiment
 from src.father.selfimprove.guardrails import GuardrailResult, check_guardrails
+from src.father.selfimprove.power_agent import Alert, run_power_monitor_once
 from src.father.selfimprove.sequential_test import should_stop_early, update_sequential_test
 from src.models import AiCostLog, Experiment, ExperimentVariant
 
@@ -37,6 +40,7 @@ __all__ = [
     "DEFAULT_COST_MULTIPLIER",
     "abtest_cron",
     "run_experiment_cron",
+    "power_monitor_cron",
     "_check_control_relative_cost",
 ]
 
@@ -223,6 +227,50 @@ async def run_experiment_cron(db_cfg: DatabaseConfig | None = None, window_days:
             summary["errors"].append({"experiment_id": exp.id, "error": str(exc)})
 
     return summary
+
+
+async def _notify_power_alerts(alerts: list[Alert], db_cfg: DatabaseConfig) -> None:
+    """Send power alerts via existing notification infrastructure."""
+    from src.services.telegram_sender import send_telegram
+    from src.config import load_config
+
+    try:
+        cfg = load_config("config")
+        token = cfg.telegram.bot_token
+        owner_id = cfg.telegram.owner_id
+    except Exception as e:
+        logger.warning(f"Could not load telegram config for alerts: {e}")
+        return
+
+    for alert in alerts:
+        severity_emoji = {"info": "ℹ️", "warning": "⚠️", "critical": "🚨"}.get(alert.severity, "📢")
+        message = f"{severity_emoji} Power Alert: {alert.type.replace('_', ' ').title()}\n{alert.message}"
+        try:
+            await send_telegram(token, owner_id, message)
+        except Exception as e:
+            logger.warning(f"Failed to send power alert notification: {e}")
+
+
+async def power_monitor_cron(app: web.Application) -> web.Response:
+    """Run power monitor every 6h (configurable via POWER_MONITOR_INTERVAL_HOURS).
+
+    Checks all running experiments with power_config for:
+    - Underpowered experiments (power < 0.5 at >50% planned N)
+    - High power experiments ready for early conclusion (power > 0.95)
+
+    Sends alerts via Telegram to owner.
+    """
+    if not app.get("experiment_abtest_enabled", False):
+        return web.json_response({"status": "disabled"}, status=200)
+    db_cfg = app.get("db_cfg")
+    try:
+        alerts = await run_power_monitor_once(db_cfg)
+        if alerts:
+            await _notify_power_alerts(alerts, db_cfg)
+        return web.json_response({"status": "ok", "alerts_count": len(alerts)})
+    except Exception:
+        logger.exception("Power monitor cron failed")
+        return web.json_response({"status": "error"}, status=500)
 
 
 async def abtest_cron(app: web.Application) -> web.Response:

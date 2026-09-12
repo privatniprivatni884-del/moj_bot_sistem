@@ -14,7 +14,7 @@ from src.father.selfimprove.cross_template_experiment import (
     resume_experiment_with_bridges,
     start_experiment_with_bridges,
 )
-from src.father.selfimprove.power_analysis import (
+from src.father.selfimprove.power_agent import (
     interpret_experiment_result,
     suggest_experiment_design,
 )
