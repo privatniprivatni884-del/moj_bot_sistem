@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 
 from src.father.selfimprove.bandit_scheduler import (
@@ -148,6 +149,15 @@ def setup_scheduler(app):
     # Cross-template version check cron - hourly
     if app.get("cross_template_enabled", False):
         asyncio.create_task(run_hourly(lambda: cron_cross_template_version_check(app)))
+
+    # Auto-rollback cron - hourly (configurable via AUTO_ROLLBACK_INTERVAL_HOURS)
+    if app.get("experiment_abtest_enabled", False):
+        from src.father.selfimprove.experiment_scheduler import run_auto_rollback_cron
+
+        interval_hours = int(os.getenv("AUTO_ROLLBACK_INTERVAL_HOURS", "1"))
+        if interval_hours <= 0:
+            interval_hours = 1
+        asyncio.create_task(run_every_minutes(interval_hours * 60, lambda: run_auto_rollback_cron(app)))
 
     # Bandit persistence cron - every 5 minutes
     if app.get("bandit_enabled", False):

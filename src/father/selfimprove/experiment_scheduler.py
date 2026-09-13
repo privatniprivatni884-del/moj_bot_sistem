@@ -41,6 +41,7 @@ __all__ = [
     "abtest_cron",
     "run_experiment_cron",
     "power_monitor_cron",
+    "run_auto_rollback_cron",
     "_check_control_relative_cost",
 ]
 
@@ -231,8 +232,8 @@ async def run_experiment_cron(db_cfg: DatabaseConfig | None = None, window_days:
 
 async def _notify_power_alerts(alerts: list[Alert], db_cfg: DatabaseConfig) -> None:
     """Send power alerts via existing notification infrastructure."""
-    from src.services.telegram_sender import send_telegram
     from src.config import load_config
+    from src.services.telegram_sender import send_telegram
 
     try:
         cfg = load_config("config")
@@ -286,4 +287,26 @@ async def abtest_cron(app: web.Application) -> web.Response:
         return web.json_response({"status": "ok", **summary})
     except Exception:
         logger.exception("AB test cron failed")
+        return web.json_response({"status": "error"}, status=500)
+
+
+async def run_auto_rollback_cron(app: web.Application) -> web.Response:
+    """Run auto-rollback check every hour (configurable via AUTO_ROLLBACK_INTERVAL_HOURS).
+
+    Calls :func:`auto_rollback_check` to find and rollback variants with
+    reward < baseline - N*sigma.
+
+    Returns:
+        web.Response with status and rollback details
+    """
+    if not app.get("experiment_abtest_enabled", False):
+        return web.json_response({"status": "disabled"}, status=200)
+    db_cfg = app.get("db_cfg")
+    try:
+        from src.father.selfimprove.optimizer_ops import auto_rollback_check
+
+        result = await auto_rollback_check(db_cfg)
+        return web.json_response({"status": "ok", **result})
+    except Exception:
+        logger.exception("Auto-rollback cron failed")
         return web.json_response({"status": "error"}, status=500)
