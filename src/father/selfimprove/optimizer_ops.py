@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 import src.database as database
 from src.father.selfimprove.bandit_state import get_all_bandit_states
+from src.father.selfimprove.eval_gate import evaluate_variant
 from src.father.selfimprove.optimizer_config import get_optimizer_config
 from src.father.selfimprove.prompt_versioning import create_prompt_version  # noqa: F401
 from src.models.father import (
@@ -22,6 +23,7 @@ __all__ = [
     "classify_risk", "create_change_proposal", "RISK_BUDGETS",
     "budget_available", "apply_low_risk_proposal", "list_pending_proposals",
     "approve_proposal", "auto_rollback_check", "auto_rollback",
+    "evaluate_and_gate_variant",
 ]
 
 RISK_BUDGETS = {"low": 3, "medium": 1, "high": 1}
@@ -93,6 +95,51 @@ async def list_pending_proposals(db_cfg):
     return rows
 
 
+async def evaluate_and_gate_variant(db_cfg, variant_id: int, golden_set_name: str) -> dict:
+    """Evaluate a variant against a golden set and gate deployment based on results.
+
+    Args:
+        db_cfg: Database configuration
+        variant_id: ExperimentVariant ID to evaluate
+        golden_set_name: Name of the golden set fixture
+
+    Returns:
+        Dict with passed (bool), result (dict), action (str: "accepted", "rejected", "error")
+    """
+    sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        variant = await session.get(ExperimentVariant, variant_id)
+        if not variant:
+            return {"passed": False, "error": f"Variant {variant_id} not found", "action": "error"}
+
+        # Prepare variant config from variant.config
+        variant_config = variant.config or {}
+
+        try:
+            result = await evaluate_variant(
+                variant_id=variant_id,
+                golden_set_name=golden_set_name,
+                variant_config=variant_config,
+                db_cfg=db_cfg,
+            )
+        except FileNotFoundError as e:
+            return {"passed": False, "error": str(e), "action": "error"}
+        except Exception as e:
+            return {"passed": False, "error": f"Evaluation failed: {e}", "action": "error"}
+
+    if result.get("passed"):
+        # Weight stays at 1.0 (or current value)
+        return {"passed": True, "result": result, "action": "accepted"}
+    else:
+        # Gate failed: set variant weight to 0
+        async with sm() as session:
+            variant = await session.get(ExperimentVariant, variant_id)
+            if variant:
+                variant.weight = 0.0
+                await session.commit()
+        return {"passed": False, "result": result, "action": "rejected"}
+
+
 async def apply_low_risk_proposal(db_cfg, proposal_id: int) -> dict:
     sm = database.get_sessionmaker(db_cfg)
     async with sm() as session:
@@ -116,6 +163,25 @@ async def approve_proposal(db_cfg, proposal_id: int, reviewed_by: str = "human")
         p.reviewed_by = reviewed_by
         p.reviewed_at = datetime.now(timezone.utc)
         await session.commit()
+
+        # If golden_set is specified, run evaluation gate on the variant
+        if p.golden_set and p.parent_version_id:
+            # Find variant that uses this prompt_version_id
+            from sqlalchemy import select
+            result = await session.execute(
+                select(ExperimentVariant).where(
+                    ExperimentVariant.config["prompt_version_id"].astext == str(p.parent_version_id)
+                )
+            )
+            variant = result.scalars().first()
+            if variant:
+                gate_result = await evaluate_and_gate_variant(db_cfg, variant.id, p.golden_set)
+                if not gate_result["passed"]:
+                    # Variant weight already set to 0 in evaluate_and_gate_variant
+                    # Optionally update proposal status
+                    p.status = "rejected"
+                    await session.commit()
+
     return {"ok": True, "proposal_id": p.id}
 
 
