@@ -94,6 +94,7 @@ def setup_routes(app):
     app.router.add_post("/optimizer/rollback/{variant_id}", optimizer.optimizer_rollback_handler)
     app.router.add_get("/optimizer/metrics", optimizer.optimizer_metrics_handler)
     app.router.add_get("/optimizer/roi", optimizer.optimizer_roi_handler)
+    app.router.add_post("/optimizer/evaluate", optimizer.optimizer_evaluate_handler)
 
 
 async def cron_kb_staleness(app: web.Application) -> web.Response:

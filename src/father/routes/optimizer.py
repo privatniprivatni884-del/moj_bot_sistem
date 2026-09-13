@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from aiohttp import web
 
+from src.father.selfimprove.eval_gate import evaluate_variant
 from src.father.selfimprove.optimizer_assignment import resolve_optimizer_config
 from src.father.selfimprove.optimizer_config import set_optimizer_config
 from src.father.selfimprove.optimizer_metrics import format_metrics
@@ -12,7 +13,7 @@ __all__ = [
     "optimizer_status_handler", "optimizer_override_handler",
     "optimizer_proposals_handler", "optimizer_proposals_approve_handler",
     "optimizer_rollback_handler", "optimizer_metrics_handler",
-    "optimizer_roi_handler",
+    "optimizer_roi_handler", "optimizer_evaluate_handler",
 ]
 
 
@@ -95,3 +96,43 @@ async def optimizer_roi_handler(request: web.Request) -> web.Response:
     from src.father.selfimprove.optimizer_metrics import compute_roi
     roi = compute_roi(savings, overhead)
     return web.json_response({"savings": savings, "overhead": overhead, "roi": roi})
+
+
+async def optimizer_evaluate_handler(request: web.Request) -> web.Response:
+    """Evaluate a variant against a golden set.
+
+    Body:
+        variant_id (int): Experiment variant ID
+        golden_set_name (str): Name of the golden set fixture
+        variant_config (dict, optional): Override variant config
+
+    Returns:
+        JSON with evaluation result
+    """
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"status": "error", "error": "Invalid JSON body"}, status=400)
+
+    variant_id = data.get("variant_id")
+    golden_set_name = data.get("golden_set_name")
+    variant_config = data.get("variant_config")
+
+    if variant_id is None:
+        return web.json_response({"status": "error", "error": "variant_id is required"}, status=400)
+    if not golden_set_name:
+        return web.json_response({"status": "error", "error": "golden_set_name is required"}, status=400)
+
+    try:
+        result = await evaluate_variant(
+            variant_id=variant_id,
+            golden_set_name=golden_set_name,
+            variant_config=variant_config,
+            db_cfg=_cfg(request),
+        )
+    except FileNotFoundError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=404)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", "result": result})
