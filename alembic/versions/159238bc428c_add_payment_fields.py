@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = '159238bc428c'
-down_revision: Union[str, Sequence[str], None] = '14b931c19143'
+down_revision: Union[str, Sequence[str], None] = '012_add_core_child_tables'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
