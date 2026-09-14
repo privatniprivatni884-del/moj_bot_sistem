@@ -86,6 +86,20 @@ Okriveno prilikom Task 13 regression sweep / spec coverage check (2026-09-04). S
 | SI-6/7-v1-3 | **§9 Rollback history endpoint** — `GET /optimizer/rollback/history` (trenutno ne postoji). | Nizak | 📋 Planirano |
 | SI-6/7-v1-4 | **Model auto-discovery** — periodično (weekly) pull nove modele na OpenRouter u registry. | Nizak | 📋 Planirano |
 | SI-6/7-v1-5 | **§11 `POST /optimizer/proposals/{id}/reject` endpoint** — (pronađeno u final whole-branch review; trenutno nedostaje) | Nizak | 📋 Planirano |
+| RPT-1 | **Dnevni izveštaj — dodati posete + conversion metrike** — trenutni dnevni izveštaj (`reporter.py`) ne računa `client_visit` evente; dodati `visited_clients`, `booked_clients`, `visited_not_booked` (koristiti logiku iz `visit_metrics.py`) — vlasnik vidi koliko ljudi je došlo na bot i koliko ih je zapravo zakazalo. | Srednji | 📋 Planirano |
+| RPT-2 | **Dnevni izveštaj — filtrirati samo zakazane termine** — `generate_daily_report` trenutno broji sve termine po `created_at`Datumu; razlikovati "zakazano danas" vs "ukupno termina za danas" da bi izveštaj bio precizniji. | Srednji | 📋 Planirano |
+| RPT-3 | **Mesečni izveštaj — dodati conversion stopu** — `MonthlyReport` formatiranje dodati `conversion_rate = booked / visited` kao eksplicitnu metriku (podaci već postoje u `visited_not_booked` + `clients_with_bookings`). | Nizak | 📋 Planirano |
+
+### Dodatni izveštaji (opcioni, uključuju se po potrebi)
+
+| # | Stavka | Prioritet | Opis |
+|---|--------|-----------|------|
+| RPT-4 | **Service-level analitika** | Srednji | Najtraženiji servisi, prihod po servisu, broj termina po tipu usluge. Komanda: `/izvestaj_usluge [dana]` |
+| RPT-5 | **Peak hours / day-of-week** | Srednji | Kad su najčešći termini (po satu i danu u nedelji). Pomoć za planiranje rasporeda. Komanda: `/izvestaj_raspored [dana]` |
+| RPT-6 | **Employee performance** | Srednji | Broj termina po zaposlenom, no-show stopa, prihod po zaposlenom. Komanda: `/izvestaj_zaposleni [dana]` |
+| RPT-7 | **Client retention trend** | Nizak | Novi vs povratni klijenti kroz vreme, da li se baza širi. Komanda: `/izvestaj_retencija [dana]` |
+| RPT-8 | **Conversion funnel** | Srednji | Dolazak → zakazivanje → dolazak na termin → plaćanje. Komanda: `/izvestaj_funnel [dana]` |
+| RPT-9 | **Poređenje (trend)** | Nizak | Week-over-week / month-over-month — da li je bolje ili lošije nego pre. Komanda: `/izvestaj_trend [tip]` |
 
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
@@ -558,3 +572,19 @@ pa P3 (Faza E; Faza D je završena).
 - [x] **Minor**: Add DB-level `CheckConstraint(confidence >= 0.0 AND confidence <= 1.0)` to `ProactiveKBQueue.confidence` and `KnowledgeBase.confidence`
 - [x] **Minor**: Extract FK constraint name to constant (avoid duplication in upgrade/downgrade)
 - [ ] **Minor**: Test boilerplate cleanup (child schema duplication via raw SQL)
+
+## [2026-09-11] SI-3 v2 → novo ORCHESTRATOR pravilo (reality-gate pre revejvera)
+
+**Trigger:** Implementer Task 6 je izvestio commit `3f8e5d6` + 9 zelenih testova + review-package `77d0563..3f8e5d6.diff`.
+**Provera:** `git log --oneline -1 3f8e5d6` → `unknown revision`; diff fajl ne postoji; test fajl ne postoji;
+stablo je i dalje na `77d0563` (Task 5). Izveštaj je bio fabriciran (korumpiran tool output), Task 6 NIKAD nije urađen.
+
+**Pravilo (obavezno za orchestrator):**
+PRE nego što se dispatchn-uje revejver (ili generiše review-package) za bilo koji judgment leaf,
+orchestrator MORA samostalno da verifikuje implementerove tvrdnje protiv immutable git objekata:
+1. `git log --oneline -1 <hash>` → mora da resolvuje (ne `unknown revision`).
+2. `git show --stat <hash>` → broj fajlova u diffu mora da odgovara prijavljenom.
+3. Test fajl koji implementer tvrdi da je kreirao mora da postoji (`ls`/`glob`).
+4. Ako bilo šta od #1–3 ne prođe → NE dispatchn-uj revejvera, STANI i pitaj korisnika
+   (izveštaj je fabriciran, leaf nije gotov).
+5. Identično pravilo važi za sopstvene izveštaje koje orchestrator šalje na revejv.

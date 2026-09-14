@@ -612,6 +612,7 @@ JA:
 | Upravljanje satnicama | Vlasnik dodaje radno vreme kroz meni (ne samo config fajl) | Srednji |
 | Zaposleni + satnice | Kreiranje naloga za zaposlene, podela satnica, prihvatanje | Srednji |
 | Prikaz termina za vlasnika | 📅 Termini dugme — lista svih termina | Nizak |
+| PTB handler shadowing (grupna dispeča) | `handle_schedule_time_input` (grupa 0, `src/bot/child/main.py`) hvata SVE text poruke i gasi handle-re registrovane posle njega u istoj grupi: `guidance_text_handler`, `fallback_handler`, `edit_reason_text`. Posledica: klijenti ne dobijaju AI odgovor/fallback na slobodan tekst, vlasnik ne dobija guidance. `edit_reason_text` je POPRAVLJEN (grupa -2 + ApplicationHandlerStop, 2026-08-15); preostali handleri i dalje pogođeni. Situacije: (1) klijent pošalje poruku koja nije komanda ni meni dugme → proguta je schedule_time_input, fallback se ne poziva; (2) vlasnik piše slobodan tekst dok je guidance aktivan → guidance se ne poziva; (3) bilo koji budući text handler registrovan posle reda 104 u grupi 0 biće tiho ignorisan. Fix: isti pattern kao wizard/edit_reason — svaki stateful text handler u svoju grupu (niži broj) + `ApplicationHandlerStop`. | Visok |
 
 ### Pravila
 

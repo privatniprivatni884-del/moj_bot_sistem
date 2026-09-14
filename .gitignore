@@ -23,3 +23,7 @@ backups/
 audit_report/
 audit_report_*/
 bandit_output.json
+
+# unlazy pipeline ledgers + hook state (keep untracked)
+.unlazy/
+.unlazy-hook-state.json

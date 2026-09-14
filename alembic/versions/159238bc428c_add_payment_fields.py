@@ -18,28 +18,23 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table('owners') as batch_op:
-        batch_op.add_column(
-            sa.Column('accepts_online_payment', sa.Boolean(), nullable=False,
-                      server_default=sa.false())
-        )
-
-    with op.batch_alter_table('services') as batch_op:
-        batch_op.add_column(
-            sa.Column('currency', sa.String(length=10), nullable=False,
-                      server_default=sa.text("'EUR'"))
-        )
-
-    with op.batch_alter_table('appointments') as batch_op:
-        batch_op.add_column(
-            sa.Column('payment_status', sa.String(length=20), nullable=True)
-        )
+    op.add_column(
+        'owners',
+        sa.Column('accepts_online_payment', sa.Boolean(), nullable=False,
+                  server_default=sa.false())
+    )
+    op.add_column(
+        'services',
+        sa.Column('currency', sa.String(length=10), nullable=False,
+                  server_default=sa.text("'EUR'"))
+    )
+    op.add_column(
+        'appointments',
+        sa.Column('payment_status', sa.String(length=20), nullable=True)
+    )
 
 
 def downgrade() -> None:
-    with op.batch_alter_table('appointments') as batch_op:
-        batch_op.drop_column('payment_status')
-    with op.batch_alter_table('services') as batch_op:
-        batch_op.drop_column('currency')
-    with op.batch_alter_table('owners') as batch_op:
-        batch_op.drop_column('accepts_online_payment')
+    op.drop_column('appointments', 'payment_status')
+    op.drop_column('services', 'currency')
+    op.drop_column('owners', 'accepts_online_payment')
