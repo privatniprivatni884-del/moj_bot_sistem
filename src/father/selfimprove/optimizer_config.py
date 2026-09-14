@@ -9,18 +9,49 @@ from sqlalchemy import select
 import src.database as database
 from src.models.father import OptimizerConfig
 
-__all__ = ["get_optimizer_config", "set_optimizer_config", "invalidate_config_cache"]
+__all__ = [
+    "get_optimizer_config",
+    "set_optimizer_config",
+    "invalidate_config_cache",
+    "DEFAULT_EVAL_CONFIG",
+    "DEFAULT_AUTO_ROLLBACK_CONFIG",
+]
 
 _CACHE: dict[tuple, tuple[float, Any]] = {}
 _CACHE_TTL = 60.0
+
+# Default configuration values for SI-6/7-v1 keys
+DEFAULT_EVAL_CONFIG = {
+    "min_quality": 0.7,
+    "max_latency_p99_ms": 5000,
+    "judge_model": "openai/gpt-oss-120b",
+}
+
+DEFAULT_AUTO_ROLLBACK_CONFIG = {
+    "enabled": True,
+    "min_pulls": 20,
+    "sigma_multiplier": 2.0,
+    "check_interval_hours": 1,
+}
+
+# Combined defaults for easy lookup
+_DEFAULT_CONFIG = {
+    **{f"eval.{k}": v for k, v in DEFAULT_EVAL_CONFIG.items()},
+    **{f"auto_rollback.{k}": v for k, v in DEFAULT_AUTO_ROLLBACK_CONFIG.items()},
+}
 
 
 def invalidate_config_cache() -> None:
     _CACHE.clear()
 
 
-def _cache_key(key, scope, scope_value):
+def _cache_key(key: str, scope: str, scope_value: str | None) -> tuple:
     return (key, scope, scope_value)
+
+
+def _get_default(key: str) -> Any | None:
+    """Get built-in default value for known SI-6/7-v1 config keys."""
+    return _DEFAULT_CONFIG.get(key)
 
 
 async def get_optimizer_config(
@@ -28,54 +59,77 @@ async def get_optimizer_config(
     key: str,
     scope: str = "global",
     scope_value: str | None = None,
-    default: Any = None,
-) -> Any:
-    ck = _cache_key(key, scope, scope_value)
+    default: Any | None = None,
+) -> Any | None:
+    """
+    Get optimizer config value with fallback chain:
+    1. scope-specific (e.g., template-specific)
+    2. global
+    3. built-in default (SI-6/7-v1 known keys)
+    4. caller-provided default
+    """
+    ck = (key, scope, scope_value)
     now = time.time()
     if ck in _CACHE and now - _CACHE[ck][0] < _CACHE_TTL:
         return _CACHE[ck][1]
 
-    sm = database.get_sessionmaker(db_cfg)
-    value = default
-    async with sm() as session:
-        for s, sv in ((scope, scope_value), ("global", None)):
-            if sv is not None and s == scope:
-                row = (
-                    await session.execute(
-                        select(OptimizerConfig).where(
-                            OptimizerConfig.key == key,
-                            OptimizerConfig.scope == s,
-                            OptimizerConfig.scope_value == sv,
-                        )
+    value = None
+    found = False
+
+    async with database.get_sessionmaker(db_cfg)() as session:
+        # 1. scope-specific (if provided)
+        if scope_value is not None and scope != "global":
+            row = (
+                await session.execute(
+                    select(OptimizerConfig).where(
+                        OptimizerConfig.key == key,
+                        OptimizerConfig.scope == scope,
+                        OptimizerConfig.scope_value == scope_value,
                     )
-                ).scalar_one_or_none()
-            elif sv is None:
-                row = (
-                    await session.execute(
-                        select(OptimizerConfig).where(
-                            OptimizerConfig.key == key,
-                            OptimizerConfig.scope == s,
-                            OptimizerConfig.scope_value.is_(None),
-                        )
-                    )
-                ).scalar_one_or_none()
-            else:
-                continue
+                )
+            ).scalar_one_or_none()
             if row is not None:
                 value = row.value
-                break
+                found = True
 
-    _CACHE[ck] = (now, value)
+        # 2. global (if not found)
+        if not found:
+            row = (
+                await session.execute(
+                    select(OptimizerConfig).where(
+                        OptimizerConfig.key == key,
+                        OptimizerConfig.scope == "global",
+                        OptimizerConfig.scope_value.is_(None),
+                    )
+                )
+            ).scalar_one_or_none()
+            if row is not None:
+                value = row.value
+                found = True
+
+    # 3. built-in default (SI-6/7-v1 known keys)
+    if not found:
+        value = _get_default(key)
+        found = value is not None
+
+    # 4. caller-provided default
+    if not found:
+        value = default
+
+    _CACHE[(key, scope, scope_value)] = (time.time(), value)
     return value
 
 
 async def set_optimizer_config(
-    db_cfg, key: str, value: Any, scope: str = "global",
-    scope_value: str | None = None, updated_by: str = "system",
+    db_cfg,
+    key: str,
+    value: Any,
+    scope: str = "global",
+    scope_value: str | None = None,
+    updated_by: str = "system",
 ) -> None:
-    sm = database.get_sessionmaker(db_cfg)
     invalidate_config_cache()
-    async with sm() as session:
+    async with database.get_sessionmaker(db_cfg)() as session:
         row = (
             await session.execute(
                 select(OptimizerConfig).where(
