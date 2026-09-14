@@ -337,6 +337,9 @@ def create_app(
     app["schema"] = schema
     _init_db_sync(app)
     app["_bg_tasks"] = []
+    app["experiment_abtest_enabled"] = True
+    app["bandit_enabled"] = True
+    app["cross_template_enabled"] = True
     app.add_routes(routes)
     app.on_startup.append(_init_db)
     app.on_startup.append(_start_background_tasks)
