@@ -1,9 +1,11 @@
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect
-import tempfile
 import os
 import sqlite3
+import tempfile
+
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from alembic import command
 
 
 def _create_child_tables(db_path):
@@ -153,10 +155,10 @@ def test_user_cohort_migration():
     try:
         _create_child_tables(db_path)
         cfg = _alembic_cfg(db_path)
-        
+
         # Stamp at the revision before user cohort migration (cohort definition migration)
         command.stamp(cfg, "001_add_cohort_definition")
-        
+
         # Apply only the user cohort migration
         command.upgrade(cfg, "002_add_user_cohort")
 
@@ -164,18 +166,18 @@ def test_user_cohort_migration():
         insp = inspect(engine)
 
         cols = {c["name"] for c in insp.get_columns("f_user_cohort")}
-        expected = {"id", "user_id", "cohort_name", "assigned_at", 
+        expected = {"id", "user_id", "cohort_name", "assigned_at",
                     "metadata", "expires_at", "is_active"}
         assert expected <= cols, f"Missing: {expected - cols}"
-        
+
         # Check unique constraint on user_id (SQLite returns it via get_unique_constraints)
         unique_constraints = insp.get_unique_constraints("f_user_cohort")
         assert any(set(uc.get("column_names", [])) == {"user_id"} for uc in unique_constraints), "Unique constraint on user_id missing"
-        
+
         # Check cohort_name index
         indexes = insp.get_indexes("f_user_cohort")
         assert any("cohort_name" in idx.get("column_names", []) for idx in indexes), "Index on cohort_name missing"
-        
+
         # Check expires_at index
         assert any("expires_at" in idx.get("column_names", []) for idx in indexes), "Index on expires_at missing"
     finally:

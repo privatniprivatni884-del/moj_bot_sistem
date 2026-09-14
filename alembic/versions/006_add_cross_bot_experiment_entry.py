@@ -6,9 +6,10 @@ Create Date: 2026-09-05
 
 """
 from typing import Sequence, Union
-from alembic import op
+
 import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "006_add_cross_bot_experiment_entry"
 down_revision: Union[str, Sequence[str], None] = "005_add_cohort_extensions"

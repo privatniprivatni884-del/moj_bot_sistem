@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
-from src.config import DatabaseConfig
 import src.database
+from src.config import DatabaseConfig
 from src.father.selfimprove.analysis import compute_cohort_metrics
 from src.models import AiCostLog, Experiment, ExperimentResult, ExperimentVariant
 from src.models.father import CrossBotExperimentEntry, CrossTemplateBridge
@@ -200,6 +200,7 @@ def _env_bool_guard(name: str, default: bool = False) -> bool:
 async def calc_bridge_cost(bridge_id: int, db_cfg, hours: int = 1) -> float:
     """Sum AiCostLog cost for experiment entries routed through this bridge."""
     from sqlalchemy import func, select
+
     import src.database
     from src.models.father import AiCostLog, CrossBotExperimentEntry
 

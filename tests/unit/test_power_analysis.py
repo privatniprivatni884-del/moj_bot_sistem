@@ -19,19 +19,20 @@ import pytest
 
 # These imports will fail initially (RED phase) - that's expected
 from src.father.selfimprove.power_analysis import (
-    sample_size_two_proportion,
-    sample_size_continuous,
-    achieved_power_two_proportion,
-    confidence_interval_two_proportion,
-    sequential_sample_size,
-    compute_inflation_factor,
     _norm_ppf,
+    achieved_power_two_proportion,
+    compute_inflation_factor,
+    confidence_interval_two_proportion,
+    sample_size_continuous,
+    sample_size_two_proportion,
+    sequential_sample_size,
+)
+from src.father.selfimprove.sequential_test import (
+    _compute_boundary,
 )
 from src.father.selfimprove.sequential_test import (
     _norm_ppf as seq_norm_ppf,
-    _compute_boundary,
 )
-
 
 # --- Reference values for regression tests ---
 
@@ -333,8 +334,7 @@ class TestIntegrationWithSequentialTest:
     def test_pocock_boundary_matches_power_analysis_inflation(self):
         """The boundary z from _compute_boundary should be consistent with inflation factor logic."""
         # This is a consistency check - boundary computation should use same _norm_ppf
-        from src.father.selfimprove.sequential_test import _compute_boundary
-        
+
         alpha = 0.05
         max_looks = 4
         boundary = _compute_boundary(method="pocock", alpha=alpha, look=1, max_looks=max_looks)
@@ -343,8 +343,7 @@ class TestIntegrationWithSequentialTest:
         assert isclose(boundary, expected, rel_tol=1e-9)
 
     def test_obf_boundary_matches_formula(self):
-        from src.father.selfimprove.sequential_test import _compute_boundary
-        
+
         alpha = 0.05
         max_looks = 4
         z_crit = -_norm_ppf(alpha / 2.0)

@@ -1,12 +1,14 @@
 """Integration test configuration - patch get_sessionmaker before any imports."""
 
 import os
+
 os.environ.setdefault("CROSS_TEMPLATE_EXPERIMENTS", "true")
 
 import pytest
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-from src.models import Base
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
 import src.database
+from src.models import Base
 
 # Global test sessionmaker storage
 _test_db_ctx = None
@@ -38,12 +40,12 @@ def _init_test_db():
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
     asyncio.run(_init())
-    
+
     global _test_db_ctx
     _test_db_ctx = async_sessionmaker(engine, expire_on_commit=False)
     yield
     asyncio.run(engine.dispose())
-    
+
     # Restore schemas
     for t, s in original_schemas.items():
         if t in Base.metadata.tables:

@@ -20,9 +20,6 @@ from src.models.child import (
     BotQuestion as ChildBotQuestion,
 )
 from src.models.father import (
-    UserCohortHistory,
-    CohortHealth,
-    CohortAssignmentTTL,
     FATHER_SCHEMA,
     AiCostLog,
     AiDecision,
@@ -33,7 +30,9 @@ from src.models.father import (
     BotDeployment,
     BotQuestion,
     BotRegistry,
+    CohortAssignmentTTL,
     CohortDefinition,
+    CohortHealth,
     CrossBotConflict,
     CrossBotExperimentEntry,
     CrossBotKBEntry,
@@ -52,6 +51,7 @@ from src.models.father import (
     QuestionCounter,
     QuestionLog,
     UserCohort,
+    UserCohortHistory,
 )
 from src.models.godfather import (
     GODFATHER_SCHEMA,

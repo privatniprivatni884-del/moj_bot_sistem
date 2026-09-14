@@ -23,8 +23,9 @@ def test_detect_other_intent():
     assert detect_intent("zdravo") == "other"
     assert detect_intent("hello") == "other"
 
-from src.father.selfimprove.intent import language_detect
 import os
+
+from src.father.selfimprove.intent import language_detect
 
 
 def test_language_detect_cyrillic():

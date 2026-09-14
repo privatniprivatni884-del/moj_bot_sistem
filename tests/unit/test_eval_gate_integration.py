@@ -10,7 +10,7 @@ from src.father.selfimprove.optimizer_ops import (
     approve_proposal,
     evaluate_and_gate_variant,
 )
-from src.models.father import ExperimentVariant, OptimizerChangeProposal, PromptVersion
+from src.models.father import ExperimentVariant, OptimizerChangeProposal
 
 
 @pytest.fixture

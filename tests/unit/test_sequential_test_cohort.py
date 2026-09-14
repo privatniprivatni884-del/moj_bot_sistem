@@ -115,21 +115,21 @@ async def test_update_cohort_sequential_test_independent_state_per_cohort():
     )
     assert r1.look == 1
     assert r1.stop is True
-    
+
     # First update for cohort_b - should be at look 1
     r2: SequentialResult = await update_cohort_sequential_test(
         1, "cohort_b", {1: {"p_value": 0.5}}, method="pocock", alpha=0.05, max_looks=4
     )
     assert r2.look == 1
     assert r2.stop is False
-    
+
     # Second update for cohort_a - should be at look 2
     r3: SequentialResult = await update_cohort_sequential_test(
         1, "cohort_a", {1: {"p_value": 0.5}}, method="pocock", alpha=0.05, max_looks=4
     )
     assert r3.look == 2
     assert r3.stop is False  # stop is recomputed based on current data
-    
+
     # Second update for cohort_b - should be at look 2
     r4: SequentialResult = await update_cohort_sequential_test(
         1, "cohort_b", {1: {"p_value": 0.5}}, method="pocock", alpha=0.05, max_looks=4
@@ -145,7 +145,7 @@ async def test_update_cohort_sequential_test_independent_state_per_experiment():
         1, "cohort_a", {1: {"p_value": 0.001}}, method="pocock", alpha=0.05, max_looks=4
     )
     assert r1.look == 1
-    
+
     r2: SequentialResult = await update_cohort_sequential_test(
         2, "cohort_a", {1: {"p_value": 0.5}}, method="pocock", alpha=0.05, max_looks=4
     )
@@ -203,9 +203,9 @@ async def test_should_stop_early_for_cohort_independent_per_cohort():
     """Different cohorts have independent stop state."""
     assert await should_stop_early_for_cohort(1, "cohort_a") is False
     assert await should_stop_early_for_cohort(1, "cohort_b") is False
-    
+
     await update_cohort_sequential_test(1, "cohort_a", {1: {"p_value": 0.001}}, method="pocock", alpha=0.05, max_looks=4)
-    
+
     assert await should_stop_early_for_cohort(1, "cohort_a") is True
     assert await should_stop_early_for_cohort(1, "cohort_b") is False
 

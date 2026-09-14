@@ -1,19 +1,18 @@
 """ML conflict resolution + model registry (SI-4-v2 §3.4)."""
 from __future__ import annotations
 
-import os
 import json
-import joblib
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
-
 from sqlalchemy import select
-from src.config import DatabaseConfig
+
 from src.database import get_sessionmaker
-from src.models.father import ConflictResolutionTraining, ConflictModelRegistry, CrossBotConflict
+from src.models.father import ConflictModelRegistry, ConflictResolutionTraining, CrossBotConflict
 
 __all__ = ["persist_resolution_outcome", "predict_conflict_resolution",
            "train_conflict_model", "promote_champion"]
@@ -63,8 +62,6 @@ async def persist_resolution_outcome(db_cfg, conflict, resolution: str, answer: 
 
 def _extract_features(conflict: CrossBotConflict) -> dict:
     """Extract features from conflict for ML."""
-    import json
-    import numpy as np
 
     try:
         answers = json.loads(conflict.conflicting_answers)

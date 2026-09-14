@@ -91,7 +91,7 @@ def test_get_generator_chain():
     assert isinstance(gen, ContextAnswerGenerator)
     # The chain is handled by proactive_kb.py, not here
 
-from src.father.selfimprove.answer_generators import AnswerResult, EmptyPlaceholderGenerator
+from src.father.selfimprove.answer_generators import AnswerResult
 
 
 def test_empty_generator_returns_answerresult_zero_confidence():
@@ -110,10 +110,6 @@ def test_answerresult_is_dataclass():
     assert r.confidence == 0.8
     assert r.source == "context"
 
-from src.father.selfimprove.answer_generators import (
-    AnswerResult,
-    ContextAnswerGenerator,
-)
 
 
 def test_context_price_exact_confidence_095():
@@ -140,11 +136,8 @@ def test_context_no_match_confidence_zero():
     assert result.answer is None
     assert result.confidence == 0.0
 
-from unittest.mock import AsyncMock, patch
 
 from src.father.selfimprove.answer_generators import (
-    AnswerResult,
-    LLMAnswerGenerator,
     _parse_llm_response,
     _sanitize_for_llm,
 )

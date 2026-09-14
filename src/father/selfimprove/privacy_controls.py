@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.models.father import FATHER_SCHEMA, BotRegistry, PrivacyControl
+from src.models.father import BotRegistry, PrivacyControl
 
 __all__ = ["grant_consent", "revoke_consent", "get_effective_privacy", "DATA_TYPES"]
 

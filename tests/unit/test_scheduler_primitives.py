@@ -1,6 +1,8 @@
 # tests/unit/test_scheduler_primitives.py
 import asyncio
+
 from src.father.scheduler import run_every_minutes, run_hourly
+
 
 def test_run_every_minutes_fires_after_interval(monkeypatch):
     # Save the real asyncio.sleep before patching so we can yield inside the

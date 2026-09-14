@@ -1,9 +1,11 @@
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect
-import tempfile
 import os
 import sqlite3
+import tempfile
+
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from alembic import command
 
 
 def _create_child_tables(db_path):
@@ -304,10 +306,10 @@ def test_cohort_extensions_migration():
         _create_child_tables(db_path)
         _create_father_tables(db_path)
         cfg = _alembic_cfg(db_path)
-        
+
         # Stamp at the revision before cohort extensions migration
         command.stamp(cfg, "004_add_cohort_health")
-        
+
         # Apply only the cohort extensions migration
         command.upgrade(cfg, "005_add_cohort_extensions")
 

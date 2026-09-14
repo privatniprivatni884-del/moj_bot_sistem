@@ -12,7 +12,6 @@ from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.father.selfimprove.proactive_kb import enqueue_proactive_kb
 from src.models.child import KnowledgeBase
-from src.models.father import FATHER_SCHEMA
 
 logger = logging.getLogger(__name__)
 

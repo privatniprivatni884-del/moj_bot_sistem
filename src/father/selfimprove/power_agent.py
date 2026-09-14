@@ -10,7 +10,6 @@ Provides:
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -258,11 +257,11 @@ async def suggest_experiment_design(
     Returns:
         Dict with power_config fields plus duration_days and feasibility_note.
     """
-    from src.father.selfimprove.analysis import aggregate_results
-    from src.father.selfimprove.experiment import list_experiments
-    from src.models.father import Experiment
-    from src.database import get_sessionmaker
     from sqlalchemy import select
+
+    from src.database import get_sessionmaker
+    from src.father.selfimprove.analysis import aggregate_results
+    from src.models.father import Experiment
 
     if db_cfg is None:
         db_cfg = DatabaseConfig()

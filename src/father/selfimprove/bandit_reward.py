@@ -33,23 +33,23 @@ async def compute_reward(outcome: Any, cost: float, variant: Any) -> float:
     binary_weight = _binary_weight()
     cost_weight = _cost_weight()
     sat_weight = _sat_weight()
-    
+
     reward_type = getattr(variant, "bandit_reward_type", "binary")
-    
+
     # Binary reward from outcome status
     binary_reward = 0.5  # default no_change
     if hasattr(outcome, "outcome_status"):
         status_map = {"improved": 1.0, "no_change": 0.5, "worsened": 0.0}
         binary_reward = status_map.get(outcome.outcome_status, 0.5)
-    
+
     # Cost component (negative because cost is bad)
     cost_reward = -cost
-    
+
     # For continuous, use question_reduction_rate as continuous signal
     continuous_reward = 0.0
     if hasattr(outcome, "question_reduction_rate"):
         continuous_reward = outcome.question_reduction_rate or 0.0
-    
+
     # Satisfaction score from outcome
     sat_reward = getattr(outcome, "satisfaction_score", None)
     if sat_reward is None:
@@ -57,7 +57,7 @@ async def compute_reward(outcome: Any, cost: float, variant: Any) -> float:
     if sat_reward is None:
         # Derive from question_reduction_rate if available
         sat_reward = getattr(outcome, "question_reduction_rate", 0.5)
-    
+
     # Compute total reward based on reward type
     if reward_type == "binary":
         total = binary_reward * _binary_weight()
@@ -72,5 +72,5 @@ async def compute_reward(outcome: Any, cost: float, variant: Any) -> float:
             (-cost * _cost_weight()) +
             sat_reward * _sat_weight()
         )
-    
+
     return float(total)

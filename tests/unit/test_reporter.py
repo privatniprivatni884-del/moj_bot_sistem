@@ -40,7 +40,7 @@ async def _make_sm(scalars: list, clients: list | None = None):
     """
     # Pad scalars to 10 values for backward compatibility with old tests
     full_scalars = list(scalars) + [0] * max(0, 10 - len(scalars))
-    
+
     session = AsyncMock()
     session.scalar = AsyncMock(side_effect=full_scalars)
 
@@ -62,7 +62,7 @@ async def _make_sm_with_visit_metrics(
     """Extended mock that also handles visit_metrics compute call."""
     # Pad scalars to 10 values (old 8 + 2 new RPT-2 queries at the end)
     full_scalars = list(scalars) + [0] * max(0, 10 - len(scalars))
-    
+
     session = AsyncMock()
     session.scalar = AsyncMock(side_effect=full_scalars)
 

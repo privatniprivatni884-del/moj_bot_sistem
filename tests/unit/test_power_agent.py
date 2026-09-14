@@ -16,9 +16,9 @@ import pytest
 # These imports will fail initially (RED phase)
 from src.father.selfimprove.power_agent import (
     Alert,
+    interpret_experiment_result,
     run_power_monitor_once,
     suggest_experiment_design,
-    interpret_experiment_result,
 )
 
 
@@ -37,7 +37,7 @@ def _bind_sessionmaker(monkeypatch):
     mock_session.__aenter__ = AsyncMock(return_value=mock_session)
     mock_session.__aexit__ = AsyncMock(return_value=None)
     mock_sm.return_value = mock_session
-    
+
     # Mock session.execute to return empty results by default
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = []
@@ -46,7 +46,7 @@ def _bind_sessionmaker(monkeypatch):
     mock_session.scalar = AsyncMock(return_value=None)
     mock_session.commit = AsyncMock()
     mock_session.flush = AsyncMock()
-    
+
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _: mock_sm)
 
 

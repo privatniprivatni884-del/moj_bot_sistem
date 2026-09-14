@@ -1,15 +1,16 @@
 """Bandit allocation algorithms (SI-5 v2)."""
 from __future__ import annotations
 
+import hashlib
 import math
 import os
-import numpy as np
 from datetime import datetime
-import hashlib
 
+import numpy as np
 from sqlalchemy import select
-from src.config import DatabaseConfig
+
 import src.database
+from src.config import DatabaseConfig
 from src.models.father import BanditState, BotRegistry
 
 __all__ = [
@@ -33,7 +34,6 @@ REVIEW_THRESHOLD = _review_threshold()
 
 
 async def _get_template_bot_count(template: str) -> int:
-    from src.models.father import BotRegistry
     sm = src.database.get_sessionmaker(None)
     async with sm() as session:
         return len((await session.execute(
@@ -97,25 +97,25 @@ def _stability(template: str) -> float:
 
 class ContextualLinTS:
     """Linear Thompson Sampling for contextual bandits (LinTS)."""
-    
+
     def __init__(self, d: int, lambda_: float = 1.0):
         self.d = d
         self.lambda_ = lambda_
         self.A = lambda_ * np.eye(d)
         self.b = np.zeros(d)
-    
+
     def update(self, x: np.ndarray, reward: float) -> None:
         """Update posterior with observed context x and reward."""
         self.A += np.outer(x, x)
         self.b += reward * x
-    
+
     def sample_theta(self) -> np.ndarray:
         """Sample theta from posterior N(A^{-1}b, lambda * A^{-1})."""
         A_inv = np.linalg.inv(self.A)
         mu = self.lambda_ * A_inv @ self.b
         cov = self.lambda_ * A_inv
         return np.random.multivariate_normal(mu, cov)
-    
+
     def predict(self, x: np.ndarray) -> float:
         """Predict reward for context x using sampled theta."""
         theta = self.sample_theta()
@@ -127,17 +127,17 @@ async def contextual_sample(state: BanditState, context: np.ndarray) -> float:
     if state.contextual_A is None or state.contextual_b is None:
         # Not initialized - return random
         return float(np.random.normal(0.0, 1.0))
-    
+
     A = np.array(state.contextual_A)
     b = np.array(state.contextual_b)
     d = context.shape[0]
-    
+
     # Sample theta from posterior
     A_inv = np.linalg.inv(A)
     mu = A_inv @ b
     cov = np.linalg.inv(A)
     theta = np.random.multivariate_normal(mu, cov)
-    
+
     return float(context @ theta)
 
 
@@ -165,53 +165,50 @@ async def build_context_vector(
     ... padded to 26 dims
     """
     from sqlalchemy import select
-    from src.models.father import BotRegistry
-    from datetime import datetime
-    import hashlib
-    
+
     # Get template volume (appointment count)
     sm = src.database.get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
     async with sm() as session:
         bot = (await session.execute(
             select(BotRegistry).where(BotRegistry.bot_id == bot_id)
         )).scalar_one_or_none()
-        
+
         template_volume = 100.0
         bot_volume = 50.0
         if bot:
             # Could query appointment count from BotRegistry or related tables
             pass
-    
+
     # Intent one-hot (8 categories)
     intent_categories = ["price", "location", "schedule", "service", "other", "booking", "cancellation", "info"]
     intent_onehot = np.zeros(8)
     if intent in intent_categories:
         intent_onehot[intent_categories.index(intent)] = 1.0
-    
+
     # Template hash (8 dims)
     template_hash = hashlib.md5(template.encode()).hexdigest()[:8]
     template_hash_vec = np.array([int(c, 16) / 15.0 for c in template_hash])
-    
+
     # Time features
     now = datetime.now()
     time_of_day = now.hour / 23.0
     day_of_week = now.weekday() / 6.0
-    
+
     # User segment (simplified)
     user_segment = np.zeros(4)
     if user_id is not None:
         user_segment[1] = 1.0  # returning
     else:
         user_segment[0] = 1.0  # new
-    
+
     # Volume features (log normalized)
     template_volume = np.log1p(100.0) / 10.0
     bot_volume = np.log1p(50.0) / 10.0
-    
+
     # Cost sensitivity and intent confidence (placeholder)
     cost_sensitivity = 0.5
     intent_confidence = 0.8
-    
+
     # Assemble 26-dim vector
     vec = np.concatenate([
         intent_onehot,           # 8
@@ -224,7 +221,7 @@ async def build_context_vector(
         [cost_sensitivity],      # 1
         [intent_confidence],     # 1
     ])
-    
+
     assert vec.shape == (26,), f"Expected 26 dims, got {vec.shape}"
     return vec
 
@@ -258,53 +255,50 @@ async def _build_context_vector_impl(
 ) -> np.ndarray:
     """Internal implementation of context vector builder."""
     from sqlalchemy import select
-    from src.models.father import BotRegistry
-    from datetime import datetime
-    import hashlib
-    
+
     sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         # Get template volume (appointment count)
         bot = (await session.execute(
             select(BotRegistry).where(BotRegistry.bot_id == bot_id)
         )).scalar_one_or_none()
-        
+
         template_volume = 100.0
         bot_volume = 50.0
         if bot:
             # Could query appointment count from BotRegistry or related tables
             pass
-    
+
     # Intent one-hot (8 categories)
     intent_categories = ["price", "location", "schedule", "service", "other", "booking", "cancellation", "info"]
     intent_onehot = np.zeros(8)
     if intent in intent_categories:
         intent_onehot[intent_categories.index(intent)] = 1.0
-    
+
     # Template hash (8 dims)
     template_hash = hashlib.md5(template.encode()).hexdigest()[:8]
     template_hash_vec = np.array([int(c, 16) / 15.0 for c in template_hash])
-    
+
     # Time features
     now = datetime.now()
     time_of_day = now.hour / 23.0
     day_of_week = now.weekday() / 6.0
-    
+
     # User segment (simplified)
     user_segment = np.zeros(4)
     if user_id is not None:
         user_segment[1] = 1.0  # returning
     else:
         user_segment[0] = 1.0  # new
-    
+
     # Volume features (log normalized)
     template_volume = np.log1p(100.0) / 10.0
     bot_volume = np.log1p(50.0) / 10.0
-    
+
     # Cost sensitivity and intent confidence (placeholder)
     cost_sensitivity = 0.5
     intent_confidence = 0.8
-    
+
     # Assemble 26-dim vector
     vec = np.concatenate([
         intent_onehot,           # 8
@@ -317,6 +311,6 @@ async def _build_context_vector_impl(
         [cost_sensitivity],      # 1
         [intent_confidence],     # 1
     ])
-    
+
     assert vec.shape == (26,), f"Expected 26 dims, got {vec.shape}"
     return vec

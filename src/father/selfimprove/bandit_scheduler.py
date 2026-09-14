@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from sqlalchemy import select, delete
-from src.config import DatabaseConfig
-from src.database import get_sessionmaker
-from src.models.father import BanditState, BanditAllocationLog
+
+from sqlalchemy import delete
+
+from src.models.father import BanditAllocationLog
 
 __all__ = ["cron_bandit_persist", "cron_bandit_cleanup"]
 
@@ -26,10 +26,8 @@ async def cron_bandit_cleanup(session) -> None:
     Called daily at 03:00 UTC by cron.
     """
     cutoff = datetime.now() - timedelta(days=30)
-    
-    from sqlalchemy import delete
-    from src.models.father import BanditAllocationLog
-    
+
+
     # Use the provided session directly
     stmt = delete(BanditAllocationLog).where(
         BanditAllocationLog.created_at < datetime.now() - timedelta(days=30)

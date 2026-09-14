@@ -1,16 +1,20 @@
 import pytest
-from sqlalchemy import select
 
 from src.config import DatabaseConfig
-from src.father.selfimprove.proactive_kb import find_similar_kb, merge_fields, _normalize_question_tokenized
+from src.father.selfimprove.answer_generators import AnswerResult
+from src.father.selfimprove.proactive_kb import (
+    _normalize_question_tokenized,
+    find_similar_kb,
+    merge_fields,
+)
 from src.models.child import KnowledgeBase, Owner
 from src.models.father import FATHER_SCHEMA
-from src.father.selfimprove.answer_generators import AnswerResult
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     original_schemas = {}

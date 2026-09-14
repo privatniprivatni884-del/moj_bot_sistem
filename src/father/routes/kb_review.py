@@ -5,8 +5,8 @@ from __future__ import annotations
 from aiohttp import web
 
 from src.father.auth import require_auth
-from src.father.selfimprove.kb_review import build_digest, review_approve, review_reject
 from src.father.routes import routes
+from src.father.selfimprove.kb_review import build_digest, review_approve, review_reject
 
 
 @routes.post("/api/kb-review/{item_id}")
@@ -18,7 +18,7 @@ async def kb_review_handler(request: web.Request) -> web.Response:
     action = data.get("action")
     edited = data.get("edited_answer")
     db_cfg = request.app["db_cfg"]
-    
+
     if action == "approve":
         status = await review_approve(db_cfg, item_id, edited_answer=edited)
     elif action == "reject":

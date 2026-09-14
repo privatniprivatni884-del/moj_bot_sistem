@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision: str = '012_add_core_child_tables'
 down_revision: Union[str, Sequence[str], None] = '56d4ebcf69af'

@@ -1,9 +1,9 @@
 from datetime import date, datetime, time
 
 from sqlalchemy import (
-    CheckConstraint,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,

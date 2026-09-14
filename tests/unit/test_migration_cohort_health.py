@@ -1,9 +1,11 @@
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect
-import tempfile
 import os
 import sqlite3
+import tempfile
+
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from alembic import command
 
 
 def _create_child_tables(db_path):
@@ -153,10 +155,10 @@ def test_cohort_health_migration():
     try:
         _create_child_tables(db_path)
         cfg = _alembic_cfg(db_path)
-        
+
         # Stamp at the revision before cohort health migration (user cohort history migration)
         command.stamp(cfg, "003_add_user_cohort_history")
-        
+
         # Apply only the cohort health migration
         command.upgrade(cfg, "004_add_cohort_health")
 
@@ -168,11 +170,11 @@ def test_cohort_health_migration():
                     "new_users_24h", "churned_users_24h", "assignment_stability_pct",
                     "drift_rate_24h", "reeval_triggered_24h", "drift_alert", "size_alert"}
         assert expected <= cols, f"Missing: {expected - cols}"
-        
+
         # Check indexes
         indexes = insp.get_indexes("f_cohort_health")
         assert any("cohort_name" in idx.get("column_names", []) for idx in indexes), "Index on cohort_name missing"
-        
+
         assert any("measured_at" in idx.get("column_names", []) for idx in indexes), "Index on measured_at missing"
     finally:
         if os.path.exists(db_path):

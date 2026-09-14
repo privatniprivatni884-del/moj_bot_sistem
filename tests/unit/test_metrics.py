@@ -1,5 +1,5 @@
-from unittest.mock import AsyncMock, MagicMock, patch
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from src.father.selfimprove.metrics import format_outcome_summary
 
@@ -146,7 +146,7 @@ async def test_get_cost_summary():
     assert len(rows) == 2  # 2 windows * 1 status each (both "improved")
     for row in rows:
         assert set(row.keys()) == {"window_days", "outcome_status", "avg_cost", "total_cost", "tokens", "call_count"}
-    
+
     # Check window 7 (both cost rows fall within 7 days)
     w7_rows = [r for r in rows if r["window_days"] == 7]
     assert len(w7_rows) == 1

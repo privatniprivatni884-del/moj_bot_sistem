@@ -2,14 +2,19 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from sqlalchemy import select, func
-from src.config import DatabaseConfig
+
+from sqlalchemy import func, select
+
 from src.database import get_sessionmaker
-from src.models.father import (
-    CrossBotAnalyticsDaily, CrossBotQualityGate, CrossBotReviewQueue,
-    CrossBotConflict, CrossBotKBEntry, AiCostLog, BotRegistry, MissingServiceCandidate,
-)
 from src.father.selfimprove.missing_service_detector import MissingServiceCandidate as MSC
+from src.models.father import (
+    AiCostLog,
+    BotRegistry,
+    CrossBotAnalyticsDaily,
+    CrossBotConflict,
+    CrossBotQualityGate,
+    CrossBotReviewQueue,
+)
 
 __all__ = ["compute_daily_analytics"]
 

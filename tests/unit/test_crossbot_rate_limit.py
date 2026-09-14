@@ -1,4 +1,5 @@
 import pytest
+
 from src.config import DatabaseConfig
 from src.father.selfimprove.crossbot_rate_limit import acquire_slot
 from src.models.father import FATHER_SCHEMA
@@ -7,6 +8,7 @@ from src.models.father import FATHER_SCHEMA
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     orig = {}

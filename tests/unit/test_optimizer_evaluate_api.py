@@ -6,8 +6,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiohttp.test_utils import make_mocked_request
 
-import pytest
-
 
 def _route_app():
     return {"db_cfg": MagicMock()}

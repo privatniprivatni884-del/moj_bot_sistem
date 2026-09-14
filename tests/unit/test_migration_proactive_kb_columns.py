@@ -1,8 +1,10 @@
-from alembic import command
+import os
+import tempfile
+
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
-import tempfile
-import os
+
+from alembic import command
 
 
 def _create_child_tables(db_path):

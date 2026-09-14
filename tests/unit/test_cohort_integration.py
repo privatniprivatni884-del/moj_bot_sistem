@@ -1,20 +1,20 @@
 """Integration tests for full cohort experiment lifecycle."""
 
+
 import pytest
-import os
 
 from src.config import DatabaseConfig
-from src.database import get_sessionmaker, _engines, _sessionmakers
-from src.models.father import Experiment, ExperimentVariant, CohortDefinition, FATHER_SCHEMA
-from src.models.child import Owner
-from src.father.selfimprove.cohort_registry import assign_user_cohort, resolve_cohort_precedence
+from src.database import _engines, _sessionmakers
 from src.father.selfimprove.assignment import get_variant_for_request
-from src.father.selfimprove.analysis import aggregate_results_by_cohort
+from src.father.selfimprove.cohort_registry import assign_user_cohort
+from src.models.child import Owner
+from src.models.father import CohortDefinition, Experiment, ExperimentVariant
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     original_schemas = {}
@@ -47,7 +47,7 @@ def db_cfg():
         @property
         def url(self) -> str:
             return "sqlite+aiosqlite://"
-    
+
     # Use empty schema to match sm fixture cache key
     return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
@@ -73,11 +73,11 @@ async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
             CohortDefinition(name="vip", display_name="VIP", priority=50, criteria={"value_tier_min": 10000}),
         ])
         await session.commit()
-        
+
         owner = Owner(telegram_id=1, name="Test Owner")
         session.add(owner)
         await session.flush()
-        
+
         exp = Experiment(
             name="cohort_exp",
             template="beauty",
@@ -93,7 +93,7 @@ async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
         )
         session.add(exp)
         await session.flush()
-        
+
         session.add(ExperimentVariant(
             experiment_id=exp.id, name="control", config={}, weight=1.0, is_control=True
         ))
@@ -102,31 +102,30 @@ async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
         ))
         await session.commit()
         exp_id = exp.id
-    
+
     # 2. Assign users to cohorts
     await assign_user_cohort(1, "new", "initial", {}, db_cfg)
     await assign_user_cohort(2, "returning", "criteria_match", {"tenure_days": 45}, db_cfg)
     await assign_user_cohort(3, "vip", "criteria_match", {"value_tier": 15000}, db_cfg)
-    
+
     # 3. Verify cohort resolution - mock async function
     async def mock_resolve_cohort(uid, cfg):
         return {1: "new", 2: "returning", 3: "vip"}.get(uid)
-    monkeypatch.setattr("src.father.selfimprove.assignment.resolve_cohort_precedence", 
+    monkeypatch.setattr("src.father.selfimprove.assignment.resolve_cohort_precedence",
                         mock_resolve_cohort)
-    
+
     # 4. Get variant for each user (should respect cohort allocation)
-    from src.father.selfimprove.assignment import get_variant_for_request
-    
+
     v1 = await get_variant_for_request("bot-1", "1", "sess-1", "beauty", "price")
     v2 = await get_variant_for_request("bot-1", "2", "sess-2", "beauty", "price")
     v3 = await get_variant_for_request("bot-1", "3", "sess-3", "beauty", "price")
-    
+
     # User 1 (new) -> control (with 10% holdout chance)
     # User 2 (returning) -> variant_a
     # User 3 (vip) -> control
     assert v2 is not None
     assert v2.name == "variant_a"
-    
+
     # 5. Test segmented results
     # (would need AiDecision/AiCostLog data for full metrics)
     # results = await aggregate_results_by_cohort(exp_id, db_cfg=db_cfg)
@@ -138,14 +137,14 @@ async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
 async def test_cross_experiment_cohort_consistency(sm, db_cfg, monkeypatch):
     """Same user gets same cohort across multiple experiments."""
     from src.father.selfimprove.cohort_registry import get_user_cohort
-    
+
     # Assign user to cohort
     await assign_user_cohort(100, "vip", "criteria_match", {"value_tier": 20000}, db_cfg)
-    
+
     # Check cohort is same
     cohort = await get_user_cohort(100, db_cfg)
     assert cohort == "vip"
-    
+
     # Create second experiment with cohort_enabled
     async with sm() as session:
         exp2 = Experiment(
@@ -157,15 +156,14 @@ async def test_cross_experiment_cohort_consistency(sm, db_cfg, monkeypatch):
         await session.flush()
         session.add(ExperimentVariant(experiment_id=exp2.id, name="variant_a", config={}, weight=1.0))
         await session.commit()
-    
+
     # Get variant for same user in exp2 - should use same cohort
-    from src.father.selfimprove.assignment import get_variant_for_request
-    
+
     async def mock_resolve_cohort_vip(uid, cfg):
         return "vip"
     monkeypatch.setattr("src.father.selfimprove.assignment.resolve_cohort_precedence",
                         mock_resolve_cohort_vip)
-    
+
     variant = await get_variant_for_request("bot-1", "100", "sess", "beauty", "price")
     assert variant is not None
     assert variant.name == "variant_a"

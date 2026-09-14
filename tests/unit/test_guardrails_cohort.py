@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from unittest.mock import AsyncMock
 from sqlalchemy import UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -59,7 +58,7 @@ async def sm():
             original_schemas[t.name] = t.schema
             t.schema = None
     _fix_metadata_keys()
-    
+
     # Remove unique constraint from ExperimentAssignment for testing
     # (allows multiple variants per cohort)
     exp_assignment_table = Base.metadata.tables.get("f_experiment_assignments")
@@ -70,7 +69,7 @@ async def sm():
         ]
         for c in constraints_to_remove:
             exp_assignment_table.constraints.remove(c)
-    
+
     try:
         async with engine.begin() as conn:
             await conn.run_sync(
@@ -96,10 +95,10 @@ async def sm():
 @pytest.fixture
 def patched_guardrails(sm, monkeypatch):
     """Point all get_sessionmaker at the in-memory sessionmaker."""
-    import src.father.selfimprove.guardrails as guard_mod
-    import src.father.selfimprove.analysis as analysis_mod
-    import src.father.selfimprove.outcome_tracker as outcome_mod
     import src.database as db_mod
+    import src.father.selfimprove.analysis as analysis_mod
+    import src.father.selfimprove.guardrails as guard_mod
+    import src.father.selfimprove.outcome_tracker as outcome_mod
 
     monkeypatch.setattr(guard_mod, "get_sessionmaker", lambda _: sm)
     monkeypatch.setattr(analysis_mod, "get_sessionmaker", lambda _: sm)
@@ -115,7 +114,7 @@ def patched_guardrails(sm, monkeypatch):
 def mock_measure_outcome(monkeypatch):
     """Mock measure_outcome to return controlled results for testing."""
     from src.father.selfimprove.outcome_tracker import OutcomeMeasurement
-    
+
     async def _mock_measure_outcome(decision_id, window_days, db_cfg=None):
         # Return different outcomes based on decision_id
         # decision_id 1-5: treatment - worsened (p=0.04, reduction=-0.15)
@@ -171,7 +170,7 @@ def mock_measure_outcome(monkeypatch):
                 details="{}",
             )
         return None
-    
+
     monkeypatch.setattr("src.father.selfimprove.analysis.measure_outcome", _mock_measure_outcome)
     monkeypatch.setattr("src.father.selfimprove.outcome_tracker.measure_outcome", _mock_measure_outcome)
     return _mock_measure_outcome

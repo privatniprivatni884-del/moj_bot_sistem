@@ -1,12 +1,10 @@
 """Bandit state persistence layer (SI-5 v2)."""
 from __future__ import annotations
 
-import json
-from typing import Any
-
 from sqlalchemy import select
-from src.config import DatabaseConfig
+
 import src.database
+from src.config import DatabaseConfig
 from src.models.father import BanditState
 
 __all__ = ["get_bandit_state", "upsert_bandit_state", "get_all_bandit_states"]

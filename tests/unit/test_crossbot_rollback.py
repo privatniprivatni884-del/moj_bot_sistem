@@ -1,14 +1,16 @@
 import pytest
 from sqlalchemy import select
+
 from src.config import DatabaseConfig
 from src.father.selfimprove.crossbot_rollback import revoke_propagation
+from src.models.child import KnowledgeBase, Owner
 from src.models.father import FATHER_SCHEMA, CrossBotKBEntry, CrossBotPropagationLog
-from src.models.child import Owner, KnowledgeBase
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     orig = {}

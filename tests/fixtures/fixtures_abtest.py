@@ -135,8 +135,8 @@ async def seed_bots(sm, *, template: str = "ab_lifecycle", count: int = 2) -> li
 @pytest.fixture
 async def abtest_bean(abtest_sm, abtest_patch):
     """Seeded bots plus a draft experiment with control/treatment variants."""
-    from src.father.selfimprove.experiment import create_experiment
     from src.config import DatabaseConfig
+    from src.father.selfimprove.experiment import create_experiment
 
     bots = await seed_bots(abtest_sm, template="ab_lifecycle")
     db_cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")

@@ -1,9 +1,11 @@
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+import os
 import sqlite3
 import tempfile
-import os
+
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from alembic import command
 
 REVISION = "f3a4b5c6d7e8"  # must match migration revision
 

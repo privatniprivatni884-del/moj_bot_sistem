@@ -1,14 +1,18 @@
 import pytest
+
 from src.config import DatabaseConfig
 from src.father.selfimprove.privacy_controls import (
-    grant_consent, revoke_consent, get_effective_privacy,
+    get_effective_privacy,
+    grant_consent,
+    revoke_consent,
 )
-from src.models.father import FATHER_SCHEMA, PrivacyControl, BotRegistry
+from src.models.father import FATHER_SCHEMA, BotRegistry
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     orig = {}

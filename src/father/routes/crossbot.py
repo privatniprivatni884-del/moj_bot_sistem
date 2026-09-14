@@ -6,16 +6,6 @@ from aiohttp.web_request import Request
 from aiohttp.web_response import Response
 
 from src.father.auth import require_auth
-from src.father.selfimprove.crossbot_analytics import compute_daily_analytics
-from src.father.selfimprove.privacy_controls import get_effective_privacy
-from src.father.selfimprove.crossbot_rollback import revoke_propagation
-from src.father.selfimprove.crossbot_audit import write_audit
-from src.father.selfimprove.ml_conflict_resolver import train_conflict_model, promote_champion
-from src.config import DatabaseConfig
-from src.database import get_sessionmaker
-from src.models.father import CrossBotAuditLog, CrossBotKBEntry
-
-from datetime import date
 
 routes = web.RouteTableDef()
 

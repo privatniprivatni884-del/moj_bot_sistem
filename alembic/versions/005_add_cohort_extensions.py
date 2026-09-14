@@ -6,9 +6,11 @@ Create Date: 2026-09-04
 
 """
 from typing import Sequence, Union
-from alembic import op
+
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "005_add_cohort_extensions"
 down_revision: Union[str, Sequence[str], None] = "004_add_cohort_health"
@@ -25,7 +27,7 @@ JSONB_VARIANT = postgresql.JSONB().with_variant(sa.JSON(), "sqlite")
 
 def upgrade() -> None:
     fs = None if _is_sqlite() else "father"
-    
+
     # f_cohort_assignment_ttl
     op.create_table(
         "f_cohort_assignment_ttl",
@@ -37,14 +39,14 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["experiment_id"], [f"{fs}.f_experiments.id"]),
         schema=fs,
     )
-    
+
     # f_experiment new columns
     with op.batch_alter_table("f_experiments", schema=fs) as batch_op:
         batch_op.add_column(sa.Column("cohort_enabled", sa.Boolean(), nullable=False, server_default="false"))
         batch_op.add_column(sa.Column("cohort_allocation", JSONB_VARIANT, nullable=True))
         batch_op.add_column(sa.Column("assignment_ttl_days", sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column("cohort_consistency", sa.Boolean(), nullable=False, server_default="true"))
-    
+
     # f_experiment_assignment - extend check constraint
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     if not is_sqlite:
@@ -62,15 +64,15 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     fs = None if _is_sqlite() else "father"
-    
+
     with op.batch_alter_table("f_experiments", schema=fs) as batch_op:
         batch_op.drop_column("cohort_consistency")
         batch_op.drop_column("assignment_ttl_days")
         batch_op.drop_column("cohort_allocation")
         batch_op.drop_column("cohort_enabled")
-    
+
     op.drop_table("f_cohort_assignment_ttl", schema=fs)
-    
+
     # Restore old check constraint
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     if not is_sqlite:

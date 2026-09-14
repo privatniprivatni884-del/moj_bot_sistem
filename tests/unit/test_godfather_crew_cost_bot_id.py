@@ -4,12 +4,11 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.config import DatabaseConfig
 from src.crews.godfather.db import get_pending_escalations
-from src.models.father import AiDecision, AiCostLog
+from src.models.father import AiDecision
 
 
 @pytest.fixture
@@ -58,8 +57,9 @@ async def test_pending_escalations_include_bot_id(sm, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_strategist_log_call_receives_bot_id():
+    from unittest.mock import MagicMock
+
     from src.crews.godfather.strategist_crew import analyze_escalation
-    from unittest.mock import AsyncMock, MagicMock, patch
 
     escalation = {
         "id": 1,
@@ -92,8 +92,9 @@ async def test_strategist_log_call_receives_bot_id():
 
 @pytest.mark.asyncio
 async def test_analyst_log_call_receives_bot_id():
+    from unittest.mock import MagicMock
+
     from src.crews.godfather.analyst import run_analysis
-    from unittest.mock import AsyncMock, MagicMock, patch
 
     escalation = {
         "id": 1,

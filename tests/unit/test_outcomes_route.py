@@ -346,9 +346,10 @@ async def test_cost_summary_csv():
 
 
 async def test_cost_tracker_log_call_persists_bot_id():
+    from unittest.mock import AsyncMock, MagicMock, patch
+
     from src.crews.godfather.cost_tracker import CostTracker
     from src.models.father import AiCostLog
-    from unittest.mock import AsyncMock, MagicMock, patch
 
     db_cfg = MagicMock()
     tracker = CostTracker(db_cfg)

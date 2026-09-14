@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import os
+
 from sqlalchemy import select
 
-from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.models.father import CrossBotKBEntry, CrossBotQualityGate, BotRegistry
+from src.models.father import BotRegistry, CrossBotKBEntry, CrossBotQualityGate
 
 __all__ = ["evaluate_propagation_candidate", "evaluate_pending_candidates",
            "AUTO_THRESHOLD", "REVIEW_THRESHOLD"]

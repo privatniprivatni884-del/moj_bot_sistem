@@ -1,9 +1,11 @@
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect
-import tempfile
 import os
 import sqlite3
+import tempfile
+
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from alembic import command
 
 
 def _create_child_tables(db_path):
@@ -153,10 +155,10 @@ def test_user_cohort_history_migration():
     try:
         _create_child_tables(db_path)
         cfg = _alembic_cfg(db_path)
-        
+
         # Stamp at the revision before user cohort history migration (user cohort migration)
         command.stamp(cfg, "002_add_user_cohort")
-        
+
         # Apply only the user cohort history migration
         command.upgrade(cfg, "003_add_user_cohort_history")
 
@@ -164,14 +166,14 @@ def test_user_cohort_history_migration():
         insp = inspect(engine)
 
         cols = {c["name"] for c in insp.get_columns("f_user_cohort_history")}
-        expected = {"id", "user_id", "old_cohort", "new_cohort", 
+        expected = {"id", "user_id", "old_cohort", "new_cohort",
                     "reason", "changed_by", "metadata", "changed_at"}
         assert expected <= cols, f"Missing: {expected - cols}"
-        
+
         # Check user_id index
         indexes = insp.get_indexes("f_user_cohort_history")
         assert any("user_id" in idx.get("column_names", []) for idx in indexes), "Index on user_id missing"
-        
+
         # Check changed_at index
         assert any("changed_at" in idx.get("column_names", []) for idx in indexes), "Index on changed_at missing"
     finally:

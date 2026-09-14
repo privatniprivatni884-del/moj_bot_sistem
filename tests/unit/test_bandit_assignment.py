@@ -1,13 +1,14 @@
 import pytest
-from sqlalchemy import select
+
 from src.config import DatabaseConfig
 from src.father.selfimprove.bandit_assignment import get_variant_for_request
-from src.models.father import FATHER_SCHEMA, Experiment, ExperimentVariant, BotRegistry
+from src.models.father import FATHER_SCHEMA, Experiment, ExperimentVariant
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     orig = {}
@@ -27,8 +28,6 @@ async def sm():
 
 @pytest.fixture
 def db_cfg():
-    from src.config import DatabaseConfig
-    from src.models.father import FATHER_SCHEMA
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
 
 
@@ -45,10 +44,9 @@ async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):
     """Test that v1 assignment is used when bandit is globally disabled."""
     import os
     os.environ["ABTEST_BANDIT_ENABLED"] = "false"
-    
+
     from src.father.selfimprove.assignment import get_variant_for_request
-    from src.models.father import Experiment, ExperimentVariant
-    
+
     async with sm() as session:
         exp = Experiment(
             name="test-exp", template="frizer", variant_type="price",
@@ -58,14 +56,14 @@ async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):
         )
         session.add(exp)
         await session.commit()
-        
+
         variant = ExperimentVariant(
             experiment_id=1, name="control", config={}, weight=1.0,
             is_control=True, bandit_reward_type="binary"
         )
         session.add(variant)
         await session.commit()
-    
+
     variant = await get_variant_for_request(
         bot_id="bot-1", user_id="user-1", session_id="sess-1",
         template="frizer", intent="price"
@@ -76,9 +74,8 @@ async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):
 
 async def test_bandit_assignment_when_enabled(sm, db_cfg):
     """Test that bandit assignment is used when enabled."""
-    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment, ExperimentVariant
-    
+
     async with sm() as session:
         exp = Experiment(
             name="test-exp", template="frizer", variant_type="price",
@@ -88,14 +85,14 @@ async def test_bandit_assignment_when_enabled(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-    
+
         variant = ExperimentVariant(
             experiment_id=1, name="control", config={}, weight=1.0,
             is_control=True, bandit_reward_type="binary"
         )
         session.add(variant)
         await session.commit()
-    
+
     variant = await get_variant_for_request(
         bot_id="bot-1", user_id="user-1", session_id="sess-1",
         template="frizer", intent="price"
@@ -106,9 +103,8 @@ async def test_bandit_assignment_when_enabled(sm, db_cfg):
 
 async def test_bandit_bypasses_v1_weights(sm, db_cfg):
     """Test that bandit experiment ignores variant weights."""
-    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment, ExperimentVariant
-    
+
     async with sm() as session:
         exp = Experiment(
             name="test-exp", template="frizer", variant_type="price",
@@ -118,13 +114,13 @@ async def test_bandit_bypasses_v1_weights(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-        
+
         # Add two variants with very different weights
         v1 = ExperimentVariant(experiment_id=1, name="control", config={}, weight=0.1, is_control=True)
         v2 = ExperimentVariant(experiment_id=1, name="variant_a", config={}, weight=0.9, is_control=False)
         session.add_all([v1, v2])
         await session.commit()
-    
+
     variant = await get_variant_for_request(
         bot_id="bot-1", user_id="user-1", session_id="sess-1",
         template="frizer", intent="price"
@@ -136,9 +132,8 @@ async def test_bandit_bypasses_v1_weights(sm, db_cfg):
 
 async def test_holdout_respected_in_bandit(sm, db_cfg):
     """Test that holdout group is respected in bandit experiments."""
-    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment
-    
+
     async with sm() as session:
         exp = Experiment(
             name="test-exp", template="frizer", variant_type="price",
@@ -150,7 +145,7 @@ async def test_holdout_respected_in_bandit(sm, db_cfg):
         session.add(exp)
         await session.commit()
         exp_id = 1
-    
+
     from src.father.selfimprove.bandit_assignment import get_variant_for_request
     # Test user in holdout group (should return None)
     # This is a probabilistic test - we can't easily test holdout deterministically
@@ -165,9 +160,8 @@ async def test_holdout_respected_in_bandit(sm, db_cfg):
 
 async def test_ramp_up_respected_in_bandit(sm, db_cfg):
     """Test that ramp-up config is respected in bandit experiments."""
-    from src.father.selfimprove.bandit_assignment import get_variant_for_request
     from src.models.father import Experiment
-    
+
     async with sm() as session:
         exp = Experiment(
             name="test-exp", template="frizer", variant_type="price",
@@ -178,7 +172,7 @@ async def test_ramp_up_respected_in_bandit(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-    
+
     variant = await get_variant_for_request(
         bot_id="bot-1", user_id="user-1", session_id="sess-1",
         template="frizer", intent="price"

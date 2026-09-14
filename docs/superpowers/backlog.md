@@ -588,3 +588,52 @@ orchestrator MORA samostalno da verifikuje implementerove tvrdnje protiv immutab
 4. Ako bilo šta od #1–3 ne prođe → NE dispatchn-uj revejvera, STANI i pitaj korisnika
    (izveštaj je fabriciran, leaf nije gotov).
 5. Identično pravilo važi za sopstvene izveštaje koje orchestrator šalje na revejv.
+
+## [2026-09-14] Odluka: golden_set kolone u modelima — odloženo do SI-6/SI-7 primene
+
+**Opis:** Odlučeno je da se `golden_set` kolone (`ProactiveKBQueue`, `CrossBotReviewQueue`, `OptimizerChangeProposal`) **NE dodaju u modele** (`src/models/father.py`) u ovoj fazi, već se odlažu do kada SI-6/SI-7 feature (eval-gate auto-rollback) bude spreman za primenu.
+
+**Razlozi:**
+- Kolone ne postoje u bazi (migracije `2f288`/`597148` nisu primene)
+- Alembic `upgrade head` puca na `CircularDependencyError` (SQLite batch_alter_table + FK)
+- SI-6/SI-7 feature (eval-gate, golden_set analitika) nije implementiran — samo spec postoji
+- Dodavanje kolona bez migracije u bazi → runtime `OperationalError: no such column`
+
+**Sigurni redosled kada SI-6/SI-7 bude spreman:**
+1. Implementirati SI-6/SI-7 feature (eval-gate, golden_set logika)
+2. Popraviti migracije `2f288`/`597148` za SQLite (`batch=False` ili ručni DDL)
+4. Primeniti migracije na bazu
+5. **Zatim** dodati kolone u modele (`models/father.py`)
+
+**Status:** Zabeleženo u backlog-u, implementacija odložena.
+
+## [2026-09-14] SI-6/7 Future Enhancements (Post-MVP) — dodato iz Design Gap Review
+
+Sve ove stavke su **Post-MVP** (ne blokiraju v1 MVP). Mapirane su iz specifikacije §7 Future Enhancements.
+
+| # | Stavka | Prioritet | Status |
+|---|--------|-----------|--------|
+| SI-6/7-v1-6 | Eval gate metrics (Prometheus) | Visok | 📋 Planirano |
+| SI-6/7-v1-7 | Auto-rollback metrics | Visok | 📋 Planirano |
+| SI-6/7-v1-8 | LLM judge cost tracking + budget alerting | Visok | 📋 Planirano |
+| SI-6/7-v1-9 | LLM judge fallback (heuristic) | Visok | 📋 Planirano |
+| SI-6/7-v1-10 | Circuit breaker za LLM judge | Visok | 📋 Planirano |
+| SI-6/7-v1-11 | Timeout & retry policy (30s + exp backoff) | Visok | 📋 Planirano |
+| SI-6/7-v1-12 | Evaluation history table + audit log | Visok | 📋 Planirano |
+| SI-6/7-v1-13 | Human override audit log | Visok | 📋 Planirano |
+| SI-6/7-v1-14 | LLM judge rate limiting (token bucket) | Visok | 📋 Planirano |
+| SI-6/7-v1-15 | Cost budget alerting | Visok | 📋 Planirano |
+| SI-6/7-v1-16 | Rollback history endpoint | Srednji | 📋 Planirano |
+| SI-6/7-v1-17 | Golden set versioning + migracija | Srednji | 📋 Planirano |
+| SI-6/7-v1-18 | JSON schema validacija golden set-a | Srednji | 📋 Planirano |
+| SI-6/7-v1-19 | Batch evaluation API | Srednji | 📋 Planirano |
+| SI-6/7-v1-20 | Human override (force approve) | Srednji | 📋 Planirano |
+| SI-6/7-v1-21 | Eval score → bandit weight mapping | Srednji | 📋 Planirano |
+| SI-6/7-v1-22 | Auto-rollback → bandit state sync | Srednji | 📋 Planirano |
+| SI-6/7-v1-23 | Golden set diff tool (CLI/API) | Nizak | 📋 Planirano |
+| SI-6/7-v1-24 | Canary evaluation | Nizak | 📋 Planirano |
+| SI-6/7-v1-25 | Multi-language golden sets | Nizak | 📋 Planirano |
+| SI-6/7-v1-26 | Golden set diff tool (CLI/API) | Nizak | 📋 Planirano |
+| SI-6/7-v1-27 | Token usage tracking (cost analytics) | Nizak | 📋 Planirano |
+
+> **Napomena:** Ove stavke **ne blokiraju MVP v1**. MVP ostaje: pre-deploy gate, golden set fixture, API endpoint, auto-rollback cron, config defaults, testovi. Ove stavke su Post-MVP unapređenja.

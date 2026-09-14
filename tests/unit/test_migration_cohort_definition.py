@@ -1,9 +1,11 @@
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect
-import tempfile
 import os
 import sqlite3
+import tempfile
+
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from alembic import command
 
 
 def _create_child_tables(db_path):
@@ -155,10 +157,10 @@ def test_cohort_definition_migration():
     try:
         _create_child_tables(db_path)
         cfg = _alembic_cfg(db_path)
-        
+
         # Stamp at the revision before cohort migration
         command.stamp(cfg, "7779407142b1")
-        
+
         # Apply only the cohort migration
         command.upgrade(cfg, "001_add_cohort_definition")
 
@@ -166,15 +168,15 @@ def test_cohort_definition_migration():
         insp = inspect(engine)
 
         cols = {c["name"] for c in insp.get_columns("f_cohort_definition")}
-        expected = {"id", "name", "display_name", "description", "priority", 
+        expected = {"id", "name", "display_name", "description", "priority",
                     "is_default", "criteria", "reeval_cron", "reeval_trigger",
                     "assignment_ttl_days", "is_active", "created_at", "updated_at"}
         assert expected <= cols, f"Missing: {expected - cols}"
-        
+
         # Check unique constraint on name (SQLite returns it via get_unique_constraints)
         unique_constraints = insp.get_unique_constraints("f_cohort_definition")
         assert any("name" in uc.get("column_names", []) for uc in unique_constraints), "Unique constraint on name missing"
-        
+
         # Check priority index
         indexes = insp.get_indexes("f_cohort_definition")
         assert any("priority" in idx.get("column_names", []) for idx in indexes), "Priority index missing"

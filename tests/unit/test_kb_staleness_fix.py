@@ -1,15 +1,17 @@
-import pytest
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from src.config import DatabaseConfig
 from src.father.selfimprove.kb_staleness import kb_staleness_check
-from src.models.child import Owner, KnowledgeBase
+from src.models.child import KnowledgeBase, Owner
 from src.models.father import FATHER_SCHEMA, BotRegistry
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     original_schemas = {}

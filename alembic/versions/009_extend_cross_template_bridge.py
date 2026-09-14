@@ -6,9 +6,11 @@ Create Date: 2026-09-05
 
 """
 from typing import Sequence, Union
-from alembic import op
+
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision: str = "009_extend_cross_template_bridge"
 down_revision: Union[str, Sequence[str], None] = "008_extend_experiment_cross_template"

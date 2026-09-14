@@ -23,28 +23,26 @@ import os
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
 os.environ.setdefault("ABTEST_BANDIT_ENABLED", "true")
 os.environ.setdefault("CROSS_TEMPLATE_EXPERIMENTS", "true")
 
 from src.config import DatabaseConfig
-from src.father.selfimprove.bandit_allocator import thompson_sample_binary
-from src.father.selfimprove.bandit_assignment import get_variant_for_request, _select_experiment
-from src.father.selfimprove.bandit_state import get_bandit_state, upsert_bandit_state
+from src.father.selfimprove.bandit_assignment import get_variant_for_request
 from src.father.selfimprove.bandit_reward import compute_reward
+from src.father.selfimprove.bandit_state import get_bandit_state, upsert_bandit_state
 from src.father.selfimprove.experiment import (
     conclude_experiment,
-    create_experiment,
     pause_experiment,
     resume_experiment,
     start_experiment,
 )
 from src.father.selfimprove.guardrails import check_guardrails
 from src.models import Base
-from src.models.father import BanditState, Experiment, ExperimentResult, ExperimentVariant
+from src.models.father import Experiment, ExperimentVariant
 
 
 # Register JSONB -> JSON compilation for SQLite
@@ -92,19 +90,19 @@ def _bind_sessionmaker(db_ctx, monkeypatch, request):
     """Bind sessionmaker for all modules."""
     # Import modules to patch their attributes directly (bypasses "from X import Y" issue)
     import src.database
-    import src.father.selfimprove.experiment
+    import src.father.selfimprove.analysis
+    import src.father.selfimprove.bandit_allocator
     import src.father.selfimprove.bandit_assignment
     import src.father.selfimprove.bandit_state
-    import src.father.selfimprove.bandit_allocator
+    import src.father.selfimprove.experiment
     import src.father.selfimprove.guardrails
-    import src.father.selfimprove.analysis
-    
+
     src.database.get_sessionmaker = lambda _cfg: db_ctx
     src.father.selfimprove.experiment.get_sessionmaker = lambda _cfg: db_ctx
     src.father.selfimprove.bandit_assignment.get_sessionmaker = lambda _cfg: db_ctx
     src.father.selfimprove.bandit_allocator.get_sessionmaker = lambda _cfg: db_ctx
     src.father.selfimprove.analysis.get_sessionmaker = lambda _cfg: db_ctx
-    
+
     # Also patch the test module's namespace for directly imported functions using monkeypatch
     module = request.module
     if hasattr(module, 'get_variant_for_request'):
@@ -229,7 +227,7 @@ class TestBanditExperimentLifecycle:
         # Run multiple times to verify allocation varies (stochastic)
         assignments = []
         for i in range(100):
-            variant = await get_variant_for_request(db_cfg=_test_db_cfg, 
+            variant = await get_variant_for_request(db_cfg=_test_db_cfg,
                 bot_id="bot-1",
                 user_id=f"user-{i}",
                 session_id=f"sess-{i}",
@@ -274,7 +272,7 @@ class TestBanditExperimentLifecycle:
             state_b = await get_bandit_state(_test_db_cfg, exp_id, v2.id)
             print(f"DEBUG: state_a: alpha={state_a.alpha}, beta={state_a.beta}, pulls={state_a.pulls}")
             print(f"DEBUG: state_b: alpha={state_b.alpha}, beta={state_b.beta}, pulls={state_b.pulls}")
-            
+
             from src.father.selfimprove.bandit_assignment import _select_experiment
             exp_found = await _select_experiment(db_ctx, 'frizer', 'test')
             print(f"DEBUG: _select_experiment found: {exp_found}")
@@ -282,7 +280,7 @@ class TestBanditExperimentLifecycle:
         # Now variant A should be selected more often
         assignments = []
         for i in range(50):
-            variant = await get_variant_for_request(db_cfg=_test_db_cfg, 
+            variant = await get_variant_for_request(db_cfg=_test_db_cfg,
                 bot_id="bot-1",
                 user_id=f"user-{i}",
                 session_id=f"sess-{i}",
@@ -467,7 +465,7 @@ class TestBanditExperimentLifecycle:
         # New assignments should use the preserved posterior
         assignments = []
         for i in range(100):
-            variant = await get_variant_for_request(db_cfg=_test_db_cfg, 
+            variant = await get_variant_for_request(db_cfg=_test_db_cfg,
                 bot_id="bot-1",
                 user_id=f"user-{i}",
                 session_id=f"sess-{i}",
@@ -534,7 +532,7 @@ class TestBanditExperimentLifecycle:
         # 3. Assign via bandit (multiple requests)
         assignments = []
         for i in range(10):
-            variant = await get_variant_for_request(db_cfg=_test_db_cfg, 
+            variant = await get_variant_for_request(db_cfg=_test_db_cfg,
                 bot_id="bot-1", user_id=f"user-{i}", session_id=f"sess-{i}",
                 template="frizer", intent="test"
             )
@@ -587,7 +585,7 @@ class TestBanditExperimentLifecycle:
         # 7. Continue assignments - should still prefer variant A
         assignments_after = []
         for i in range(100):
-            variant = await get_variant_for_request(db_cfg=_test_db_cfg, 
+            variant = await get_variant_for_request(db_cfg=_test_db_cfg,
                 bot_id="bot-1", user_id=f"user-{i+100}", session_id=f"sess-{i+100}",
                 template="frizer", intent="test"
             )

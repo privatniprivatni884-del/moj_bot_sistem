@@ -1,7 +1,11 @@
-from alembic import command
+import os
+import tempfile
+
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
-import tempfile, os
+
+from alembic import command
+
 
 def test_cross_bot_experiment_entry_migration():
     cfg = Config("alembic.ini")

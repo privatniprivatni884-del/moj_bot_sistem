@@ -1,12 +1,18 @@
 import pytest
+
 from src.config import DatabaseConfig
-from src.father.selfimprove.bandit_state import get_bandit_state, upsert_bandit_state, get_all_bandit_states
-from src.models.father import FATHER_SCHEMA, BanditState
+from src.father.selfimprove.bandit_state import (
+    get_all_bandit_states,
+    get_bandit_state,
+    upsert_bandit_state,
+)
+from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     orig = {}

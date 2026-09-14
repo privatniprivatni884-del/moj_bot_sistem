@@ -1,8 +1,5 @@
-import pytest
-from sqlalchemy import inspect
 
 from src.models.father import (
-    FATHER_SCHEMA,
     AiCostLog,
     AiDecision,
     Experiment,

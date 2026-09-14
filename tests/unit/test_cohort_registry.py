@@ -2,18 +2,21 @@
 
 import pytest
 from sqlalchemy import select
+
 from src.config import DatabaseConfig
-from src.database import get_sessionmaker, _engines, _sessionmakers
-from src.models.father import CohortDefinition, UserCohortHistory, FATHER_SCHEMA
-from src.models.child import Owner
+from src.database import _engines, _sessionmakers
 from src.father.selfimprove.cohort_registry import (
-    get_user_cohort, assign_user_cohort, resolve_cohort_precedence, re_evaluate_user_cohort
+    assign_user_cohort,
+    get_user_cohort,
+    resolve_cohort_precedence,
 )
+from src.models.father import CohortDefinition, UserCohortHistory
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     original_schemas = {}
@@ -46,7 +49,7 @@ def db_cfg():
         @property
         def url(self) -> str:
             return "sqlite+aiosqlite://"
-    
+
     # Use empty schema to match sm fixture cache key
     return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
@@ -71,7 +74,7 @@ async def test_resolve_precedence_default(sm, db_cfg):
 
 async def test_resolve_precedence_priority(sm, db_cfg):
     await _seed_cohort_defs(sm)
-    
+
     # User with high value_tier -> should match VIP (priority 50)
     # Note: requires _build_user_profile to return value_tier >= 10000
     cohort = await resolve_cohort_precedence(999, db_cfg)
@@ -80,12 +83,11 @@ async def test_resolve_precedence_priority(sm, db_cfg):
 
 
 async def test_assign_user_cohort_creates_history(sm, db_cfg):
-    from src.father.selfimprove.cohort_registry import assign_user_cohort, get_user_cohort
-    
+
     await assign_user_cohort(123, "vip", "criteria_match", {"value_tier": 15000}, db_cfg)
     cohort = await get_user_cohort(123, db_cfg)
     assert cohort == "vip"
-    
+
     # Check history
     async with sm() as session:
         history = (await session.execute(
@@ -97,12 +99,11 @@ async def test_assign_user_cohort_creates_history(sm, db_cfg):
 
 
 async def test_re_evaluate_changes_cohort(sm, db_cfg):
-    from src.father.selfimprove.cohort_registry import assign_user_cohort, re_evaluate_user_cohort, get_user_cohort
-    
+
     # First assign to "new"
     await assign_user_cohort(456, "new", "initial", {}, db_cfg)
     assert await get_user_cohort(456, db_cfg) == "new"
-    
+
     # Re-evaluate with high value_tier profile (mock)
     # This test needs mocked _build_user_profile
     # We'll test the logic in integration test

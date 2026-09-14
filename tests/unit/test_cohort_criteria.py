@@ -1,17 +1,16 @@
 import pytest
-from sqlalchemy import select
+
 from src.config import DatabaseConfig
-from src.database import get_sessionmaker
-from src.models.father import CohortDefinition, FATHER_SCHEMA
-from src.models.child import Owner
 from src.father.selfimprove.cohort_criteria import (
-    _matches_criteria, _build_user_profile, evaluate_reeval_trigger
+    _matches_criteria,
 )
+from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
 async def sm():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     original_schemas = {}

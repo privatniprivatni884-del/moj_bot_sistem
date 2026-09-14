@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from sqlalchemy import select
-from src.config import DatabaseConfig
+
 from src.database import get_sessionmaker
 from src.father.selfimprove.crossbot_audit import write_audit
-from src.models.father import CrossBotKBEntry, CrossBotPropagationLog
 from src.models.child import KnowledgeBase
+from src.models.father import CrossBotKBEntry, CrossBotPropagationLog
 
 __all__ = ["revoke_propagation"]
 

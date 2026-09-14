@@ -452,6 +452,7 @@ class TestFullLifecycle:
     async def test_full_lifecycle(self, abtest_bean, monkeypatch):
         import src.father.selfimprove.analysis as analysis_mod
         import src.father.selfimprove.variant_executor as ve_mod
+        from src.config import DatabaseConfig
         from src.father.selfimprove.analysis import aggregate_results, persist_results
         from src.father.selfimprove.assignment import get_variant_for_request
         from src.father.selfimprove.experiment import (
@@ -461,7 +462,6 @@ class TestFullLifecycle:
         )
         from src.father.selfimprove.guardrails import check_guardrails
         from src.father.selfimprove.variant_executor import execute_prompt_variant
-        from src.config import DatabaseConfig
 
         async def fake_chat_completion(*args, **kwargs):
             return "mocked llm reply"

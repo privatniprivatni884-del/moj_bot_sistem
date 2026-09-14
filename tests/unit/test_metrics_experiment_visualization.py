@@ -1,7 +1,8 @@
 """Tests for experiment visualization metric helpers (SI-5 v2-5)."""
-import pytest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 
 @pytest.mark.asyncio

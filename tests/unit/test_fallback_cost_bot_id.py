@@ -1,13 +1,9 @@
 from __future__ import annotations
 
-import json
-from unittest.mock import AsyncMock, MagicMock, patch
-
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from src.config import DatabaseConfig
 from src.father.routes.fallback import _log_cost
 from src.models.father import AiCostLog
 
