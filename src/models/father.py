@@ -509,6 +509,7 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     generated_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     reviewed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    golden_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class ProactiveKBConfig(Base, IdentifiedMixin, TimestampMixin):
@@ -676,6 +677,7 @@ class CrossBotReviewQueue(Base, IdentifiedMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     reviewed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    golden_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
     edited_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_bots: Mapped[list[str] | None] = mapped_column(JSONB_VARIANT, nullable=True)
@@ -973,6 +975,7 @@ class OptimizerChangeProposal(Base, IdentifiedMixin, TimestampMixin):
     created_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reviewed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    golden_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class ModelRegistryRow(Base, IdentifiedMixin, TimestampMixin):
