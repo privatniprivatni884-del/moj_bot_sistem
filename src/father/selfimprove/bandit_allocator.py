@@ -11,11 +11,13 @@ from sqlalchemy import select
 
 import src.database
 from src.config import DatabaseConfig
+from src.father.selfimprove.bandit_state import upsert_bandit_state
 from src.models.father import BanditState, BotRegistry
 
 __all__ = [
     "thompson_sample_binary", "thompson_sample_gaussian",
     "update_thompson_binary", "update_thompson_gaussian",
+    "update_ucb", "update_contextual",
     "ucb1_score", "ucb_tuned_score", "contextual_sample",
     "ContextualLinTS", "build_context_vector",
 ]
@@ -58,18 +60,141 @@ async def thompson_sample_gaussian(state: BanditState) -> float:
     # Posterior variance = 1 / (1/prior_var + n/likelihood_var)
     # Assuming prior var = 1.0, likelihood var = 1.0
     posterior_var = 1.0 / (1.0 + state.n_obs)
-    posterior_mean = state.mu  # simplified - proper update in update_thompson_gaussian
+    posterior_mean = state.mu
     return float(np.random.normal(posterior_mean, math.sqrt(posterior_var)))
 
 
-async def update_thompson_binary(variant_id: int, reward: float) -> None:
-    """Update Beta-Bernoulli posterior with binary reward."""
-    pass  # Implemented in bandit_state persistence
+async def update_thompson_binary(
+    db_cfg: DatabaseConfig,
+    experiment_id: int,
+    variant_id: int,
+    reward: float,
+) -> None:
+    """Update Beta-Bernoulli posterior with binary reward (0 or 1)."""
+    state = await get_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id
+    )
+    alpha = (state.alpha or 1.0) + reward
+    beta = (state.beta or 1.0) + (1.0 - reward)
+    pulls = (state.pulls or 0) + 1
+    rewards = (state.rewards or 0.0) + reward
+
+    await upsert_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id,
+        alpha=alpha, beta=beta, pulls=pulls, rewards=rewards,
+    )
 
 
-async def update_thompson_gaussian(variant_id: int, reward: float) -> None:
-    """Update Gaussian posterior with continuous reward."""
-    pass  # Implemented in bandit_state persistence
+async def update_thompson_gaussian(
+    db_cfg: DatabaseConfig,
+    experiment_id: int,
+    variant_id: int,
+    reward: float,
+) -> None:
+    """Update Gaussian posterior with continuous reward using conjugate prior."""
+    state = await get_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id
+    )
+    # Gaussian-Gaussian conjugate update
+    # Prior: N(mu0, sigma2_0)
+    # Likelihood: N(reward, sigma2_likelihood)
+    # Posterior: N(mu_n, sigma2_n)
+    # mu_n = (mu0/sigma2_0 + n*reward/sigma2_likelihood) / (1/sigma2_0 + n/sigma2_likelihood)
+    # sigma2_n = 1 / (1/sigma2_0 + n/sigma2_likelihood)
+    # Simplified: assume prior var = 1.0, likelihood var = 1.0
+    prior_var = 1.0
+    likelihood_var = 1.0
+    
+    n_obs = state.n_obs or 0
+    prior_mu = state.mu or 0.0
+    prior_var = state.sigma2 or 1.0
+    
+    n_obs += 1
+    posterior_var = 1.0 / (1.0/prior_var + 1.0/likelihood_var)
+    posterior_mu = (prior_mu/prior_var + reward/likelihood_var) / (1.0/prior_var + 1.0/likelihood_var)
+    
+    await upsert_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id,
+        mu=posterior_mu, sigma2=posterior_var, n_obs=n_obs,
+    )
+
+
+async def update_ucb(
+    db_cfg: DatabaseConfig,
+    experiment_id: int,
+    variant_id: int,
+    reward: float,
+) -> None:
+    """Update UCB statistics with observed reward."""
+    state = await get_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id
+    )
+    ucb_n_pulls = (state.ucb_n_pulls or 0) + 1
+    ucb_sum_rewards = (state.ucb_sum_rewards or 0.0) + reward
+
+    await upsert_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id,
+        ucb_sum_rewards=ucb_sum_rewards, ucb_n_pulls=ucb_n_pulls,
+    )
+
+
+async def update_contextual(
+    db_cfg: DatabaseConfig,
+    experiment_id: int,
+    variant_id: int,
+    context: np.ndarray,
+    reward: float,
+) -> None:
+    """Update Contextual LinTS posterior with observed context and reward."""
+    state = await get_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id
+    )
+    
+    # Initialize A and b if not present
+    if state.contextual_A is None:
+        d = 26  # context dimension
+        A = np.eye(d)
+        b = np.zeros(d)
+    else:
+        A = np.array(state.contextual_A)
+        b = np.array(state.contextual_b)
+    
+    # Update posterior: A += x * x^T, b += reward * x
+    x = context
+    A += np.outer(x, x)
+    b += reward * x
+    
+    await upsert_bandit_state(
+        DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
+        experiment_id, variant_id,
+        contextual_A=A.tolist(), contextual_b=b.tolist(),
+    )
+
+
+async def thompson_sample_binary(state: BanditState) -> float:
+    """Draw sample from Beta(alpha, beta) posterior."""
+    alpha = state.alpha or 1.0
+    beta = state.beta or 1.0
+    return float(np.random.beta(alpha, beta))
+
+
+async def thompson_sample_gaussian(state: BanditState) -> float:
+    """Draw sample from Gaussian posterior."""
+    mu = state.mu or 0.0
+    sigma2 = state.sigma2 or 1.0
+    n_obs = state.n_obs or 0
+    if n_obs == 0:
+        return float(np.random.normal(0.0, 1.0))
+    posterior_var = 1.0 / (1.0 + state.n_obs)
+    posterior_mean = state.mu
+    return float(np.random.normal(posterior_mean, math.sqrt(posterior_var)))
 
 
 async def ucb1_score(state: BanditState, total_pulls: int) -> float:
@@ -85,7 +210,6 @@ async def ucb_tuned_score(state: BanditState, total_pulls: int) -> float:
     if state.ucb_n_pulls == 0:
         return float('inf')
     mean = state.ucb_sum_rewards / state.ucb_n_pulls
-    # empirical variance for binary: p*(1-p)
     var = min(0.25, mean * (1 - mean) + math.sqrt(2 * math.log(total_pulls) / state.ucb_n_pulls))
     return mean + math.sqrt(var * math.log(total_pulls) / state.ucb_n_pulls)
 
@@ -125,14 +249,12 @@ class ContextualLinTS:
 async def contextual_sample(state: BanditState, context: np.ndarray) -> float:
     """Draw sample from contextual LinTS posterior."""
     if state.contextual_A is None or state.contextual_b is None:
-        # Not initialized - return random
         return float(np.random.normal(0.0, 1.0))
 
     A = np.array(state.contextual_A)
     b = np.array(state.contextual_b)
     d = context.shape[0]
 
-    # Sample theta from posterior
     A_inv = np.linalg.inv(A)
     mu = A_inv @ b
     cov = np.linalg.inv(A)
@@ -147,7 +269,7 @@ async def build_context_vector(
     bot_id: str,
     user_id: int | None,
     session_id: str | None,
-    db_cfg,
+    db_cfg: DatabaseConfig,
 ) -> np.ndarray:
     """
     Build 26-dimensional context feature vector per spec Appendix.
@@ -166,99 +288,8 @@ async def build_context_vector(
     """
     from sqlalchemy import select
 
-    # Get template volume (appointment count)
-    sm = src.database.get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
-    async with sm() as session:
-        bot = (await session.execute(
-            select(BotRegistry).where(BotRegistry.bot_id == bot_id)
-        )).scalar_one_or_none()
-
-        template_volume = 100.0
-        bot_volume = 50.0
-        if bot:
-            # Could query appointment count from BotRegistry or related tables
-            pass
-
-    # Intent one-hot (8 categories)
-    intent_categories = ["price", "location", "schedule", "service", "other", "booking", "cancellation", "info"]
-    intent_onehot = np.zeros(8)
-    if intent in intent_categories:
-        intent_onehot[intent_categories.index(intent)] = 1.0
-
-    # Template hash (8 dims)
-    template_hash = hashlib.md5(template.encode()).hexdigest()[:8]
-    template_hash_vec = np.array([int(c, 16) / 15.0 for c in template_hash])
-
-    # Time features
-    now = datetime.now()
-    time_of_day = now.hour / 23.0
-    day_of_week = now.weekday() / 6.0
-
-    # User segment (simplified)
-    user_segment = np.zeros(4)
-    if user_id is not None:
-        user_segment[1] = 1.0  # returning
-    else:
-        user_segment[0] = 1.0  # new
-
-    # Volume features (log normalized)
-    template_volume = np.log1p(100.0) / 10.0
-    bot_volume = np.log1p(50.0) / 10.0
-
-    # Cost sensitivity and intent confidence (placeholder)
-    cost_sensitivity = 0.5
-    intent_confidence = 0.8
-
-    # Assemble 26-dim vector
-    vec = np.concatenate([
-        intent_onehot,           # 8
-        template_hash_vec,       # 8
-        [time_of_day],           # 1
-        [day_of_week],           # 1
-        user_segment,            # 4
-        [template_volume],       # 1
-        [bot_volume],            # 1
-        [cost_sensitivity],      # 1
-        [intent_confidence],     # 1
-    ])
-
-    assert vec.shape == (26,), f"Expected 26 dims, got {vec.shape}"
-    return vec
-
-
-async def build_context_vector(
-    template: str,
-    intent: str,
-    bot_id: str,
-    user_id: int | None,
-    session_id: str | None,
-    db_cfg,
-) -> np.ndarray:
-    """Wrapper for context vector builder that handles both DatabaseConfig and dict."""
-    from src.config import DatabaseConfig
-    if isinstance(db_cfg, DatabaseConfig):
-        return await _build_context_vector_impl(template, intent, bot_id, user_id, session_id, db_cfg)
-    else:
-        # db_cfg is a dict or other type, create DatabaseConfig
-        from src.config import DatabaseConfig
-        db_cfg_obj = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
-        return await _build_context_vector_impl(template, intent, bot_id, user_id, session_id, db_cfg_obj)
-
-
-async def _build_context_vector_impl(
-    template: str,
-    intent: str,
-    bot_id: str,
-    user_id: int | None,
-    session_id: str | None,
-    db_cfg: DatabaseConfig,
-) -> np.ndarray:
-    """Internal implementation of context vector builder."""
-    from sqlalchemy import select
-
     sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
-        # Get template volume (appointment count)
         bot = (await session.execute(
             select(BotRegistry).where(BotRegistry.bot_id == bot_id)
         )).scalar_one_or_none()
@@ -266,40 +297,32 @@ async def _build_context_vector_impl(
         template_volume = 100.0
         bot_volume = 50.0
         if bot:
-            # Could query appointment count from BotRegistry or related tables
             pass
 
-    # Intent one-hot (8 categories)
     intent_categories = ["price", "location", "schedule", "service", "other", "booking", "cancellation", "info"]
     intent_onehot = np.zeros(8)
     if intent in intent_categories:
         intent_onehot[intent_categories.index(intent)] = 1.0
 
-    # Template hash (8 dims)
     template_hash = hashlib.md5(template.encode()).hexdigest()[:8]
     template_hash_vec = np.array([int(c, 16) / 15.0 for c in template_hash])
 
-    # Time features
     now = datetime.now()
     time_of_day = now.hour / 23.0
     day_of_week = now.weekday() / 6.0
 
-    # User segment (simplified)
     user_segment = np.zeros(4)
     if user_id is not None:
-        user_segment[1] = 1.0  # returning
+        user_segment[1] = 1.0
     else:
-        user_segment[0] = 1.0  # new
+        user_segment[0] = 1.0
 
-    # Volume features (log normalized)
     template_volume = np.log1p(100.0) / 10.0
     bot_volume = np.log1p(50.0) / 10.0
 
-    # Cost sensitivity and intent confidence (placeholder)
     cost_sensitivity = 0.5
     intent_confidence = 0.8
 
-    # Assemble 26-dim vector
     vec = np.concatenate([
         intent_onehot,           # 8
         template_hash_vec,       # 8
