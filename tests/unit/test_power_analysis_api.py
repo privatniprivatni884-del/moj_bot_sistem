@@ -26,8 +26,8 @@ def parse_json_response(resp):
 
 
 def reload_abtest_routes():
-    """Reload the abtest routes module to pick up patches."""
-    import src.father.routes.abtest_api as abtest_routes
+    """Reload the abtest power routes module to pick up patches."""
+    import src.father.routes.abtest_power_api as abtest_routes
     importlib.reload(abtest_routes)
     return abtest_routes
 

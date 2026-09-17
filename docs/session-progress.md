@@ -260,6 +260,24 @@ zbog čega su podmeniji bili PRAZNI.
 - Napomena: 3 preegzistentna F841 u `tests/integration/test_power_agent_e2e.py` (tuđi
   untracked test, nije dirano).
 
+## Split father/routes/abtest_api.py (ista sesija — korak 7, poslednji)
+- `abtest_api.py` (432) >400 → izdvojeni power/sample-size endpointi i zajednički helper:
+  - `abtest_common.py` (13) — `_parse_exp_id`
+  - `abtest_power_api.py` (253) — `sample_size_handler`, `power_analysis_handler`,
+    `experiment_sample_size_handler` (dele isti `routes` RouteTableDef)
+  - `abtest_api.py` (182) — `_experiment_dict`, CRUD/tranzicija handleri, `abtest_cron`
+    re-export; importuje `abtest_power_api` (registracija) i `_parse_exp_id` iz `abtest_common`
+- Bez izmene `src/father/routes/__init__.py` (tuđa sesija) — registracija power ruta ide
+  kao side-effect importa `abtest_power_api` iz `abtest_api`.
+- Tela svih 12 funkcija AST-identična originalu (uključujući `@routes.*` dekoratore).
+- Test seam: `test_power_analysis_api.py::reload_abtest_routes` sada reload-uje
+  `abtest_power_api` (patch `power_analysis.sample_size_two_proportion` se vezuje pri importu);
+  `_experiment_dict` import i dalje iz `abtest_api`.
+- Verifikacija: `ruff` čist; `test_power_analysis_api.py` 16 pass;
+  `test_abtest_api_cross_template_serialization.py` 1 pass; import cele `routes` paketa OK
+  (38 ruta). `test_abtest_integration.py` (1 fail + 8 error) je preegzistentan
+  (`guardrails.get_sessionmaker` nedostaje — tuđi modifikovani fajl; AGENTS.md ga navodi).
+
 ## Preostalo (van opsega ove sesije)
 - `test_abtest_integration.py`: poznat preegzistentan pad (AGENTS.md).
 - utf-8 persistence greške (`get_user_data`/`get_chat_data`): postojeći, nevezani za ovaj rad.
