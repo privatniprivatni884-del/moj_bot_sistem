@@ -218,7 +218,7 @@ class TestRunPowerMonitorOnce:
         # exp1: underpowered (power=0.42), exp2: high power (0.97), exp3: normal (0.72)
         with patch("src.father.selfimprove.experiment.list_experiments", new=AsyncMock(return_value=mock_running_experiments)), \
              patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(side_effect=lambda exp_id, window_days=7, db_cfg=None: mock_aggregate_results[exp_id])), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", side_effect=[0.42, 0.97, 0.72]):
+             patch("src.father.selfimprove.power_agent_core.achieved_power_two_proportion", side_effect=[0.42, 0.97, 0.72]):
 
             alerts = await run_power_monitor_once(mock_db_cfg)
 
@@ -236,7 +236,7 @@ class TestRunPowerMonitorOnce:
         """Power > 0.95 → suggest early conclude."""
         with patch("src.father.selfimprove.experiment.list_experiments", new=AsyncMock(return_value=mock_running_experiments)), \
              patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(side_effect=lambda exp_id, window_days=7, db_cfg=None: mock_aggregate_results[exp_id])), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", side_effect=[0.42, 0.97, 0.72]):
+             patch("src.father.selfimprove.power_agent_core.achieved_power_two_proportion", side_effect=[0.42, 0.97, 0.72]):
 
             alerts = await run_power_monitor_once(mock_db_cfg)
 
@@ -254,7 +254,7 @@ class TestRunPowerMonitorOnce:
         """Power in normal range → no alert."""
         with patch("src.father.selfimprove.experiment.list_experiments", new=AsyncMock(return_value=mock_running_experiments)), \
              patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(side_effect=lambda exp_id, window_days=7, db_cfg=None: mock_aggregate_results[exp_id])), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", side_effect=[0.72, 0.97, 0.72]):
+             patch("src.father.selfimprove.power_agent_core.achieved_power_two_proportion", side_effect=[0.72, 0.97, 0.72]):
 
             alerts = await run_power_monitor_once(mock_db_cfg)
 
@@ -269,7 +269,7 @@ class TestRunPowerMonitorOnce:
         """Experiments without power_config should be skipped."""
         with patch("src.father.selfimprove.experiment.list_experiments", new=AsyncMock(return_value=mock_running_experiments)), \
              patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(side_effect=lambda exp_id, window_days=7, db_cfg=None: mock_aggregate_results[exp_id])), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", side_effect=[0.42, 0.97, 0.72]):
+             patch("src.father.selfimprove.power_agent_core.achieved_power_two_proportion", side_effect=[0.42, 0.97, 0.72]):
 
             alerts = await run_power_monitor_once(mock_db_cfg)
 
@@ -362,7 +362,7 @@ class TestInterpretExperimentResult:
         ]
 
         with patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(return_value=mock_results)), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", return_value=0.92):
+             patch("src.father.selfimprove.power_agent_interpret.achieved_power_two_proportion", return_value=0.92):
 
             summary = await interpret_experiment_result(mock_db_cfg, 42)
 
@@ -383,7 +383,7 @@ class TestInterpretExperimentResult:
         ]
 
         with patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(return_value=mock_results)), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", return_value=0.35):
+             patch("src.father.selfimprove.power_agent_interpret.achieved_power_two_proportion", return_value=0.35):
 
             summary = await interpret_experiment_result(mock_db_cfg, 42)
 
@@ -420,7 +420,7 @@ class TestInterpretExperimentResult:
         ]
 
         with patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(return_value=mock_results)), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", return_value=0.85):
+             patch("src.father.selfimprove.power_agent_interpret.achieved_power_two_proportion", return_value=0.85):
 
             summary = await interpret_experiment_result(mock_db_cfg, 42)
 
@@ -447,7 +447,7 @@ class TestPowerAgentIntegration:
 
         with patch("src.father.selfimprove.experiment.list_experiments", new=AsyncMock(return_value=mock_experiments)), \
              patch("src.father.selfimprove.analysis.aggregate_results", new=AsyncMock(return_value=mock_results)), \
-             patch("src.father.selfimprove.power_agent.achieved_power_two_proportion", return_value=0.42):
+             patch("src.father.selfimprove.power_agent_core.achieved_power_two_proportion", return_value=0.42):
 
             alerts = await run_power_monitor_once(mock_db_cfg)
 

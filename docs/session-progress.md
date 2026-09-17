@@ -241,6 +241,25 @@ zbog čega su podmeniji bili PRAZNI.
   `test_kb_review_ttl`, `test_proactive_kb_config`, `test_proactive_kb_backoff`, `test_kb_staleness*`);
   `test_father_fallback_routes.py` 33 pass; svih 14 `__all__` imena + potrošači se importuju.
 
+## Split father/selfimprove/power_agent.py (ista sesija — korak 6)
+- `power_agent.py` (500) >400 → izdvojeno po zoni, `power_agent.py` (27) re-export fasada
+  sa istim `__all__`:
+  - `power_agent_core.py` (205) — `Alert`, `_get_running_experiments_with_power_config`,
+    `_compute_achieved_power`, `_get_planned_sample_size`, `run_power_monitor_once`
+  - `power_agent_design.py` (151) — `suggest_experiment_design`
+  - `power_agent_interpret.py` (153) — `interpret_experiment_result`
+- Tela (uključujući `@dataclass` dekorator) AST-identična originalu. Patch targeti
+  `achieved_power_two_proportion` prebačeni: monitor → `power_agent_core.*`,
+  interpret/conclude → `power_agent_interpret.*` u `test_power_agent.py` i
+  `tests/integration/test_power_agent_e2e.py`.
+- Potrošači preko fasade (`experiment.py` import interpret/suggest, `experiment_scheduler.py`
+  import Alert/run_power_monitor_once) netaknuti.
+- Verifikacija: `ruff check` čist na novim fajlovima; 65 passed / 2 xpassed na setu
+  (`test_power_agent`, integracioni `test_power_agent_e2e`, `test_power_analysis`);
+  `test_experiment.py` + scheduler/power-api set 54 passed.
+- Napomena: 3 preegzistentna F841 u `tests/integration/test_power_agent_e2e.py` (tuđi
+  untracked test, nije dirano).
+
 ## Preostalo (van opsega ove sesije)
 - `test_abtest_integration.py`: poznat preegzistentan pad (AGENTS.md).
 - utf-8 persistence greške (`get_user_data`/`get_chat_data`): postojeći, nevezani za ovaj rad.
