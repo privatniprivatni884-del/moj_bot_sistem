@@ -48,7 +48,7 @@ async def test_get_bandit_allocation_history():
     session.execute = AsyncMock(side_effect=[result1, result2])
     sm.return_value.__aenter__.return_value = session
 
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_experiment.get_sessionmaker", new=lambda cfg: sm):
         result = await get_bandit_allocation_history(1, None)
 
     assert "variants" in result
@@ -119,7 +119,7 @@ async def test_get_sequential_test_history_reconstructs_from_results():
     session.execute = AsyncMock(side_effect=[result_results, result_variants])
     sm.return_value.__aenter__.return_value = session
 
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_experiment.get_sessionmaker", new=lambda cfg: sm):
         result = await get_sequential_test_history(1, None)
 
     assert "experiment_id" in result
@@ -147,7 +147,7 @@ async def test_get_guardrail_events_returns_empty_with_note():
     session = AsyncMock()
     sm.return_value.__aenter__.return_value = session
 
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_experiment.get_sessionmaker", new=lambda cfg: sm):
         result = await get_guardrail_events(1, None)
 
     assert result["experiment_id"] == 1
@@ -181,7 +181,7 @@ async def test_get_sequential_test_history_no_experiment():
     session.get = AsyncMock(return_value=None)
     sm.return_value.__aenter__.return_value = session
 
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_experiment.get_sessionmaker", new=lambda cfg: sm):
         result = await get_sequential_test_history(999, None)
 
     assert result["experiment_id"] == 999
@@ -202,7 +202,7 @@ async def test_get_bandit_allocation_history_empty():
     session.execute = AsyncMock(side_effect=[result1, result2])
     sm.return_value.__aenter__.return_value = session
 
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_experiment.get_sessionmaker", new=lambda cfg: sm):
         result = await get_bandit_allocation_history(1, None)
 
     assert result["experiment_id"] == 1

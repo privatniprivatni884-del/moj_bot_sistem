@@ -39,7 +39,7 @@ async def test_get_outcomes_trending():
     session.execute = AsyncMock(return_value=result)
     sm.return_value.__aenter__.return_value = session
     fake_cfg = MagicMock()
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_outcomes.get_sessionmaker", new=lambda cfg: sm):
         result = await get_outcomes_trending("bot-a", days=7, windows=[7], db_cfg=fake_cfg)
     series = result["windows"][7]
     assert series[0]["date"] == "2026-08-25"
@@ -78,7 +78,7 @@ async def test_get_outcome_measurements_filter():
     result.all.return_value = rows
     session.execute = AsyncMock(return_value=result)
     sm.return_value.__aenter__.return_value = session
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_outcomes.get_sessionmaker", new=lambda cfg: sm):
         result = await get_outcome_measurements("bot-a", window_days=7, status="improved", db_cfg=MagicMock())
     assert result[0]["decision_id"] == 7
     assert result[0]["gap_type"] == "knowledge_gap"
@@ -101,7 +101,7 @@ async def test_get_cost_overview():
     session = AsyncMock()
     session.execute = AsyncMock(side_effect=[result_overall, result_model, result_day, result_bot_total])
     sm.return_value.__aenter__.return_value = session
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_costs.get_sessionmaker", new=lambda cfg: sm):
         result = await get_cost_overview(days=30, db_cfg=MagicMock())
     assert result["total_cost"] == 10.5
     assert result["by_model"]["gpt-4o"]["cost"] == 8.0
@@ -139,7 +139,7 @@ async def test_get_cost_summary():
     session.execute = AsyncMock(side_effect=[result_cost, result_meas])
     sm.return_value.__aenter__.return_value = session
 
-    with patch("src.father.selfimprove.metrics.get_sessionmaker", new=lambda cfg: sm):
+    with patch("src.father.selfimprove.metrics_costs.get_sessionmaker", new=lambda cfg: sm):
         rows = await get_cost_summary("BOT-123", days=30, windows=[7, 30], db_cfg=MagicMock())
 
     assert isinstance(rows, list)
@@ -180,8 +180,8 @@ async def test_get_experiment_context():
                   cost_per_interaction=0.2, tokens_per_interaction=300, success_rate=0.9)
     ]
     with (
-        patch("src.father.selfimprove.metrics.list_experiments", new=AsyncMock(return_value=[exp])),
-        patch("src.father.selfimprove.metrics.aggregate_results", new=AsyncMock(return_value=result)),
+        patch("src.father.selfimprove.metrics_experiment.list_experiments", new=AsyncMock(return_value=[exp])),
+        patch("src.father.selfimprove.metrics_experiment.aggregate_results", new=AsyncMock(return_value=result)),
     ):
         ctx = await get_experiment_context(window_days=7, db_cfg=MagicMock())
     assert ctx[0]["experiment_id"] == 1
