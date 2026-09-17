@@ -161,6 +161,22 @@ zbog čega su podmeniji bili PRAZNI.
 - Verifikacija: `ruff check` čist na sva 4 fajla; `test_reporter.py` + `test_report_handler.py` +
   `test_child.py` → 73 passed, 2 skipped; importi kroz re-export rade.
 
+## Split spec_data_child.py (ista sesija, smanjenje linija — korak 1/2)
+- `src/commands/spec_data_child.py` narastao na 419 linija (>400) — 54 `CommandSpec`-a izdvojeno
+  u 7 modula po kategorijama (kao `child_specs_*.py`), svaki <110 linija:
+  - `child_specs_system.py` (50) — sistem (start, health, help, jezik, setup...)
+  - `child_specs_business.py` (106) — usluge + zaposleni + lokacije
+  - `child_specs_promo.py` (32) — promo
+  - `child_specs_reports.py` (47) — izveštaji
+  - `child_specs_clients.py` (65) — klijenti + blacklist
+  - `child_specs_schedule.py` (71) — raspored + profil
+  - `child_specs_import.py` (69) — uvoz
+  - `spec_data_child.py` (20) — samo re-export `CHILD_COMMANDS` u originalnom redosledu
+- Verifikacija: `git show HEAD:...` vs novi `CHILD_COMMANDS` — ID-evi se poklapaju 1:1 u istom
+  redosledu (54); `ruff check` čist; 204 passed / 2 skipped na setu
+  (registry, help_i18n, command_wizard, menu, owner_worker, reporter, report_handler, child).
+- Importi potrošača netaknuti (`spec_data.py`, `owner_views`, `owner_menus`, `command_wizard`, testovi).
+
 ## Preostalo (van opsega ove sesije)
 - `test_abtest_integration.py`: poznat preegzistentan pad (AGENTS.md).
 - utf-8 persistence greške (`get_user_data`/`get_chat_data`): postojeći, nevezani za ovaj rad.
