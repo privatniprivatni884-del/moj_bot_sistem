@@ -65,7 +65,7 @@ async def start_command_wizard(update, context, command_id: str) -> None:
             if intro:
                 await update.effective_message.reply_text(intro)
             context.args = []
-            await handler(update, context)
+            await handler(_message_update(update) if update.callback_query is not None else update, context)
         return
     inline_args = []
     if update.callback_query is None and isinstance(getattr(context, "args", None), list):
@@ -73,7 +73,7 @@ async def start_command_wizard(update, context, command_id: str) -> None:
     required = [p for p in spec.params if p.get("required", True)]
     if len(inline_args) >= len(required):
         context.user_data.pop(STATE_KEY, None)
-        await spec.handler(update, context)
+        await spec.handler(_message_update(update) if update.callback_query is not None else update, context)
         return
 
     values = {}

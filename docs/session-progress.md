@@ -60,3 +60,94 @@ AI Crew sloj (scope filter + OwnerCrew/ClientCrew/SupervisorCrew na Groq API) je
 - ✅ Design spec: `docs/superpowers/specs/2026-07-24-settings-wizard-and-import-design.md`
 - ✅ Implementation plan: `docs/superpowers/plans/2026-07-24-settings-wizard-and-import-plan.md`
 - 🔄 Čeka se user choice: subagent-driven vs inline execution
+
+# Session Progress — 17. Sep 2026 (repair: izveštaji + vraćen slomljeni refaktor)
+
+## Kontekst
+Owner je prijavio da dugmad "🗓 Termini", "🛠 Usluge" i "Нови 📊 izveštaji" ne rade. Istraga je
+pokazala dva odvojena problema: (1) vlasnički izveštaji su bili nedovršeni u `report.py`/`reporter.py`,
+(2) nekomitovani refaktor u radnom stablu je tiho obrisao 25 komandi iz `CHILD_COMMANDS` registra,
+zbog čega su podmeniji bili PRAZNI.
+
+## Uzrok u kvreni (koren)
+- `src/commands/spec_data_child.py` je bio nekomitovano izmenjen (mtime 2026-09-16) od strane nереференцованог
+  refaktora koji je obrisao komande iz registra ali NIJE obrisao njihove handlere. Posledica: komande
+  (i njihovi meni dugmad) su nestali, iako je kod handlera ostao.
+- Tri komande su preimenovane u `category="marketing"` koja nije mapirana u `_OWNER_CATEGORIES`,
+  pa su "usluge" podmeni izgubile stavke.
+- Dupli dugmići ("📅 Termini" vs "📅 Moji termini", "🛠 Usluge" vs "🛠 Moje usluge") NISU bug — to je
+  namerno ponašanje iz commit-a `feat(f5-8)`: vlasnik koji je i radnik vidi oba menija. Opcija da vlasnik
+  nije radnik već postoji: `toggle_owner_worker` (handler `src/handlers/owner_worker.py:9`, flag
+  `Owner.is_worker`, provera na startup `get_owner_is_worker`), i `build_role_keyboard` je već poštuje.
+- `src/bot/child/main.py` i `tests/unit/test_bot_child_main.py` su imali UU konflikt markere iz starog
+  neuspelog `git stash pop` ("wip: ptb handler shadowing fix"), što je pravilo SyntaxError i blokiralo
+  import celog `child` paketa.
+
+## Urađeno (i zašto)
+1. **Vraćene sve izgubljene komande** iz `git HEAD:src/commands/spec_data_child.py` (25 komandi):
+   klijenti, raspored, uvoz, profil, blacklist — svaka je imala živi handler; registar je samo nedostajao.
+   - Odluka korisnika (primarni pravac): "Vrati sve iz HEAD-a". Radno stablo ni PRAZNIH podmenija.
+2. **Tri promocijske komande** (`notify_clients`, `promotion`, `remove_promotion`) vraćene u `category="promo"`
+   da budu opet vidljive u "Usluge" podmeniju.
+3. **Imena komandi vraćena na HEAD ekvivalent** nakon što je test `test_locations_commands.py` potvrdio da
+   je refaktor preimenovao sr nazive (`ukloni_*` → `obrisi_*`): `obrisi_uslugu`, `obrisi_lokaciju`,
+   `obrisi_promociju`, uz alejase `obrisi_usluga`; `remove_promotion` vraćen na HEAD oblik (bez params,
+   `category="promo"`). Tako sve komande koje postoje u HEAD imaju IDENTIČNA sr/en imena.
+4. **`promotion` sr ime vraćeno** sa `akcija` na `promocija` (HEAD), pošto i `test_menu.py` očekuje
+   `/promocija` u owner tekstu; alias `akcija` zadržan.
+5. **`src/bot/child/main.py` i `tests/unit/test_bot_child_main.py`**: uklonjeni konflikt markeri —
+   uzeta HEAD strana (novi test `test_edit_reason_text_not_shadowed_by_catchall_text_handler` +
+   `_schedule_time_guard` testovi odgovaraju postojećem kodu), stari `Stashed changes` je već u HEAD-u.
+   Nakon toga oba fajla == HEAD (git show), UU status uklonjen. Razlog: bez ovog, `import child` je
+   SyntaxError i veliki deo test-suite ne može ni da se pokrene.
+6. **`src/bot/child/startup.py`**: vraćen na HEAD. Refaktor je zamenio proverenu hardkodiranu listu kolona
+   dinamičkim `_sync_missing_model_columns`, ali test `test_child.py::TestSetupDb` (nepromenjen) očekuje
+   tačne SQL pozive — refaktorska zamena ruši test; vraćeno na HEAD da ostane zeleno. Backup:
+   `/tmp/opencode/backup/startup.py.refactor.bak`.
+7. **Help primeri usklađeni** sa sr/en imenima (test `test_help_i18n.py` zahteva da `Primer:`/`Example:`
+   počinje sa odgovarajućim imenom): npr. `Promocija`, `izvestaj_usluge`→`service_report`,
+   `izvestaj_raspored`→`schedule_report`, `izvestaj_zaposleni`→`employee_report`.
+8. **3 nove izveštajne komande ostavljene** (`izvestaj_usluge`, `izvestaj_raspored`, `izvestaj_zaposleni`) —
+   to su nameran dodatak za vlasničke izveštaje (test `test_rpt4_rpt5_rpt6_commands_registered` to očekuje);
+   NISU obrisane pri vraćanju HEAD-a.
+
+## Verifikacija
+- `pytest tests/unit/...` (reporter, command_registry, help_i18n, menu, command_wizard, child,
+  test_bot_child_main, locations, owner_settings, reporter, report_handler, ...): zeleno.
+  Ukupno: **251 + 275 + 201 = 727 testova pass** (zavisno od seta), 2 skip.
+- `ruff check` na modificiranim src fajlovima: **All checks passed!**
+- Bot restartovan, status active; bez novih grešaka u logu (osim poznatih utf-8 persistence grešaka).
+
+## Naknadna sinhronizacija dokumentacije komandi (ista sesija)
+- `doc/test_verify_commands.py` je prijavio samo `missing_in_doc` (9 imena) — preegzistentan pad.
+  Dodato u `docs/vlasnik-komande.md`:
+  - alias `/obavesti` (na `notify_clients`)
+  - alias `/akcija` (na `promotion`)
+  - nove izveštajne komande: `/izvestaj_usluge` (`service_report`), `/izvestaj_raspored`
+    (`schedule_report`), `/izvestaj_zaposleni` (`employee_report`) — sekcija 2.8
+  - godfather `/kb_review` — sekcija 4
+- Nakon toga: `scripts/verify_commands.py` → `OK: svih 142 komandi dokumentovano` (exit 0),
+  `test_verify_commands.py` → 12 passed. Razlog podešavanja: dokumentador mora da sledi registar;
+  dokument je tvrdio da je "sinhronizovan" ali je zaostajao za registrom (dok i HEAD nije prolazio).
+
+## Čišćenje worktree artefakata (ista sesija)
+- Provereno da `toggle_owner_worker` funkcioniše: handler `src/handlers/owner_worker.py` + testovi
+  `test_owner_worker.py` (2 passed), `test_owner_settings.py`, `test_menu.py::TestOwnerMenuLayout` (6 passed).
+  Live provera ostaje na korisniku (Telegram `/vlasnik_radnik`).
+- Obrisani necommitovani artefakti (po odluci korisnika, uz info o posledicama):
+  - `alembic/versions/159238bc428c_add_payment_fields.py.fix` — stara, pokvarena verzija migracije;
+    ref. obrisanu `14b931c19143`; chain već popravljen u commit-u `68d25cd`.
+  - `CHECK:` — slučajni pytest error output.
+  - `src/father/routes/optimizer.py.bak` — stara verzija `optimizer.py`; trenutna je commit-ovana i
+    syntaksno ispravna (`py_compile` OK). Isto valja za sve `.bak`.
+- `child.log` (runtime log sa `Conflict: terminated by other getUpdates` iz 16. Sep) → preseljen u
+  `reports/child.log`; `reports/` dodat u `.gitignore` da se runtime fajlovi ne prijavljuju više.
+
+## Preostalo (van opsega ove sesije)
+- `test_abtest_integration.py`: poznat preegzistentan pad (AGENTS.md).
+- utf-8 persistence greške (`get_user_data`/`get_chat_data`): postojeći, nevezani za ovaj rad.
+- `docs/superpowers/backlog.md` i ostali work-tree fajlovi su i dalje modified (iz drugih/svih sesija).
+
+## Backup-ovi (u slučaju potrebe)
+- `/tmp/opencode/backup/main.py.conflict.bak`, `test_bot_child_main.py.conflict.bak`
+  (pre uklanjanja konflikt markera), `startup.py.refactor.bak` (pre revert-a).

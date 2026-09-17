@@ -101,7 +101,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | `/moji_klijenti` = `/my_clients` | — | Lista klijenata po poslednjoj poseti |
 | `/klijent_pretraga` = `/client_search` | `<ime>` | Pretraga klijenata po imenu |
 | `/oznaci_dolazak` = `/mark_arrival` | `<id_termina>` | Označava da je klijent došao |
-| `/obavesti_klijente` = `/notify_clients` | `<naziv_usluge>` | Šalje poruku klijentima koji su tražili tu uslugu da je dostupna |
+| `/obavesti_klijente` = `/notify_clients` = `/obavesti` | `<naziv_usluge>` | Šalje poruku klijentima koji su tražili tu uslugu da je dostupna |
 | `/neostvareni_zahtevi` = `/unmet_requests` | — | Poslednjih 20 neostvarenih zahteva klijenata |
 | `/blokiraj` = `/block` | `<telegram_id> [razlog]` | Blokira klijenta (ne može da koristi bota) |
 | `/odblokiraj` = `/unblock` | `<telegram_id>` | Skida blokadu |
@@ -136,7 +136,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 
 | Komanda | Argumenti | Svrha |
 |---------|-----------|-------|
-| `/promocija` = `/promotion` | `<naslov>` | Čarobnjak: period → tip umanjenja → vrednost → usluge → potvrda |
+| `/promocija` = `/promotion` = `/akcija` | `<naslov>` | Čarobnjak: period → tip umanjenja → vrednost → usluge → potvrda |
 | `/obrisi_promociju` = `/remove_promotion` | `[id]` | Briše promociju; bez ID-a prvo lista sve |
 
 ### 2.8 Izveštaji i backup
@@ -145,6 +145,9 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 |---------|-----------|-------|
 | `/dnevni_izvestaj` = `/daily_report` | — | Dnevni izveštaj (termini, novi klijenti, prihod, no-shows) — šalje se i ka father sistemu |
 | `/statistika` = `/statistics` | — | Statistika (dnevni izveštaj za vlasnika, bez slanja ka father sistemu) |
+| **`/izvestaj_usluge`** = `/service_report` | `[dana]` (podrazumevano 30) | Izveštaj po uslugama: broj termina, prihod, otkazivanja i no-show, popunjenost po satu/danu |
+| **`/izvestaj_raspored`** = `/schedule_report` | `[dana]` (podrazumevano 30) | Izveštaj rasporeda: zauzetost termina po danu i satu |
+| **`/izvestaj_zaposleni`** = `/employee_report` | `[dana]` (podrazumevano 30) | Izveštaj po zaposlenima: broj termina, prihod, otkazivanja i no-show |
 
 ### 2.9 Rezervacije (vlasnik)
 
@@ -193,6 +196,7 @@ Kad korisnik pokrene `/start`, bot na osnovu uloge prikazuje odgovarajući meni 
 | **`/kreiraj_bot`** = `/create_bot` | wizard | Kreira child bot (template → bot_id → owner → token → hosting, traži potvrdu) |
 | **`/publikuj_profil`** = `/publish_profile` | wizard | Publikuje profil bota (bot_id → template → owner → radnici, traži potvrdu) |
 | `/profil` = `/profile` | `<bot_id>` | Pregled profila bota (vlasnik, radnici, usluge) |
+| `/kb_review` | — | Pregled predloga za knowledge base (čeka na odobrenje) |
 | `/otkazi` = `/cancel` | — | Prekida interaktivni tok |
 
 ---

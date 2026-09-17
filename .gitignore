@@ -15,6 +15,7 @@ logs/
 TestPlan_za_usluge/
 monitors/*.log
 backups/
+reports/
 .worktrees/
 
 .venv-py314-backup/

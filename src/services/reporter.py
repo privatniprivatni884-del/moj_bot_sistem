@@ -8,13 +8,12 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import case, func, select
 
-from src.config import load_config
+from src.config import DatabaseConfig, load_config
 from src.father.visit_metrics import compute_visit_metrics
 from src.models.child import Appointment, BotQuestion, ClientHistory, FeatureRequest, UnmetDemand
 from src.services.timezone import now_aware
 
 if TYPE_CHECKING:
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
     from telegram.ext import Application
 
 
@@ -108,7 +107,7 @@ async def daily_report_loop(app: Application) -> None:
 
 
 async def generate_daily_report(
-    sm: async_sessionmaker[AsyncSession],
+    sm,
     owner_id: int | None,
     cfg=None,
 ) -> ReportData | str:
@@ -258,6 +257,7 @@ async def generate_daily_report(
     total_created = new_bookings + cancellations
     cancellation_rate = (cancellations / total_created * 100) if total_created > 0 else 0.0
 
+
     spent_text = await format_price(total_spent, cfg)
     lines = [
         f"📊 Dnevni izveštaj — {today.strftime('%d.%m.%Y')}",
@@ -320,7 +320,7 @@ async def generate_daily_report(
 
 
 async def generate_daily_questions_review(
-    sm: async_sessionmaker[AsyncSession],
+    sm,
     owner_id: int | None,
     today: date | None = None,
 ) -> str | None:
@@ -354,3 +354,416 @@ async def generate_daily_questions_review(
         status = f" ({answered} odgovoreno)" if answered else ""
         lines.append(f"  • {count}x „{text}“{status}")
     return "\n".join(lines)
+
+# =============================================================================
+# RPT-4: Service-level Analitika
+# =============================================================================
+
+@dataclass
+class ServiceReportItem:
+    """Jedna stavka u service reportu."""
+    service_id: int
+    name: str
+    price: float
+    currency: str
+    appointments_count: int
+    revenue: float
+    cancelled_count: int
+    no_show_count: int
+    cancellation_rate: float
+    no_show_rate: float
+
+
+@dataclass
+class ServiceReportData:
+    """Rezultat service reporta."""
+    period_days: int
+    items: list[ServiceReportItem]
+    total_appointments: int
+    total_revenue: float
+    currency: str
+
+
+async def generate_service_report(
+    sm,
+    owner_id: int,
+    days: int = 30,
+) -> ServiceReportData:
+    """Generiše service-level analitiku za zadati period."""
+    if days > 365:
+        days = 365
+
+
+    from src.models.child import Appointment, Service
+
+    if isinstance(sm, (str, DatabaseConfig)):
+        from src.database import get_sessionmaker
+        sm = get_sessionmaker(sm)
+
+    end_date = date.today()
+    start_date = end_date - timedelta(days=days)
+
+    async with sm() as session:
+        # Dohvati sve usluge vlasnika
+        services_query = select(Service).where(
+            Service.owner_id == owner_id,
+            Service.is_active,
+        )
+        services_result = await session.execute(services_query)
+        services = services_result.scalars().all()
+
+        if not services:
+            return ServiceReportData(
+                period_days=days,
+                items=[],
+                total_appointments=0,
+                total_revenue=0.0,
+                currency="RSD",
+            )
+
+        service_ids = [s.id for s in services]
+        service_map = {s.id: s for s in services}
+
+        # Dohvati sve termine za ove usluge u periodu
+        appts_query = select(Appointment).where(
+            Appointment.owner_id == owner_id,
+            Appointment.service_id.in_(service_ids),
+            Appointment.appointment_date >= start_date,
+            Appointment.appointment_date <= date.today(),
+        )
+        appts_result = await session.execute(appts_query)
+        appointments = appts_result.scalars().all()
+
+        # Grupiraj po usluzi
+        service_stats = {}
+        for appt in appointments:
+            sid = appt.service_id
+            if sid not in service_stats:
+                service_stats[sid] = {
+                    "count": 0,
+                    "revenue": 0.0,
+                    "cancelled": 0,
+                    "no_show": 0,
+                }
+            stats = service_stats[sid]
+            stats["count"] += 1
+            if appt.status == "completed":
+                stats["revenue"] += service_map[appt.service_id].price if appt.service_id in service_map else 0
+                stats["completed"] = stats.get("completed", 0) + 1
+            elif appt.status == "cancelled":
+                stats["cancelled"] += 1
+            elif appt.status == "no_show":
+                stats["no_show"] += 1
+
+        # Formiraj rezultate
+        items = []
+        total_appointments = 0
+        total_revenue = 0.0
+        currency = "RSD"
+
+        for sid, stats in service_stats.items():
+            service = service_map[sid]
+            total = stats["count"]
+            cancelled = stats.get("cancelled", 0)
+            no_show = stats.get("no_show", 0)
+
+            cancellation_rate = (cancelled / total * 100) if total > 0 else 0.0
+            attended = stats.get("completed", 0) + stats.get("no_show", 0)
+            no_show_rate = (stats.get("no_show", 0) / attended * 100) if attended > 0 else 0.0
+
+            items.append(ServiceReportItem(
+                service_id=sid,
+                name=service.name,
+                price=service.price,
+                currency=service.currency,
+                appointments_count=total,
+                revenue=stats["revenue"],
+                cancelled_count=cancelled,
+                no_show_count=no_show,
+                cancellation_rate=round(cancellation_rate, 1),
+                no_show_rate=round(no_show_rate, 1),
+            ))
+            total_appointments += total
+            total_revenue += stats["revenue"]
+            currency = service.currency
+
+        # Sort by appointment count descending
+        items.sort(key=lambda x: x.appointments_count, reverse=True)
+
+        return ServiceReportData(
+            period_days=days,
+            items=items,
+            total_appointments=total_appointments,
+            total_revenue=round(total_revenue, 2),
+            currency=currency,
+        )
+
+
+# =============================================================================
+# RPT-5: Peak Hours / Day-of-Week
+# =============================================================================
+
+@dataclass
+class ScheduleHourStat:
+    """Statistika po satu."""
+    hour: int
+    count: int
+    percentage: float
+
+
+@dataclass
+class ScheduleDayStat:
+    """Statistika po danu nedelje."""
+    day_name: str
+    day_index: int
+    count: int
+    percentage: float
+
+
+@dataclass
+class ScheduleReportData:
+    """Rezultat schedule reporta."""
+    period_days: int
+    hourly_stats: list[ScheduleHourStat]
+    daily_stats: list[ScheduleDayStat]
+    peak_hour: str | None
+    peak_day: str | None
+    recommendation: str
+
+
+async def generate_schedule_report(
+    sm,
+    owner_id: int,
+    days: int = 30,
+) -> ScheduleReportData:
+    """Generiše peak hours / day-of-week analitiku."""
+    if days > 365:
+        days = 365
+
+    from sqlalchemy import func
+
+    from src.models.child import Appointment
+
+    if isinstance(sm, (str, DatabaseConfig)):
+        from src.database import get_sessionmaker
+        sm = get_sessionmaker(sm)
+
+    end_date = date.today()
+    start_date = end_date - timedelta(days=days)
+
+    async with sm() as session:
+        # Termini po satima
+        hourly_query = select(
+            func.extract('hour', Appointment.start_time).label('hour'),
+            func.count(Appointment.id).label('count')
+        ).where(
+            Appointment.owner_id == owner_id,
+            Appointment.appointment_date >= start_date,
+            Appointment.appointment_date <= date.today(),
+            Appointment.status.in_(["confirmed", "completed", "no_show"]),
+        ).group_by(func.extract('hour', Appointment.start_time))
+
+        hourly_result = await session.execute(hourly_query)
+        hourly_data = hourly_result.all()
+
+        # Termini po danima nedelje
+        daily_query = select(
+            func.extract('dow', Appointment.appointment_date).label('dow'),
+            func.count(Appointment.id).label('count')
+        ).where(
+            Appointment.owner_id == owner_id,
+            Appointment.appointment_date >= start_date,
+            Appointment.appointment_date <= date.today(),
+            Appointment.status.in_(["confirmed", "completed", "no_show"]),
+        ).group_by(func.extract('dow', Appointment.appointment_date))
+
+        daily_result = await session.execute(daily_query)
+        daily_data = daily_result.all()
+
+        # Formiraj statistike
+        total_appointments = sum(row.count for row in hourly_data)
+
+        day_names = ["Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned"]
+
+        hourly_stats = []
+        for row in hourly_data:
+            hour = int(row.hour)
+            count = row.count
+            percentage = (count / total_appointments * 100) if total_appointments > 0 else 0
+            hourly_stats.append(ScheduleHourStat(
+                hour=hour,
+                count=count,
+                percentage=round(percentage, 1),
+            ))
+
+        daily_stats = []
+        for row in daily_data:
+            dow = int(row.dow)
+            # SQLAlchemy: nedelja=0, ponedeljak=1, ... subota=6
+            # Python: nedelja=6, ponedeljak=0...subota=5
+            day_index = (dow + 6) % 7  # Konvertuj u 0=Pon, 6=Ned
+            day_name = day_names[day_index]
+            count = row.count
+            percentage = (count / total_appointments * 100) if total_appointments > 0 else 0
+            daily_stats.append(ScheduleDayStat(
+                day_name=day_name,
+                day_index=day_index,
+                count=count,
+                percentage=round(percentage, 1),
+            ))
+
+        # Peak hour
+        peak_hour = max(hourly_stats, key=lambda x: x.count) if hourly_stats else None
+        peak_day = max(daily_stats, key=lambda x: x.count) if daily_stats else None
+
+        peak_hour_str = f"{peak_hour.hour:02d}:00-{peak_hour.hour+1:02d}:00" if peak_hour else None
+        peak_day_str = peak_day.day_name if peak_day else None
+
+        # Preporuka
+        recommendation = ""
+        if peak_hour and peak_day:
+            recommendation = f"Najzauzetiji period {peak_hour_str} u {peak_day_str}"
+        elif peak_hour:
+            recommendation = f"Najzauzetiji sat: {peak_hour_str}"
+        elif peak_day:
+            recommendation = f"Najzauzetiji dan: {peak_day_str}"
+
+        return ScheduleReportData(
+            period_days=days,
+            hourly_stats=hourly_stats,
+            daily_stats=daily_stats,
+            peak_hour=peak_hour_str,
+            peak_day=peak_day_str,
+            recommendation=recommendation,
+        )
+
+
+# =============================================================================
+# RPT-6: Employee Performance
+# =============================================================================
+
+@dataclass
+class EmployeeReportItem:
+    """Jedna stavka u employee reportu."""
+    employee_id: int
+    name: str
+    appointments_count: int
+    revenue: float
+    no_show_rate: float
+    cancellation_rate: float
+    # avg_rating: float | None = None  # TODO/FUTURE: kada bude feedback sistem
+
+
+@dataclass
+class EmployeeReportData:
+    """Rezultat employee reporta."""
+    period_days: int
+    items: list[EmployeeReportItem]
+    total_appointments: int
+    total_revenue: float
+    currency: str
+
+
+async def generate_employee_report(
+    sm,
+    owner_id: int,
+    days: int = 30,
+) -> EmployeeReportData:
+    """Generiše employee performance report."""
+    if days > 365:
+        days = 365
+
+
+    from src.models.child import Appointment, Employee
+
+    if isinstance(sm, (str, DatabaseConfig)):
+        from src.database import get_sessionmaker
+        sm = get_sessionmaker(sm)
+
+    end_date = date.today()
+    start_date = end_date - timedelta(days=days)
+
+    async with sm() as session:
+        # Dohvati sve zaposlene vlasnika
+        emps_query = select(Employee).where(
+            Employee.owner_id == owner_id,
+            Employee.is_active,
+        )
+        emps_result = await session.execute(emps_query)
+        employees = emps_result.scalars().all()
+
+        if not employees:
+            return EmployeeReportData(
+                period_days=days,
+                items=[],
+                total_appointments=0,
+                total_revenue=0.0,
+                currency="RSD",
+            )
+
+        emp_ids = [e.id for e in employees]
+        emp_map = {e.id: e for e in employees}
+
+        # Dohvati sve termine za ove zaposlene u periodu
+        appts_query = select(Appointment).where(
+            Appointment.owner_id == owner_id,
+            Appointment.employee_id.in_(emp_ids),
+            Appointment.appointment_date >= start_date,
+            Appointment.appointment_date <= date.today(),
+        )
+        appts_result = await session.execute(appts_query)
+        appointments = appts_result.scalars().all()
+
+        # Grupiraj po zaposlenom
+        emp_stats = {}
+        for appt in appointments:
+            eid = appt.employee_id
+            if eid is None:
+                continue
+            if eid not in emp_stats:
+                emp_stats[eid] = {"count": 0, "revenue": 0.0, "cancelled": 0, "no_show": 0, "completed": 0}
+            stats = emp_stats[eid]
+            stats["count"] += 1
+            if appt.status == "completed":
+                stats["revenue"] += appt.service.price if appt.service else 0
+                stats["completed"] = stats.get("completed", 0) + 1
+            elif appt.status == "cancelled":
+                stats["cancelled"] += 1
+            elif appt.status == "no_show":
+                stats["no_show"] += 1
+
+        # Formiraj rezultate
+        items = []
+        total_appointments = 0
+        total_revenue = 0.0
+
+        for eid, stats in emp_stats.items():
+            emp = emp_map[eid]
+            total = stats["count"]
+            revenue = stats.get("revenue", 0.0)
+
+            cancellation_rate = (stats.get("cancelled", 0) / total * 100) if total > 0 else 0.0
+            attended = stats.get("completed", 0) + stats.get("no_show", 0)
+            no_show_rate = (stats.get("no_show", 0) / attended * 100) if attended > 0 else 0.0
+
+            items.append(EmployeeReportItem(
+                employee_id=eid,
+                name=emp.name,
+                appointments_count=total,
+                revenue=round(revenue, 2),
+                no_show_rate=round(no_show_rate, 1),
+                cancellation_rate=round(cancellation_rate, 1),
+            ))
+            total_appointments += total
+            total_revenue += revenue
+
+        # Sort by appointments count descending
+        items.sort(key=lambda x: x.appointments_count, reverse=True)
+
+        return EmployeeReportData(
+            period_days=days,
+            items=items,
+            total_appointments=total_appointments,
+            total_revenue=round(total_revenue, 2),
+            currency="RSD",
+        )
