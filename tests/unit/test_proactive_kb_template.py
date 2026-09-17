@@ -40,7 +40,7 @@ def db_cfg():
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.routes.fallback.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.counter.get_sessionmaker", lambda _cfg: sm)
 
@@ -74,7 +74,7 @@ async def test_hook_passes_template_from_registry(sm, db_cfg, monkeypatch):
     monkeypatch.setattr(proposals_module, "create_or_bump_proposal", AsyncMock(return_value=None))
     async def fake_get_context(bot_id):
         return "Usluge: šišanje 500 RSD 30min"
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline._get_business_context", fake_get_context)
 
     await run_fallback_detection("bot-1", "koliko kosta sisanje?", "context", db_cfg)
 

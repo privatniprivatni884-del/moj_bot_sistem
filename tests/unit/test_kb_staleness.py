@@ -40,7 +40,7 @@ def db_cfg():
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.kb_staleness.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
     monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "2")
     monkeypatch.setenv("PROACTIVE_KB_ELIGIBLE_INTENTS", "price,location,schedule,other")

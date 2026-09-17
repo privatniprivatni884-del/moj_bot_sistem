@@ -204,6 +204,43 @@ zbog čega su podmeniji bili PRAZNI.
 - Preegzistentni (van mog rada): `test_experiment_api_test_classes.py` (14× `sm` fixture error),
   `test_alembic`/`test_schema_alignment` (2 fail, golden-set migracije).
 
+## Split father/selfimprove/metrics.py (ista sesija — korak 4)
+- `metrics.py` (587) >400 → izdvojeno po zoni, `metrics.py` (55) ostaje re-export fasada sa
+  originalnih 13 imena u `__all__`:
+  - `metrics_outcomes.py` (233) — `get_outcomes_summary`, `get_outcomes_by_gap_type`,
+    `get_recent_outcomes`, `format_outcome_summary`, `get_outcomes_trending`, `get_outcome_measurements`
+  - `metrics_costs.py` (160) — `get_cost_overview`, `get_cost_summary`
+  - `metrics_experiment.py` (230) — `get_experiment_context`, `get_bandit_allocation_history`,
+    `get_sequential_test_history`, `get_guardrail_events`, `get_cross_template_results`
+- Tela funkcija AST-identična originalu. Patch targeti prebačeni na module definicije:
+  `test_metrics.py` `get_sessionmaker` → `metrics_outcomes.*` / `metrics_costs.*`, `list_experiments`/
+  `aggregate_results` → `metrics_experiment.*`; `test_metrics_experiment_visualization.py`
+  `get_sessionmaker` (5 mesta) → `metrics_experiment.*` (importi ostaju na fasadi preko `metrics`).
+- Verifikacija: `ruff check --fix` čist; `test_metrics.py` + `test_metrics_experiment_visualization.py`
+  13 pass; širi set (outcomes_dashboard_routes, godfather services viz/csv/web/engine) 84 pass;
+  svih 13 imena fasade + `selfimprove/__init__.py` importi rade.
+
+## Split father/selfimprove/proactive_kb.py (ista sesija — korak 5)
+- `proactive_kb.py` (513) >400 → izdvojeno po zoni, `proactive_kb.py` (101) re-export fasada sa
+  originalnih 14 imena u `__all__` + `strategy_for_item`:
+  - `proactive_kb_support.py` (134) — env getteri (`_env_bool`, `_get_threshold`, `_get_eligible_intents`,
+    `_get_strategy`, `_get_queue_ttl_days`, `_get_similarity_threshold`, `_get_kb_validity_days`,
+    `_get_auto_threshold`, `_get_review_threshold`, `_quality_gates_enabled`), `_normalize_question_tokenized`,
+    `_get_owner_id`, `_get_owner_by_bot_id`, `find_similar_kb`, `merge_fields`
+  - `proactive_kb_generation.py` (100) — `_get_business_context`, `generate_answer`,
+    `strategy_for_item`, `generate_answer_result`
+  - `proactive_kb_pipeline.py` (300) — `enqueue_proactive_kb`, `process_proactive_kb_queue`
+  - `proactive_kb.py` (101) — re-export fasada (`counter.increment_question_counter` i
+    `review_ops.{_get_bot_config,_get_max_retry_hours,_get_review_ttl_days,_next_retry_delta,expire_old_reviews}`)
+- Tela svih 21 funkcija AST-identična originalu. Patch targeti (`get_sessionmaker`,
+  `_get_business_context`) prebačeni na `proactive_kb_pipeline.*` u: `test_proactive_kb.py`,
+  `test_proactive_kb_template.py`, `test_kb_staleness.py`, `test_kb_staleness_fix.py`,
+  `test_kb_review_ttl.py`. Potrošači preko fasade (`hooks`, `kb_staleness`, `kb_review`,
+  `cron_proactive_kb`, `routes/__init__`) netaknuti.
+- Verifikacija: `ruff check --fix` čist; 25 pass na setu (`test_proactive_kb*`, `test_kb_reuse`,
+  `test_kb_review_ttl`, `test_proactive_kb_config`, `test_proactive_kb_backoff`, `test_kb_staleness*`);
+  `test_father_fallback_routes.py` 33 pass; svih 14 `__all__` imena + potrošači se importuju.
+
 ## Preostalo (van opsega ove sesije)
 - `test_abtest_integration.py`: poznat preegzistentan pad (AGENTS.md).
 - utf-8 persistence greške (`get_user_data`/`get_chat_data`): postojeći, nevezani za ovaj rad.

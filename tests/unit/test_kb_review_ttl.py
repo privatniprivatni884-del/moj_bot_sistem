@@ -38,7 +38,7 @@ def db_cfg():
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.review_ops.get_sessionmaker", lambda _cfg: sm)
 
 

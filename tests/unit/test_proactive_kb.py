@@ -45,7 +45,7 @@ def db_cfg():
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.routes.fallback.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.counter.get_sessionmaker", lambda _cfg: sm)
 
@@ -157,7 +157,7 @@ async def test_process_queue_creates_kb(sm, db_cfg, monkeypatch):
     # Mock business context fetch
     async def fake_get_context(bot_id):
         return "Usluge: šišanje 500 RSD 30min"
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline._get_business_context", fake_get_context)
 
     stats = await process_proactive_kb_queue(10, db_cfg)
     assert stats["processed"] == 1
@@ -187,7 +187,7 @@ async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypa
     # Mock the business context to return a known service
     async def fake_get_context(bot_id):
         return "Usluge: šišanje 500 RSD 30min"
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline._get_business_context", fake_get_context)
 
     # Mock create_or_bump_proposal to avoid DB connection attempts
     import src.father.selfimprove.proposals as proposals_module
@@ -252,7 +252,7 @@ async def test_quality_gate_review_branch(sm, db_cfg, monkeypatch):
 
     async def fake_get_context(bot_id):
         return "Usluge: šišanje 500 RSD 30min"
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline._get_business_context", fake_get_context)
     monkeypatch.setattr(
         "src.father.selfimprove.answer_generators.chat_completion",
         AsyncMock(return_value="CONFIDENCE: 0.5\nBojenje kosta 1000 RSD"),
@@ -290,7 +290,7 @@ async def test_process_queue_skips_disabled_bot(sm, db_cfg, monkeypatch):
 
     async def fake_get_context(bot_id):
         return "Usluge: šišanje 500 RSD 30min"
-    monkeypatch.setattr("src.father.selfimprove.proactive_kb._get_business_context", fake_get_context)
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline._get_business_context", fake_get_context)
 
     stats = await process_proactive_kb_queue(10, db_cfg)
     assert stats["processed"] == 0
