@@ -13,15 +13,7 @@ def cfg():
 
 @pytest.fixture
 def mock_db():
-    res = MagicMock()
-    session = AsyncMock()
-    session.execute = AsyncMock(return_value=res)
-    session.commit = AsyncMock()
-    cm = AsyncMock()
-    cm.__aenter__.return_value = session
-    sm = MagicMock(return_value=cm)
-    with patch("src.godfather.services.get_sessionmaker", return_value=sm):
-        yield sm, cm, session, res
+    yield
 
 
 class TestCreateExperimentWeb:
@@ -34,7 +26,7 @@ class TestCreateExperimentWeb:
         mock_exp.name = "test"
         mock_exp.created_by = "admin"
 
-        with patch("src.godfather.services.create_experiment", new=AsyncMock(return_value=mock_exp)) as mock_create:
+        with patch("src.godfather.services_experiment_web.create_experiment", new=AsyncMock(return_value=mock_exp)) as mock_create:
             result = await create_experiment_web(cfg, {"name": "test", "variant_type": "model"}, "admin")
             assert result == mock_exp
             mock_create.assert_awaited_once_with(cfg, {"name": "test", "variant_type": "model", "created_by": "admin"})
@@ -50,8 +42,8 @@ class TestStartExperimentWeb:
         mock_exp.started_by = "admin"
         mock_exp.started_at = datetime.now(timezone.utc)
 
-        with patch("src.godfather.services.start_experiment", new=AsyncMock()) as mock_start:
-            with patch("src.godfather.services.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
+        with patch("src.godfather.services_experiment_web.start_experiment", new=AsyncMock()) as mock_start:
+            with patch("src.godfather.services_experiment_web.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
                 result = await start_experiment_web(cfg, 1, "admin")
                 assert result == mock_exp
                 mock_start.assert_awaited_once_with(cfg, 1, actor="admin")
@@ -68,8 +60,8 @@ class TestPauseExperimentWeb:
         mock_exp.paused_by = "admin"
         mock_exp.paused_at = datetime.now(timezone.utc)
 
-        with patch("src.godfather.services.pause_experiment", new=AsyncMock()) as mock_pause:
-            with patch("src.godfather.services.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
+        with patch("src.godfather.services_experiment_web.pause_experiment", new=AsyncMock()) as mock_pause:
+            with patch("src.godfather.services_experiment_web.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
                 result = await pause_experiment_web(cfg, 1, "admin")
                 assert result == mock_exp
                 mock_pause.assert_awaited_once_with(cfg, 1, actor="admin")
@@ -87,8 +79,8 @@ class TestResumeExperimentWeb:
         mock_exp.started_at = datetime.now(timezone.utc)
         mock_exp.status = "running"
 
-        with patch("src.godfather.services.resume_experiment", new=AsyncMock()) as mock_resume:
-            with patch("src.godfather.services.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
+        with patch("src.godfather.services_experiment_web.resume_experiment", new=AsyncMock()) as mock_resume:
+            with patch("src.godfather.services_experiment_web.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
                 result = await resume_experiment_web(cfg, 1, "admin")
                 assert result == mock_exp
                 mock_resume.assert_awaited_once_with(cfg, 1, actor="admin")
@@ -105,8 +97,8 @@ class TestConcludeExperimentWeb:
         mock_exp.concluded_by = "admin"
         mock_exp.concluded_at = datetime.now(timezone.utc)
 
-        with patch("src.godfather.services.conclude_experiment", new=AsyncMock()) as mock_conclude:
-            with patch("src.godfather.services.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
+        with patch("src.godfather.services_experiment_web.conclude_experiment", new=AsyncMock()) as mock_conclude:
+            with patch("src.godfather.services_experiment_web.get_experiment", new=AsyncMock(return_value=mock_exp)) as mock_get:
                 result = await conclude_experiment_web(cfg, 1, 2, "admin")
                 assert result == mock_exp
                 mock_conclude.assert_awaited_once_with(cfg, 1, 2, actor="admin")

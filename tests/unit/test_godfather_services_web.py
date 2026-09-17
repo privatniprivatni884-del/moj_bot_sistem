@@ -20,7 +20,7 @@ def mock_db():
     cm.__aenter__.return_value = session
     sm = MagicMock(return_value=cm)
     with (
-        patch("src.godfather.services.get_sessionmaker", return_value=sm),
+        patch("src.godfather.services_reports.get_sessionmaker", return_value=sm),
         patch(
             "src.godfather.feature_requests.get_sessionmaker", return_value=sm
         ),
@@ -133,7 +133,7 @@ class TestGetDashboardData:
         res.scalars.return_value.all.return_value = []
         with (
             patch(
-                "src.godfather.services.get_all_fathers",
+                "src.godfather.services_reports.get_all_fathers",
                 return_value=[
                     {
                         "father_id": "F1",
@@ -147,16 +147,16 @@ class TestGetDashboardData:
                 ],
             ),
             patch(
-                "src.godfather.services.get_system_report_summary",
+                "src.godfather.services_reports.get_system_report_summary",
                 return_value={
                     "total_appointments": 100,
                     "total_revenue": 5000.0,
                     "total_clients": 50,
                 },
             ),
-            patch("src.godfather.services.get_pending_feature_requests", return_value=[]),
+            patch("src.godfather.services_reports.get_pending_feature_requests", return_value=[]),
             patch(
-                "src.godfather.services.get_recent_reports",
+                "src.godfather.services_reports.get_recent_reports",
                 return_value=[
                     {"report_date": "2024-01-01", "father_id": "F1", "total_appointments": 50},
                 ],
@@ -183,7 +183,7 @@ class TestGetDashboardData:
         res.scalars.return_value.all.return_value = [sf1, sf2]
         with (
             patch(
-                "src.godfather.services.get_all_fathers",
+                "src.godfather.services_reports.get_all_fathers",
                 return_value=[
                     {
                         "father_id": "F1",
@@ -197,15 +197,15 @@ class TestGetDashboardData:
                 ],
             ),
             patch(
-                "src.godfather.services.get_system_report_summary",
+                "src.godfather.services_reports.get_system_report_summary",
                 return_value={
                     "total_appointments": 0,
                     "total_revenue": 0,
                     "total_clients": 0,
                 },
             ),
-            patch("src.godfather.services.get_pending_feature_requests", return_value=[]),
-            patch("src.godfather.services.get_recent_reports", return_value=[]),
+            patch("src.godfather.services_reports.get_pending_feature_requests", return_value=[]),
+            patch("src.godfather.services_reports.get_recent_reports", return_value=[]),
         ):
             result = await get_dashboard_data(cfg)
         assert result["silent_fathers"] == 2

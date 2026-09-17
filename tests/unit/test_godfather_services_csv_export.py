@@ -15,15 +15,7 @@ def cfg():
 
 @pytest.fixture
 def mock_db():
-    res = MagicMock()
-    session = AsyncMock()
-    session.execute = AsyncMock(return_value=res)
-    session.commit = AsyncMock()
-    cm = AsyncMock()
-    cm.__aenter__.return_value = session
-    sm = MagicMock(return_value=cm)
-    with patch("src.godfather.services.get_sessionmaker", return_value=sm):
-        yield sm, cm, session, res
+    yield
 
 
 class TestExportExperimentsCsv:
@@ -49,7 +41,7 @@ class TestExportExperimentsCsv:
         mock_exp2.created_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
         mock_exp2.concluded_at = datetime(2026, 1, 3, tzinfo=timezone.utc)
 
-        with patch("src.godfather.services.list_experiments", new=AsyncMock(return_value=[mock_exp1, mock_exp2])):
+        with patch("src.godfather.services_exports.list_experiments", new=AsyncMock(return_value=[mock_exp1, mock_exp2])):
             result = await export_experiments_csv("bot1", cfg)
             reader = csv.reader(io.StringIO(result))
             rows = list(reader)
@@ -77,7 +69,7 @@ class TestExportBanditCsv:
             ]
         }
 
-        with patch("src.godfather.services.get_bandit_allocation_history", new=AsyncMock(return_value=mock_history)):
+        with patch("src.godfather.services_exports.get_bandit_allocation_history", new=AsyncMock(return_value=mock_history)):
             result = await export_bandit_csv(1, cfg)
             reader = csv.reader(io.StringIO(result))
             rows = list(reader)
@@ -97,7 +89,7 @@ class TestExportSequentialCsv:
             ]
         }
 
-        with patch("src.godfather.services.get_sequential_test_history", new=AsyncMock(return_value=mock_history)):
+        with patch("src.godfather.services_exports.get_sequential_test_history", new=AsyncMock(return_value=mock_history)):
             result = await export_sequential_csv(1, cfg)
             reader = csv.reader(io.StringIO(result))
             rows = list(reader)
@@ -118,7 +110,7 @@ class TestExportGuardrailsCsv:
             "note": "Guardrail events are not currently persisted."
         }
 
-        with patch("src.godfather.services.get_guardrail_events", new=AsyncMock(return_value=mock_events)):
+        with patch("src.godfather.services_exports.get_guardrail_events", new=AsyncMock(return_value=mock_events)):
             result = await export_guardrails_csv(1, cfg)
             reader = csv.reader(io.StringIO(result))
             rows = list(reader)

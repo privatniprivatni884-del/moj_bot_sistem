@@ -28,7 +28,7 @@ async def test_get_experiment_events_bandit():
     """Test get_experiment_events returns bandit updates."""
     from src.godfather.services import get_experiment_events
 
-    with patch("src.godfather.services.get_bandit_visualization") as mock_bandit:
+    with patch("src.godfather.services_events.get_bandit_visualization") as mock_bandit:
         mock_variant = MagicMock()
         mock_variant.variant_id = 1
         mock_variant.allocations = [
@@ -60,7 +60,7 @@ async def test_get_experiment_events_no_duplicates():
     """Test that duplicate events are not emitted."""
     from src.godfather.services import get_experiment_events
 
-    with patch("src.godfather.services.get_bandit_visualization") as mock_bandit:
+    with patch("src.godfather.services_events.get_bandit_visualization") as mock_bandit:
         mock_bandit.return_value = {
             "variants": [
                 {"variant_id": 1, "experiment_id": 1, "allocations": [

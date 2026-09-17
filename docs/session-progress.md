@@ -177,6 +177,33 @@ zbog čega su podmeniji bili PRAZNI.
   (registry, help_i18n, command_wizard, menu, owner_worker, reporter, report_handler, child).
 - Importi potrošača netaknuti (`spec_data.py`, `owner_views`, `owner_menus`, `command_wizard`, testovi).
 
+## Split godfather/services.py (ista sesija, smanjenje linija — korak 3/3)
+- `src/godfather/services.py` je narastao na 537 linija (>400) uz bonus težinu: bio je **test
+  patch-seam** — testovi krpe imena direktno u `src.godfather.services.<fn>`, a Python ih razrešava
+  u modulu gde je funkcija *definisana*. Po dogovoru sa korisnikom: split + izmena patch targeta.
+- Izdvojeno u 6 modula po zoni:
+  - `services_reports.py` (218) — `get_system_report_summary`, `get_all_fathers`,
+    `get_father_with_report`, `get_recent_reports`, `get_dashboard_data`, `toggle_father_status`
+  - `services_exports.py` (114) — `export_experiments_csv`, `export_bandit_csv`,
+    `export_sequential_csv`, `export_guardrails_csv`
+  - `services_templates.py` (104) — `get_template_list`, `get_template_detail`, `propagate_template`
+  - `services_events.py` (52) — `get_experiment_events` (SSE poll)
+  - `services_experiment_web.py` (41) — `create/start/pause/resume/conclude_experiment_web`
+  - `services_visualization.py` (30) — `get_bandit/sequential_visualization`,
+    `get_guardrail_history`, `get_cross_template_results`
+  - `services.py` (69) — samo re-export fasada (explicit `as` pattern, kao `__init__.py`)
+- Patch targeti u testovima prebačeni na module definicije (npr. `services_web.get_all_fathers`
+  → `services_reports.get_all_fathers`, SSE `get_bandit_visualization` → `services_events.*`,
+  propagate `get_sessionmaker` → `services_templates.*`, engine fixture → `services_reports.*`
+  + `services_templates.*`); neiskorišćeni `mock_db` fixture-jevi u visualization/experiment_web/
+  csv_export svedeni na `yield`.
+- Code potrošači (telegram, routes/web_ui, settings, outcomes_dashboard, auth) netaknuti — rade
+  preko re-exporta.
+- Verifikacija: `ruff check` čist na svim fajlovima; godfather unit set 35 pass; `test_godfather_engine.py`
+  49 pass; integracioni e2e bez regresije (5/6 fail identičan HEAD — poznata limita iz AGENTS.md).
+- Preegzistentni (van mog rada): `test_experiment_api_test_classes.py` (14× `sm` fixture error),
+  `test_alembic`/`test_schema_alignment` (2 fail, golden-set migracije).
+
 ## Preostalo (van opsega ove sesije)
 - `test_abtest_integration.py`: poznat preegzistentan pad (AGENTS.md).
 - utf-8 persistence greške (`get_user_data`/`get_chat_data`): postojeći, nevezani za ovaj rad.

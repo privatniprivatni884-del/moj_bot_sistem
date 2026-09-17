@@ -50,7 +50,7 @@ class TestPropagateTemplate:
         assert result["success"] is False
         assert "not found" in result["error"]
 
-    @patch("src.godfather.services.get_sessionmaker")
+    @patch("src.godfather.services_templates.get_sessionmaker")
     @patch("src.templates.load_template", return_value=FRIZER_TEMPLATE)
     async def test_applies_structure_only_to_matching_bots(
         self, mock_load, mock_sm, tmp_path: Path
@@ -76,7 +76,7 @@ class TestPropagateTemplate:
         assert zubar["bot"]["template"] == "zubar"
         assert zubar["bot"]["services"] == []
 
-    @patch("src.godfather.services.get_sessionmaker")
+    @patch("src.godfather.services_templates.get_sessionmaker")
     @patch("src.templates.load_template", return_value=FRIZER_TEMPLATE)
     async def test_keeps_existing_services(self, mock_load, mock_sm, tmp_path: Path):
         mock_sm.return_value = _father_session()
@@ -94,7 +94,7 @@ class TestPropagateTemplate:
         assert names == ["Šišanje", "Brada"]
         assert frizer["bot"]["services"][0]["price"] == 15.0
 
-    @patch("src.godfather.services.get_sessionmaker")
+    @patch("src.godfather.services_templates.get_sessionmaker")
     @patch("src.templates.load_template", return_value=FRIZER_TEMPLATE)
     async def test_skips_unreadable_config(self, mock_load, mock_sm, tmp_path: Path):
         mock_sm.return_value = _father_session()
@@ -106,7 +106,7 @@ class TestPropagateTemplate:
         assert result["propagated_to"] == 1
         assert "broken" not in result["bots"]
 
-    @patch("src.godfather.services.get_sessionmaker")
+    @patch("src.godfather.services_templates.get_sessionmaker")
     @patch("src.templates.load_template", return_value=FRIZER_TEMPLATE)
     async def test_no_matching_bots(self, mock_load, mock_sm, tmp_path: Path):
         mock_sm.return_value = _father_session()
@@ -118,7 +118,7 @@ class TestPropagateTemplate:
         assert result["propagated_to"] == 0
         assert result["bots"] == []
 
-    @patch("src.godfather.services.get_sessionmaker")
+    @patch("src.godfather.services_templates.get_sessionmaker")
     @patch("src.templates.load_template", return_value=FRIZER_TEMPLATE)
     async def test_defaults_to_config_dir(self, mock_load, mock_sm, monkeypatch, tmp_path: Path):
         mock_sm.return_value = _father_session()

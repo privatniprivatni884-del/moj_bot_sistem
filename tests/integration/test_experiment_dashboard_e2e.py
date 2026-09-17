@@ -360,7 +360,7 @@ async def test_sse_event_emission():
 
     from src.godfather.services import get_experiment_events
 
-    with patch("src.godfather.services.get_bandit_visualization") as mock_bandit:
+    with patch("src.godfather.services_events.get_bandit_visualization") as mock_bandit:
         mock_variant = MagicMock()
         mock_variant.variant_id = 1
         mock_variant.allocations = [

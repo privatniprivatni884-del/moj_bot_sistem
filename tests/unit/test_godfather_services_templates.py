@@ -25,7 +25,7 @@ async def test_display_name_falls_back_to_id_and_warns(caplog):
     with (
         patch("src.templates.list_templates", return_value=["frizer"]),
         patch("src.templates.load_template", return_value=tpl),
-        caplog.at_level("WARNING", logger="src.godfather.services"),
+        caplog.at_level("WARNING", logger="src.godfather.services_templates"),
     ):
         result = await get_template_list()
     assert result[0]["display_name"] == "frizer"
