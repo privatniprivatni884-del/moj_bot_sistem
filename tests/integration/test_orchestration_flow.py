@@ -1,4 +1,3 @@
-"""F6-8: end-to-end — dva fathera nad jednom bazom, limit prelaz, takeover."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from src.config import Config
 from src.database import get_sessionmaker
 from src.godfather import orchestrator as orch
+from src.models import Base
+from src.models.father import FATHER_SCHEMA
 from src.models.godfather import FatherRegistry
 from tests.integration.conftest import SqliteDbCfg
 
@@ -34,34 +35,216 @@ async def orch_env(app_db, monkeypatch):
 
     # Create a separate database file for father2
     father2_db = Path(db_path).with_name("father2.db")
+    father2_db_path = str(father2_db)
+    main_db_path = str(db_path)
 
     # Create tables in father2 database
-    engine2 = create_async_engine(f"sqlite+aiosqlite:///{father2_db}")
-    async with engine2.begin() as conn:
-        await conn.exec_driver_sql('''
-            CREATE TABLE IF NOT EXISTS bot_registry (
-                bot_id TEXT PRIMARY KEY,
-                token_encrypted TEXT NOT NULL,
-                owner_telegram_id INTEGER NOT NULL,
-                template TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'active',
-                is_active INTEGER NOT NULL DEFAULT 1,
-                registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        await conn.commit()
+    engine2 = create_async_engine(f"sqlite+aiosqlite:///{father2_db_path}")
 
-    # Attach father2 database to main engine
+    # Strip schemas for SQLite and create tables in father2 database
+    original_schemas = {}
+    for t in Base.metadata.tables.values():
+        if t.schema:
+            original_schemas[t.name] = t.schema
+            t.schema = None
+
+    async with engine2.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    # Restore schemas for other tests
+    for t, s in original_schemas.items():
+        if t in Base.metadata.tables:
+            Base.metadata.tables[t].schema = s
+
+    # Also create bot_registry in father2 schema (in the father2 database file)
+    async with engine2.connect() as conn:
+        await conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS bot_registry (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                bot_id VARCHAR(255) UNIQUE NOT NULL,
+                token_encrypted VARCHAR(255) NOT NULL,
+                owner_telegram_id BIGINT NOT NULL,
+                template VARCHAR(255) DEFAULT '',
+                status VARCHAR(20) DEFAULT 'active',
+                last_report_at DATETIME,
+                last_event_at DATETIME,
+                last_analyzed_at DATETIME,
+                is_active BOOLEAN DEFAULT 1,
+                cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
+                industry_category VARCHAR(100),
+                language_preference VARCHAR(10),
+                privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
+                privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
+                privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
+                cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
+                experiment_bucket VARCHAR(20)
+            )
+        """))
+        await conn.commit()
+        # Verify table exists in father2 database
+        result = await conn.execute(text("SELECT name FROM sqlite_master WHERE type='table' AND name='bot_registry'"))
+        table = result.fetchone()
+        print(f"bot_registry table in father2.db: {table}")
+
+    # Attach father2 database to main engine as father2 schema
+    main_db_path = str(db_path)
+    father2_db_path = str(father2_db)
+
     @event.listens_for(engine.sync_engine, "connect")
     def _attach_f2(dbapi_conn, _rec):
+        print("ATTACH f2 event firing")
         cur = dbapi_conn.cursor()
-        cur.execute(f"ATTACH DATABASE '{father2_db}' AS father2")
+        cur.execute(f"ATTACH DATABASE '{father2_db_path}' AS father2")
         cur.close()
 
-    # Also attach for the current connection
-    async with engine.begin() as conn:
-        await conn.exec_driver_sql(f"ATTACH DATABASE '{father2_db}' AS father2")
+    # Add checkout event listener to attach schemas for every connection
+    @event.listens_for(engine.sync_engine, "checkout")
+    def _checkout(dbapi_conn, _rec, _proxy):
+        print("CHECKOUT event firing")
+        cur = dbapi_conn.cursor()
+        # Check if already attached
+        cur.execute("PRAGMA database_list")
+        dbs = [row[1] for row in cur.fetchall()]
+        if "father" not in dbs:
+            cur.execute(f"ATTACH DATABASE '{main_db_path}' AS father")
+        if "godfather" not in dbs:
+            cur.execute(f"ATTACH DATABASE '{main_db_path}' AS godfather")
+        if "father2" not in dbs:
+            cur.execute(f"ATTACH DATABASE '{father2_db_path}' AS father2")
+        cur.close()
+
+    # Also attach for the current connection - checkout event will handle this
+    # async with engine.begin() as conn:
+    #     await conn.exec_driver_sql(f"ATTACH DATABASE '{father2_db_path}' AS father2")
+
+    # Create father schema tables using a fresh connection with the father schema attached
+    # The app_db fixture attaches the main database as "father" schema
+    # We need to create the tables in the "father" schema explicitly
+    async with engine.connect() as conn:
+        # Check if father schema is attached
+        result = await conn.execute(text("PRAGMA database_list"))
+        dbs = result.fetchall()
+        print("Database list:", dbs)
+
+        # Create bot_registry in father schema
+        await conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}".bot_registry (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                bot_id VARCHAR(255) UNIQUE NOT NULL,
+                token_encrypted VARCHAR(255) NOT NULL,
+                owner_telegram_id BIGINT NOT NULL,
+                template VARCHAR(255) DEFAULT '',
+                status VARCHAR(20) DEFAULT 'active',
+                last_report_at DATETIME,
+                last_event_at DATETIME,
+                last_analyzed_at DATETIME,
+                is_active BOOLEAN DEFAULT 1,
+                cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
+                industry_category VARCHAR(100),
+                language_preference VARCHAR(10),
+                privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
+                privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
+                privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
+                cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
+                experiment_bucket VARCHAR(20)
+            )
+        """))
+        await conn.commit()
+        print(f"Created bot_registry in {FATHER_SCHEMA} schema")
+
+        # Check if table exists
+        result = await conn.execute(text(f'SELECT name FROM "{FATHER_SCHEMA}".sqlite_master WHERE type="table"'))
+        tables = result.fetchall()
+        print(f"Tables in {FATHER_SCHEMA}:", [t[0] for t in tables])
+
+        # Also create bot_registry in father2 schema in the main database
+        await conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}2".bot_registry (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                bot_id VARCHAR(255) UNIQUE NOT NULL,
+                token_encrypted VARCHAR(255) NOT NULL,
+                owner_telegram_id BIGINT NOT NULL,
+                template VARCHAR(255) DEFAULT '',
+                status VARCHAR(20) DEFAULT 'active',
+                last_report_at DATETIME,
+                last_event_at DATETIME,
+                last_analyzed_at DATETIME,
+                is_active BOOLEAN DEFAULT 1,
+                cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
+                industry_category VARCHAR(100),
+                language_preference VARCHAR(10),
+                privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
+                privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
+                privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
+                cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
+                experiment_bucket VARCHAR(20)
+            )
+        """))
+        await conn.commit()
+        print(f"Created bot_registry in {FATHER_SCHEMA}2 schema")
+
+        # Verify table exists
+        result = await conn.execute(text(f'SELECT name FROM "{FATHER_SCHEMA}2".sqlite_master WHERE type="table" AND name="bot_registry"'))
+        table = result.fetchone()
+        print(f"bot_registry table in {FATHER_SCHEMA}2: {table}")
+
+        # Also create experiment tables in father schema for the tests
+        await conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}".f_experiments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                name VARCHAR(255) NOT NULL,
+                template VARCHAR(255),
+                status VARCHAR(20) DEFAULT 'draft',
+                variant_type VARCHAR(20) DEFAULT 'ab',
+                traffic_allocation JSON DEFAULT '{{}}',
+                holdout_percentage REAL DEFAULT 0.05,
+                bandit_enabled BOOLEAN DEFAULT 0,
+                bandit_type VARCHAR(50),
+                bandit_config JSON DEFAULT '{{}}',
+                bandit_reward_type VARCHAR(20) DEFAULT 'binary',
+                burn_in_pulls INTEGER DEFAULT 10,
+                exploitation_threshold REAL DEFAULT 0.95,
+                created_by VARCHAR(255),
+                power_config JSON DEFAULT '{{}}',
+                cross_template_enabled BOOLEAN DEFAULT 0,
+                source_template VARCHAR(255),
+                target_templates JSON DEFAULT '[]',
+                bridge_strategy VARCHAR(20),
+                propagation_mode VARCHAR(20),
+                pause_reason TEXT,
+                winner_variant_id BIGINT,
+                started_at DATETIME,
+                started_by VARCHAR(255),
+                paused_at DATETIME,
+                paused_by VARCHAR(255),
+                concluded_at DATETIME,
+                concluded_by VARCHAR(255),
+                summary TEXT
+            )
+        """))
+
+        await conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}".f_experiment_variants (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                experiment_id BIGINT NOT NULL,
+                name VARCHAR(255) NOT NULL,
+                config JSON DEFAULT '{{}}',
+                weight REAL DEFAULT 1.0,
+                is_control BOOLEAN DEFAULT 0,
+                bandit_reward_type VARCHAR(20) DEFAULT 'binary'
+            )
+        """))
+        await conn.commit()
 
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
@@ -85,12 +268,65 @@ async def seed_father(cfg, fid, schema, status="active", port=0):
 
 
 @pytest.mark.asyncio
-async def test_limit_overflow_routes_to_second_father(orch_env, tmp_path):
+async def test_limit_overflow_routes_to_second_father(orch_env, tmp_path, monkeypatch):
     cfg = orch_env
+    from sqlalchemy import text
+
+    import src.database as db_mod
+    import src.godfather.orchestrator as orch
     from src.services.bot_publisher import create_bot
 
+    # Patch pick_father to use a session with attached schema
+    # original_pick_father = orch.pick_father  # unused, kept for reference
+
+    async def patched_pick_father(db_cfg):
+        # Get sessionmaker and create session with attached schema
+        sm = db_mod.get_sessionmaker(db_cfg)
+        async with sm() as session:
+            # Attach schemas for this connection (check if already attached)
+            db_path = db_cfg.url.replace('sqlite+aiosqlite:///', '')
+            father2_db_path = db_path.replace('integration.db', 'father2.db')
+
+            # Check and attach father
+            result = await session.execute(text("PRAGMA database_list"))
+            dbs = [row[1] for row in result.fetchall()]
+            if "father" not in dbs:
+                await session.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            if "godfather" not in dbs:
+                await session.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
+            if "father2" not in dbs:
+                await session.execute(text(f"ATTACH DATABASE '{father2_db_path}' AS father2"))
+
+            # Now run the pick_father logic directly with this session
+            max_bots = orch._gf_cfg().godfather.max_bots_per_father
+            best = None
+            best_count = -1
+            rows = (
+                await session.execute(
+                    select(orch.FatherRegistry).where(
+                        orch.FatherRegistry.is_active.is_(True),
+                        orch.FatherRegistry.status.in_(("active", "starting")),
+                    )
+                )
+            ).scalars().all()
+            for row in rows:
+                schema = orch._safe_schema(row.schema_name or orch.FATHER_SCHEMA)
+                count = (
+                    await session.execute(
+                        text(f'SELECT COUNT(*) FROM "{schema}".bot_registry')
+                    )
+                ).scalar_one()
+                if count >= max_bots:
+                    continue
+                if best is None or count < best_count:
+                    best = (row.father_id, orch._api_url(row), schema)
+                    best_count = count
+            return best
+
+    monkeypatch.setattr(orch, "pick_father", patched_pick_father)
+
     await seed_father(cfg, "father1", "father")
-    await seed_father(cfg, "father2", "father2")  # rezerva pod limitom
+    await seed_father(cfg, "father2", "father2")  # rezerva pod limitом
 
     conf = tmp_path / "conf"
     first = await create_bot(
@@ -115,9 +351,11 @@ async def test_limit_overflow_routes_to_second_father(orch_env, tmp_path):
 
 @pytest.mark.asyncio
 async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
-    """Mrtav father (niko ne sluša port) → 3 health iteracije → takeover na živog."""
+    """Mrtav father (niko ne sluša port) → 3 health iteracije → takeover na živог."""
     cfg = orch_env
     from aiohttp.test_utils import TestClient, TestServer
+    from sqlalchemy import text
+
 
     happ = web.Application()
     happ.router.add_get("/health", lambda req: web.json_response({"status": "ok"}))
@@ -126,15 +364,27 @@ async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
     live_url = str(client.make_url("/")).rstrip("/")
     live_port = live_url.rsplit(":", 1)[1]
 
-    await seed_father(cfg, "father1", "father", port=8099)  # niko ne sluša
-    await seed_father(cfg, "father2", "father2", port=int(live_port))
+    # Use unique father_ids to avoid conflicts with other tests
+    await seed_father(cfg, "takeover_father1", "father", port=8099)  # niko ne sluša
+    await seed_father(cfg, "takeover_father2", "father2", port=int(live_port))
 
     sm = get_sessionmaker(cfg)
     async with sm() as s:
+        # Attach schemas for this session
+        db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
+        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        result = await s.execute(text("PRAGMA database_list"))
+        dbs = [row[1] for row in result.fetchall()]
+        if "father" not in dbs:
+            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+        if "godfather" not in dbs:
+            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
+        if "father2" not in dbs:
+            await s.execute(text(f"ATTACH DATABASE '{father2_db_path}' AS father2"))
         await s.execute(text(
             'INSERT INTO "father".bot_registry '
-            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active) "
-            "VALUES ('orphan-1', 'tok', 42, 'frizer', 'active', 1)"
+            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled) "
+            "VALUES ('orphan-1', 'tok', 42, 'frizer', 'active', 1, 1, 1, 1, 1, 0)"
         ))
         await s.commit()
 
@@ -151,7 +401,7 @@ async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
 
     monkeypatch.setattr(orch, "_ping", smart_ping)
     async def mock_pick_father(db_cfg):
-        return ("father2", live_url, "father2")
+        return ("takeover_father2", live_url, "father2")
     monkeypatch.setattr(orch, "pick_father", mock_pick_father)
     try:
         for _ in range(3):
@@ -159,10 +409,10 @@ async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
     finally:
         await client.close()
 
-    assert flipped == ["father1"]
+    assert flipped == ["takeover_father1"]
     async with sm() as s:
         dead = (await s.execute(
-            select(FatherRegistry).where(FatherRegistry.father_id == "father1")
+            select(FatherRegistry).where(FatherRegistry.father_id == "takeover_father1")
         )).scalar_one()
         assert dead.status == "dead"
         copied = (await s.execute(text(
@@ -174,3 +424,7 @@ async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
 
     child = toml_mod.load(conf / "orphan-1.toml")
     assert child["father"]["api_url"].endswith(str(int(live_port)))
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

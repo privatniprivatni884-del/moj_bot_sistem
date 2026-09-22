@@ -99,9 +99,9 @@ SELFIMPROVE_MODULES = (
     "src.father.selfimprove.experiment",
     "src.father.selfimprove.assignment",
     "src.father.selfimprove.analysis",
-    "src.father.selfimprove.guardrails",
     "src.father.selfimprove.experiment_scheduler",
     "src.father.selfimprove.outcome_tracker",
+    "src.database",
 )
 
 

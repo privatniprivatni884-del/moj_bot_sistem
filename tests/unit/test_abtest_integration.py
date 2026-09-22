@@ -89,15 +89,17 @@ def _reset_sequential_state():
 @pytest.fixture
 def patched_modules(sm, monkeypatch):
     """Point all experiment-related get_sessionmaker calls at the in-memory sm."""
+    import src.database as db_mod
     import src.father.selfimprove.analysis as analysis_mod
     import src.father.selfimprove.experiment as exp_mod
     import src.father.selfimprove.experiment_scheduler as sched_mod
-    import src.father.selfimprove.guardrails as guard_mod
 
     monkeypatch.setattr(exp_mod, "get_sessionmaker", lambda _: sm)
     monkeypatch.setattr(analysis_mod, "get_sessionmaker", lambda _: sm)
-    monkeypatch.setattr(guard_mod, "get_sessionmaker", lambda _: sm)
     monkeypatch.setattr(sched_mod, "get_sessionmaker", lambda _: sm)
+    monkeypatch.setattr(db_mod, "get_sessionmaker", lambda _: sm)
+    # guardrails module imports get_sessionmaker from src.database inside functions,
+    # so patching src.database.get_sessionmaker covers it.
     return sm
 
 

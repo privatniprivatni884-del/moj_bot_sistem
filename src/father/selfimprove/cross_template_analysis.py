@@ -5,7 +5,6 @@ from sqlalchemy import select
 
 from src.database import get_sessionmaker
 from src.father.selfimprove.analysis import (
-    ExperimentResults,
     VariantMetrics,
     aggregate_results,
     compute_variant_metrics,
@@ -16,14 +15,16 @@ logger = logging.getLogger(__name__)
 
 async def aggregate_results_by_template(
     exp_id: int, template: str, window_days: int = 7, db_cfg=None
-) -> ExperimentResults:
+) -> dict:
     """Per-template aggregation of experiment results (spec §4.1)."""
+    from dataclasses import asdict
+
     from src.models.father import CrossBotExperimentEntry, Experiment, ExperimentVariant
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
         exp = await session.get(Experiment, exp_id)
         if not exp:
-            return ExperimentResults(experiment_id=exp_id, window_days=window_days, variants=[])
+            return {"experiment_id": exp_id, "window_days": window_days, "variants": []}
 
         # Get variants for the experiment
         variants = (await session.execute(
@@ -44,17 +45,15 @@ async def aggregate_results_by_template(
             # If template has entries, use entry sample; otherwise fall back to compute_variant_metrics
             if v.id in entry_variants or not entries:
                 metrics = await compute_variant_metrics(exp_id, v.id, window_days, db_cfg)
-                variant_metrics.append(metrics)
+                variant_metrics.append(asdict(metrics))
             else:
-                variant_metrics.append(
-                    VariantMetrics(
-                        experiment_id=exp_id, variant_id=v.id, variant_name=v.name,
-                        is_control=v.is_control, window_days=window_days, sample_size=0,
-                        question_reduction_rate=None, p_value=None, outcome_status=None,
-                        cost_per_interaction=None, tokens_per_interaction=None, success_rate=None,
-                    )
-                )
-        return ExperimentResults(experiment_id=exp_id, window_days=window_days, variants=variant_metrics)
+                variant_metrics.append(asdict(VariantMetrics(
+                    experiment_id=exp_id, variant_id=v.id, variant_name=v.name,
+                    is_control=v.is_control, window_days=window_days, sample_size=0,
+                    question_reduction_rate=None, p_value=None, outcome_status=None,
+                    cost_per_interaction=None, tokens_per_interaction=None, success_rate=None,
+                )))
+        return {"experiment_id": exp_id, "window_days": window_days, "variants": variant_metrics}
 
 
 async def compute_cross_template_metrics(exp_id: int, window_days: int, db_cfg) -> dict:
