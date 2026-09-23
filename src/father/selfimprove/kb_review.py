@@ -12,7 +12,7 @@ from src.database import get_sessionmaker
 from src.father.selfimprove.crossbot_review import build_cross_bot_digest
 from src.father.selfimprove.proactive_kb import _get_owner_by_bot_id
 from src.models.child import KnowledgeBase, Owner
-from src.models.father import KBReviewConfig, ProactiveKBQueue
+from src.models.father import KBReviewAudit, KBReviewConfig, ProactiveKBQueue
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,8 @@ __all__ = [
     "assign_reviewer",
     "mark_review_started",
     "complete_review",
+    "log_review_action",
+    "compute_review_diff",
 ]
 
 
@@ -106,10 +108,55 @@ def mark_review_started(item: ProactiveKBQueue, assignee: Owner | None = None) -
     return item
 
 
-def complete_review(item: ProactiveKBQueue, decision: str) -> ProactiveKBQueue:
+def compute_review_diff(old_answer: str | None, new_answer: str | None, action: str) -> dict:
+    """Build the custom review diff dict ({"old", "new", "action"}) for API presentation."""
+    return {"old": old_answer, "new": new_answer, "action": action}
+
+
+def log_review_action(
+    queue_entry_id: int,
+    reviewer_id: int | None,
+    action: str,
+    *,
+    old_answer: str | None = None,
+    new_answer: str | None = None,
+    comment: str | None = None,
+    session,
+) -> None:
+    """Record a review action + answer diff into the KB review audit trail."""
+    session.add(KBReviewAudit(
+        queue_entry_id=queue_entry_id,
+        reviewer_id=reviewer_id,
+        action=action,
+        old_values={"answer": old_answer} if old_answer is not None else None,
+        new_values={"answer": new_answer} if new_answer is not None else None,
+        comment=comment,
+    ))
+
+
+def complete_review(
+    item: ProactiveKBQueue,
+    decision: str,
+    *,
+    session=None,
+    old_answer: str | None = None,
+    new_answer: str | None = None,
+    comment: str | None = None,
+    reviewer_id: int | None = None,
+) -> ProactiveKBQueue:
     """Record review decision + completion timestamp on a review item."""
     item.review_decision = decision
     item.review_completed_at = datetime.now(timezone.utc)
+    if session is not None and new_answer is not None:
+        log_review_action(
+            item.id,
+            reviewer_id if reviewer_id is not None else item.review_assignee_id,
+            decision.upper(),
+            old_answer=old_answer if old_answer is not None else (item.generated_answer or ""),
+            new_answer=new_answer,
+            comment=comment,
+            session=session,
+        )
     return item
 
 

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import select
 
 from src.config import DatabaseConfig
 from src.father.selfimprove.kb_review import (
@@ -16,6 +17,7 @@ from src.models.child import Owner
 from src.models.father import (
     FATHER_SCHEMA,
     BotRegistry,
+    KBReviewAudit,
     KBReviewConfig,
     ProactiveKBQueue,
 )
@@ -167,6 +169,51 @@ async def test_review_helpers_set_timestamps(sm):
         mark_review_started(item, reviewer)
         assert item.review_assignee_id == reviewer.id
         assert item.review_started_at is not None
-        complete_review(item, "APPROVED")
+        complete_review(item, "APPROVED", session=session,
+                        old_answer="Odgovor", new_answer="Odgovor",
+                        reviewer_id=reviewer.id)
         assert item.review_decision == "APPROVED"
         assert item.review_completed_at is not None
+        await session.flush()
+        record = (await session.execute(select(KBReviewAudit))).scalar_one()
+        assert record.queue_entry_id == item.id
+        assert record.reviewer_id == reviewer.id
+        assert record.action == "APPROVED"
+        assert record.old_values == {"answer": "Odgovor"}
+        assert record.new_values == {"answer": "Odgovor"}
+
+
+def test_compute_review_diff():
+    from src.father.selfimprove.kb_review import compute_review_diff
+
+    assert compute_review_diff("old", "new", "EDITED") == {
+        "old": "old", "new": "new", "action": "EDITED",
+    }
+
+
+async def test_audit_trail_logs_diff(sm):
+    from src.father.selfimprove.kb_review import log_review_action
+
+    async with sm() as session:
+        item = ProactiveKBQueue(
+            bot_id="bot-1", question_text="audit q?",
+            normalized_question="sr:price:audit q?",
+            intent="price", language="sr", occurrence_count=1,
+            status="review", confidence=0.5,
+            generated_answer="Stari odgovor",
+        )
+        reviewer = Owner(telegram_id=2002, name="Recenzent")
+        session.add_all([item, reviewer])
+        await session.flush()
+        log_review_action(
+            item.id, reviewer.id, "APPROVED",
+            old_answer="Stari odgovor", new_answer="Novi odgovor",
+            session=session,
+        )
+        await session.commit()
+        record = (await session.execute(select(KBReviewAudit))).scalar_one()
+        assert record.queue_entry_id == item.id
+        assert record.reviewer_id == reviewer.id
+        assert record.action == "APPROVED"
+        assert record.old_values == {"answer": "Stari odgovor"}
+        assert record.new_values == {"answer": "Novi odgovor"}
