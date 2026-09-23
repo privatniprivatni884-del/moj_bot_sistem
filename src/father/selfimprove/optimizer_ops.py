@@ -1,17 +1,21 @@
 """SI-7 self-modification loop: proposals, risk routing, budgets, auto-rollback."""
+
 from __future__ import annotations
 
+import time
 from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import func, select
 
 import src.database as database
+from src.father.observability import metrics
 from src.father.selfimprove.bandit_state import get_all_bandit_states
 from src.father.selfimprove.eval_gate import evaluate_variant
 from src.father.selfimprove.optimizer_config import get_optimizer_config
 from src.father.selfimprove.prompt_versioning import create_prompt_version  # noqa: F401
 from src.models.father import (
+    EvaluationHistory,
     Experiment,
     ExperimentEvent,
     ExperimentVariant,
@@ -20,9 +24,15 @@ from src.models.father import (
 )
 
 __all__ = [
-    "classify_risk", "create_change_proposal", "RISK_BUDGETS",
-    "budget_available", "apply_low_risk_proposal", "list_pending_proposals",
-    "approve_proposal", "auto_rollback_check", "auto_rollback",
+    "classify_risk",
+    "create_change_proposal",
+    "RISK_BUDGETS",
+    "budget_available",
+    "apply_low_risk_proposal",
+    "list_pending_proposals",
+    "approve_proposal",
+    "auto_rollback_check",
+    "auto_rollback",
     "evaluate_and_gate_variant",
 ]
 
@@ -67,14 +77,16 @@ async def create_change_proposal(db_cfg, data: dict):
 
 async def budget_available(db_cfg, risk_level: str, day: date | None = None) -> bool:
     day = day or date.today()
-    limit = (await get_optimizer_config(db_cfg, "change_budget", default=RISK_BUDGETS))
+    limit = await get_optimizer_config(db_cfg, "change_budget", default=RISK_BUDGETS)
     if isinstance(limit, dict):
         limit = limit.get(risk_level, RISK_BUDGETS[risk_level])
     sm = database.get_sessionmaker(db_cfg)
     async with sm() as session:
         start = datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc)
         count = await session.scalar(
-            select(func.count()).select_from(OptimizerChangeProposal).where(
+            select(func.count())
+            .select_from(OptimizerChangeProposal)
+            .where(
                 OptimizerChangeProposal.created_at >= start,
                 OptimizerChangeProposal.risk_level == risk_level,
             )
@@ -86,13 +98,47 @@ async def list_pending_proposals(db_cfg):
     sm = database.get_sessionmaker(db_cfg)
     async with sm() as session:
         rows = (
-            await session.execute(
-                select(OptimizerChangeProposal).where(
-                    OptimizerChangeProposal.status == "pending"
+            (
+                await session.execute(
+                    select(OptimizerChangeProposal).where(
+                        OptimizerChangeProposal.status == "pending"
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
     return rows
+
+
+async def _persist_evaluation_history(
+    db_cfg,
+    experiment_id: int,
+    variant_id: int,
+    golden_set_name: str,
+    golden_set_version: str,
+    result: dict,
+    passed: bool,
+    evaluated_by: str = "auto",
+) -> None:
+    """Persist evaluation history for audit trail."""
+    from src.config import DatabaseConfig
+
+    cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
+    sm = database.get_sessionmaker(cfg)
+    async with sm() as session:
+        session.add(
+            EvaluationHistory(
+                experiment_id=experiment_id,
+                variant_id=variant_id,
+                golden_set_name=golden_set_name,
+                golden_set_version=golden_set_version,
+                result=result,
+                passed=passed,
+                evaluated_by=evaluated_by,
+            )
+        )
+        await session.commit()
 
 
 async def evaluate_and_gate_variant(db_cfg, variant_id: int, golden_set_name: str) -> dict:
@@ -127,6 +173,27 @@ async def evaluate_and_gate_variant(db_cfg, variant_id: int, golden_set_name: st
         except Exception as e:
             return {"passed": False, "error": f"Evaluation failed: {e}", "action": "error"}
 
+    # Persist evaluation history for audit trail
+    try:
+        exp_id = variant.experiment_id
+        # Get golden_set version from metadata (default to 1.0.0)
+        golden_set_version = "1.0.0"
+        # TODO: In future, fetch from golden_set_metadata table
+        await _persist_evaluation_history(
+            db_cfg,
+            exp_id,
+            variant_id,
+            golden_set_name,
+            golden_set_version,
+            result,
+            result.get("passed", False),
+        )
+    except Exception as e:
+        # Don't fail the evaluation if history persistence fails
+        import logging
+
+        logging.warning(f"Failed to persist evaluation history: {e}")
+
     if result.get("passed"):
         # Weight stays at 1.0 (or current value)
         return {"passed": True, "result": result, "action": "accepted"}
@@ -148,9 +215,25 @@ async def apply_low_risk_proposal(db_cfg, proposal_id: int) -> dict:
             raise ValueError(f"proposal {proposal_id} not found")
         if p.risk_level != "low":
             raise ValueError("only low-risk proposals may auto-apply")
+
         p.status = "applied"
+        p.reviewed_by = "system"
+        p.reviewed_at = datetime.now(timezone.utc)
         await session.commit()
-        return {"ok": True, "proposal_id": p.id, "target": p.target}
+        return {"ok": True, "proposal_id": proposal_id}
+
+        rows = (
+            (
+                await session.execute(
+                    select(OptimizerChangeProposal).where(
+                        OptimizerChangeProposal.status == "pending"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    return rows
 
 
 async def approve_proposal(db_cfg, proposal_id: int, reviewed_by: str = "human") -> dict:
@@ -162,12 +245,10 @@ async def approve_proposal(db_cfg, proposal_id: int, reviewed_by: str = "human")
         p.status = "approved"
         p.reviewed_by = reviewed_by
         p.reviewed_at = datetime.now(timezone.utc)
-        await session.commit()
-
-        # If golden_set is specified, run evaluation gate on the variant
         if p.golden_set and p.parent_version_id:
             # Find variant that uses this prompt_version_id
             from sqlalchemy import select
+
             result = await session.execute(
                 select(ExperimentVariant).where(
                     ExperimentVariant.config["prompt_version_id"].astext == str(p.parent_version_id)
@@ -186,7 +267,7 @@ async def approve_proposal(db_cfg, proposal_id: int, reviewed_by: str = "human")
 
 
 async def auto_rollback_check(db_cfg: Any) -> dict:
-    """Hourly cron: rollback variants with reward < baseline - 2σ.
+    """Hourly cron: rollback variants with reward < baseline - N*sigma.
 
     Args:
         db_cfg: Database configuration
@@ -194,90 +275,105 @@ async def auto_rollback_check(db_cfg: Any) -> dict:
     Returns:
         Dict with rollback results: rolled_back, skipped_insufficient_pulls, skipped_disabled, details
     """
-    # Check if auto-rollback is enabled
+    _start = time.perf_counter()
     enabled = await get_optimizer_config(db_cfg, "auto_rollback.enabled", default=True)
     if not enabled:
         return {"skipped_disabled": True, "rolled_back": 0, "details": []}
 
     min_pulls = await get_optimizer_config(db_cfg, "auto_rollback.min_pulls", default=20)
-    sigma_multiplier = await get_optimizer_config(db_cfg, "auto_rollback.sigma_multiplier", default=2.0)
+    sigma_multiplier = await get_optimizer_config(
+        db_cfg, "auto_rollback.sigma_multiplier", default=2.0
+    )
 
     sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        experiments = (
+            (await session.execute(select(Experiment).where(Experiment.status == "running")))
+            .scalars()
+            .all()
+        )
+
     rolled_back_count = 0
     skipped_insufficient = 0
+    skipped_disabled = 0
     details = []
 
-    async with sm() as session:
-        # Get all active experiments
-        exp_result = await session.execute(
-            select(Experiment).where(Experiment.status == "running")
-        )
-        experiments = list(exp_result.scalars().all())
+    for exp in experiments:
+        if not exp.bandit_enabled:
+            skipped_disabled += 1
+            details.append({"experiment_id": exp.id, "reason": "bandit disabled"})
+            continue
 
-        for exp in experiments:
-            # Get all bandit states for this experiment
-            states = await get_all_bandit_states(db_cfg, exp.id)
-            if len(states) < 2:
-                continue  # Need at least control + 1 variant
+        states = await get_all_bandit_states(db_cfg, exp.id)
+        if len(states) < 2:
+            continue  # Need at least control + 1 variant
 
-            # Calculate rewards per variant (rewards / pulls)
-            variant_rewards = {}
-            for state in states:
-                if state.pulls and state.pulls > 0:
-                    variant_rewards[state.variant_id] = state.rewards / state.pulls
+        # Calculate rewards per variant (rewards / pulls)
+        variant_rewards = {}
+        for state in states:
+            if state.pulls and state.pulls > 0:
+                variant_rewards[state.variant_id] = state.rewards / state.pulls
 
-            if not variant_rewards:
+        if not variant_rewards:
+            continue
+
+        # Find baseline: control variant reward OR max reward
+        baseline_reward = None
+        for state in states:
+            variant = await session.get(ExperimentVariant, state.variant_id)
+            if variant and variant.is_control:
+                baseline_reward = variant_rewards.get(state.variant_id, 0.0)
+                break
+
+        if baseline_reward is None:
+            # No control variant found, use max reward as baseline
+            baseline_reward = max(variant_rewards.values())
+
+        # Calculate sigma (std dev of rewards)
+        rewards_list = list(variant_rewards.values())
+        sigma = 0.1
+        if len(rewards_list) >= 2:
+            import statistics
+
+            try:
+                sigma = statistics.stdev(rewards_list)
+            except statistics.StatisticsError:
+                sigma = 0.1
+
+        threshold = baseline_reward - (sigma_multiplier * sigma)
+
+        # Check each variant
+        for state in states:
+            variant = await session.get(ExperimentVariant, state.variant_id)
+            if not variant:
                 continue
 
-            # Find baseline: control variant reward OR max reward
-            baseline_reward = None
-            for state in states:
-                variant = await session.get(ExperimentVariant, state.variant_id)
-                if variant and variant.is_control:
-                    baseline_reward = variant_rewards.get(state.variant_id, 0.0)
-                    break
+            reward = variant_rewards.get(state.variant_id, 0.0)
+            pulls = state.pulls or 0
 
-            if baseline_reward is None:
-                # No control variant found, use max reward as baseline
-                baseline_reward = max(variant_rewards.values())
-
-            # Calculate sigma (std dev of rewards)
-            rewards_list = list(variant_rewards.values())
-            sigma = 0.1
-            if len(rewards_list) >= 2:
-                import statistics
-                try:
-                    sigma = statistics.stdev(rewards_list)
-                except statistics.StatisticsError:
-                    sigma = 0.1
-
-            threshold = baseline_reward - (sigma_multiplier * sigma)
-
-            # Check each variant
-            for state in states:
-                variant = await session.get(ExperimentVariant, state.variant_id)
-                if not variant:
-                    continue
-
-                reward = variant_rewards.get(state.variant_id, 0.0)
-                pulls = state.pulls or 0
-
-                if pulls < min_pulls:
-                    skipped_insufficient += 1
-                    details.append({
+            if pulls < min_pulls:
+                skipped_insufficient += 1
+                details.append(
+                    {
                         "variant_id": state.variant_id,
                         "experiment_id": exp.id,
                         "reason": f"insufficient pulls ({pulls} < {min_pulls})",
                         "reward": reward,
                         "threshold": threshold,
-                    })
-                    continue
+                    }
+                )
+                continue
 
-                if reward < threshold:
-                    # Trigger rollback
-                    await auto_rollback(db_cfg, state.variant_id, f"reward {reward:.3f} < baseline {baseline_reward:.3f} - {sigma_multiplier}σ ({threshold:.3f})")
-                    rolled_back_count += 1
-                    details.append({
+            if reward < threshold:
+                # Trigger rollback
+                await auto_rollback(
+                    db_cfg,
+                    state.variant_id,
+                    f"reward {reward:.3f} < baseline {baseline_reward:.3f} - {sigma_multiplier}σ ({threshold:.3f})",
+                )
+                rolled_back_count += 1
+                details.append(
+                    {
                         "variant_id": state.variant_id,
                         "experiment_id": exp.id,
                         "reason": f"reward < baseline - {sigma_multiplier}σ",
@@ -285,12 +381,18 @@ async def auto_rollback_check(db_cfg: Any) -> dict:
                         "baseline": baseline_reward,
                         "threshold": threshold,
                         "sigma": sigma,
-                    })
+                    }
+                )
+
+    if metrics.metric_enabled():
+        metrics.eval_gate_duration.labels(
+            variant_id="auto_rollback", gate_type="rollback_check"
+        ).observe(time.perf_counter() - _start)
 
     return {
         "rolled_back": rolled_back_count,
         "skipped_insufficient_pulls": skipped_insufficient,
-        "skipped_disabled": False,
+        "skipped_disabled": skipped_disabled,
         "details": details,
     }
 

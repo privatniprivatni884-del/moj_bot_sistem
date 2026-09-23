@@ -1,4 +1,5 @@
 """Golden-set evaluation gate with LLM-as-Judge (SI-6/7-v1-1, §8)."""
+
 from __future__ import annotations
 
 import json
@@ -7,13 +8,41 @@ import time
 from pathlib import Path
 from typing import Any
 
+import jsonschema
+
 from src.father.groq_client import chat_completion
+from src.father.observability import metrics
 from src.father.selfimprove.optimizer_config import get_optimizer_config
 from src.father.selfimprove.variant_executor import execute_variant
 
-__all__ = ["evaluate_variant", "load_golden_set"]
+__all__ = ["evaluate_variant", "load_golden_set", "load_golden_set_with_fallback"]
 
 _GOLDEN_SETS_DIR = Path(__file__).parent.parent.parent.parent / "tests" / "fixtures" / "golden_sets"
+
+GOLDEN_SET_SCHEMA = {
+    "type": "object",
+    "required": ["name", "template", "intent", "cases"],
+    "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "template": {"type": "string", "minLength": 1},
+        "intent": {"type": "string", "minLength": 1},
+        "cases": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["input", "expected_intent", "expected_quality"],
+                "properties": {
+                    "input": {"type": "string", "minLength": 1},
+                    "expected_intent": {"type": "string", "minLength": 1},
+                    "expected_quality": {"type": "string", "minLength": 1},
+                },
+                "additionalProperties": False,
+            },
+        },
+    },
+    "additionalProperties": False,
+}
 
 _JUDGE_PROMPT_TEMPLATE = """You are an expert evaluator. Compare the model output to the expected criteria.
 Input: {user_input}
@@ -23,13 +52,94 @@ Score 0-100 for accuracy, completeness, and tone.
 Return ONLY a JSON: {{\"score\": <int>, \"reasoning\": \"<brief>\"}}"""
 
 
+def _validate_golden_set(data: dict) -> None:
+    """Validate golden set against schema. Raises jsonschema.ValidationError on failure."""
+    jsonschema.validate(instance=data, schema=GOLDEN_SET_SCHEMA)
+
+
 def load_golden_set(name: str) -> dict:
-    """Load a golden set JSON fixture by name."""
+    """Load a golden set JSON fixture by name (exact match, no fallback)."""
     path = _GOLDEN_SETS_DIR / f"{name}.json"
     if not path.exists():
         raise FileNotFoundError(f"Golden set not found: {path}")
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        data = json.load(f)
+    _validate_golden_set(data)
+    return data
+
+
+async def _get_fallback_chain(db_cfg, template: str | None, intent: str | None) -> list[str]:
+    """Build fallback chain from optimizer config."""
+    require_exact = await get_optimizer_config(
+        None, "eval.golden_set_require_exact_match", default=False
+    )
+
+    chain = []
+    if name := f"template_{template}" if template else None:
+        chain.append(name)
+    if name := f"intent_{intent}" if intent else None:
+        chain.append(name)
+    chain.append("global_default")
+
+    # If exact match required, only return the first (original) name
+    if require_exact:
+        return [c for c in chain if c != "global_default" or len(chain) == 1]
+    return chain
+
+
+async def load_golden_set_with_fallback(
+    name: str,
+    template: str | None = None,
+    intent: str | None = None,
+    db_cfg: Any = None,
+) -> dict:
+    """
+    Load a golden set with fallback chain support.
+
+    Tries exact name first, then falls back through:
+    1. template_{template} (e.g., "frizer")
+    2. intent_{intent} (e.g., "booking")
+    3. global_default
+
+    Controlled by optimizer config:
+    - eval.golden_set_fallback_chain: list of template strings
+    - eval.golden_set_require_exact_match: if True, no fallback
+    """
+    # Try exact match first
+    try:
+        return load_golden_set(name)
+    except FileNotFoundError:
+        pass
+
+    # Check if exact match is required
+    require_exact = await get_optimizer_config(
+        None, "eval.golden_set_require_exact_match", default=False
+    )
+    if require_exact:
+        raise FileNotFoundError(f"Golden set not found (exact match required): {name}")
+
+    # Build fallback chain
+    chain = []
+    template_name = f"template_{template}" if template else None
+    intent_name = f"intent_{intent}" if intent else None
+
+    if template_name:
+        chain.append(template_name)
+    if intent_name:
+        chain.append(intent_name)
+    chain.append("global_default")
+
+    # Try each candidate in fallback chain
+    for candidate in chain:
+        try:
+            return load_golden_set(candidate)
+        except FileNotFoundError:
+            continue
+        except jsonschema.ValidationError as e:
+            raise ValueError(f"Golden set '{candidate}' failed schema validation: {e.message}")
+
+    # Nothing found
+    raise FileNotFoundError(f"Golden set not found: {name}. Tried fallback chain: {chain}")
 
 
 async def _judge_response(
@@ -57,6 +167,8 @@ async def evaluate_variant(
     golden_set_name: str,
     variant_config: dict[str, Any] | None = None,
     db_cfg: Any = None,
+    template: str | None = None,
+    intent: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate a variant against a golden set using LLM-as-Judge.
 
@@ -65,30 +177,24 @@ async def evaluate_variant(
         golden_set_name: Name of the golden set fixture (e.g., "booking_v1")
         variant_config: Dict with prompt_version_id, prompt_text, model, variant_type
         db_cfg: Database config for loading optimizer config
+        template: Template name for fallback chain (e.g., "frizer")
+        intent: Intent category for fallback chain (e.g., "booking")
 
     Returns:
         Dict with quality_score (0-1), latency_p99_ms, passed (bool), details (list)
     """
-    golden_set = load_golden_set(golden_set_name)
+    golden_set = await load_golden_set_with_fallback(golden_set_name, template, intent)
 
     # Load thresholds from optimizer config
-    min_quality = await get_optimizer_config(db_cfg, "eval.min_quality", default=0.7)
-    max_latency_ms = await get_optimizer_config(db_cfg, "eval.max_latency_p99_ms", default=5000)
-    judge_model = await get_optimizer_config(db_cfg, "eval.judge_model", default="openai/gpt-oss-120b")
+    min_quality = await get_optimizer_config(None, "eval.min_quality", default=0.7)
+    max_latency_ms = await get_optimizer_config(None, "eval.max_latency_p99_ms", default=5000)
+    judge_model = await get_optimizer_config(
+        None, "eval.judge_model", default="openai/gpt-oss-120b"
+    )
 
     # Resolve variant config
     config = variant_config or {}
-    prompt_text = config.get("prompt_text", "")
-    model = config.get("model", "openai/gpt-oss-120b")
     variant_type = config.get("variant_type", "model")
-
-    # Prepare executor config based on variant type
-    if variant_type == "prompt":
-        executor_config = {"prompt": prompt_text}
-    elif variant_type == "model":
-        executor_config = {"model": model, "temperature": 0.1}
-    else:
-        executor_config = config
 
     latencies = []
     scores = []
@@ -102,11 +208,17 @@ async def evaluate_variant(
         start = time.perf_counter()
         try:
             if variant_type == "prompt":
-                model_output = await execute_variant("prompt", executor_config, context=user_input)
+                model_output = await execute_variant(
+                    "prompt", {"prompt": config.get("prompt_text", "")}, context=user_input
+                )
             elif variant_type == "model":
-                model_output = await execute_variant("model", executor_config, messages=(prompt_text, user_input))
+                model_output = await execute_variant(
+                    "model",
+                    {"model": config.get("model", "openai/gpt-oss-120b"), "temperature": 0.1},
+                    messages=(config.get("prompt_text", ""), user_input),
+                )
             else:
-                model_output = await execute_variant(variant_type, executor_config, input_data=user_input)
+                model_output = await execute_variant(variant_type, config, input_data=user_input)
         except Exception as e:
             model_output = f"ERROR: {e}"
         elapsed_ms = (time.perf_counter() - start) * 1000
@@ -116,18 +228,33 @@ async def evaluate_variant(
         score, reasoning = await _judge_response(user_input, model_output, expected, judge_model)
         scores.append(score / 100.0)  # Normalize to 0-1
 
-        details.append({
-            "input": user_input,
-            "output": model_output,
-            "expected": expected,
-            "score": score,
-            "reasoning": reasoning,
-            "latency_ms": elapsed_ms,
-        })
+        details.append(
+            {
+                "input": user_input,
+                "output": model_output,
+                "expected": expected,
+                "score": score,
+                "reasoning": reasoning,
+                "latency_ms": elapsed_ms,
+            }
+        )
 
     # Aggregate metrics
     quality_score = statistics.mean(scores) if scores else 0.0
-    latency_p99_ms = statistics.quantiles(latencies, n=100)[98] if len(latencies) >= 2 else (latencies[0] if latencies else 0)
+    latency_p99_ms = (
+        statistics.quantiles(latencies, n=100)[98]
+        if len(latencies) >= 2
+        else (latencies[0] if latencies else 0)
+    )
+
+    # Prometheus metrics (SI-6/7 v1-6)
+    if metrics.metric_enabled():
+        variant_label = str(variant_id)
+        metrics.eval_gate_duration.labels(variant_id=variant_label, gate_type="judge").observe(latency_p99_ms / 1000.0)
+        metrics.eval_gate_pass_rate.labels(variant_id=variant_label, gate_type="judge").set(quality_score)
+        metrics.golden_set_coverage.labels(golden_set_name=golden_set_name).set(
+            len(golden_set["cases"]) / max(1, len(golden_set["cases"]))
+        )
 
     passed = (quality_score >= min_quality) and (latency_p99_ms <= max_latency_ms)
 
