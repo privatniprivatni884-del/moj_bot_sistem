@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
+from src.father.observability.cost_budget import CostBudget
 from src.models.father import AiCostLog
 
 
@@ -24,7 +25,12 @@ class CostTracker:
         success: bool = True,
         error_message: str | None = None,
         bot_id: str | None = None,
+        experiment_id: int | None = None,
+        experiment_variant_id: int | None = None,
+        budget: CostBudget | None = None,
     ) -> None:
+        if budget is not None:
+            await budget.check_and_record(experiment_variant_id, cost)
         sm = get_sessionmaker(self.db_cfg)
         async with sm() as session:
             record = AiCostLog(
@@ -37,6 +43,8 @@ class CostTracker:
                 success=success,
                 error_message=error_message,
                 bot_id=bot_id,
+                experiment_id=experiment_id,
+                experiment_variant_id=experiment_variant_id,
             )
             session.add(record)
             await session.commit()
