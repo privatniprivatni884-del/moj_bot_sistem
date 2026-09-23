@@ -40,3 +40,26 @@ async def test_metrics_route(aiohttp_client, monkeypatch):
     body = await resp.text()
     assert "llm_requests_total" in body
     assert "circuit_breaker_state" in body
+
+
+def test_all_metric_families_registered():
+    from src.father.observability.metrics import REGISTRY
+
+    names = {m.name for m in REGISTRY.collect()}
+    registered = names | {n.removesuffix("_total") if n.endswith("_total") else n for n in names}
+    expected = {
+        "llm_requests", "llm_request_duration_seconds", "llm_tokens",
+        "llm_cost_usd", "llm_errors", "llm_latency_percentile",
+        "circuit_breaker_state", "circuit_breaker_rejections",
+        "circuit_breaker_recovery_probes", "retry_attempts",
+        "retry_duration_seconds", "timeout_exceeded",
+        "cost_budget_exceeded", "llm_daily_cost_usd",
+        "bandit_reward", "bandit_allocation_ratio",
+        "eval_gate_duration_seconds", "eval_gate_pass_rate", "golden_set_coverage_ratio",
+        "queue_depth", "queue_processing_latency_seconds",
+        "dependency_latency_seconds", "dependency_errors",
+        "resource_cpu_usage_percent", "resource_memory_bytes", "db_connection_pool_usage",
+        "cron_job_success", "cron_job_duration_seconds",
+    }
+    missing = expected - registered
+    assert not missing, f"missing metric families: {missing}"
