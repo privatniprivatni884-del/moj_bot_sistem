@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from src.database import get_sessionmaker
 from src.father.auth import require_auth
+from src.father.observability import metrics
 from src.father.routes import routes
 from src.father.selfimprove.kb_review import (
     build_digest,
@@ -322,6 +323,8 @@ async def kb_dashboard_stats(request: web.Request) -> web.Response:
             select(ProactiveKBQueue.status, func.count()).group_by(ProactiveKBQueue.status)
         )).all()
         counts = {status: count for status, count in rows}
+        if metrics.metric_enabled():
+            metrics.queue_depth.labels(queue_name="kb_review").set(sum(counts.values()))
         sla_items = (await session.execute(
             select(ProactiveKBQueue).where(ProactiveKBQueue.review_sla_due.isnot(None))
         )).scalars().all()

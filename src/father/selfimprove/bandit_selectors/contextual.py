@@ -5,6 +5,7 @@ import numpy as np
 
 import src.database
 from src.config import DatabaseConfig
+from src.father.observability import metrics
 from src.father.selfimprove.bandit_allocator import build_context_vector, contextual_sample
 from src.father.selfimprove.bandit_state import get_bandit_state
 from src.models.father import BanditAllocationLog, ExperimentVariant
@@ -48,6 +49,14 @@ async def contextual_select(
                 method="contextual",
                 context=context_list,
             )
+            if metrics.metric_enabled():
+                try:
+                    metrics.bandit_allocation_ratio.labels(
+                        experiment_id=str(exp_id),
+                        variant_id=str(v.id),
+                    ).set(float(log.allocation_probability))
+                except Exception:  # noqa: BLE001
+                    pass
             session.add(log)
 
             if sample > best_sample:
