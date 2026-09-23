@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -257,6 +258,28 @@ def test_stream_route_registered_not_shadowed():
     stream_index = registered.index(("GET", "/api/kb/queue/stream"))
     detail_index = registered.index(("GET", "/api/kb/queue/{item_id}"))
     assert stream_index < detail_index
+
+
+async def test_sse_endpoint(sm, db_cfg, monkeypatch, aiohttp_client):
+    await _seed_queue(sm)
+    app = _make_app(sm, db_cfg, monkeypatch)
+    client = await aiohttp_client(app)
+    with patch.dict("os.environ", {"BOT_MASTER_KEY": API_KEY}):
+        resp = await client.get("/api/kb/queue/stream", headers={"X-API-Key": API_KEY})
+    assert resp.status == 200
+    assert resp.headers["Content-Type"] == "text/event-stream"
+    data = await asyncio.wait_for(resp.content.read(2048), timeout=5)
+    assert b"event: kb_queue_update" in data
+    assert b"data: " in data
+    await resp.release()
+    await client.close()
+
+
+async def test_sse_endpoint_requires_auth(sm, db_cfg, monkeypatch, aiohttp_client):
+    app = _make_app(sm, db_cfg, monkeypatch)
+    client = await aiohttp_client(app)
+    resp = await client.get("/api/kb/queue/stream")
+    assert resp.status == 401
 
 
 @pytest.fixture
