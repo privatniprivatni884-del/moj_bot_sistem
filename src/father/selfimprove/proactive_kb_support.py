@@ -59,6 +59,26 @@ def _quality_gates_enabled() -> bool:
     return os.environ.get("PROACTIVE_KB_QUALITY_GATES", "false").lower() == "true"
 
 
+def _get_completeness_min_words() -> int:
+    return int(os.environ.get("PROACTIVE_KB_COMPLETENESS_MIN_WORDS", "20"))
+
+
+def _get_consistency_threshold() -> float:
+    return float(os.environ.get("PROACTIVE_KB_CONSISTENCY_THRESHOLD", "0.9"))
+
+
+def _get_min_words() -> int:
+    return int(os.environ.get("PROACTIVE_KB_MIN_WORDS", "15"))
+
+
+def _get_max_words() -> int:
+    return int(os.environ.get("PROACTIVE_KB_MAX_WORDS", "500"))
+
+
+def _get_intent_alignment_threshold() -> float:
+    return float(os.environ.get("PROACTIVE_KB_INTENT_ALIGNMENT", "0.8"))
+
+
 def _normalize_question_tokenized(text: str) -> set[str]:
     """Normalize question and return set of word tokens for similarity comparison."""
     normalized = normalize_question(text)
