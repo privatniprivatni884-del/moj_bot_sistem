@@ -26,6 +26,9 @@ from src.godfather.services import (
     get_bandit_visualization,
     get_cross_template_results,
     get_guardrail_history,
+    get_kb_queue_bots,
+    get_kb_queue_items,
+    get_kb_queue_stats,
     get_sequential_visualization,
     pause_experiment_web,
     start_experiment_web,
@@ -155,6 +158,53 @@ async def handle_outcomes_cross_template(request: web.Request):
 
 
 @require_web_session
+@aiohttp_jinja2.template("kb_review_partial.html")
+async def handle_outcomes_kb_review(request: web.Request):
+    bot_id = request.match_info["bot_id"]
+    try:
+        limit = min(int(request.query.get("limit", 50)), 200)
+    except ValueError:
+        limit = 50
+    try:
+        offset = max(int(request.query.get("offset", 0)), 0)
+    except ValueError:
+        offset = 0
+    filter_status = request.query.get("status") or None
+    filter_bot_id = request.query.get("bot_id") or None
+    try:
+        stats = await get_kb_queue_stats(request.app["db_cfg"])
+        items, total = await get_kb_queue_items(
+            request.app["db_cfg"],
+            status=filter_status,
+            bot_id=filter_bot_id,
+            limit=limit,
+            offset=offset,
+        )
+        bots = await get_kb_queue_bots(request.app["db_cfg"])
+    except Exception:
+        logger.exception("KB review failed for %s", bot_id)
+        raise web.HTTPInternalServerError()
+    parts = [f"limit={limit}"]
+    if filter_status:
+        parts.append(f"status={filter_status}")
+    if filter_bot_id:
+        parts.append(f"bot_id={filter_bot_id}")
+    return {
+        "bot_id": bot_id,
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "page_params": "&".join(parts),
+        "stats": stats,
+        "statuses": ["pending", "processing", "review", "approved", "rejected", "failed", "dead_letter", "auto_written"],
+        "bots": bots,
+        "filter_status": filter_status,
+        "filter_bot_id": filter_bot_id,
+    }
+
+
+@require_web_session
 @aiohttp_jinja2.template("create_partial.html")
 async def handle_create_experiment_form(request: web.Request):
     return {}
@@ -278,6 +328,11 @@ async def _guardrails(request: web.Request) -> web.Response:
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/cross-template")
 async def _cross_template(request: web.Request) -> web.Response:
     return await handle_outcomes_cross_template(request)
+
+
+@outcome_routes.get("/dashboard/outcomes/{bot_id}/kb-review")
+async def _kb_review(request: web.Request) -> web.Response:
+    return await handle_outcomes_kb_review(request)
 
 
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/create")

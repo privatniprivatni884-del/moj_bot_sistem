@@ -257,3 +257,76 @@ def test_stream_route_registered_not_shadowed():
     stream_index = registered.index(("GET", "/api/kb/queue/stream"))
     detail_index = registered.index(("GET", "/api/kb/queue/{item_id}"))
     assert stream_index < detail_index
+
+
+@pytest.fixture
+def jinja_env():
+    from pathlib import Path
+
+    from jinja2 import Environment, FileSystemLoader
+
+    templates_dir = Path(__file__).parent.parent.parent / "src" / "godfather" / "templates"
+    return Environment(loader=FileSystemLoader(str(templates_dir)), enable_async=True)
+
+
+async def test_tab_renders(sm, db_cfg, monkeypatch) -> None:
+    """Godfather dashboard context (get_dashboard_data) includes KB queue stats."""
+    await _seed_queue(sm, bot_id="bot-1", status="review")
+    await _seed_queue(
+        sm, bot_id="bot-2", status="approved",
+        question_text="drugo pitanje?", normalized_question="sr:price:drugo pitanje",
+    )
+
+    from src.godfather.services import get_dashboard_data
+
+    monkeypatch.setattr("src.godfather.services_reports.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.godfather.feature_requests.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.godfather.services_kb_review.get_sessionmaker", lambda _cfg: sm)
+
+    ctx = await get_dashboard_data(db_cfg)
+    assert "kb_queue_stats" in ctx
+    assert ctx["kb_queue_stats"]["total"] == 2
+    assert ctx["kb_queue_stats"]["counts"]["review"] == 1
+    assert ctx["kb_queue_stats"]["counts"]["approved"] == 1
+
+
+@pytest.mark.asyncio
+async def test_kb_review_partial_renders(jinja_env) -> None:
+    """kb_review_partial.html renders the queue table + modal include."""
+    template = jinja_env.get_template("kb_review_partial.html")
+    rendered = await template.render_async(
+        {
+            "bot_id": "test-bot",
+            "items": [
+                {
+                    "item_id": 1,
+                    "bot_id": "test-bot",
+                    "question_text": "koliko kosta bojenje?",
+                    "intent": "price",
+                    "confidence": 0.85,
+                    "quality_gate_result": "pass",
+                    "status": "review",
+                    "review_assignee_id": None,
+                    "review_sla_due": None,
+                    "sla_status": "green",
+                }
+            ],
+            "total": 1,
+            "limit": 50,
+            "offset": 0,
+            "page_params": "limit=50",
+            "stats": {
+                "counts": {"review": 1, "approved": 0},
+                "total": 1,
+                "sla": {"green": 1, "yellow": 0, "red": 0, "expired": 0},
+            },
+            "statuses": ["pending", "review", "approved", "rejected", "failed"],
+            "bots": ["test-bot"],
+            "filter_status": None,
+            "filter_bot_id": None,
+        }
+    )
+    assert 'id="kb-queue-table"' in rendered
+    assert "koliko kosta bojenje?" in rendered
+    assert "price" in rendered
+    assert 'id="kb-review-modal"' in rendered

@@ -1,0 +1,104 @@
+<div id="kb-review-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(26,32,44,0.5); z-index:1000; padding:2rem 1rem; overflow-y:auto;">
+    <div style="background:#fff; border-radius:8px; max-width:720px; margin:0 auto; padding:1.5rem; box-shadow:0 4px 12px rgba(0,0,0,0.2);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+            <h3 style="margin:0; font-size:1.1rem; color:#2d3748;">Pregled unosa <span id="kb-review-id"></span></h3>
+            <button class="btn" onclick="closeKbReview(event)" style="padding:0.25rem 0.75rem;">Zatvori</button>
+        </div>
+
+        <div style="margin-bottom:0.75rem;">
+            <div style="font-weight:600; color:#4a5568; font-size:0.85rem;">Pitanje</div>
+            <div id="kb-review-question" style="font-size:1rem; color:#2d3748; margin-top:0.25rem;"></div>
+        </div>
+
+        <div style="margin-bottom:0.75rem;">
+            <div style="font-weight:600; color:#4a5568; font-size:0.85rem;">Trenutni odgovor</div>
+            <div id="kb-review-current" style="font-size:0.9rem; color:#2d3748; background:#f7fafc; padding:0.75rem; border-radius:6px; margin-top:0.25rem; white-space:pre-wrap;"></div>
+        </div>
+
+        <div style="margin-bottom:0.75rem;">
+            <label for="kb-review-edited" style="font-weight:600; color:#4a5568; font-size:0.85rem;">Novi odgovor</label>
+            <textarea id="kb-review-edited" rows="4" style="width:100%; box-sizing:border-box; border:1px solid #cbd5e0; border-radius:6px; padding:0.5rem; margin-top:0.25rem; font-size:0.9rem;"></textarea>
+        </div>
+
+        <div style="margin-bottom:0.75rem;">
+            <div style="font-weight:600; color:#4a5568; font-size:0.85rem;">Promena</div>
+            <div id="kb-review-diff" style="font-size:0.9rem; color:#4a5568; margin-top:0.25rem; white-space:pre-wrap;"></div>
+        </div>
+
+        <div style="margin-bottom:1rem;">
+            <label for="kb-review-comment" style="font-weight:600; color:#4a5568; font-size:0.85rem;">Komentar</label>
+            <input id="kb-review-comment" type="text" style="width:100%; box-sizing:border-box; border:1px solid #cbd5e0; border-radius:6px; padding:0.5rem; margin-top:0.25rem; font-size:0.9rem;" />
+        </div>
+
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:flex-end;">
+            <button class="btn" onclick="submitKbReview('edit')" style="padding:0.5rem 1rem;">Sačuvaj izmenu</button>
+            <button class="btn btn-primary" onclick="submitKbReview('approve')" style="padding:0.5rem 1rem;">Odobri</button>
+            <button class="btn" onclick="submitKbReview('reject')" style="padding:0.5rem 1rem; background:#fed7d7; color:#9b2c2c;">Odbaci</button>
+            <button class="btn" onclick="submitKbReview('requeue')" style="padding:0.5rem 1rem; background:#fefcbf; color:#744210;">Vrati u red</button>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    window._kbReviewItemId = null;
+
+    window.openKbReview = function (evt, itemId) {
+        if (evt) evt.preventDefault();
+        window._kbReviewItemId = itemId;
+        document.getElementById("kb-review-id").textContent = "#" + itemId;
+        document.getElementById("kb-review-question").textContent = "Učitavanje…";
+        document.getElementById("kb-review-current").textContent = "";
+        document.getElementById("kb-review-edited").value = "";
+        document.getElementById("kb-review-comment").value = "";
+        document.getElementById("kb-review-diff").textContent = "";
+        document.getElementById("kb-review-modal").style.display = "block";
+
+        fetch("/api/kb/queue/" + itemId)
+            .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+            .then(function (data) {
+                document.getElementById("kb-review-question").textContent = data.question_text || "";
+                document.getElementById("kb-review-current").textContent = data.generated_answer || "";
+                var diff = data.diff || {};
+                var parts = [];
+                if (diff.action) parts.push("Akcija: " + diff.action);
+                if (diff.old && diff.old !== data.generated_answer) parts.push("Staro: " + diff.old);
+                if (diff.new) parts.push("Novo: " + diff.new);
+                document.getElementById("kb-review-diff").textContent = parts.join("\n") || "—";
+            })
+            .catch(function () {
+                document.getElementById("kb-review-question").textContent = "Greška pri učitavanju unosa.";
+            });
+    };
+
+    window.closeKbReview = function (evt) {
+        if (evt) evt.preventDefault();
+        document.getElementById("kb-review-modal").style.display = "none";
+    };
+
+    window.submitKbReview = function (action) {
+        var itemId = window._kbReviewItemId;
+        if (!itemId) return;
+        var payload = { action: action, comment: document.getElementById("kb-review-comment").value };
+        if (action === "edit") {
+            payload.edited_answer = document.getElementById("kb-review-edited").value;
+        }
+        fetch("/api/kb/queue/" + itemId + "/review", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        })
+            .then(function (res) {
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then(function () {
+                window.closeKbReview(null);
+                var tabLink = document.querySelector('.outcome-tabs a[href*="/kb-review"]');
+                if (tabLink) tabLink.click();
+            })
+            .catch(function () {
+                alert("Akcija nije uspela. Proverite da li je servis dostupan.");
+            });
+    };
+})();
+</script>

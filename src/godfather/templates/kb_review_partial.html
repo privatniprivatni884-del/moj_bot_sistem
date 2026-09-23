@@ -1,0 +1,159 @@
+<div class="card">
+    <h2>KB Review — Red za pregled</h2>
+
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1rem;">
+        {% set status_order = ['pending', 'processing', 'review', 'approved', 'rejected', 'failed', 'dead_letter', 'auto_written'] %}
+        {% for status in status_order %}
+            {% if stats.counts.get(status) %}
+                <span class="badge silent">{{ status }}: {{ stats.counts[status] }}</span>
+            {% endif %}
+        {% endfor %}
+        <span class="badge active">Ukupno: {{ stats.total }}</span>
+        <span class="badge active">SLA zeleno: {{ stats.sla.get('green', 0) }}</span>
+        <span class="badge silent">SLA žuto: {{ stats.sla.get('yellow', 0) }}</span>
+        <span class="badge inactive">SLA kritično: {{ stats.sla.get('red', 0) + stats.sla.get('expired', 0) }}</span>
+    </div>
+
+    <form hx-get="/dashboard/outcomes/{{ bot_id }}/kb-review" hx-target="#outcome-content" hx-trigger="change" style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-bottom:1rem; align-items:center;">
+        <label style="font-size:0.9rem; color:#4a5568;">Status</label>
+        <select name="status" style="padding:0.4rem 0.6rem; border:1px solid #cbd5e0; border-radius:6px;">
+            <option value="">Svi</option>
+            {% for st in statuses %}
+            <option value="{{ st }}" {% if filter_status == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+        </select>
+        <label style="font-size:0.9rem; color:#4a5568;">Bot</label>
+        <select name="bot_id" style="padding:0.4rem 0.6rem; border:1px solid #cbd5e0; border-radius:6px;">
+            <option value="">Svi</option>
+            {% for b in bots %}
+            <option value="{{ b }}" {% if filter_bot_id == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary" style="padding:0.4rem 1rem;">Primeni</button>
+        <div style="margin-left:auto; display:flex; gap:0.5rem; align-items:center;">
+            <select id="kb-bulk-action" style="padding:0.4rem 0.6rem; border:1px solid #cbd5e0; border-radius:6px;">
+                <option value="">Bulk akcija…</option>
+                <option value="approve">Odobri</option>
+                <option value="reject">Odbaci</option>
+                <option value="requeue">Vrati u red</option>
+            </select>
+            <button type="button" class="btn" onclick="runKbBulkAction(event)" style="padding:0.4rem 1rem;">Primeni na označeno</button>
+        </div>
+    </form>
+
+    <table id="kb-queue-table" style="width:100%; border-collapse:collapse; font-size:0.85rem;">
+        <thead>
+        <tr style="text-align:left; color:#718096; border-bottom:2px solid #edf2f7;">
+            <th style="padding:0.5rem;"><input type="checkbox" id="kb-check-all" onchange="toggleKbCheckAll(this)"></th>
+            <th style="padding:0.5rem;">Pitanje</th>
+            <th style="padding:0.5rem;">Namera</th>
+            <th style="padding:0.5rem;">Poverenje</th>
+            <th style="padding:0.5rem;">Quality Gates</th>
+            <th style="padding:0.5rem;">Status</th>
+            <th style="padding:0.5rem;">SLA</th>
+            <th style="padding:0.5rem;">Akcije</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for item in items %}
+        <tr style="border-bottom:1px solid #edf2f7;">
+            <td style="padding:0.5rem;"><input type="checkbox" class="kb-item-check" name="kb_item_ids" value="{{ item.item_id }}"></td>
+            <td style="padding:0.5rem;">{{ item.question_text[:80] }}{% if item.question_text|length > 80 %}…{% endif %}</td>
+            <td style="padding:0.5rem;"><span class="badge">{{ item.intent }}</span></td>
+            <td style="padding:0.5rem; color:{{ '#22543d' if (item.confidence or 0) >= 0.7 else ('#744210' if (item.confidence or 0) >= 0.4 else '#9b2c2c') }};">{{ "%.0f%%"|format((item.confidence or 0) * 100) }}</td>
+            <td style="padding:0.5rem;">
+                {% if item.quality_gate_result %}
+                    {% set gate = item.quality_gate_result|lower %}
+                    <span class="badge {{ 'active' if gate == 'pass' else ('silent' if gate == 'partial' else 'inactive') }}">{{ item.quality_gate_result }}</span>
+                {% else %}<span style="color:#a0aec0;">—</span>{% endif %}
+            </td>
+            <td style="padding:0.5rem;">
+                {% set st = item.status %}
+                <span class="badge {{ 'active' if st == 'approved' or st == 'auto_written' else ('inactive' if st == 'rejected' or st == 'failed' or st == 'dead_letter' else 'silent') }}">{{ item.status }}</span>
+            </td>
+            <td style="padding:0.5rem;">
+                {% if item.sla_status %}
+                    <span class="badge {{ 'active' if item.sla_status == 'green' else ('silent' if item.sla_status == 'yellow' else 'inactive') }}">{{ item.sla_status }}</span>
+                {% else %}<span style="color:#a0aec0;">—</span>{% endif %}
+            </td>
+            <td style="padding:0.5rem;">
+                <button class="btn" onclick="openKbReview(event, {{ item.item_id }})" style="padding:0.25rem 0.6rem;">Detalji</button>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="padding:1rem; text-align:center; color:#a0aec0;">Nema stavki u redu.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1rem; font-size:0.85rem; color:#4a5568;">
+        <div>
+            {% set pages = (total + limit - 1) // limit %}
+            Strana {{ ((offset // limit) + 1) if total else 0 }} / {{ pages or 1 }} · {{ total }} stavki
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+            {% if offset > 0 %}
+            <a class="btn" hx-get="/dashboard/outcomes/{{ bot_id }}/kb-review?{{ page_params }}&amp;offset={{ [offset - limit, 0]|max }}" hx-target="#outcome-content" style="padding:0.35rem 0.75rem; text-decoration:none;">← Nazad</a>
+            {% endif %}
+            {% if offset + limit < total %}
+            <a class="btn btn-primary" hx-get="/dashboard/outcomes/{{ bot_id }}/kb-review?{{ page_params }}&amp;offset={{ offset + limit }}" hx-target="#outcome-content" style="padding:0.35rem 0.75rem; text-decoration:none;">Napred →</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% include "kb_review_modal.html" %}
+
+<script>
+(function () {
+    if (window.sseConnections && window.sseConnections['kb-review']) return;
+    window.sseConnections = window.sseConnections || {};
+    var evtSource = new EventSource('/api/kb/queue/stream');
+    evtSource.addEventListener('kb_queue_update', function () {
+        var tabLink = document.querySelector('.outcome-tabs a[href*="/kb-review"]');
+        if (tabLink) tabLink.click();
+    });
+    evtSource.onerror = function () {
+        evtSource.close();
+        delete window.sseConnections['kb-review'];
+        setTimeout(function () {
+            var tabLink = document.querySelector('.outcome-tabs a[href*="/kb-review"]');
+            if (tabLink) tabLink.click();
+        }, 10000);
+    };
+    window.sseConnections['kb-review'] = evtSource;
+})();
+</script>
+<script>
+(function () {
+    window.toggleKbCheckAll = function (el) {
+        document.querySelectorAll('.kb-item-check').forEach(function (box) { box.checked = el.checked; });
+    };
+    window.runKbBulkAction = function (evt) {
+        evt.preventDefault();
+        var action = document.getElementById('kb-bulk-action').value;
+        if (!action) { alert('Izaberite bulk akciju.'); return; }
+        var ids = Array.prototype.map.call(
+            document.querySelectorAll('.kb-item-check:checked'),
+            function (box) { return parseInt(box.value, 10); }
+        );
+        if (!ids.length) { alert('Označite bar jednu stavku.'); return; }
+        fetch('/api/kb/queue/bulk', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item_ids: ids, action: action }),
+        })
+            .then(function (res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
+            .then(function () {
+                var tabLink = document.querySelector('.outcome-tabs a[href*="/kb-review"]');
+                if (tabLink) tabLink.click();
+            })
+            .catch(function () {
+                alert('Bulk akcija nije uspela.');
+            });
+    };
+})();
+</script>

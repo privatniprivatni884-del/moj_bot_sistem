@@ -7,6 +7,7 @@
     <a href="/dashboard/outcomes/{{ bot_id }}/trending" hx-get="/dashboard/outcomes/{{ bot_id }}/trending" hx-target="#outcome-content">Trendovi</a>
     <a href="/dashboard/outcomes/{{ bot_id }}/cost" hx-get="/dashboard/outcomes/{{ bot_id }}/cost" hx-target="#outcome-content">Troškovi</a>
     <a href="/dashboard/outcomes/{{ bot_id }}/experiments" hx-get="/dashboard/outcomes/{{ bot_id }}/experiments" hx-target="#outcome-content">A/B Testovi</a>
+    <a href="/dashboard/outcomes/{{ bot_id }}/kb-review" hx-get="/dashboard/outcomes/{{ bot_id }}/kb-review" hx-target="#outcome-content">KB Review</a>
 </nav>
 <div id="outcome-content" style="margin-top:1rem;">
     <p>Izaberite tab.</p>
@@ -23,17 +24,30 @@
         }
         window.sseConnections = window.sseConnections || {};
 
-        const evtSource = new EventSource("/dashboard/outcomes/" + botId + "/sse?tab=" + tabName);
-        evtSource.onmessage = function (e) {
-            const data = JSON.parse(e.data);
-            if (data.type === "update" && data.tab === tabName) {
-                // Trigger HTMX reload of the tab content
-                const tabLink = document.querySelector('.outcome-tabs a[href*="/' + tabName + '"]');
-                if (tabLink) {
-                    tabLink.click();
-                }
+        let sourceUrl = "/dashboard/outcomes/" + botId + "/sse?tab=" + tabName;
+        let eventName = null;
+        if (tabName === "kb-review") {
+            sourceUrl = "/api/kb/queue/stream";
+            eventName = "kb_queue_update";
+        }
+
+        const evtSource = new EventSource(sourceUrl);
+        function reloadTab() {
+            const tabLink = document.querySelector('.outcome-tabs a[href*="/' + tabName + '"]');
+            if (tabLink) {
+                tabLink.click();
             }
-        };
+        }
+        if (eventName) {
+            evtSource.addEventListener(eventName, reloadTab);
+        } else {
+            evtSource.onmessage = function (e) {
+                const data = JSON.parse(e.data);
+                if (data.type === "update" && data.tab === tabName) {
+                    reloadTab();
+                }
+            };
+        }
         evtSource.onerror = function () {
             evtSource.close();
             // Reconnect after 5 seconds
@@ -50,6 +64,7 @@
             else if (url.includes('/sequential')) connectSSE('sequential');
             else if (url.includes('/guardrails')) connectSSE('guardrails');
             else if (url.includes('/cross-template')) connectSSE('cross-template');
+            else if (url.includes('/kb-review')) connectSSE('kb-review');
         }
     });
 

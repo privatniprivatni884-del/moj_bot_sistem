@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from src.database import DatabaseConfig, get_sessionmaker
 from src.godfather.feature_requests import get_pending_feature_requests
+from src.godfather.services_kb_review import get_kb_queue_stats
 from src.models.godfather import FatherRegistry, SystemReport
 
 
@@ -184,6 +185,7 @@ async def get_dashboard_data(
     features_pending = await get_pending_feature_requests(db_cfg, implemented=False)
     features_implemented = await get_pending_feature_requests(db_cfg, implemented=True)
     recent = await get_recent_reports(db_cfg, limit=10)
+    kb_stats = await get_kb_queue_stats(db_cfg)
     return {
         "total_fathers": total,
         "active_fathers": active,
@@ -197,6 +199,7 @@ async def get_dashboard_data(
         "recent_reports": recent,
         "reports_by_date": [r for r in recent if r.get("report_date")],
         "revenue_by_father": [{"father_id": f["father_id"], "revenue": 0} for f in fathers],
+        "kb_queue_stats": kb_stats,
     }
 
 
