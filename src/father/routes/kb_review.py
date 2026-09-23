@@ -19,6 +19,8 @@ from src.father.selfimprove.kb_review import (
     review_approve,
     review_reject,
 )
+from src.father.selfimprove.proactive_kb_support import _get_owner_by_bot_id
+from src.models.child import KnowledgeBase
 from src.models.father import KBQualityGateLog, ProactiveKBQueue
 
 
@@ -237,6 +239,22 @@ async def kb_dashboard_review(request: web.Request) -> web.Response:
             )
             item.generated_answer = edited_answer
             item.review_diff = compute_review_diff(old_answer, edited_answer, decision)
+        elif action == "approve":
+            answer = edited_answer or item.generated_answer or ""
+            owner = await _get_owner_by_bot_id(item.bot_id, session)
+            if owner and answer:
+                session.add(KnowledgeBase(
+                    owner_id=owner.id, question=item.question_text, answer=answer,
+                    answered=True, proactive_source=True, confidence=item.confidence,
+                    template=item.template, source_question_id=item.id,
+                ))
+            item.status = "approved"
+            item.reviewed_by = "dashboard"
+            item.reviewed_at = func.now()
+            complete_review(
+                item, decision, session=session,
+                old_answer=item.generated_answer, new_answer=answer, comment=comment,
+            )
         else:
             complete_review(item, decision, session=session, comment=comment)
         await session.commit()
