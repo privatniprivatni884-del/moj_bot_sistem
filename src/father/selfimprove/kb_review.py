@@ -1,20 +1,32 @@
-"""Proactive KB human review flow + daily digest."""
+"""Proactive KB human review flow + daily digest + SLA tracking and assignment."""
 
 from __future__ import annotations
 
 import logging
+import os
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
 from src.database import get_sessionmaker
 from src.father.selfimprove.crossbot_review import build_cross_bot_digest
 from src.father.selfimprove.proactive_kb import _get_owner_by_bot_id
-from src.models.child import KnowledgeBase
-from src.models.father import ProactiveKBQueue
+from src.models.child import KnowledgeBase, Owner
+from src.models.father import KBReviewConfig, ProactiveKBQueue
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["review_approve", "review_reject", "build_digest", "_get_review_item", "format_review_queue"]
+__all__ = [
+    "review_approve",
+    "review_reject",
+    "build_digest",
+    "_get_review_item",
+    "format_review_queue",
+    "get_sla_status",
+    "assign_reviewer",
+    "mark_review_started",
+    "complete_review",
+]
 
 
 def format_review_queue(items: list[dict]) -> tuple[str, int]:
@@ -29,6 +41,76 @@ def format_review_queue(items: list[dict]) -> tuple[str, int]:
             f"   \U0001F4AC {it.get('generated_answer', '')}"
         )
     return "\n".join(lines), len(items)
+
+
+def _get_sla_hours() -> int:
+    return int(os.environ.get("PROACTIVE_KB_REVIEW_SLA_HOURS", "24"))
+
+
+def _as_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def get_sla_status(due: datetime | None, sla_hours: int | None = None) -> str:
+    """Classify review SLA status -> "green" | "yellow" | "red" | "expired"."""
+    if due is None:
+        return "green"
+    total = sla_hours if sla_hours is not None else _get_sla_hours()
+    remaining = _as_utc(due) - datetime.now(timezone.utc)
+    if remaining >= timedelta(hours=total * 0.25):
+        return "green"
+    if remaining >= timedelta(0):
+        return "yellow"
+    if remaining >= -timedelta(hours=total):
+        return "red"
+    return "expired"
+
+
+async def assign_reviewer(bot_id: str, session) -> Owner | None:
+    """Pick the least-loaded Owner reviewer for a bot review queue."""
+    cfg = (await session.execute(
+        select(KBReviewConfig).where(KBReviewConfig.bot_id == bot_id)
+    )).scalar_one_or_none()
+    reviewer_ids = list(cfg.reviewer_ids or []) if cfg else []
+    if not reviewer_ids:
+        owner = await _get_owner_by_bot_id(bot_id, session)
+        if owner is None:
+            return None
+        reviewer_ids = [owner.id]
+    owners = (await session.execute(
+        select(Owner).where(Owner.id.in_(reviewer_ids))
+    )).scalars().all()
+    if not owners:
+        return None
+    loads = {o.id: 0 for o in owners}
+    open_items = (await session.execute(
+        select(ProactiveKBQueue).where(
+            ProactiveKBQueue.status == "review",
+            ProactiveKBQueue.review_assignee_id.in_(reviewer_ids),
+        )
+    )).scalars().all()
+    for item in open_items:
+        if item.review_assignee_id in loads:
+            loads[item.review_assignee_id] += 1
+    return min(owners, key=lambda o: (loads[o.id], o.id))
+
+
+def mark_review_started(item: ProactiveKBQueue, assignee: Owner | None = None) -> ProactiveKBQueue:
+    """Set review assignee + started_at on a review item."""
+    if assignee is not None:
+        item.review_assignee_id = assignee.id
+    if item.review_started_at is None:
+        item.review_started_at = datetime.now(timezone.utc)
+    return item
+
+
+def complete_review(item: ProactiveKBQueue, decision: str) -> ProactiveKBQueue:
+    """Record review decision + completion timestamp on a review item."""
+    item.review_decision = decision
+    item.review_completed_at = datetime.now(timezone.utc)
+    return item
 
 
 async def _get_review_item(db_cfg, item_id: int, session=None):
