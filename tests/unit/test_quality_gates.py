@@ -5,11 +5,8 @@ import os
 
 from src.father.selfimprove.quality_gates import (
     QualityGateResult,
-    run_quality_gates,
-    completeness_gate,
     consistency_gate,
-    length_structure_gate,
-    intent_alignment_gate,
+    run_quality_gates,
 )
 
 
