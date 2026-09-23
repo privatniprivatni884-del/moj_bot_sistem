@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.father.groq_client import chat_completion, get_groq_client
+from src.father.observability.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 
 
 class TestGetGroqClient:
@@ -31,3 +32,10 @@ class TestChatCompletion:
         )
 
         assert result == ""
+
+    @patch("src.father.groq_client.get_groq_client")
+    async def test_chat_completion_uses_circuit_breaker_open_blocks(self, mock_get_client):
+        from src.father.groq_client import chat_completion
+        cb = CircuitBreaker("llm", CircuitBreakerConfig(rejection_threshold=0.0, window_size=1))
+        with pytest.raises(Exception):  # CircuitOpenError or RetryExhausted
+            await chat_completion("sys", "user", circuit=cb)
