@@ -10,8 +10,8 @@ from src.father.observability.metrics import generate_latest_text
 def test_generate_latest_returns_prometheus_format():
     text = generate_latest_text()
     assert isinstance(text, bytes)
-    # Registry is empty initially -> still valid exposition with just COMMENT/help lines or empty
-    # After registering a counter in later tasks this must contain name + TYPE.
+    # Registry is pre-populated at import with the 26 metric families from
+    # metrics.py; later tasks register counters on the same REGISTRY.
 
 
 @pytest.mark.asyncio
@@ -32,7 +32,7 @@ async def test_metrics_route(aiohttp_client, monkeypatch):
     client: TestClient = await aiohttp_client(app)
     resp = await client.get("/metrics")
     assert resp.status == 200
-    assert resp.content_type.startswith("text/plain")
+    assert resp.headers["Content-Type"] == "text/plain; version=0.0.4; charset=utf-8"
     # prometheus_client renders no timestamp column in the text exposition by
     # default (timestamps are opt-in per sample) -> assert the response's
     # current-timestamp (HTTP Date header) instead.
