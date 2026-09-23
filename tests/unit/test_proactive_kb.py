@@ -299,3 +299,38 @@ async def test_process_queue_skips_disabled_bot(sm, db_cfg, monkeypatch):
     async with sm() as session:
         item = (await session.execute(select(ProactiveKBQueue))).scalar_one()
         assert item.status == "pending"
+
+
+async def test_quality_gate_blocks_low_quality(sm, db_cfg, monkeypatch):
+    """With quality gates enabled, low-quality answer goes to review and stores gate result."""
+    monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
+    monkeypatch.setenv("PROACTIVE_KB_QUALITY_GATES", "true")
+    monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "llm,empty")
+    await _seed_owner(sm)
+
+    async with sm() as session:
+        from src.models.father import ProactiveKBConfig
+        session.add(ProactiveKBConfig(bot_id="bot-1", config={"threshold": 5}, enabled=True))
+        session.add(ProactiveKBQueue(
+            bot_id="bot-1", question_text="ne znam šta je ovo",
+            normalized_question="sr:price:ne znam šta je ovo",
+            intent="price", language="sr", occurrence_count=3, status="pending",
+        ))
+        await session.commit()
+
+    async def fake_get_context(bot_id):
+        return "Usluge: šišanje 500 RSD 30min"
+    monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline._get_business_context", fake_get_context)
+    monkeypatch.setattr(
+        "src.father.selfimprove.answer_generators.chat_completion",
+        AsyncMock(return_value="CONFIDENCE: 0.6\nNe znam"),
+    )
+
+    stats = await process_proactive_kb_queue(10, db_cfg)
+    assert stats["to_review"] >= 1
+
+    async with sm() as session:
+        item = (await session.execute(select(ProactiveKBQueue))).scalar_one()
+        assert item.status == "review"
+        assert item.quality_gate_result is not None
+        assert item.quality_gate_score is not None

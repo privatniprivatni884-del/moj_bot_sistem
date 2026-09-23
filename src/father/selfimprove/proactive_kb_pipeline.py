@@ -30,9 +30,10 @@ from src.father.selfimprove.proactive_kb_support import (
     find_similar_kb,
     merge_fields,
 )
+from src.father.selfimprove.quality_gates import QualityGateResult, run_quality_gates
 from src.father.selfimprove.review_ops import _get_bot_config, _next_retry_delta
 from src.models.child import KnowledgeBase
-from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
+from src.models.father import FATHER_SCHEMA, KBQualityGateLog, ProactiveKBQueue
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ async def enqueue_proactive_kb(
             )
             await session.execute(stmt)
         else:
-            stmt = pg_insert(ProactiveKBQueue).values(
+            pg_stmt = pg_insert(ProactiveKBQueue).values(
                 bot_id=bot_id,
                 question_text=question,
                 normalized_question=normalized,
@@ -103,11 +104,11 @@ async def enqueue_proactive_kb(
                 status="pending",
                 template=template,
             )
-            stmt = stmt.on_conflict_do_update(
+            pg_stmt = pg_stmt.on_conflict_do_update(
                 index_elements=["bot_id", "normalized_question", "intent", "language"],
                 set_={"occurrence_count": count, "status": "pending"},
             )
-            await session.execute(stmt)
+            await session.execute(pg_stmt)
 
         await session.commit()
         logger.info("Enqueued proactive KB for %s: %s (count=%d)", bot_id, question, count)
@@ -209,10 +210,48 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
 
                 # Quality gate path
                 confidence = answer_result.confidence if answer_result else 0.0
+                answer_text = (answer_result.answer if answer_result else None) or ""
+
+                # Run quality gates
+                kb_entries = None
+                owner = await _get_owner_by_bot_id(item.bot_id, session)
+                if owner:
+                    kb_entries = list((await session.execute(
+                        select(KnowledgeBase).where(
+                            KnowledgeBase.owner_id == owner.id,
+                            KnowledgeBase.answered.is_(True),
+                        )
+                    )).scalars().all())
+
+                gate_results = run_quality_gates(answer_text, item.intent, kb_entries)
+                overall_gate = gate_results["overall"]
+                gate_score = 1.0 if overall_gate == QualityGateResult.PASS else (0.5 if overall_gate == QualityGateResult.PARTIAL else 0.0)
+
+                # Store quality gate results on queue item
+                import json
+                item.quality_gate_result = json.dumps(gate_results)
+                item.quality_gate_score = gate_score
+
+                # Log individual gate results
+                for gate_name, gate_result in gate_results.items():
+                    if gate_name == "overall":
+                        continue
+                    session.add(KBQualityGateLog(
+                        queue_entry_id=item.id,
+                        gate_name=gate_name,
+                        gate_version="1.0",
+                        input_data={"answer_text": answer_text, "intent": item.intent},
+                        result=gate_result.value if hasattr(gate_result, 'value') else gate_result,
+                        score=None,
+                        threshold=None,
+                        details={},
+                    ))
+
                 auto = _get_auto_threshold()
                 review_threshold = _get_review_threshold()
 
-                if confidence >= auto:
+                # Apply gate logic combined with confidence
+                if overall_gate == QualityGateResult.PASS and confidence >= auto:
                     # auto-write (with merge if partial)
                     if answer_result.metadata.get("partial_fields"):
                         existing = await find_similar_kb(item.bot_id, item.question_text, item.intent, session)
@@ -259,15 +298,22 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
                         item.confidence = confidence
                         await session.commit()
                         stats["created"] += 1
-                elif confidence >= review_threshold:
+                elif overall_gate == QualityGateResult.PARTIAL and confidence >= review_threshold:
                     item.status = "review"
                     item.confidence = confidence
                     item.generated_answer = answer_result.answer if answer_result else None
                     await session.commit()
                     stats["to_review"] += 1
+                elif overall_gate == QualityGateResult.FAIL:
+                    item.status = "review"
+                    item.confidence = confidence
+                    item.generated_answer = answer_result.answer if answer_result else None
+                    item.error_message = f"Quality gate FAIL: {gate_results}"
+                    await session.commit()
+                    stats["to_review"] += 1
                 else:
                     item.status = "failed"
-                    item.error_message = f"Low confidence: {confidence:.2f}"
+                    item.error_message = f"Low confidence: {confidence:.2f} or gate {overall_gate}"
                     item.retry_count += 1
                     item.next_retry_at = datetime.now(timezone.utc) + _next_retry_delta(item.retry_count)
                     if item.retry_count >= 3:
@@ -289,9 +335,10 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
             stats["processed"] += 1
 
         # Cleanup old done items
-        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=_get_queue_ttl_days())
+        cutoff = datetime.now(timezone.utc) - timedelta(days=_get_queue_ttl_days())
+        from sqlalchemy import delete
         await session.execute(
-            ProactiveKBQueue.__table__.delete().where(
+            delete(ProactiveKBQueue).where(
                 ProactiveKBQueue.status.in_(["done", "auto_written", "dead_letter"]),
                 ProactiveKBQueue.processed_at < cutoff,
             )
