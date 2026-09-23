@@ -663,7 +663,7 @@ Sve ove stavke su **Post-MVP** (ne blokiraju v1 MVP). Mapirane su iz specifikaci
 | SI-6/7-v1-6 | Eval gate metrics (Prometheus) | Visok | 📋 Planirano |
 | SI-6/7-v1-7 | Auto-rollback metrics | Visok | 📋 Planirano |
 | SI-6/7-v1-8 | LLM judge cost tracking + budget alerting | Visok | 📋 Planirano |
-| SI-6/7-v1-9 | LLM judge fallback (heuristic) | Visok | 📋 Planirano |
+| SI-6/7-v1-9 | LLM judge fallback (heuristic) | Visok | ⏭️ **Sledeća (2026-09-23)** — čeka na Observability Stack (v1-6/7/8/10/11 + v1-15) |
 | SI-6/7-v1-10 | Circuit breaker za LLM judge | Visok | 📋 Planirano |
 | SI-6/7-v1-11 | Timeout & retry policy (30s + exp backoff) | Visok | 📋 Planirano |
 | SI-6/7-v1-12 | Evaluation history table + audit log | Visok | 📋 Planirano |
@@ -684,6 +684,23 @@ Sve ove stavke su **Post-MVP** (ne blokiraju v1 MVP). Mapirane su iz specifikaci
 | SI-6/7-v1-27 | Token usage tracking (cost analytics) | Nizak | 📋 Planirano |
 
 > **Napomena:** Ove stavke **ne blokiraju MVP v1**. MVP ostaje: pre-deploy gate, golden set fixture, API endpoint, auto-rollback cron, config defaults, testovi. Ove stavke su Post-MVP unapređenja.
+
+### SI-6/7-v1-9 LLM judge fallback (heuristic) — odložena (2026-09-23)
+
+**Status:** ⏭️ Sledeća za obradu posle Observability Stack-a  
+**Zašto nije uvrštena u Observability Stack dizajn (`2026-09-23-observability-stack-design.md`):**
+1. **Drugačija priroda** — jeste funkcionalni sloj (algoritam koji mora proizvesti ocenu ekvivalentnu LLM judge-u), ne ops/infrastruktura (retry/CB/timeout čine judge *dostupnijim*; v1-9 definiše *šta se radi kada je judge nedostupan*).
+2. **Zavisnost** — v1-9 se gradi na definisanim semanticškim uslovima iz Observability Stack-a (CB stanja, timeout granice, retry iscrpljenost). Treba prvo da taj stack sleti i stabilizuje se.
+3. **Scope creep** — Observability Stack spec već ima 6 velikih komponenti; 7. algoritamska bi povećala plan i površinu pregleda.
+4. **Fail-closed je OK** — danas `_judge_response` na grešku vraća `(0, "Failed to parse judge response")` → gate pada na score 0 i blokira variant. To je svesna sigurnosna odluka, ne bug; v1-9 je poboljšanje dostupnosti.
+
+**Šta treba uraditi kada se obrađuje:**
+- Definisati heuristički skor (opcije: keyword/completeness heuristika, cosine similar sa zlatnim setom, template coverage) koji zamenjuje LLM ocenu kada je judge nedostupan.
+- Odlučiti politiku: fail-closed (blokiraj variant) vs fail-open (heuristički skor + flag `heuristic_used=true`) — **odluka koja se mora doneti** jer menja bezbednosno ponašanje eval gate-a.
+- Definisati kako se heuristički skor označava u `EvaluationResult` (pošto je sada u `_persist_evaluation_history`) i da li se računa u gate prolaz.
+- Definisati trigger uslove: CB state = open, timeout iscrpljen nakon retry-ja, `DeadlineExceeded`, nema API ključa.
+- Test korelacije heuristički skor vs LLM skor na postojećem `golden_sets/booking_v1.json` (quality benchmark pre puštanja).
+- **Zavisnost:** čeka na `2026-09-23-observability-stack-design.md` (definisani CB stanja, timeout/retry politike).
 
 ## [2026-09-14] SI-6/7-v1-1 Golden-set eval gate — Planiranje
 
