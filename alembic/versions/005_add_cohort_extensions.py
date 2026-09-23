@@ -47,19 +47,23 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("assignment_ttl_days", sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column("cohort_consistency", sa.Boolean(), nullable=False, server_default="true"))
 
-    # f_experiment_assignment - extend check constraint
+    # f_experiment_assignments - extend check constraint
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     if not is_sqlite:
         # For PostgreSQL, alter the check constraint
-        op.execute("""
-            ALTER TABLE father.f_experiment_assignment 
+        op.execute(
+            """
+            ALTER TABLE father.f_experiment_assignments
             DROP CONSTRAINT IF EXISTS ck_assignment_type;
-        """)
-        op.execute("""
-            ALTER TABLE father.f_experiment_assignment 
-            ADD CONSTRAINT ck_assignment_type 
+        """
+        )
+        op.execute(
+            """
+            ALTER TABLE father.f_experiment_assignments
+            ADD CONSTRAINT ck_assignment_type
             CHECK (assignment_type IN ('bot', 'template', 'user', 'cohort'));
-        """)
+        """
+        )
 
 
 def downgrade() -> None:
@@ -76,12 +80,16 @@ def downgrade() -> None:
     # Restore old check constraint
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     if not is_sqlite:
-        op.execute("""
-            ALTER TABLE father.f_experiment_assignment 
+        op.execute(
+            """
+            ALTER TABLE father.f_experiment_assignments
             DROP CONSTRAINT IF EXISTS ck_assignment_type;
-        """)
-        op.execute("""
-            ALTER TABLE father.f_experiment_assignment 
-            ADD CONSTRAINT ck_assignment_type 
+        """
+        )
+        op.execute(
+            """
+            ALTER TABLE father.f_experiment_assignments
+            ADD CONSTRAINT ck_assignment_type
             CHECK (assignment_type IN ('bot', 'template', 'user'));
-        """)
+        """
+        )

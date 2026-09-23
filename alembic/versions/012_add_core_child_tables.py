@@ -268,7 +268,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     schema_arg = _schema_arg()
     is_sqlite = op.get_bind().dialect.name == "sqlite"
-    schema = None if is_sqlite else "father"
+    _schema = None if is_sqlite else "father"
 
     op.drop_table("bot_registry", **schema_arg)
     op.drop_table("proactive_kb_config", **schema_arg)

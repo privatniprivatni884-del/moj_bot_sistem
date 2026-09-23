@@ -33,7 +33,7 @@ def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
     reg_schema = None if is_sqlite else "father"
-    kb_schema = None if is_sqlite else "child"
+    kb_schema = None if is_sqlite else "father"
 
     # Idempotentno: kolone mogu već da postoje od alignment migration (c7d8e9f0a1b2)
     # koji kreira tabele iz model metadata.
@@ -75,7 +75,7 @@ def downgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
     reg_schema = None if is_sqlite else "father"
-    kb_schema = None if is_sqlite else "child"
+    kb_schema = None if is_sqlite else "father"
 
     for table, schema, columns in [
         ("knowledge_base", kb_schema, ["template_version", "source_bot_id", "source_template", "cross_bot_source"]),

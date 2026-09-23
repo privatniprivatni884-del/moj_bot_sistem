@@ -7,19 +7,11 @@ import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.config import DatabaseConfig
 from src.database import child_session, get_sessionmaker
 from src.models.base import Base
 from src.models.child import Employee, Owner, Service
 from src.services.bot_publisher import publish_profile
-
-
-class SqliteDbCfg(DatabaseConfig):
-    url_override: str = "sqlite+aiosqlite:///:memory:"
-
-    @property
-    def url(self) -> str:
-        return self.url_override
+from tests.integration.conftest import SqliteDbCfg
 
 
 def _child_tables():
@@ -118,3 +110,7 @@ class TestPublishProfileE2E:
                 await session.execute(select(Owner).where(Owner.telegram_id == 5001))
             ).scalar_one_or_none()
             assert owner is None
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

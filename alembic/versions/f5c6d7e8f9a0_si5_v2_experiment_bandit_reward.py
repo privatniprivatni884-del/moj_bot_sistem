@@ -33,7 +33,7 @@ def _schema_arg() -> dict:
 
 
 def upgrade() -> None:
-    schema_arg = _schema_arg()
+    _schema_arg()
     fs = None if _is_sqlite() else FATHER_SCHEMA
 
     # Add bandit_reward_type to f_experiments

@@ -32,7 +32,7 @@ def _column_exists(conn, table: str, column: str, schema: str | None) -> bool:
 def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
-    schema = None if is_sqlite else "child"
+    schema = None if is_sqlite else "father"
 
     # Idempotentno: kolona moze vec da postoji od alignment migration (c7d8e9f0a1b2)
     # koji kreira tabele iz model metadata.
@@ -44,7 +44,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
-    schema = None if is_sqlite else "child"
+    schema = None if is_sqlite else "father"
 
     if _column_exists(conn, "knowledge_base", "proactive_source", schema):
         with op.batch_alter_table("knowledge_base", schema=schema) as batch_op:

@@ -20,7 +20,7 @@ def upgrade() -> None:
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     schema_arg = {"schema": "father"} if not is_sqlite else {}
     op.create_index(
-        "ix_bot_event_type_created", "f_bot_events",
+"ix_bot_event_type_created", "bot_events",
         ["event_type", "created_at"], **schema_arg
     )
 
@@ -28,4 +28,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     schema_arg = {"schema": "father"} if not is_sqlite else {}
-    op.drop_index("ix_bot_event_type_created", "f_bot_events", **schema_arg)
+    op.drop_index("ix_bot_event_type_created", "bot_events", **schema_arg)

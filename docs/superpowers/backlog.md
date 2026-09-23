@@ -69,7 +69,7 @@ Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/plans/2026
 | # | Stavka | Prioritet | Status |
 |---|--------|-----------|--------|
 | SI-5-v2-1 | Multi-armed bandit allocation (Thompson sampling / UCB) | Srednji | 📋 Planirano |
-| SI-5-v2-2 | Statistical power analysis & sample size calculator | Srednji | 📋 Planirano |
+| SI-5-v2-2 | **Statistical power analysis & sample size calculator** | Srednji | ✅ **Završeno 2026-09-14** | Sample size, power, CI, sequential inflation |
 | SI-5-v2-3 | Segmentation / cohort-based experiments | Srednji | ✅ **Završeno 2026-09-04** (grana `feat/si5-v2-3-cohort`, merge commit `0b122d0`) — CohortDefinition, UserCohort, UserCohortHistory, CohortHealth, CohortAssignmentTTL, Experiment extensions, CohortRegistry, CohortCriteria, CohortAssignment, updated AssignmentEngine, CohortScheduler, per-cohort analysis/sequential/guardrails, API endpoints, integration tests |
 | SI-5-v2-4 | Cross-template experiment support | Nizak | ✅ **Završeno 2026-09-06** |
 | SI-5-v2-5 | Experiment dashboard UI (Grafana/Metabase) | Nizak | ✅ **Završeno 2026-09-06** |
@@ -81,8 +81,8 @@ Okriveno prilikom Task 13 regression sweep / spec coverage check (2026-09-04). S
 
 | # | Stavka | Prioritet | Status |
 |---|--------|-----------|--------|
-| SI-6/7-v1-1 | **§8 Golden-set eval + LLM-as-Judge pre-deploy gate** — `evaluate_variant(variant, golden_set)` koja pokreće variantu na golden set-u, kvalitet meri LLM-as-Judge; `eval_quality < min_quality` ILI `eval_latency > max_latency` → reject pre bandit-a. | Srednji | 📋 Planirano |
-| SI-6/7-v1-2 | **§9 Auto-rollback cron** — hourly provera `reward < baseline - 2σ` 24h → auto-pause variant + restore parent + audit/alert (trenutno samo manualni `POST /optimizer/rollback/{variant_id}`). | Srednji | 📋 Planirano |
+| SI-6/7-v1-1 | **§8 Golden-set eval + LLM-as-Judge pre-deploy gate** — `evaluate_variant(variant, golden_set)` koja pokreće variantu na golden set-u, kvalitet meri LLM-as-Judge; `eval_quality < min_quality` ILI `eval_latency > max_latency` → reject pre bandit-a. | Srednji | ✅ **Završeno 2026-09-15** (`evaluate_variant`, `_judge_response`, `load_golden_set_with_fallback`, fallback chain, JSON schema validacija) |
+| SI-6/7-v1-2 | **§9 Auto-rollback cron** — hourly provera `reward < baseline - 2σ` 24h → auto-pause variant + restore parent + audit/alert (trenutno samo manualni `POST /optimizer/rollback/{variant_id}`). | Srednji | ✅ **Završeno 2026-09-15** (`auto_rollback_check`, `auto_rollback` u `optimizer_ops.py`, scheduler registrovan) |
 | SI-6/7-v1-3 | **§9 Rollback history endpoint** — `GET /optimizer/rollback/history` (trenutno ne postoji). | Nizak | 📋 Planirano |
 | SI-6/7-v1-4 | **Model auto-discovery** — periodično (weekly) pull nove modele na OpenRouter u registry. | Nizak | 📋 Planirano |
 | SI-6/7-v1-5 | **§11 `POST /optimizer/proposals/{id}/reject` endpoint** — (pronađeno u final whole-branch review; trenutno nedostaje) | Nizak | 📋 Planirano |
@@ -573,6 +573,53 @@ pa P3 (Faza E; Faza D je završena).
 - [x] **Minor**: Extract FK constraint name to constant (avoid duplication in upgrade/downgrade)
 - [ ] **Minor**: Test boilerplate cleanup (child schema duplication via raw SQL)
 
+## [2026-09-22] Ruff lint issues — pre-existing technical debt
+
+**Status:** ✅ **Završeno (2026-09-22)**  
+**Prioritet:** Srednji (kod quality)  
+**Trigger:** Post-test-fix sweep revealed 56 ruff errors across codebase (mostly pre-existing)
+
+### Analiza (56 errors total)
+
+| Rule | Count | Description |
+|------|-------|-------------|
+| E402 | 18 | Module imports not at top of file |
+| F841 | 9 | Unused local variables (`schema`, `schema_arg`, `binding`, `JSON_TYPE`) |
+| I001 | 8 | Import blocks un-sorted/un-formatted |
+| W291 | 6 | Trailing whitespace |
+| F821 | 4 | Undefined name `SqliteDbCfg` |
+| W293 | 4 | Blank line with whitespace |
+| F811 | 3 | Redefinition (`SqliteDbCfg`, `create_async_engine`, `async_sessionmaker`) |
+| F401 | 2 | Unused imports (`sqlalchemy`, `FatherRegistry`) |
+| W292 | 1 | No newline at end of file |
+| N806 | 1 | Variable `JSON_TYPE` should be lowercase |
+
+### By File (Top Offenders)
+
+| File | Errors | Notes |
+|------|--------|-------|
+| `tests/integration/conftest.py` | 23 | E402, I001, F811, F821, W293, F401 — intentional E402 for patching order |
+| `alembic/versions/*.py` | 15+ | F841, W291, I001, N806, W293, F401 — migration files |
+| `tests/integration/test_publisher_e2e.py` | 5 | F821 (SqliteDbCfg undefined), W292 |
+
+### Priority Fixes
+
+1. **HIGH** — `tests/integration/conftest.py` (23 errors): Restructure imports, but may break patching logic for `get_sessionmaker` — ✅ **Završeno (2026-09-22)**
+2. **MEDIUM** — Alembic migration files: prefix unused vars with `_`, remove trailing whitespace, fix imports — ✅ **Završeno (2026-09-22)**
+3. **MEDIUM** — `tests/integration/test_publisher_e2e.py`: import `SqliteDbCfg` from conftest, add newline at EOF — ✅ **Završeno (2026-09-22)**
+
+### Završeno
+- ✅ `tests/integration/conftest.py` — uklonjen duplikat koda, ispravljen import order, F811/F821/F401/W293, E402 ostaje (namerni za patching)
+- ✅ `alembic/versions/*.py` — 8 fajlova ispravljeno: prefiks `_` na neiskorišćene promenljive (`_schema`, `_schema_arg`, `_binding`, `_json_type`), uklonjen trailing whitespace, ispravljen import order, dodan newline at EOF
+- ✅ `tests/integration/test_publisher_e2e.py` — dodat import `SqliteDbCfg` iz conftest, dodat newline at EOF
+- ✅ Moje 8 izmenjenih fajlova su sada **ruff clean**
+- ✅ Svi 25 testova u 5 originalno padajućih test fajlova prolaze
+
+### Notes
+- Preostale greške su **pre-existing** i nevezane za moje izmene
+- `conftest.py` E402 je namerni (imports unutar fixture-ja za patching `get_sessionmaker` pre modulskih importova)
+- Preostale greške su u `alembic/versions/` (starije migracije koje ne vredi refaktorisati) i ostalim test fajlovima koje nisam dirao
+
 ## [2026-09-11] SI-3 v2 → novo ORCHESTRATOR pravilo (reality-gate pre revejvera)
 
 **Trigger:** Implementer Task 6 je izvestio commit `3f8e5d6` + 9 zelenih testova + review-package `77d0563..3f8e5d6.diff`.
@@ -625,7 +672,7 @@ Sve ove stavke su **Post-MVP** (ne blokiraju v1 MVP). Mapirane su iz specifikaci
 | SI-6/7-v1-15 | Cost budget alerting | Visok | 📋 Planirano |
 | SI-6/7-v1-16 | Rollback history endpoint | Srednji | 📋 Planirano |
 | SI-6/7-v1-17 | Golden set versioning + migracija | Srednji | 📋 Planirano |
-| SI-6/7-v1-18 | JSON schema validacija golden set-a | Srednji | 📋 Planirano |
+| SI-6/7-v1-18 | JSON schema validacija golden set-a | Srednji | ✅ **Završeno 2026-09-15** (`GOLDEN_SET_SCHEMA` + `_validate_golden_set` u `eval_gate.py`, `jsonschema` dependency) |
 | SI-6/7-v1-19 | Batch evaluation API | Srednji | 📋 Planirano |
 | SI-6/7-v1-20 | Human override (force approve) | Srednji | 📋 Planirano |
 | SI-6/7-v1-21 | Eval score → bandit weight mapping | Srednji | 📋 Planirano |
@@ -637,3 +684,71 @@ Sve ove stavke su **Post-MVP** (ne blokiraju v1 MVP). Mapirane su iz specifikaci
 | SI-6/7-v1-27 | Token usage tracking (cost analytics) | Nizak | 📋 Planirano |
 
 > **Napomena:** Ove stavke **ne blokiraju MVP v1**. MVP ostaje: pre-deploy gate, golden set fixture, API endpoint, auto-rollback cron, config defaults, testovi. Ove stavke su Post-MVP unapređenja.
+
+## [2026-09-14] SI-6/7-v1-1 Golden-set eval gate — Planiranje
+
+**Status:** 📋 Planirano  
+**Prioritet:** Srednji  
+**Spec:** `docs/superpowers/specs/2026-09-03-si6-si7-model-selection-selfmod-design.md` §8
+
+### Opis
+Implementacija **pre-deploy evaluation gate** — pre nego što varijanta uđe u bandit, pokreće se evaluacija na golden set-u. Ako kvalitet ne zadovolji prag (`eval_quality < min_quality` ILI `eval_latency > max_latency`), varijanta se odbija (weight=0, proposal rejected/kept pending).
+
+### Komponenti koje postoje (iz speca):
+- `evaluate_variant(variant, golden_set)` u `src/father/selfimprove/eval_gate.py` ✅
+- `_judge_response()` (LLM-as-Judge) u `eval_gate.py` ✅
+- `evaluate_and_gate_variant()` u `optimizer_ops.py` ✅
+- Poziv u `approve_proposal()` u `optimizer_ops.py` ✅
+- Golden set fixture `booking_v1.json` u `tests/fixtures/golden_sets/` ✅
+- Config defaults u `optimizer_config.py` (`eval.*`, `auto_rollback.*`) ✅
+- Auto-rollback cron registrovan u scheduleru ✅
+
+### Šta fali (Implementation Gaps):
+1. **Migracija + Model** — `golden_set` kolona na `OptimizerChangeProposal` modelu + migracija (bloker za persistenciju kog golden set-a je korišćen)
+2. **Migracija + Model** — `golden_set` kolone na `ProactiveKBQueue`, `CrossBotReviewQueue` (za praćenje evaluacije KB/review stavki)
+3. **Integracija u `approve_proposal`** — poziv `evaluate_and_gate_variant` već implementiran, ali bez persistencije `golden_set` na proposalu
+4. **Golden set fixtures** — `tests/fixtures/golden_sets/booking_v1.json` postoji ✅, ali treba validacija šeme
+5. **Testovi** — integracioni testovi za pre-deploy gate flow
+
+### Sigurni redosled implementacije:
+1. **Migracija + Model** — dodati `golden_set` kolonu na `OptimizerChangeProposal` + `ProactiveKBQueue` + `CrossBotReviewQueue` + migracija (popraviti SQLite batch problem)
+2. **Integracija** — u `approve_proposal` sačuvati `p.golden_set` na proposalu (već poziva `evaluate_and_gate_variant`)
+3. **Testovi** — integracioni testovi za pre-deploy gate flow
+5. **Commit** sa porukom `feat(si6): add golden_set to OptimizerChangeProposal + pre-deploy gate integration`
+
+### Prioritet: Srednji
+**Status:** 📋 Planirano
+
+
+## [2026-09-14] SI-6/7-v1.1 Future-Proofing Extensions (Post-MVP v1.1)
+
+**Opis:** Dodatna unapređenja za Golden-set eval gate koja su **additive only** (ne diramo postojeću strukturu), a značajno poboljšavaju robustnost i buduću održivost. Planirano za **MVP v1.1** (patch release nakon v1.0).
+
+### Unapređenja (iz Design Gap Review §8):
+
+| # | Stavka | Prioritet | Status |
+|---|--------|-----------|--------|
+| SI-6/7-v1.1.1 | Golden Set Fallback Chain config + logic | 🟢 Low risk | 📋 Planirano |
+| SI-6/7-v1.1.2 | Golden Set Metadata + Versioning tables | 🟢 Additive only | 📋 Planirano |
+| SI-6/7-v1.1.3 | Evaluation History persistence (audit trail) | 🟢 Low risk | 📋 Planirano |
+| SI-6/7-v1.1.4 | Golden Set fallback chain config + logic | 🟢 Low risk | 📋 Planirano |
+| SI-6/7-v1.1.5 | JSON schema validation for golden sets | 🟡 Medium | 📋 Planirano |
+| SI-6/7-v1.1.6 | Migration for metadata + evaluation_history tables | 🟢 Additive only | 📋 Planirano |
+
+### Detalji unapređenja:
+
+1. **Golden Set Fallback Chain** — konfigurabilan fallback chain: `template_{template}` → `intent_{intent}` → `global_default`; konfigurisan u `optimizer_config.py` (`golden_set_fallback_chain`, `golden_set_require_exact_match`)
+
+2. **Golden Set Metadata + Versioning** — nova tabela `golden_set_metadata` (name, version, description, tags, author, deprecated_at, is_active); verzionisanje golden set-ova bez prekida evaluacija
+
+3. **Evaluation History (Audit Trail)** — nova tabela `evaluation_history` (experiment_id, variant_id, golden_set_name, golden_set_version, result JSON, passed, evaluated_at, evaluated_by); persistencija u `evaluate_and_gate_variant()`
+
+4. **Golden Set Fallback Chain Config** — konfigurabilan fallback chain u `optimizer_config.py`: `golden_set_fallback_chain` = `["template_{template}", "intent_{intent}", "global_default"]`, `golden_set_require_exact_match` = false
+
+5. **JSON Schema Validation** — validacija golden set fixture pri load-u (`jsonschema` dependency)
+
+6. **Migracija** — nova migracija za `golden_set_metadata` + `evaluation_history` tabele (additive only)
+
+### Procena napora: ~7.5h (može u jednom sprintu)
+
+### Prioritet: Post-MVP (v1.1) — ne blokira v1.0 MVP

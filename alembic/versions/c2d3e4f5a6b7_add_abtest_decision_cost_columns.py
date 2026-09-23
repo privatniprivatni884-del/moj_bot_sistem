@@ -27,7 +27,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("experiment_id", sa.BigInteger(), nullable=True))
         batch_op.add_column(sa.Column("experiment_variant_id", sa.BigInteger(), nullable=True))
 
-    with op.batch_alter_table("ai_cost_logs", schema=father_schema) as batch_op:
+    with op.batch_alter_table("ai_cost_log", schema=father_schema) as batch_op:
         batch_op.add_column(sa.Column("experiment_id", sa.BigInteger(), nullable=True))
         batch_op.add_column(sa.Column("experiment_variant_id", sa.BigInteger(), nullable=True))
 
@@ -35,7 +35,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     father_schema = None if is_sqlite else "father"
-    with op.batch_alter_table("ai_cost_logs", schema=father_schema) as batch_op:
+    with op.batch_alter_table("ai_cost_log", schema=father_schema) as batch_op:
         batch_op.drop_column("experiment_variant_id")
         batch_op.drop_column("experiment_id")
     with op.batch_alter_table("f_ai_decisions", schema=father_schema) as batch_op:

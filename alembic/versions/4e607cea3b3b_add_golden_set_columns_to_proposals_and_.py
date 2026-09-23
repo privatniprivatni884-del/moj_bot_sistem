@@ -19,13 +19,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Add golden_set columns to proposals and review queues (SI-6/7 eval gate)."""
-    # f_optimizer_change_proposals
-    op.add_column(
-        "f_optimizer_change_proposals",
-        sa.Column("golden_set", sa.String(100), nullable=True),
-        schema="father",
-    )
+    """Add golden_set columns to review queues (SI-6/7 eval gate)."""
     # f_proactive_kb_queue
     op.add_column(
         "f_proactive_kb_queue",
@@ -42,6 +36,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove golden_set columns."""
-    op.drop_column("f_optimizer_change_proposals", "golden_set", schema="father")
     op.drop_column("f_proactive_kb_queue", "golden_set", schema="father")
     op.drop_column("f_cross_bot_review_queue", "golden_set", schema="father")

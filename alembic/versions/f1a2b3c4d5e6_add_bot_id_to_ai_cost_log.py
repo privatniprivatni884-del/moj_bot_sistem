@@ -22,7 +22,7 @@ def _is_sqlite() -> bool:
 
 
 def upgrade() -> None:
-    binding = op.get_bind()
+    _ = op.get_bind()
     father_schema = None if _is_sqlite() else "father"
     with op.batch_alter_table("ai_cost_log", schema=father_schema) as batch_op:
         batch_op.add_column(sa.Column("bot_id", sa.String(length=255), nullable=True))
@@ -30,7 +30,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    binding = op.get_bind()
+    _ = op.get_bind()
     father_schema = None if _is_sqlite() else "father"
     with op.batch_alter_table("ai_cost_log", schema=father_schema) as batch_op:
         batch_op.drop_index("ix_ai_cost_log_bot_id")
