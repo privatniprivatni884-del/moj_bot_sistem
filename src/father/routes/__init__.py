@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from aiohttp import web
 
+from src.father.observability.metrics import generate_latest_text, metric_enabled  # noqa: E501
+
 routes = web.RouteTableDef()
 
 from . import (  # noqa: E402 — needed after routes for analytics circular import
@@ -42,6 +44,11 @@ def setup_routes(app):
     app.router.add_post("/cron/bandit-cleanup", cron_bandit_cleanup)
     app.router.add_post("/cron/cohort-reeval", cron_cohort_reeval)
     app.router.add_post("/cron/cohort-health", cron_cohort_health)
+
+    if metric_enabled():
+        async def metrics_handler(request: web.Request) -> web.Response:
+            return web.Response(body=generate_latest_text(), content_type="text/plain; version=0.0.4", charset="utf-8")
+        app.router.add_get("/metrics", metrics_handler)
 
     # Cohort API routes
     from .cohort_api import (
@@ -91,7 +98,9 @@ def setup_routes(app):
     app.router.add_post("/optimizer/override", optimizer.optimizer_override_handler)
     app.router.add_get("/optimizer/proposals", optimizer.optimizer_proposals_handler)
     app.router.add_post("/optimizer/proposals/{proposal_id}/approve", optimizer.optimizer_proposals_approve_handler)
+    app.router.add_post("/optimizer/proposals/{proposal_id}/reject", optimizer.optimizer_proposals_reject_handler)
     app.router.add_post("/optimizer/rollback/{variant_id}", optimizer.optimizer_rollback_handler)
+    app.router.add_get("/optimizer/rollback/history", optimizer.optimizer_rollback_history_handler)
     app.router.add_get("/optimizer/metrics", optimizer.optimizer_metrics_handler)
     app.router.add_get("/optimizer/roi", optimizer.optimizer_roi_handler)
     app.router.add_post("/optimizer/evaluate", optimizer.optimizer_evaluate_handler)
