@@ -19,6 +19,8 @@ class AnswerResult:
     confidence: float
     source: str
     metadata: dict = field(default_factory=dict)
+    confidence_dims: dict | None = None
+    calibrated_confidence: float | None = None
 
 
 def empty_result() -> AnswerResult:
