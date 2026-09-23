@@ -43,6 +43,7 @@ from src.godfather.telegram.confirm import (
 )
 from src.godfather.telegram.kb_review import (
     EDIT_PATTERN,
+    PAGE_PATTERN,
     REVIEW_PATTERN,
     cmd_kb_review,
     kb_review_callback,
@@ -84,6 +85,9 @@ def register_handlers(application) -> None:
 
     application.add_handler(
         CallbackQueryHandler(kb_review_callback, pattern=REVIEW_PATTERN)
+    )
+    application.add_handler(
+        CallbackQueryHandler(kb_review_callback, pattern=PAGE_PATTERN)
     )
     application.add_handler(
         CallbackQueryHandler(kb_review_edit_handler, pattern=EDIT_PATTERN)
