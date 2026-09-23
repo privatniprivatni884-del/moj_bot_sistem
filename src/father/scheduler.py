@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
+from src.father.observability.pushgateway import push_job_metrics
 from src.father.selfimprove.bandit_scheduler import (
     cron_bandit_cleanup,
     cron_bandit_persist,
@@ -17,6 +19,18 @@ from src.father.selfimprove.cross_template_scheduler import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+async def _run_with_metrics(job_name: str, coro_factory) -> None:
+    start = time.perf_counter()
+    ok = True
+    try:
+        await coro_factory()
+    except Exception:
+        ok = False
+        raise
+    finally:
+        await push_job_metrics(job_name, ok, time.perf_counter() - start)
 
 
 async def run_daily_at(time_str: str, coro_factory) -> None:
@@ -110,13 +124,13 @@ def setup_scheduler(app):
     if app.get("proactive_kb_enabled", True):
         from src.father.routes.cron_proactive_kb import cron_proactive_kb
 
-        asyncio.create_task(run_daily_at("03:00", lambda: cron_proactive_kb(app)))
+        asyncio.create_task(run_daily_at("03:00", lambda: _run_with_metrics("proactive_kb", lambda: cron_proactive_kb(app))))
 
     # Cohort re-evaluation cron - daily at 03:30 UTC
     if app.get("cohort_enabled", False):
         from src.father.selfimprove.cohort_scheduler import cron_cohort_reeval
 
-        asyncio.create_task(run_daily_at("03:30", lambda: cron_cohort_reeval(app)))
+        asyncio.create_task(run_daily_at("03:30", lambda: _run_with_metrics("cohort_reeval", lambda: cron_cohort_reeval(app))))
 
     # Cross-bot mining cron - daily at 04:00 UTC
     if app.get("cross_bot_enabled", False):
@@ -157,15 +171,15 @@ def setup_scheduler(app):
         interval_hours = int(os.getenv("AUTO_ROLLBACK_INTERVAL_HOURS", "1"))
         if interval_hours <= 0:
             interval_hours = 1
-        asyncio.create_task(run_every_minutes(interval_hours * 60, lambda: run_auto_rollback_cron(app)))
+        asyncio.create_task(run_every_minutes(interval_hours * 60, lambda: _run_with_metrics("auto_rollback", lambda: run_auto_rollback_cron(app))))
 
     # Bandit persistence cron - every 5 minutes
     if app.get("bandit_enabled", False):
-        asyncio.create_task(run_every_minutes(5, lambda: cron_bandit_persist(app)))
+        asyncio.create_task(run_every_minutes(5, lambda: _run_with_metrics("bandit_persist", lambda: cron_bandit_persist(app))))
 
     # Bandit cleanup cron - daily at 03:00 UTC
     if app.get("bandit_enabled", False):
-        asyncio.create_task(run_daily_at("03:00", lambda: cron_bandit_cleanup(app)))
+        asyncio.create_task(run_daily_at("03:00", lambda: _run_with_metrics("bandit_cleanup", lambda: cron_bandit_cleanup(app))))
 
     # KB staleness check - monthly 1st at 04:00 UTC
     if app.get("kb_staleness_enabled", False):
@@ -177,5 +191,5 @@ def setup_scheduler(app):
     if app.get("kb_digest_enabled", False):
         from src.father.routes import cron_kb_review_expiry
 
-        asyncio.create_task(run_daily_at("06:00", lambda: cron_kb_review_expiry(app)))
+        asyncio.create_task(run_daily_at("06:00", lambda: _run_with_metrics("kb_review_expiry", lambda: cron_kb_review_expiry(app))))
 
