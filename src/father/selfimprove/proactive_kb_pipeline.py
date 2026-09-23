@@ -11,6 +11,13 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
+from src.father.selfimprove.kb_retry import (
+    _get_max_retry_count,
+    classify_error,
+    log_dead_letter,
+    next_retry_delta,
+    should_retry,
+)
 from src.father.selfimprove.normalize import normalize_for_counter
 from src.father.selfimprove.proactive_kb_generation import (
     _get_business_context,
@@ -31,7 +38,7 @@ from src.father.selfimprove.proactive_kb_support import (
     merge_fields,
 )
 from src.father.selfimprove.quality_gates import QualityGateResult, run_quality_gates
-from src.father.selfimprove.review_ops import _get_bot_config, _next_retry_delta
+from src.father.selfimprove.review_ops import _get_bot_config
 from src.models.child import KnowledgeBase
 from src.models.father import FATHER_SCHEMA, KBQualityGateLog, ProactiveKBQueue
 
@@ -315,20 +322,27 @@ async def process_proactive_kb_queue(batch_limit: int = 100, db_cfg: DatabaseCon
                     item.status = "failed"
                     item.error_message = f"Low confidence: {confidence:.2f} or gate {overall_gate}"
                     item.retry_count += 1
-                    item.next_retry_at = datetime.now(timezone.utc) + _next_retry_delta(item.retry_count)
-                    if item.retry_count >= 3:
+                    item.next_retry_at = datetime.now(timezone.utc) + next_retry_delta(item.retry_count)
+                    if not should_retry("transient", item.retry_count, _get_max_retry_count()):
                         item.status = "dead_letter"
+                        log_dead_letter(item.id, "low_confidence", "max_retries")
                     await session.commit()
                     stats["failed"] += 1
 
             except Exception as e:
                 logger.exception("Failed to process proactive KB item %d", item.id)
                 item.status = "failed"
-                item.retry_count += 1
                 item.error_message = str(e)
-                item.next_retry_at = datetime.now(timezone.utc) + _next_retry_delta(item.retry_count)
-                if item.retry_count >= 3:
+                classification = classify_error(e)
+                if classification == "permanent":
                     item.status = "dead_letter"
+                    log_dead_letter(item.id, type(e).__name__, "permanent")
+                else:
+                    item.retry_count += 1
+                    item.next_retry_at = datetime.now(timezone.utc) + next_retry_delta(item.retry_count)
+                    if not should_retry(classification, item.retry_count, _get_max_retry_count()):
+                        item.status = "dead_letter"
+                        log_dead_letter(item.id, type(e).__name__, "max_retries")
                 await session.commit()
                 stats["failed"] += 1
 
