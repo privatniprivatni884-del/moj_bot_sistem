@@ -75,4 +75,6 @@ async def compute_monthly_metrics(sm, bot_id: str, start: date, end: date) -> di
         "clients_with_cancellations": client_entry["clients_with_cancellations"] if client_entry else 0,
         "cancellation_rate": client_entry["cancellation_rate"] if client_entry else None,
         "visited_not_booked": visit_entry["visited_not_booked"] if visit_entry else 0,
+        "visited_clients": visit_entry["visited_clients"] if visit_entry else 0,
+        "booked_clients": visit_entry["booked_clients"] if visit_entry else 0,
     }

@@ -461,7 +461,9 @@ class TestComputeMonthlyMetrics:
     @pytest.mark.asyncio
     async def test_compute_monthly_metrics_returns_visited_clients(self):
         """RPT-3: compute_monthly_metrics returns visited_clients and booked_clients from visit_metrics"""
-        sm = _make_monthly_sm([10])
+        sm = _make_monthly_sm([10, 10])
+        session = sm.return_value
+        session.execute = AsyncMock(return_value=MagicMock(all=MagicMock(return_value=[])))
 
         with patch("src.services.monthly_metrics.aggregate_visit_metrics") as mock_agg:
             mock_agg.return_value = {
