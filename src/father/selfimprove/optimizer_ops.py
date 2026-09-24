@@ -37,7 +37,21 @@ __all__ = [
     "auto_rollback_check",
     "auto_rollback",
     "evaluate_and_gate_variant",
+    "force_approve_proposal",
+    "force_approve_rollback",
 ]
+
+
+class ProposalNotFoundError(ValueError):
+    """Proposal does not exist (handler maps to 404)."""
+
+
+class ProposalNotPendingError(ValueError):
+    """Proposal already processed (handler maps to 409)."""
+
+
+class VariantNotFoundError(ValueError):
+    """Variant does not exist (handler maps to 404)."""
 
 RISK_BUDGETS = {"low": 3, "medium": 1, "high": 1}
 
@@ -498,6 +512,143 @@ async def reject_proposal(
     return {"ok": True, "proposal_id": p.id, "status": "rejected"}
 
 
+async def force_approve_proposal(
+    db_cfg,
+    proposal_id: int,
+    *,
+    reviewed_by: str,
+    reason: str | None = None,
+    custom_quality_score: float | None = None,
+    custom_latency_ms: float | None = None,
+) -> dict:
+    """Force-approve a proposal, bypassing the eval gate (v1-20).
+
+    Sets the proposal to approved, and if a variant is found via
+    ``parent_version_id``, activates it (weight=1.0) and writes an
+    ``ExperimentEvent`` audit record with the override details.
+
+    Args:
+        db_cfg: Database configuration
+        proposal_id: OptimizerChangeProposal ID
+        reviewed_by: Who approved the override
+        reason: Why the override was made
+        custom_quality_score: Optional forced quality score (0-1)
+        custom_latency_ms: Optional forced latency (ms)
+
+    Returns:
+        Dict with ok, proposal_id, variant_id (None if no variant),
+        status, and override details.
+
+    Raises:
+        ProposalNotFoundError: proposal does not exist
+        ProposalNotPendingError: proposal already processed
+    """
+    sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        p = await session.get(OptimizerChangeProposal, proposal_id)
+        if p is None:
+            raise ProposalNotFoundError(f"proposal {proposal_id} not found")
+        if p.status != "pending":
+            raise ProposalNotPendingError(
+                f"proposal {proposal_id} not pending (current status: {p.status})"
+            )
+
+        p.status = "approved"
+        p.reviewed_by = reviewed_by
+        p.reviewed_at = datetime.now(timezone.utc)
+
+        variant = None
+        variant_id = None
+        if p.parent_version_id:
+            result = await session.execute(
+                select(ExperimentVariant).where(
+                    ExperimentVariant.config["prompt_version_id"].astext
+                    == str(p.parent_version_id)
+                )
+            )
+            variant = result.scalars().first()
+
+        if variant:
+            variant.weight = 1.0
+            variant_id = variant.id
+            event = ExperimentEvent(
+                experiment_id=variant.experiment_id,
+                variant_id=variant.id,
+                event_type="force_approve",
+                payload={
+                    "proposal_id": proposal_id,
+                    "reviewed_by": reviewed_by,
+                    "reason": reason,
+                    "custom_quality_score": custom_quality_score,
+                    "custom_latency_ms": custom_latency_ms,
+                    "bypassed_gate": True,
+                    "golden_set": p.golden_set,
+                    "previous_weight": variant.weight,
+                },
+            )
+            session.add(event)
+
+        await session.commit()
+
+    return {
+        "ok": True,
+        "proposal_id": proposal_id,
+        "variant_id": variant_id,
+        "status": "approved",
+        "override": {
+            "bypassed_gate": True,
+            "custom_quality_score": custom_quality_score,
+            "custom_latency_ms": custom_latency_ms,
+        },
+    }
+
+
+async def force_approve_rollback(
+    db_cfg,
+    variant_id: int,
+    *,
+    reviewed_by: str,
+    reason: str | None = None,
+) -> dict:
+    """Deactivate a forced variant (v1-20): sets weight=0 and audits.
+
+    Args:
+        db_cfg: Database configuration
+        variant_id: ExperimentVariant ID to deactivate
+        reviewed_by: Who initiated the rollback
+        reason: Why the override was rolled back
+
+    Returns:
+        Dict with ok, variant_id, weight.
+
+    Raises:
+        VariantNotFoundError: variant does not exist
+    """
+    sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        variant = await session.get(ExperimentVariant, variant_id)
+        if not variant:
+            raise VariantNotFoundError(f"Variant {variant_id} not found")
+
+        variant.weight = 0.0
+
+        event = ExperimentEvent(
+            experiment_id=variant.experiment_id,
+            variant_id=variant_id,
+            event_type="force_approve_rollback",
+            payload={
+                "reviewed_by": reviewed_by,
+                "reason": reason,
+                "previous_weight": 1.0,
+            },
+        )
+        session.add(event)
+
+        await session.commit()
+
+    return {"ok": True, "variant_id": variant_id, "weight": variant.weight}
+
+
 async def get_rollback_history(
     db_cfg,
     page: int = 1,
@@ -545,7 +696,9 @@ async def get_rollback_history(
             ExperimentEvent.payload["reason"].astext.label("reason"),
             ExperimentEvent.created_at.label("rolled_back_at"),
             sa.literal("auto_rollback_cron").label("rolled_back_by"),
-        ).where(ExperimentEvent.event_type == "auto_rollback")
+        ).where(
+            ExperimentEvent.event_type.in_(("auto_rollback", "force_approve_rollback"))
+        )
 
         # Apply filters
         if experiment_id is not None:

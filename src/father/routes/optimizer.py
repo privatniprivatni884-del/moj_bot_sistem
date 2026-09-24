@@ -18,7 +18,12 @@ from src.father.selfimprove.optimizer_assignment import resolve_optimizer_config
 from src.father.selfimprove.optimizer_config import set_optimizer_config
 from src.father.selfimprove.optimizer_metrics import format_metrics
 from src.father.selfimprove.optimizer_ops import (
+    ProposalNotFoundError,
+    ProposalNotPendingError,
+    VariantNotFoundError,
     approve_proposal,
+    force_approve_proposal,
+    force_approve_rollback,
     get_rollback_history,
     list_pending_proposals,
     reject_proposal,
@@ -31,6 +36,7 @@ __all__ = [
     "optimizer_rollback_history_handler", "optimizer_metrics_handler",
     "optimizer_roi_handler", "optimizer_evaluate_handler",
     "optimizer_evaluate_batch_handler",
+    "optimizer_force_approve_handler", "optimizer_force_approve_rollback_handler",
     "golden_sets_list_handler", "golden_sets_create_handler",
     "golden_set_versions_handler", "golden_set_version_handler",
     "golden_set_update_handler", "golden_set_deprecate_handler",
@@ -207,6 +213,94 @@ async def optimizer_evaluate_batch_handler(request: web.Request) -> web.Response
 
     try:
         result = await evaluate_variant_batch(items, max_concurrent, _cfg(request))
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", "result": result})
+
+
+async def optimizer_force_approve_handler(request: web.Request) -> web.Response:
+    """Force-approve a proposal, bypassing the eval gate (v1-20).
+
+    Body:
+        reviewed_by (str, required): Who approved the override
+        reason (str, optional): Why the override was made
+        custom_quality_score (float, optional): Forced quality score
+        custom_latency_ms (float, optional): Forced latency (ms)
+
+    Returns:
+        JSON with ok, proposal_id, variant_id, status, and override.
+
+    Errors:
+        404 if proposal not found; 409 if proposal not pending.
+    """
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"status": "error", "error": "Invalid JSON body"}, status=400)
+
+    proposal_id = int(request.match_info["proposal_id"])
+    reviewed_by = data.get("reviewed_by")
+    reason = data.get("reason")
+    custom_quality_score = data.get("custom_quality_score")
+    custom_latency_ms = data.get("custom_latency_ms")
+
+    if not reviewed_by:
+        return web.json_response({"status": "error", "error": "reviewed_by is required"}, status=400)
+
+    try:
+        result = await force_approve_proposal(
+            _cfg(request),
+            proposal_id,
+            reviewed_by=reviewed_by,
+            reason=reason,
+            custom_quality_score=custom_quality_score,
+            custom_latency_ms=custom_latency_ms,
+        )
+    except ProposalNotFoundError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=404)
+    except ProposalNotPendingError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=409)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", "result": result})
+
+
+async def optimizer_force_approve_rollback_handler(request: web.Request) -> web.Response:
+    """Roll back a forced-approve activation (v1-20): weight=0 + audit.
+
+    Body:
+        reviewed_by (str, required): Who initiated the rollback
+        reason (str, optional): Why the override was rolled back
+
+    Returns:
+        JSON with ok, variant_id, weight.
+
+    Errors:
+        404 if variant not found.
+    """
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"status": "error", "error": "Invalid JSON body"}, status=400)
+
+    variant_id = int(request.match_info["variant_id"])
+    reviewed_by = data.get("reviewed_by")
+    reason = data.get("reason")
+
+    if not reviewed_by:
+        return web.json_response({"status": "error", "error": "reviewed_by is required"}, status=400)
+
+    try:
+        result = await force_approve_rollback(
+            _cfg(request),
+            variant_id,
+            reviewed_by=reviewed_by,
+            reason=reason,
+        )
+    except VariantNotFoundError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=404)
     except Exception as e:
         return web.json_response({"status": "error", "error": str(e)}, status=500)
 

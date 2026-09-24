@@ -458,3 +458,149 @@ async def test_batch_evaluate_endpoint_service_error_500(mock_request, patch_eva
     assert response.status == 500
     data = _get_json(response)
     assert data["status"] == "error"
+
+
+@pytest.fixture
+def patch_force_approve(monkeypatch):
+    """Patch force-approve service functions for route tests."""
+    with patch("src.father.routes.optimizer.force_approve_proposal", new_callable=AsyncMock) as mock_approve, \
+         patch("src.father.routes.optimizer.force_approve_rollback", new_callable=AsyncMock) as mock_rollback:
+        yield mock_approve, mock_rollback
+
+
+async def _post(mock_request, handler, body, proposal_id=None, variant_id=None):
+    mock_request.json.return_value = body
+    if proposal_id is not None:
+        mock_request.match_info = {"proposal_id": str(proposal_id)}
+    if variant_id is not None:
+        mock_request.match_info = {"variant_id": str(variant_id)}
+    return await handler(mock_request)
+
+
+@pytest.mark.asyncio
+async def test_force_approve_endpoint_success(mock_request, patch_force_approve):
+    mock_approve, _ = patch_force_approve
+    mock_approve.return_value = {
+        "ok": True, "proposal_id": 1, "variant_id": 7, "status": "approved",
+        "override": {"bypassed_gate": True, "custom_quality_score": None, "custom_latency_ms": None},
+    }
+
+    response = await _post(
+        mock_request, optimizer.optimizer_force_approve_handler,
+        {"reviewed_by": "human:nikola", "reason": "hotfix"}, proposal_id=1,
+    )
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["result"]["variant_id"] == 7
+    assert data["result"]["override"]["bypassed_gate"] is True
+    mock_approve.assert_awaited_once()
+    call_args = mock_approve.await_args.args
+    call_kwargs = mock_approve.await_args.kwargs
+    assert call_args[1] == 1
+    assert call_kwargs["reviewed_by"] == "human:nikola"
+    assert call_kwargs["reason"] == "hotfix"
+
+
+@pytest.mark.asyncio
+async def test_force_approve_endpoint_404(mock_request, patch_force_approve):
+    from src.father.selfimprove.optimizer_ops import ProposalNotFoundError
+
+    mock_approve, _ = patch_force_approve
+    mock_approve.side_effect = ProposalNotFoundError("proposal 999 not found")
+
+    response = await _post(
+        mock_request, optimizer.optimizer_force_approve_handler,
+        {"reviewed_by": "human:nikola", "reason": "test"}, proposal_id=999,
+    )
+
+    assert response.status == 404
+    data = _get_json(response)
+    assert data["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_force_approve_endpoint_409(mock_request, patch_force_approve):
+    from src.father.selfimprove.optimizer_ops import ProposalNotPendingError
+
+    mock_approve, _ = patch_force_approve
+    mock_approve.side_effect = ProposalNotPendingError("proposal 1 not pending")
+
+    response = await _post(
+        mock_request, optimizer.optimizer_force_approve_handler,
+        {"reviewed_by": "human:nikola", "reason": "test"}, proposal_id=1,
+    )
+
+    assert response.status == 409
+    data = _get_json(response)
+    assert data["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_force_approve_endpoint_missing_reviewed_by_400(mock_request, patch_force_approve):
+    mock_approve, _ = patch_force_approve
+
+    response = await _post(
+        mock_request, optimizer.optimizer_force_approve_handler,
+        {"reason": "test"}, proposal_id=1,
+    )
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "reviewed_by" in data["error"].lower()
+    mock_approve.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_force_approve_endpoint_service_error_500(mock_request, patch_force_approve):
+    mock_approve, _ = patch_force_approve
+    mock_approve.side_effect = RuntimeError("boom")
+
+    response = await _post(
+        mock_request, optimizer.optimizer_force_approve_handler,
+        {"reviewed_by": "human:nikola", "reason": "test"}, proposal_id=1,
+    )
+
+    assert response.status == 500
+    data = _get_json(response)
+    assert data["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_force_approve_rollback_endpoint_success(mock_request, patch_force_approve):
+    _, mock_rollback = patch_force_approve
+    mock_rollback.return_value = {"ok": True, "variant_id": 10, "weight": 0.0}
+
+    response = await _post(
+        mock_request, optimizer.optimizer_force_approve_rollback_handler,
+        {"reviewed_by": "human:nikola", "reason": "bad override"}, variant_id=10,
+    )
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["result"]["weight"] == 0.0
+    mock_rollback.assert_awaited_once()
+    call_args = mock_rollback.await_args.args
+    call_kwargs = mock_rollback.await_args.kwargs
+    assert call_args[1] == 10
+    assert call_kwargs["reason"] == "bad override"
+
+
+@pytest.mark.asyncio
+async def test_force_approve_rollback_endpoint_404(mock_request, patch_force_approve):
+    from src.father.selfimprove.optimizer_ops import VariantNotFoundError
+
+    _, mock_rollback = patch_force_approve
+    mock_rollback.side_effect = VariantNotFoundError("Variant 999 not found")
+
+    response = await _post(
+        mock_request, optimizer.optimizer_force_approve_rollback_handler,
+        {"reviewed_by": "human:nikola", "reason": "test"}, variant_id=999,
+    )
+
+    assert response.status == 404
+    data = _get_json(response)
+    assert data["status"] == "error"

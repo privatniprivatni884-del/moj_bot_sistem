@@ -105,6 +105,14 @@ def setup_routes(app):
     app.router.add_get("/optimizer/roi", optimizer.optimizer_roi_handler)
     app.router.add_post("/optimizer/evaluate", optimizer.optimizer_evaluate_handler)
     app.router.add_post("/optimizer/evaluate/batch", optimizer.optimizer_evaluate_batch_handler)
+    app.router.add_post(
+        "/optimizer/proposals/{proposal_id}/force-approve",
+        optimizer.optimizer_force_approve_handler,
+    )
+    app.router.add_post(
+        "/optimizer/force-approve/rollback/{variant_id}",
+        optimizer.optimizer_force_approve_rollback_handler,
+    )
 
     # Golden Set Metadata routes (v1-17)
     app.router.add_get("/optimizer/golden-sets", optimizer.golden_sets_list_handler)
