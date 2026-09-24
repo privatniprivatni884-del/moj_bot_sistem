@@ -28,7 +28,7 @@ def _z(p: float) -> float:
 @pytest.mark.asyncio
 async def test_update_cohort_sequential_test_pocock_stops_when_observed_z_exceeds_constant_boundary():
     """Pocock uses a constant critical z at every look equal to alpha/K per look.
-    
+
     K=4, alpha=0.05 -> nominal per-look alpha=0.0125 -> boundary z = -norm.ppf(0.00625).
     A p-value of 0.001 (z~3.29) must cross; a p-value of 0.9 (z~0.13) must not.
     """

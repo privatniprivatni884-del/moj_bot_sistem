@@ -18,7 +18,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)

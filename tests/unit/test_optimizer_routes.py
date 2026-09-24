@@ -1,5 +1,6 @@
 """Tests for optimizer route handlers."""
 import json
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -162,3 +163,182 @@ async def test_rollback_history_endpoint_invalid_from_date(mock_request, patch_o
     data = _get_json(response)
     assert data["status"] == "error"
     assert "iso" in data["error"].lower()
+
+# ===== Golden Set Metadata tests (v1-17) =====
+
+@pytest.fixture(autouse=True)
+def patch_golden_set_metadata(monkeypatch):
+    """Patch golden_set_metadata service functions."""
+    with patch("src.father.routes.optimizer.list_golden_set_metadata", new_callable=AsyncMock) as mock_list, \
+         patch("src.father.routes.optimizer.create_golden_set_version", new_callable=AsyncMock) as mock_create, \
+         patch("src.father.routes.optimizer.get_golden_set_versions", new_callable=AsyncMock) as mock_versions, \
+         patch("src.father.routes.optimizer.get_golden_set_metadata", new_callable=AsyncMock) as mock_get, \
+         patch("src.father.routes.optimizer.update_golden_set_metadata", new_callable=AsyncMock) as mock_update, \
+         patch("src.father.routes.optimizer.deprecate_golden_set_version", new_callable=AsyncMock) as mock_deprecate:
+        yield mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate
+
+
+class MockGoldenSet:
+    def __init__(self, id=1, name="test", version="1.0.0", description=None, tags=None, author="system", is_active=True, deprecated_at=None):
+        self.id = id
+        self.name = name
+        self.version = version
+        self.description = description
+        self.tags = tags or {}
+        self.author = author
+        self.is_active = is_active
+        self.deprecated_at = deprecated_at
+        self.created_at = datetime(2026, 9, 1, 12, 0, 0, tzinfo=timezone.utc)
+        self.updated_at = datetime(2026, 9, 1, 12, 0, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.asyncio
+async def test_golden_sets_list_endpoint(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    mock_list.return_value = [
+        MockGoldenSet(id=1, name="test", version="1.0.0"),
+        MockGoldenSet(id=2, name="test", version="2.0.0", is_active=False),
+    ]
+
+    mock_request.query = {"active_only": "true"}
+
+    response = await optimizer.golden_sets_list_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert len(data["golden_sets"]) == 2
+    assert data["golden_sets"][0]["name"] == "test"
+    assert data["golden_sets"][0]["version"] == "1.0.0"
+    assert data["golden_sets"][0]["is_active"] is True
+
+
+@pytest.mark.asyncio
+async def test_golden_sets_create_endpoint(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    mock_create.return_value = MockGoldenSet(id=1, name="new_set", version="1.0.0", description="desc", tags={"tag": "val"}, author="author")
+
+    mock_request.json.return_value = {"name": "new_set", "version": "1.0.0", "description": "desc", "tags": {"tag": "val"}, "author": "author"}
+
+    response = await optimizer.golden_sets_create_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["golden_set"]["name"] == "new_set"
+    assert data["golden_set"]["version"] == "1.0.0"
+    assert data["golden_set"]["author"] == "author"
+
+
+@pytest.mark.asyncio
+async def test_golden_sets_create_endpoint_missing_fields(mock_request, patch_golden_set_metadata):
+    mock_request.json.return_value = {"name": "new_set"}
+
+    response = await optimizer.golden_sets_create_handler(mock_request)
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "required" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_golden_set_versions_endpoint(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    mock_versions.return_value = [
+        MockGoldenSet(id=2, name="test", version="2.0.0"),
+        MockGoldenSet(id=1, name="test", version="1.0.0"),
+    ]
+
+    mock_request.match_info = {"name": "test"}
+
+    response = await optimizer.golden_set_versions_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["name"] == "test"
+    assert len(data["versions"]) == 2
+    assert data["versions"][0]["version"] == "2.0.0"  # desc order
+    assert data["versions"][1]["version"] == "1.0.0"
+
+
+@pytest.mark.asyncio
+async def test_golden_set_version_endpoint(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    mock_get.return_value = MockGoldenSet(id=1, name="test", version="1.0.0", description="desc")
+
+    mock_request.match_info = {"name": "test", "version": "1.0.0"}
+
+    response = await optimizer.golden_set_version_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["golden_set"]["name"] == "test"
+    assert data["golden_set"]["version"] == "1.0.0"
+    assert data["golden_set"]["description"] == "desc"
+
+
+@pytest.mark.asyncio
+async def test_golden_set_version_endpoint_404(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    mock_get.return_value = None
+
+    mock_request.match_info = {"name": "test", "version": "999.0.0"}
+
+    response = await optimizer.golden_set_version_handler(mock_request)
+
+    assert response.status == 404
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "not found" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_golden_set_update_endpoint(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    mock_update.return_value = MockGoldenSet(id=1, name="test", version="1.0.0", description="updated", is_active=False)
+
+    mock_request.match_info = {"name": "test", "version": "1.0.0"}
+    mock_request.json.return_value = {"description": "updated", "is_active": False}
+
+    response = await optimizer.golden_set_update_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["golden_set"]["description"] == "updated"
+    assert data["golden_set"]["is_active"] is False
+
+
+@pytest.mark.asyncio
+async def test_golden_set_deprecate_endpoint(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    deprecated_at = datetime(2026, 9, 15, 12, 0, 0, tzinfo=timezone.utc)
+    mock_deprecate.return_value = MockGoldenSet(id=1, name="test", version="1.0.0", is_active=False, deprecated_at=deprecated_at)
+
+    mock_request.match_info = {"name": "test", "version": "1.0.0"}
+
+    response = await optimizer.golden_set_deprecate_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["golden_set"]["is_active"] is False
+    assert "2026-09-15T12:00:00" in data["golden_set"]["deprecated_at"]
+
+
+@pytest.mark.asyncio
+async def test_golden_set_deprecate_endpoint_404(mock_request, patch_golden_set_metadata):
+    mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate = patch_golden_set_metadata
+    mock_deprecate.return_value = None
+
+    mock_request.match_info = {"name": "test", "version": "999.0.0"}
+
+    response = await optimizer.golden_set_deprecate_handler(mock_request)
+
+    assert response.status == 404
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "not found" in data["error"].lower()

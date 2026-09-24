@@ -57,6 +57,7 @@ from src.models.father.experiment_models import (
     ExperimentVariant,
 )
 from src.models.father.feature_request_models import FeatureRequest
+from src.models.father.golden_set_metadata import GoldenSetMetadata
 from src.models.father.optimizer_models import (
     ModelRegistryRow,
     OptimizerChangeProposal,
@@ -65,12 +66,12 @@ from src.models.father.optimizer_models import (
 )
 from src.models.father.outcome_models import OutcomeMeasurement
 from src.models.father.proactive_kb_models import (
+    KBQualityGateLog,
+    KBReviewAudit,
+    KBReviewConfig,
     ProactiveKBConfig,
     ProactiveKBQueue,
     QuestionCounter,
-    KBReviewAudit,
-    KBQualityGateLog,
-    KBReviewConfig,
 )
 from src.models.father.question_log_models import QuestionLog
 from src.models.father.reporting_models import (
@@ -148,6 +149,8 @@ __all__ = [
     "OptimizerConfig",
     "OptimizerChangeProposal",
     "ModelRegistryRow",
+    # Golden Set models
+    "GoldenSetMetadata",
     # Cohort models
     "CohortDefinition",
     "UserCohort",

@@ -20,7 +20,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -50,7 +51,6 @@ async def test_pause_preserves_bandit_state(sm, db_cfg):
                          variant_type="price", bandit_enabled=True)
         session.add(exp)
         await session.commit()
-        exp_id = exp.id
 
     # Create bandit state with specific posterior
     await upsert_bandit_state(db_cfg, experiment_id=1, variant_id=1, alpha=10.0, beta=2.0, pulls=100, rewards=80.0)
@@ -95,7 +95,6 @@ async def test_new_experiment_starts_fresh(sm, db_cfg):
                          variant_type="price", bandit_enabled=True)
         session.add(exp)
         await session.commit()
-        exp_id = exp.id
 
     # New experiment should have no bandit state
     states = await get_all_bandit_states(sm, 999)

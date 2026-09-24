@@ -23,7 +23,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -64,7 +65,6 @@ async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
         "bandit_type": "thompson_binary",
         "bandit_config": {"alpha": 1.0, "beta": 1.0},
         "bandit_reward_type": "binary",
-        "holdout_percentage": 0,
         "holdout_percentage": 0,
     })
     assert exp.id is not None
@@ -169,7 +169,6 @@ async def test_multi_experiment_isolation(sm, db_cfg):
         "bandit_config": {"alpha": 1.0, "beta": 1.0},
         "bandit_reward_type": "binary",
         "holdout_percentage": 0,
-        "holdout_percentage": 0,
     })
 
     exp2 = await create_experiment(db_cfg, {
@@ -199,12 +198,11 @@ async def test_bandit_state_persistence_across_restarts(sm, db_cfg):
     from src.father.selfimprove.bandit_state import get_bandit_state
 
     # Create and start experiment
-    exp = await create_experiment(db_cfg, {
+    await create_experiment(db_cfg, {
         "name": "persistence-test", "template": "frizer", "variant_type": "price",
         "bandit_enabled": True, "bandit_type": "thompson_binary",
         "bandit_config": {"alpha": 1.0, "beta": 1.0},
         "bandit_reward_type": "binary",
-        "holdout_percentage": 0,
         "holdout_percentage": 0,
     })
 

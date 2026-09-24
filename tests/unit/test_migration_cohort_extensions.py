@@ -295,7 +295,7 @@ def _alembic_cfg(db_path: str) -> Config:
 def test_cohort_extensions_migration():
     """
     Test the cohort extensions migration in isolation.
-    
+
     Creates necessary child and father tables, stamps at 004_add_cohort_health,
     then applies only the 005 cohort extensions migration.
     """
@@ -317,7 +317,7 @@ def test_cohort_extensions_migration():
         insp = inspect(engine)
 
         # Check f_cohort_assignment_ttl
-        cols = {c["name"] for c in insp.get_columns("f_cohort_assignment_ttl")}
+        {c["name"] for c in insp.get_columns("f_cohort_assignment_ttl")}
         expected_ttl = {"experiment_id", "cohort_name", "ttl_days", "reeval_on_expiry"}
         assert expected_ttl <= {c["name"] for c in insp.get_columns("f_cohort_assignment_ttl")}
 

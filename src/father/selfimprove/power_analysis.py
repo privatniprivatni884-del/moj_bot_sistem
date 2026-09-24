@@ -189,7 +189,7 @@ def sample_size_two_proportion(
     # Standard formula with pooled variance under H0 and separate under H1
     term1 = z_alpha * math.sqrt(2.0 * p_bar * (1.0 - p_bar))
     term2 = z_beta * math.sqrt(p1 * (1.0 - p1) + p2 * (1.0 - p2))
-    n = (term1 + term2) ** 2 / (diff ** 2)
+    n = (term1 + term2) ** 2 / (diff**2)
 
     return math.ceil(n)
 
@@ -248,7 +248,7 @@ def sample_size_continuous(
 
     z_beta = _norm_ppf(power)
 
-    n = 2.0 * ((z_alpha + z_beta) ** 2) / (d ** 2)
+    n = 2.0 * ((z_alpha + z_beta) ** 2) / (d**2)
 
     return math.ceil(n)
 
@@ -382,7 +382,8 @@ def confidence_interval_two_proportion(
         p2_adj = (p2 * n_treatment + z2 / 2.0) / (n_treatment + z2)
         rd_adj = p2_adj - p1_adj
         se_adj = math.sqrt(
-            p1_adj * (1.0 - p1_adj) / (n_control + z2) + p2_adj * (1.0 - p2_adj) / (n_treatment + z2)
+            p1_adj * (1.0 - p1_adj) / (n_control + z2)
+            + p2_adj * (1.0 - p2_adj) / (n_treatment + z2)
         )
         margin = z * se_adj
         return (rd_adj - margin, rd_adj + margin)
@@ -473,7 +474,7 @@ def _obf_inflation_factor(max_looks: int, alpha: float) -> float:
     z_fixed = _norm_ppf(1.0 - alpha / 2.0)
 
     # Standard approximation for OBF inflation factor (minimal)
-    return 1.0 + (alpha / 2.0) * (1.0 - 1.0 / max_looks) / (z_fixed ** 2)
+    return 1.0 + (alpha / 2.0) * (1.0 - 1.0 / max_looks) / (z_fixed**2)
 
 
 def sequential_sample_size(
@@ -517,6 +518,7 @@ def sequential_sample_size(
 
 
 # --- Placeholder agent functions (Phase 2 will implement full logic) ---
+
 
 async def suggest_experiment_design(
     db_cfg,

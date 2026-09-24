@@ -105,6 +105,14 @@ def setup_routes(app):
     app.router.add_get("/optimizer/roi", optimizer.optimizer_roi_handler)
     app.router.add_post("/optimizer/evaluate", optimizer.optimizer_evaluate_handler)
 
+    # Golden Set Metadata routes (v1-17)
+    app.router.add_get("/optimizer/golden-sets", optimizer.golden_sets_list_handler)
+    app.router.add_post("/optimizer/golden-sets", optimizer.golden_sets_create_handler)
+    app.router.add_get("/optimizer/golden-sets/{name}/versions", optimizer.golden_set_versions_handler)
+    app.router.add_get("/optimizer/golden-sets/{name}/versions/{version}", optimizer.golden_set_version_handler)
+    app.router.add_put("/optimizer/golden-sets/{name}/versions/{version}", optimizer.golden_set_update_handler)
+    app.router.add_post("/optimizer/golden-sets/{name}/versions/{version}/deprecate", optimizer.golden_set_deprecate_handler)
+
 
 async def cron_kb_staleness(app: web.Application) -> web.Response:
     """Cron endpoint for KB staleness check (monthly)."""

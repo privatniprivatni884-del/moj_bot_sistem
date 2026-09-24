@@ -14,7 +14,7 @@ routes = web.RouteTableDef()
 @require_auth
 async def get_analytics(request: Request) -> Response:
     """Get analytics for a date/template (Godfather only)."""
-    db_cfg = request.app["db_cfg"]
+    _db_cfg = request.app["db_cfg"]
     d = request.query.get("date")
     template = request.query.get("template")
     if not d or not template:
@@ -28,7 +28,7 @@ async def get_analytics(request: Request) -> Response:
 async def get_privacy(request: Request) -> Response:
     """Get privacy controls for a bot (Owner/Godfather)."""
     bot_id = request.match_info["bot_id"]
-    db_cfg = request.app["db_cfg"]
+    _db_cfg = request.app["db_cfg"]
     # TODO: query PrivacyControl
     return web.json_response({"bot_id": bot_id, "controls": {}})
 
@@ -37,8 +37,8 @@ async def get_privacy(request: Request) -> Response:
 @require_auth
 async def put_privacy(request: Request) -> Response:
     """Update privacy controls (Godfather)."""
-    bot_id = request.match_info["bot_id"]
-    data = await request.json()
+    _bot_id = request.match_info["bot_id"]
+    _data = await request.json()
     # TODO: update PrivacyControl
     return web.json_response({"status": "updated"})
 
@@ -55,7 +55,7 @@ async def list_bridges(request: Request) -> Response:
 @require_auth
 async def create_bridge(request: Request) -> Response:
     """Create cross-template bridge (Godfather)."""
-    data = await request.json()
+    _data = await request.json()
     # TODO: create CrossTemplateBridge
     return web.json_response({"status": "created"})
 
@@ -64,7 +64,7 @@ async def create_bridge(request: Request) -> Response:
 @require_auth
 async def promote_bridge(request: Request) -> Response:
     """Promote canary bridge to active (Godfather)."""
-    bridge_id = int(request.match_info["bridge_id"])
+    _bridge_id = int(request.match_info["bridge_id"])
     # TODO: promote canary
     return web.json_response({"status": "promoted"})
 
@@ -73,7 +73,7 @@ async def promote_bridge(request: Request) -> Response:
 @require_auth
 async def retrain_conflict_model(request: Request) -> Response:
     """Retrain ML conflict model (Godfather)."""
-    db_cfg = request.app["db_cfg"]
+    _db_cfg = request.app["db_cfg"]
     # TODO: call train_conflict_model
     return web.json_response({"status": "training_started"})
 
@@ -82,8 +82,8 @@ async def retrain_conflict_model(request: Request) -> Response:
 @require_auth
 async def promote_conflict_model(request: Request) -> Response:
     """Promote challenger to champion (Godfather)."""
-    data = await request.json()
-    model_version = data.get("model_version")
+    _data = await request.json()
+    _model_version = _data.get("model_version")
     # TODO: call promote_champion
     return web.json_response({"status": "promoted"})
 
@@ -92,8 +92,8 @@ async def promote_conflict_model(request: Request) -> Response:
 @require_auth
 async def rollback_entry(request: Request) -> Response:
     """Revoke a propagated KB entry (Godfather)."""
-    entry_id = int(request.match_info["entry_id"])
-    db_cfg = request.app["db_cfg"]
+    _entry_id = int(request.match_info["entry_id"])
+    _db_cfg = request.app["db_cfg"]
     # TODO: call revoke_propagation
     return web.json_response({"status": "revoked"})
 

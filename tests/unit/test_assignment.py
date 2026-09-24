@@ -18,7 +18,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -148,7 +149,6 @@ async def test_holdout_respected_in_bandit(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-        exp_id = 1
 
     from src.father.selfimprove.bandit_assignment import get_variant_for_request
     # Test user in holdout group (should return None)

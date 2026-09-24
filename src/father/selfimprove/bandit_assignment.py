@@ -141,7 +141,6 @@ async def get_variant_for_request(
     await _resolve_template(sm, bot_id, template)
 
     # Select the running experiment most relevant for this request.
-    sm = src.database.get_sessionmaker(None)
     exp = await _select_experiment(sm, template, intent)
     if exp is None:
         return None
@@ -186,7 +185,7 @@ async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: st
     """Legacy v1 fixed-weight assignment."""
     from sqlalchemy import select
 
-    sm = src.database.get_sessionmaker(None)
+    sm = src.database.get_sessionmaker(DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"))
     async with sm():
         from sqlalchemy import select
         variants = (await sm().execute(

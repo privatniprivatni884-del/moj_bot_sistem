@@ -7,7 +7,10 @@ from unittest.mock import patch
 
 import pytest
 
-from src.father.selfimprove.eval_gate import evaluate_variant, load_golden_set
+from src.father.selfimprove.eval_gate import (
+    evaluate_variant,
+    load_golden_set,
+)
 
 
 @pytest.fixture
@@ -29,6 +32,16 @@ def mock_execute_variant():
 def mock_chat_completion():
     """Mock chat_completion for LLM-as-Judge."""
     with patch("src.father.selfimprove.eval_gate.chat_completion") as mock:
+        yield mock
+
+
+@pytest.fixture
+def mock_load_golden_set_with_fallback(golden_set_booking):
+    """Mock load_golden_set_with_fallback to return the booking fixture."""
+    async def mock_loader(*args, **kwargs):
+        return golden_set_booking
+    with patch("src.father.selfimprove.eval_gate.load_golden_set_with_fallback") as mock:
+        mock.side_effect = mock_loader
         yield mock
 
 
@@ -71,7 +84,7 @@ class TestLoadGoldenSet:
 class TestEvaluateVariant:
     @pytest.mark.asyncio
     async def test_eval_gate_rejects_low_quality(
-        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback
     ):
         """Variant with low quality scores should fail the gate."""
         # Mock variant execution returns poor responses
@@ -89,7 +102,7 @@ class TestEvaluateVariant:
 
     @pytest.mark.asyncio
     async def test_eval_gate_accepts_high_quality(
-        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback
     ):
         """Variant with high quality scores should pass the gate."""
         mock_execute_variant.return_value = "Excellent, detailed response with pricing and availability"
@@ -106,7 +119,7 @@ class TestEvaluateVariant:
 
     @pytest.mark.asyncio
     async def test_eval_gate_rejects_high_latency(
-        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback
     ):
         """Variant exceeding latency threshold should fail."""
         mock_execute_variant.return_value = "Good response"
@@ -148,3 +161,60 @@ class TestEvaluateVariant:
             # Score 75/100 = 0.75 < 0.8 threshold
             assert result["passed"] is False
             assert result["quality_score"] < 0.8
+
+
+class TestEvaluateVariantVersioning:
+    """Tests for evaluate_variant with golden_set_version_id (v1-17)."""
+
+    @pytest.fixture
+    def mock_resolve_version_id(self):
+        with patch("src.father.selfimprove.eval_gate.resolve_golden_set_version_id") as mock:
+            yield mock
+
+    @pytest.mark.asyncio
+    async def test_evaluate_variant_with_explicit_version_id(
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config,
+        variant_config, mock_load_golden_set_with_fallback, mock_resolve_version_id
+    ):
+        """evaluate_variant should accept explicit golden_set_version_id and use it."""
+        mock_execute_variant.return_value = "Good response"
+        mock_chat_completion.return_value = '{"score": 90, "reasoning": "Accurate"}'
+        mock_resolve_version_id.return_value = 42
+
+        result = await evaluate_variant(1, "booking_v1", variant_config, golden_set_version_id=42)
+
+        assert result["passed"] is True
+        assert result["golden_set_version_id"] == 42
+        mock_resolve_version_id.assert_called_once_with(None, "booking_v1", 42)
+
+    @pytest.mark.asyncio
+    async def test_evaluate_variant_without_version_id_uses_latest(
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config,
+        variant_config, mock_load_golden_set_with_fallback, mock_resolve_version_id
+    ):
+        """evaluate_variant without version_id should resolve latest active version."""
+        mock_execute_variant.return_value = "Good response"
+        mock_chat_completion.return_value = '{"score": 90, "reasoning": "Accurate"}'
+        mock_resolve_version_id.return_value = 7
+
+        result = await evaluate_variant(1, "booking_v1", variant_config)
+
+        assert result["passed"] is True
+        assert result["golden_set_version_id"] == 7
+        mock_resolve_version_id.assert_called_once_with(None, "booking_v1", None)
+
+    @pytest.mark.asyncio
+    async def test_evaluate_variant_returns_version_id_in_response(
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config,
+        variant_config, mock_load_golden_set_with_fallback, mock_resolve_version_id
+    ):
+        """Response should always include golden_set_version_id."""
+        mock_execute_variant.return_value = "Good response"
+        mock_chat_completion.return_value = '{"score": 90, "reasoning": "Accurate"}'
+        mock_resolve_version_id.return_value = 99
+
+        result = await evaluate_variant(1, "booking_v1", variant_config, golden_set_version_id=99)
+
+        assert "golden_set_version_id" in result
+        assert result["golden_set_version_id"] == 99
+        assert isinstance(result["golden_set_version_id"], int)

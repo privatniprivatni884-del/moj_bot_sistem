@@ -23,7 +23,7 @@ class MockScalarResult:
 
 async def _make_sm(scalars: list, clients: list | None = None):
     """Create mock session maker with scalar side effects.
-    
+
     The scalars list should provide values for (in order):
     1. new_bookings
     2. cancellations
@@ -35,7 +35,7 @@ async def _make_sm(scalars: list, clients: list | None = None):
     8. new_clients_today
     9. unmet
     10. features
-    
+
     If fewer than 10 values provided, pads with zeros for new queries.
     """
     # Pad scalars to 10 values for backward compatibility with old tests
@@ -75,9 +75,7 @@ async def _make_sm_with_visit_metrics(
     sm.return_value = session
 
     if visit_metrics is not None:
-        from src.father.visit_metrics import compute_visit_metrics
 
-        original_compute = compute_visit_metrics
 
         async def mock_compute_visit_metrics(sm_inner, start, end):
             return visit_metrics

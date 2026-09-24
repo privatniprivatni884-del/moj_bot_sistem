@@ -145,7 +145,7 @@ def _alembic_cfg(db_path: str) -> Config:
 def test_user_cohort_history_migration():
     """
     Test the user cohort history migration in isolation.
-    
+
     Stamps the database at the revision before the user cohort history migration (002_add_user_cohort),
     creates necessary child tables, then applies only the user cohort history migration.
     """

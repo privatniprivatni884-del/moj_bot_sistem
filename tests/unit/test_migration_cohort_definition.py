@@ -145,7 +145,7 @@ def _alembic_cfg(db_path: str) -> Config:
 def test_cohort_definition_migration():
     """
     Test the cohort definition migration in isolation.
-    
+
     The full migration chain has pre-existing issues with SQLite (circular dependencies,
     table conflicts from alignment migration). This test stamps the database at the
     revision before the cohort migration (7779407142b1), creates necessary child tables,

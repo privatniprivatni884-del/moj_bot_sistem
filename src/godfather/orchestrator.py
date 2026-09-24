@@ -286,7 +286,9 @@ async def takeover(
                 text(
                     f'INSERT INTO "{tgt_schema}".bot_registry '
                     "(bot_id, token_encrypted, owner_telegram_id, template, "
-                    "status, is_active) VALUES (:b, :t, :o, :tp, :st, 1)"
+                    "status, is_active, cross_learning_enabled, privacy_kb_propagation, "
+                    "privacy_schedule_mining, privacy_missing_service, cross_template_enabled) "
+                    "VALUES (:b, :t, :o, :tp, :st, 1, 1, 1, 1, 1, 0)"
                 ),
                 {"b": bot_id, "t": tok, "o": owner, "tp": tmpl, "st": status},
             )

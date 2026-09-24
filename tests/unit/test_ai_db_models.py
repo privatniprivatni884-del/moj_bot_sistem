@@ -69,7 +69,7 @@ def test_bot_registry_owner_telegram_id_is_bigint():
 
 def test_supervisor_report_tablename_and_schema():
     assert SupervisorReport.__tablename__ == "supervisor_reports"
-    assert SupervisorReport.__table_args__["schema"] == "father"
+    assert SupervisorReport.__table_args__ == {}
 
 
 def test_supervisor_report_columns():

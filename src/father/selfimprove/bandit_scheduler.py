@@ -27,10 +27,9 @@ async def cron_bandit_cleanup(session) -> None:
     """
     cutoff = datetime.now() - timedelta(days=30)
 
-
     # Use the provided session directly
     stmt = delete(BanditAllocationLog).where(
-        BanditAllocationLog.created_at < datetime.now() - timedelta(days=30)
+        BanditAllocationLog.created_at < cutoff
     )
     await session.execute(stmt)
     await session.commit()

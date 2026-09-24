@@ -6,7 +6,9 @@ from datetime import date, datetime, timezone
 from sqlalchemy import func, select
 
 from src.database import get_sessionmaker
-from src.father.selfimprove.missing_service_detector import MissingServiceCandidate as MSC
+from src.father.selfimprove.missing_service_detector import (
+    MissingServiceCandidate as MissingServiceCandidateModel,
+)
 from src.models.father import (
     AiCostLog,
     BotRegistry,
@@ -78,18 +80,18 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
             # Missing service counts
             ms = (await session.execute(
                 select(func.count()).where(
-                    MSC.template == template,
-                    MSC.detected_at >= start,
-                    MSC.detected_at <= end,
+                    MissingServiceCandidateModel.template == template,
+                    MissingServiceCandidateModel.detected_at >= start,
+                    MissingServiceCandidateModel.detected_at <= end,
                 )
             )).scalar()
 
             ms_prop = (await session.execute(
                 select(func.count()).where(
-                    MSC.template == template,
-                    MSC.status == "propagated",
-                    MSC.detected_at >= start,
-                    MSC.detected_at <= end,
+                    MissingServiceCandidateModel.template == template,
+                    MissingServiceCandidateModel.status == "propagated",
+                    MissingServiceCandidateModel.detected_at >= start,
+                    MissingServiceCandidateModel.detected_at <= end,
                 )
             )).scalar()
 

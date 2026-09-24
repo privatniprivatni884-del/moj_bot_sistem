@@ -1,36 +1,105 @@
-# Gates: SI-5-v2-4 & SI-5-v2-5 Completion
+# Gates: golden-set-versioning
 
-OWNS: src/father/selfimprove/, src/godfather/routes/, src/godfather/services/, tests/unit/
+OWNS: alembic/versions/20260925_01_golden_set_metadata.py, alembic/versions/2060925_02_golden_set_version_fk.py, src/models/father/golden_set_metadata.py, src/models/father/optimizer_models.py, src/models/father/proactive_kb_models.py, src/models/father/cross_bot_kb_models.py, src/models/father/__init__.py, src/father/selfimprove/golden_set_metadata.py, src/father/selfimprove/eval_gate.py, src/father/routes/optimizer.py, src/father/routes/__init__.py, tests/unit/test_migration_golden_set_metadata.py, tests/unit/test_migration_golden_set_version_fk.py, tests/unit/test_golden_set_metadata.py, tests/unit/test_optimizer_routes.py, tests/unit/test_eval_gate.py
 
-Scope: Complete SI-5-v2-4 (Cross-template experiments) and SI-5-v2-5 (Experiment dashboard UI) implementation.
+Scope: GoldenSetMetadata table + FK versioning on 3 tables + CRUD API + evaluate_variant integration (v1-17)
 
-- [x] G1: Unit tests pass (53/53 tests in test_cross_template*.py, test_cross_bot_experiment_api.py, test_sse_experiment_events.py, test_outcomes_dashboard_routes.py, test_templates_experiment_dashboard.py, test_assignment_cross_template_integration.py)
-  CHECK: cd /home/dju/ai-workspace/development/moj_bot_sistem && /home/dju/ai-workspace/development/moj_bot_sistem/.venv/bin/python -m pytest -q --no-cov tests/unit/test_cross_template*.py tests/unit/test_cross_bot_experiment_api.py tests/unit/test_sse_experiment_events.py tests/unit/test_outcomes_dashboard_routes.py tests/unit/test_templates_experiment_dashboard.py tests/unit/test_assignment_cross_template_integration.py -v
-  EXPECT: 53 passed
-  EVIDENCE: automatic-evidence=v1; definition-sha256=db7e5144a8ee55eeca644a49e342d266767fd4b56cd3414b5054bcba8a53d294; exit=0; EXPECT=matched; output-sha256=0b5676bfbe1abe6b1b22435168d442e549a49618cebca4ce466762186fdc144c; output-bytes=1393; shell=/bin/sh; cwd=/home/dju/ai-workspace/development/moj_bot_sistem; path=85c4edb83138/4 entries
+- [ ] G0: this ledger states outcomes that can fail
+  CHECK: node /home/dju/.config/opencode/skill/unlazy/scripts/gate-lint.mjs GATES.md
+  EXPECT: LINT OK
+  EVIDENCE: pending
 
-- [x] G2: Core unit tests pass (no new regressions in experiment, assignment, guardrails)
-  CHECK: cd /home/dju/ai-workspace/development/moj_bot_sistem && /home/dju/ai-workspace/development/moj_bot_sistem/.venv/bin/python -m pytest -q --no-cov tests/unit/test_experiment.py tests/unit/test_assignment.py tests/unit/test_guardrails.py -v
-  EXPECT: 25 passed
-  EVIDENCE: automatic-evidence=v1; definition-sha256=b0fd00afc703c900c7e7a142542eb0ca8222447d6f40a70848568003d6539804; exit=0; EXPECT=matched; output-sha256=ac1f15e65c060ed9025e227ca7bb9013fa11937aece81fb99c6bfb6ef485dc7f; output-bytes=753; shell=/bin/sh; cwd=/home/dju/ai-workspace/development/moj_bot_sistem; path=85c4edb83138/4 entries
+- [ ] G1: M1 migration file created with create table + 3 ADD COLUMN + seed insert
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && ls alembic/versions/20260925_01_golden_set_metadata.py && grep -c "CREATE TABLE.*golden_set_metadata" alembic/versions/20260925_01_golden_set_metadata.py && grep -c "ADD COLUMN.*golden_set_version_id" alembic/versions/20260925_01_golden_set_metadata.py && grep -c "INSERT.*booking_v1" alembic/versions/20260925_01_golden_set_metadata.py'
+  EXPECT: 3
+  EVIDENCE: pending
 
-- [x] G3: Ruff linting clean on all changed source files
-  CHECK: cd /home/dju/ai-workspace/development/moj_bot_sistem && /home/dju/ai-workspace/development/moj_bot_sistem/.venv/bin/python -m ruff check alembic/versions/010_add_experiment_audit_trail.py docs/superpowers/backlog.md docs/superpowers/plans/2026-09-06-si5-v2-5-experiment-dashboard.md src/father/selfimprove/cross_template.py src/father/selfimprove/metrics.py src/godfather/routes/outcomes_dashboard.py src/godfather/services.py src/father/selfimprove/cross_template.py src/father/selfimprove/cross_template_experiment.py src/father/selfimprove/cross_template_analysis.py src/father/selfimprove/cross_template_scheduler.py src/father/selfimprove/cross_template_assignment.py src/father/selfimprove/guardrails.py src/father/selfimprove/experiment.py src/godfather/routes/outcomes_dashboard.py src/godfather/services.py src/godfather/routes/__init__.py
+- [ ] G2: M1 migration runs on fresh SQLite and creates table + 3 columns + seed row
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov tests/unit/test_migration_golden_set_metadata.py -v 2>&1 | tail -1 | grep -o "[0-9]* passed"'
+  EXPECT: 2 passed
+  EVIDENCE: pending
+
+- [ ] G3: M2 migration file created with backfill UPDATEs + FK constraints
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && ls alembic/versions/20260925_02_golden_set_version_fk.py && grep -c "UPDATE.*golden_set_version_id" alembic/versions/20260925_02_golden_set_version_fk.py && grep -c "FOREIGN KEY.*golden_set_version_id" alembic/versions/20260925_02_golden_set_version_fk.py'
+  EXPECT: 3
+  EVIDENCE: pending
+
+- [ ] G4: M2 migration runs on fresh SQLite, backfills 3 tables, creates FK constraints
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov tests/unit/test_migration_golden_set_version_fk.py -v 2>&1 | tail -1 | grep -o "[0-9]* passed"'
+  EXPECT: 2 passed
+  EVIDENCE: pending
+
+- [ ] G5: GoldenSetMetadata model created with correct columns + unique constraint
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "class GoldenSetMetadata" src/models/father/golden_set_metadata.py && grep -c "UniqueConstraint.*name.*version" src/models/father/golden_set_metadata.py'
+  EXPECT: 2
+  EVIDENCE: pending
+
+- [ ] G6: FK column added to OptimizerChangeProposal model
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "golden_set_version_id.*Mapped\[int" src/models/father/optimizer_models.py'
+  EXPECT: 1
+  EVIDENCE: pending
+
+- [ ] G7: FK column added to ProactiveKBQueue model
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "golden_set_version_id.*Mapped\[int" src/models/father/proactive_kb_models.py'
+  EXPECT: 1
+  EVIDENCE: pending
+
+- [ ] G8: FK column added to CrossBotReviewQueue model
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "golden_set_version_id.*Mapped\[int" src/models/father/cross_bot_kb_models.py'
+  EXPECT: 1
+  EVIDENCE: pending
+
+- [ ] G9: golden_set_metadata.py service layer created with CRUD + version resolution
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "async def.*golden_set" src/father/selfimprove/golden_set_metadata.py'
+  EXPECT: 5
+  EVIDENCE: pending
+
+- [ ] G10: evaluate_variant updated with optional golden_set_version_id param
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "golden_set_version_id.*int.*None" src/father/selfimprove/eval_gate.py'
+  EXPECT: 1
+  EVIDENCE: pending
+
+- [ ] G11: evaluate_variant returns golden_set_version_id in response
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "golden_set_version_id" src/father/selfimprove/eval_gate.py | grep -v "^[0-9]*$"'
+  EXPECT: 1
+  EVIDENCE: pending
+
+- [ ] G12: 6 optimizer route handlers created for metadata CRUD
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "async def.*golden_set" src/father/routes/optimizer.py'
+  EXPECT: 6
+  EVIDENCE: pending
+
+- [ ] G13: Routes registered in __init__.py
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && grep -c "golden_set" src/father/routes/__init__.py'
+  EXPECT: 6
+  EVIDENCE: pending
+
+- [ ] G14: Migration tests pass (M1 + M2)
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov tests/unit/test_migration_golden_set_metadata.py tests/unit/test_migration_golden_set_version_fk.py -v 2>&1 | tail -1 | grep -o "[0-9]* passed"'
+  EXPECT: 4 passed
+  EVIDENCE: pending
+
+- [ ] G15: Service layer tests pass
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov tests/unit/test_golden_set_metadata.py -v 2>&1 | tail -1 | grep -o "[0-9]* passed"'
+  EXPECT: 5 passed
+  EVIDENCE: pending
+
+- [ ] G16: Route handler tests pass
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov tests/unit/test_optimizer_routes.py -v -k "golden_set" 2>&1 | tail -1 | grep -o "[0-9]* passed"'
+  EXPECT: 6 passed
+  EVIDENCE: pending
+
+- [ ] G17: evaluate_variant tests pass (version_id param + response)
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov tests/unit/test_eval_gate.py -v -k "version" 2>&1 | tail -1 | grep -o "[0-9]* passed"'
+  EXPECT: 2 passed
+  EVIDENCE: pending
+
+- [ ] G18: All new/modified files pass ruff
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/ruff check alembic/versions/20260925_01_golden_set_metadata.py alembic/versions/20260925_02_golden_set_version_fk.py src/models/father/golden_set_metadata.py src/models/father/optimizer_models.py src/models/father/proactive_kb_models.py src/models/father/cross_bot_kb_models.py src/models/father/__init__.py src/father/selfimprove/golden_set_metadata.py src/father/selfimprove/eval_gate.py src/father/routes/optimizer.py src/father/routes/__init__.py tests/unit/test_migration_golden_set_metadata.py tests/unit/test_migration_golden_set_version_fk.py tests/unit/test_golden_set_metadata.py tests/unit/test_optimizer_routes.py tests/unit/test_eval_gate.py 2>&1 | tail -1'
   EXPECT: All checks passed
-  EVIDENCE: automatic-evidence=v1; definition-sha256=e459dd42b6c72b4622b63f4f3668bccf6075453e67976e560b8c067d36a9a5af; exit=0; EXPECT=matched; output-sha256=82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18; output-bytes=19; shell=/bin/sh; cwd=/home/dju/ai-workspace/development/moj_bot_sistem; path=85c4edb83138/4 entries
+  EVIDENCE: pending
 
-- [x] G4: Backlog updated to mark SI-5-v2-4 and SI-5-v2-5 complete
-  CHECK: grep -q "SI-5-v2-4.*✅.*Završeno" /home/dju/ai-workspace/development/moj_bot_sistem/docs/superpowers/backlog.md && grep -q "SI-5-v2-5.*✅.*Završeno" /home/dju/ai-workspace/development/moj_bot_sistem/docs/superpowers/backlog.md && echo "OK"
-  EXPECT: OK
-  EVIDENCE: automatic-evidence=v1; definition-sha256=2063826d10865a4654c5a62d7e1641ea372b5c6f511d740f3422ab5d4a3258cc; exit=0; EXPECT=matched; output-sha256=a12b7cb43c9d9134b5bb1b35e9096b66775d9e92e7611d1cc92b02edd6782a87; output-bytes=3; shell=/bin/sh; cwd=/home/dju/ai-workspace/development/moj_bot_sistem; path=85c4edb83138/4 entries
-
-- [x] G5: Final commit and merge preparation
-  CHECK: cd /home/dju/ai-workspace/development/moj_bot_sistem && git status --porcelain
-  EXPECT: M GATES.md
-  EVIDENCE: automatic-evidence=v1; definition-sha256=dac2a33b617af0580d2f6e9ac7654e8ac93b2325c2ca3fecd859a23c09db8afe; exit=0; EXPECT=matched; output-sha256=46adb550566f3cc167df351a50d2048a735014a44b045c823d36b02675045229; output-bytes=66; shell=/bin/sh; cwd=/home/dju/ai-workspace/development/moj_bot_sistem; path=85c4edb83138/4 entries
-
-## Notes
-- Integration tests (tests/integration/test_experiment_dashboard_e2e.py) require AiDecision/OutcomeMeasurement records for full E2E coverage. This is a known limitation and tracked as follow-up work.
-- Pre-existing test failures in test_abtest_integration.py (unrelated to this work) exist in the test suite.
-- Ruff linting: Pre-existing I001 warnings in unrelated files; no new lint errors introduced in modified files.
-
+- [ ] G19: No regression in existing optimizer/bandit/eval_gate tests
+  CHECK: bash -c 'cd /home/dju/ai-workspace/development/moj_bot_sistem && .venv/bin/python -m pytest -q --no-cov tests/unit/test_optimizer_config.py tests/unit/test_optimizer_reward.py tests/unit/test_model_registry.py tests/unit/test_prompt_versioning.py tests/unit/test_optimizer_assignment.py tests/unit/test_bandit_assignment.py tests/unit/test_bandit_reward.py tests/unit/test_bandit_state_pause_resume.py tests/unit/test_eval_gate.py tests/unit/test_si6_si7_integration.py -v 2>&1 | tail -1 | grep -o "[0-9]* passed"'
+  EXPECT: 24 passed
+  EVIDENCE: pending

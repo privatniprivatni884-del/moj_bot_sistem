@@ -16,7 +16,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -35,7 +36,7 @@ def db_cfg():
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
-    monkeypatch.setattr("src.father.selfimprove.bandit_scheduler.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
 
 
 async def test_cron_bandit_persist_dirty_states(sm, db_cfg):
@@ -93,7 +94,6 @@ async def test_cron_bandit_cleanup_old_logs(sm, db_cfg):
     # Verify old log was deleted, recent log remains
     from sqlalchemy import select
 
-    from src.models.father import BanditAllocationLog
     async with sm() as session:
         remaining = (await session.execute(
             select(BanditAllocationLog)

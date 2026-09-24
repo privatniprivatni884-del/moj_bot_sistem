@@ -412,7 +412,7 @@ def compute_inflation_factor(
         return (z_fixed / z_pocock) ** 2
 
     # O'Brien-Fleming: minimal inflation
-    return 1.0 + (alpha / 2.0) * (1.0 - 1.0 / max_looks) / (z_fixed ** 2)
+    return 1.0 + (alpha / 2.0) * (1.0 - 1.0 / max_looks) / (z_fixed**2)
 
 
 # Backwards-friendly alias used by tests.

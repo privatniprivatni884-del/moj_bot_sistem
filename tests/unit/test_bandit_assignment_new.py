@@ -219,9 +219,9 @@ class TestContextualSelect:
 
         async with sm() as session:
             await upsert_bandit_state(db_cfg, exp_id, v1_id,
-                contextual_A=a_mat, contextual_b=b1)
+                contextual_A=a_mat, contextual_B=b1)
             await upsert_bandit_state(db_cfg, exp_id, v2_id,
-                contextual_A=a_mat, contextual_b=b2)
+                contextual_A=a_mat, contextual_B=b2)
 
         async with sm() as session:
             variants = (await session.execute(

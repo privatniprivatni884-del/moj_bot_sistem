@@ -68,6 +68,9 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     reviewed_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     golden_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    golden_set_version_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("f_golden_set_metadata.id", ondelete="RESTRICT"), nullable=True
+    )
 
     quality_gate_result: Mapped[str | None] = mapped_column(String(20), nullable=True)
     quality_gate_score: Mapped[float | None] = mapped_column(Float, nullable=True)

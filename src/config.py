@@ -4,7 +4,10 @@ import os
 from pathlib import Path
 
 import toml
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field
+
+load_dotenv()  # Load .env file
 
 
 class ServiceItem(BaseModel):

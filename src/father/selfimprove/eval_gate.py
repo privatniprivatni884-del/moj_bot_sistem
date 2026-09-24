@@ -14,6 +14,7 @@ from src.father.groq_client import chat_completion
 from src.father.observability import metrics
 from src.father.selfimprove.optimizer_config import get_optimizer_config
 from src.father.selfimprove.variant_executor import execute_variant
+from src.father.selfimprove.golden_set_metadata import resolve_golden_set_version_id
 
 __all__ = ["evaluate_variant", "load_golden_set", "load_golden_set_with_fallback"]
 
@@ -169,6 +170,7 @@ async def evaluate_variant(
     db_cfg: Any = None,
     template: str | None = None,
     intent: str | None = None,
+    golden_set_version_id: int | None = None,
 ) -> dict[str, Any]:
     """Evaluate a variant against a golden set using LLM-as-Judge.
 
@@ -179,10 +181,16 @@ async def evaluate_variant(
         db_cfg: Database config for loading optimizer config
         template: Template name for fallback chain (e.g., "frizer")
         intent: Intent category for fallback chain (e.g., "booking")
+        golden_set_version_id: Optional explicit golden set version ID.
+            If not provided, latest active version for `golden_set_name` is used.
 
     Returns:
-        Dict with quality_score (0-1), latency_p99_ms, passed (bool), details (list)
+        Dict with quality_score (0-1), latency_p99_ms, passed (bool), details (list),
+        golden_set_version_id (int) - the version ID used for evaluation
     """
+    # Resolve golden set version ID
+    resolved_version_id = await resolve_golden_set_version_id(db_cfg, golden_set_name, golden_set_version_id)
+
     golden_set = await load_golden_set_with_fallback(golden_set_name, template, intent)
 
     # Load thresholds from optimizer config
@@ -261,6 +269,7 @@ async def evaluate_variant(
     return {
         "variant_id": variant_id,
         "golden_set": golden_set_name,
+        "golden_set_version_id": resolved_version_id,
         "quality_score": round(quality_score, 4),
         "latency_p99_ms": round(latency_p99_ms, 2),
         "passed": passed,

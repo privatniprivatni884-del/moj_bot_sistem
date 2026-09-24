@@ -8,7 +8,7 @@ import tempfile
 from alembic.command import upgrade
 from alembic.config import Config
 
-from src.models.father import Base as FatherBase
+from src.models.base import Base as FatherBase
 from src.models.godfather import Base as GodfatherBase
 
 
