@@ -21,6 +21,7 @@ CHECK_INTERVAL = 3600
 
 def _format_report(report: MonthlyReport, business_name: str) -> str:
     rate = f"{report.cancellation_rate:.1%}" if report.cancellation_rate is not None else "—"
+    conversion = f"{report.conversion_rate:.1f}%" if report.conversion_rate is not None else "—"
     return (
         f"📊 *MESEČNI IZVEŠTAJ* — {business_name}\n"
         f"Period: {report.month}\n\n"
@@ -32,7 +33,9 @@ def _format_report(report: MonthlyReport, business_name: str) -> str:
         f"  Klijenata sa zakazivanjem: {report.clients_with_bookings or 0}\n"
         f"  Klijenata sa otkazom: {report.clients_with_cancellations or 0}\n"
         f"  Stopa otkaza: {rate}\n"
-        f"  Ušli, nisu zakazali: {report.visited_not_booked or 0}\n\n"
+        f"  Ušli, nisu zakazali: {report.visited_not_booked or 0}\n"
+        f"  Posetilo bota: {report.visited_clients or 0}\n"
+        f"  Konverzija poseta: {conversion}\n\n"
         f"💰 Prihod: {report.total_revenue:.0f} RSD"
     )
 
@@ -112,6 +115,11 @@ async def _aggregate_and_save(
     end = date(year, month, monthrange(year, month)[1])
     metrics = await compute_monthly_metrics(sm, bot.bot_id, start, end)
 
+    # RPT-3: calculate conversion_rate
+    visited_clients = metrics["visited_clients"]
+    booked_clients = metrics["booked_clients"]
+    conversion_rate = round(booked_clients / visited_clients * 100, 1) if visited_clients > 0 else None
+
     report = MonthlyReport(
         bot_id=bot.bot_id,
         month=month_str,
@@ -125,6 +133,9 @@ async def _aggregate_and_save(
         clients_with_cancellations=metrics["clients_with_cancellations"],
         cancellation_rate=metrics["cancellation_rate"],
         visited_not_booked=metrics["visited_not_booked"],
+        # RPT-3
+        visited_clients=visited_clients,
+        conversion_rate=conversion_rate,
     )
     async with sm() as session:
         session.add(report)
