@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import random
-import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -17,7 +16,7 @@ _TRANSIENT = (TimeoutError, ConnectionError, OSError, asyncio.TimeoutError)
 _PERMANENT = (ValueError, TypeError, KeyError, AttributeError, SyntaxError, NotImplementedError)
 
 
-class RetryExhausted(Exception):
+class RetryExhausted(Exception):  # noqa: N818
     def __init__(self, component: str, reason: str) -> None:
         self.component = component
         self.reason = reason

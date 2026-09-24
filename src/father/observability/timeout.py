@@ -1,14 +1,13 @@
 """Deadline propagation (SI-6/7 v1-11)."""
 from __future__ import annotations
 
-import asyncio
 import time
 from contextlib import AbstractAsyncContextManager
 
 __all__ = ["DeadlineExceeded", "DeadlineContext", "asyncio_timeout"]
 
 
-class DeadlineExceeded(Exception):
+class DeadlineExceeded(Exception):  # noqa: N818
     """Raised when the operation exceeds its deadline."""
 
 
