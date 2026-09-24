@@ -10,8 +10,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models.base import Base, IdentifiedMixin, TimestampMixin
 
-FATHER_SCHEMA = "father"
-
 JSONB_VARIANT = JSONB().with_variant(sa.JSON(), "sqlite")
 
 
@@ -20,7 +18,6 @@ class GoldenSetMetadata(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_golden_set_metadata"
     __table_args__ = (
         UniqueConstraint("name", "version", name="uq_golden_set_name_version"),
-        {"schema": FATHER_SCHEMA},
     )
 
     name: Mapped[str] = mapped_column(String(100), nullable=False)

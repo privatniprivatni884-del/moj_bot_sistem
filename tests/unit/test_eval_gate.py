@@ -82,9 +82,16 @@ class TestLoadGoldenSet:
 
 
 class TestEvaluateVariant:
+    @pytest.fixture
+    def mock_resolve_version_id(self):
+        """Patch resolve_golden_set_version_id to avoid hitting real DB with db_cfg=None."""
+        with patch("src.father.selfimprove.eval_gate.resolve_golden_set_version_id") as mock:
+            mock.return_value = 1
+            yield mock
+
     @pytest.mark.asyncio
     async def test_eval_gate_rejects_low_quality(
-        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback, mock_resolve_version_id
     ):
         """Variant with low quality scores should fail the gate."""
         # Mock variant execution returns poor responses
@@ -102,7 +109,7 @@ class TestEvaluateVariant:
 
     @pytest.mark.asyncio
     async def test_eval_gate_accepts_high_quality(
-        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback, mock_resolve_version_id
     ):
         """Variant with high quality scores should pass the gate."""
         mock_execute_variant.return_value = "Excellent, detailed response with pricing and availability"
@@ -119,7 +126,7 @@ class TestEvaluateVariant:
 
     @pytest.mark.asyncio
     async def test_eval_gate_rejects_high_latency(
-        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback
+        self, mock_execute_variant, mock_chat_completion, mock_get_optimizer_config, variant_config, mock_load_golden_set_with_fallback, mock_resolve_version_id
     ):
         """Variant exceeding latency threshold should fail."""
         mock_execute_variant.return_value = "Good response"
@@ -143,7 +150,7 @@ class TestEvaluateVariant:
 
     @pytest.mark.asyncio
     async def test_eval_gate_uses_optimizer_config_thresholds(
-        self, mock_execute_variant, mock_chat_completion, variant_config
+        self, mock_execute_variant, mock_chat_completion, variant_config, mock_load_golden_set_with_fallback, mock_resolve_version_id
     ):
         """Gate should respect min_quality and max_latency from optimizer_config."""
         mock_execute_variant.return_value = "Response"

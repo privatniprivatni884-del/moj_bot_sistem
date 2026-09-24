@@ -3,7 +3,17 @@ import pytest
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
+from src.models.base import Base
+import src.models.father  # noqa: F401  (populates Base.metadata)
 from src.models.father import GoldenSetMetadata
+
+
+def test_model_registers_schema_less_for_fk_resolution():
+    """GoldenSetMetadata must register schema-less so FKs to
+    f_golden_set_metadata.id resolve in SQLite test DB (convention:
+    f_experiments / f_optimizer_change_proposals)."""
+    assert "f_golden_set_metadata" in Base.metadata.tables
+    assert Base.metadata.tables["f_golden_set_metadata"].name == "f_golden_set_metadata"
 
 
 class MockSession:
@@ -23,31 +33,43 @@ class MockSession:
         stmt_str = str(stmt).lower()
         print(f"EXECUTE: {stmt_str[:200]}")
         if "f_golden_set_metadata" in stmt_str:
-            if "select" in stmt_str and "where" not in stmt_str:
-                m = MagicMock()
-                m.scalars.return_value.all.return_value = self.store.get("all", [])
-                return m
-            if "where" in stmt_str and "name" in stmt_str and "version" in stmt_str and "order by" not in stmt_str:
-                # Get by name and version (WHERE version = ...)
+            where_idx = stmt_str.find("where") if "where" in stmt_str else -1
+            where_clause = stmt_str[where_idx:] if where_idx != -1 else ""
+            has_name = "name =" in where_clause
+            has_version = "version =" in where_clause
+            has_is_active = "is_active" in where_clause
+            has_desc = "version desc" in stmt_str
+            if "select" not in stmt_str:
+                pass
+            elif has_name and has_version:
+                # Get by name and version (WHERE name AND version)
                 m = MagicMock()
                 m.scalar_one_or_none.return_value = self.store.get("by_name_version")
                 return m
-            where_idx = stmt_str.find("where")
-            where_clause = stmt_str[where_idx:] if where_idx != -1 else ""
-            if "where" in stmt_str and "name" in stmt_str and "is_active" in where_clause:
+            elif has_name and has_is_active and has_desc:
+                # resolve latest active version for name (scalar_one_or_none)
                 items = self.store.get("by_name_active", [])
                 active_items = [item for item in items if getattr(item, 'is_active', True)]
-                if active_items:
-                    m = MagicMock()
-                    m.scalar_one_or_none.return_value = active_items[0]
-                    return m
                 m = MagicMock()
-                m.scalar_one_or_none.return_value = None
+                m.scalar_one_or_none.return_value = active_items[0] if active_items else None
                 return m
-            if "where" in stmt_str and "name" in stmt_str:
+            elif has_name:
+                # get_versions / list by name -> scalars().all()
                 items = self.store.get("by_name_active", [])
                 m = MagicMock()
                 m.scalars.return_value.all.return_value = items
+                return m
+            elif has_is_active:
+                # list with active_only=True (WHERE is_active IS true) -> scalars().all()
+                items = self.store.get("all", [])
+                filtered = [item for item in items if getattr(item, 'is_active', True)]
+                m = MagicMock()
+                m.scalars.return_value.all.return_value = filtered
+                return m
+            elif self.store.get("all") is not None:
+                # select all without filter -> scalars().all()
+                m = MagicMock()
+                m.scalars.return_value.all.return_value = self.store.get("all", [])
                 return m
         m = MagicMock()
         m.scalar_one_or_none.return_value = None
@@ -141,13 +163,18 @@ async def test_list_golden_set_metadata(monkeypatch):
     monkeypatch.setattr(database, "get_sessionmaker", lambda cfg: MockSM(store))
 
     from src.father.selfimprove.golden_set_metadata import list_golden_set_metadata
+    # Default active_only=True -> only active items returned
     items = await list_golden_set_metadata(None)
     print(f"list_golden_set_metadata returned: {items}, type: {type(items)}")
-    assert len(items) == 2
+    assert len(items) == 1
+    assert items[0].name == "a"
 
     items = await list_golden_set_metadata(None, active_only=True)
     assert len(items) == 1
     assert items[0].name == "a"
+
+    items = await list_golden_set_metadata(None, active_only=False)
+    assert len(items) == 2
 
     items = await list_golden_set_metadata(None, name="a")
     assert len(items) == 1
