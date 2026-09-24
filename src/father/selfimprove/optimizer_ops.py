@@ -6,6 +6,7 @@ import time
 from datetime import date, datetime, timezone
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy import func, select
 
 import src.database as database
@@ -31,6 +32,8 @@ __all__ = [
     "apply_low_risk_proposal",
     "list_pending_proposals",
     "approve_proposal",
+    "reject_proposal",
+    "get_rollback_history",
     "auto_rollback_check",
     "auto_rollback",
     "evaluate_and_gate_variant",
@@ -458,3 +461,149 @@ async def auto_rollback(db_cfg: Any, variant_id: int, reason: str) -> dict:
         "experiment_id": variant.experiment_id,
         "reason": reason,
     }
+
+
+async def reject_proposal(
+    db_cfg,
+    proposal_id: int,
+    reviewed_by: str = "human",
+    reason: str | None = None,
+) -> dict:
+    """Reject a proposal (symmetric to approve_proposal).
+
+    Args:
+        db_cfg: Database configuration
+        proposal_id: Proposal ID to reject
+        reviewed_by: Who rejected it
+        reason: Optional rejection reason (written to reasoning column)
+
+    Returns:
+        Dict with ok, proposal_id, status
+    """
+    sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        p = await session.get(OptimizerChangeProposal, proposal_id)
+        if p is None:
+            raise ValueError(f"proposal {proposal_id} not found")
+        p.status = "rejected"
+        p.reviewed_by = reviewed_by
+        p.reviewed_at = datetime.now(timezone.utc)
+        if reason:
+            # Append to existing reasoning or set if empty
+            if p.reasoning:
+                p.reasoning = f"{p.reasoning}\nRejection reason: {reason}"
+            else:
+                p.reasoning = f"Rejection reason: {reason}"
+        await session.commit()
+    return {"ok": True, "proposal_id": p.id, "status": "rejected"}
+
+
+async def get_rollback_history(
+    db_cfg,
+    page: int = 1,
+    limit: int = 20,
+    experiment_id: int | None = None,
+    from_date: datetime | None = None,
+) -> dict:
+    """Get paginated rollback history from two sources:
+    1. Manual rollbacks: OptimizerChangeProposal with status='rejected'
+    2. Auto rollbacks: ExperimentEvent with event_type='auto_rollback'
+
+    Args:
+        db_cfg: Database configuration
+        page: Page number (1-indexed)
+        limit: Items per page
+        experiment_id: Optional experiment ID filter
+        from_date: Optional from date filter (ISO format datetime)
+
+    Returns:
+        Dict with items, page, limit, total
+    """
+    from sqlalchemy import select, union_all
+
+    sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        # Source 1: Manual rollbacks (rejected proposals)
+        manual_query = select(
+            OptimizerChangeProposal.id.label("id"),
+            sa.literal("manual").label("type"),
+            OptimizerChangeProposal.id.label("proposal_id"),
+            sa.cast(None, sa.Integer).label("variant_id"),
+            sa.cast(OptimizerChangeProposal.target, sa.String).label("target"),
+            OptimizerChangeProposal.reasoning.label("reason"),
+            OptimizerChangeProposal.reviewed_at.label("rolled_back_at"),
+            OptimizerChangeProposal.reviewed_by.label("rolled_back_by"),
+        ).where(OptimizerChangeProposal.status == "rejected")
+
+        # Source 2: Auto rollbacks (ExperimentEvent)
+        auto_query = select(
+            ExperimentEvent.id.label("id"),
+            sa.literal("auto").label("type"),
+            sa.cast(None, sa.Integer).label("proposal_id"),
+            ExperimentEvent.variant_id.label("variant_id"),
+            sa.cast(None, sa.String).label("target"),
+            ExperimentEvent.payload["reason"].astext.label("reason"),
+            ExperimentEvent.created_at.label("rolled_back_at"),
+            sa.literal("auto_rollback_cron").label("rolled_back_by"),
+        ).where(ExperimentEvent.event_type == "auto_rollback")
+
+        # Apply filters
+        if experiment_id is not None:
+            # For manual: parse experiment_id from target field "experiment:N:variant:M"
+            manual_query = manual_query.where(
+                OptimizerChangeProposal.target.like(f"experiment:{experiment_id}:%")
+            )
+            # For auto: direct experiment_id column
+            auto_query = auto_query.where(ExperimentEvent.experiment_id == experiment_id)
+
+        if from_date is not None:
+            manual_query = manual_query.where(OptimizerChangeProposal.reviewed_at >= from_date)
+            auto_query = auto_query.where(ExperimentEvent.created_at >= from_date)
+
+        # Combine and order by timestamp DESC
+        combined = union_all(manual_query, auto_query).order_by(sa.desc("rolled_back_at"))
+
+        # Count total before pagination
+        total_result = await session.execute(
+            select(func.count()).select_from(combined.subquery())
+        )
+        total = total_result.scalar() or 0
+
+        # Apply pagination
+        offset = (page - 1) * limit
+        paginated = combined.offset(offset).limit(limit)
+        result = await session.execute(paginated)
+        rows = result.all()
+
+        items = []
+        for row in rows:
+            item = {
+                "id": row.id,
+                "type": row.type,
+                "proposal_id": row.proposal_id,
+                "variant_id": row.variant_id,
+                "target": row.target,
+                "reason": row.reason,
+                "rolled_back_at": row.rolled_back_at.isoformat() if row.rolled_back_at else None,
+                "rolled_back_by": row.rolled_back_by,
+            }
+            # Add experiment_id parsed from target for manual, or direct for auto
+            if row.type == "manual" and row.target:
+                try:
+                    parts = row.target.split(":")
+                    if len(parts) >= 2 and parts[0] == "experiment":
+                        item["experiment_id"] = int(parts[1])
+                except (ValueError, IndexError):
+                    pass
+            elif row.type == "auto":
+                # For auto rollbacks, we need to get experiment_id from the variant
+                # This would require a join; for now leave as None
+                pass
+            items.append(item)
+
+        return {
+            "items": items,
+            "page": page,
+            "limit": limit,
+            "total": total,
+        }

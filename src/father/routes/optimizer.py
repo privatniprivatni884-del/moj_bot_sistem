@@ -1,18 +1,26 @@
 """Optimizer API routes (SI-6 §11)."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from aiohttp import web
 
 from src.father.selfimprove.eval_gate import evaluate_variant
 from src.father.selfimprove.optimizer_assignment import resolve_optimizer_config
 from src.father.selfimprove.optimizer_config import set_optimizer_config
 from src.father.selfimprove.optimizer_metrics import format_metrics
-from src.father.selfimprove.optimizer_ops import approve_proposal, list_pending_proposals
+from src.father.selfimprove.optimizer_ops import (
+    approve_proposal,
+    get_rollback_history,
+    list_pending_proposals,
+    reject_proposal,
+)
 
 __all__ = [
     "optimizer_status_handler", "optimizer_override_handler",
     "optimizer_proposals_handler", "optimizer_proposals_approve_handler",
-    "optimizer_rollback_handler", "optimizer_metrics_handler",
+    "optimizer_proposals_reject_handler", "optimizer_rollback_handler",
+    "optimizer_rollback_history_handler", "optimizer_metrics_handler",
     "optimizer_roi_handler", "optimizer_evaluate_handler",
 ]
 
@@ -136,3 +144,52 @@ async def optimizer_evaluate_handler(request: web.Request) -> web.Response:
         return web.json_response({"status": "error", "error": str(e)}, status=500)
 
     return web.json_response({"status": "ok", "result": result})
+
+
+async def optimizer_proposals_reject_handler(request: web.Request) -> web.Response:
+    """Reject a proposal (symmetric to approve)."""
+    try:
+        proposal_id = int(request.match_info["proposal_id"])
+        data = await request.json()
+        reviewed_by = data.get("reviewed_by", "human")
+        reason = data.get("reason")
+        await reject_proposal(_cfg(request), proposal_id, reviewed_by, reason)
+        return web.json_response({"status": "ok", "proposal_id": proposal_id, "proposal_status": "rejected"})
+    except ValueError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+async def optimizer_rollback_history_handler(request: web.Request) -> web.Response:
+    """Get paginated rollback history with filters."""
+    try:
+        page = int(request.query.get("page", 1))
+        limit = int(request.query.get("limit", 20))
+        experiment_id = request.query.get("experiment_id")
+        from_date = request.query.get("from_date")
+
+        if experiment_id:
+            try:
+                experiment_id = int(experiment_id)
+            except ValueError:
+                return web.json_response({"status": "error", "error": "experiment_id must be integer"}, status=400)
+
+        if from_date:
+            try:
+                from_date = datetime.fromisoformat(from_date)
+            except ValueError:
+                return web.json_response({"status": "error", "error": "from_date must be ISO format datetime"}, status=400)
+
+        history = await get_rollback_history(
+            _cfg(request),
+            page=page,
+            limit=limit,
+            experiment_id=experiment_id,
+            from_date=from_date,
+        )
+        return web.json_response({"status": "ok", **history})
+    except ValueError as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=400)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)

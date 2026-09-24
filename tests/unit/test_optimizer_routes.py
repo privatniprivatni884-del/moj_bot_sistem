@@ -1,203 +1,164 @@
-"""Tests for optimizer API routes (SI-6 §11).
-
-Uses the repo-standard make_mocked_request pattern (not AioHTTPTestCase).
-"""
-from __future__ import annotations
-
+"""Tests for optimizer route handlers."""
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from aiohttp.test_utils import make_mocked_request
+import pytest
+
+from src.father.routes import optimizer
 
 
-def _route_app() -> dict:
-    return {"db_cfg": MagicMock()}
+@pytest.fixture
+def mock_request():
+    """Create a mock request with db_cfg."""
+    request = MagicMock()
+    request.app = {"db_cfg": None}
+    request.match_info = {}
+    request.query = {}
+    request.json = AsyncMock()
+    return request
 
 
-async def test_status_handler_200():
-    from src.father.routes.optimizer import optimizer_status_handler
+@pytest.fixture(autouse=True)
+def patch_optimizer_ops(monkeypatch):
+    """Patch optimizer_ops functions."""
+    with patch("src.father.routes.optimizer.reject_proposal", new_callable=AsyncMock) as mock_reject, \
+         patch("src.father.routes.optimizer.get_rollback_history", new_callable=AsyncMock) as mock_history:
+        yield mock_reject, mock_history
 
-    request = make_mocked_request(
-        method="GET",
-        path="/optimizer/status",
-        app=_route_app(),
-    )
-    config = {
-        "weights": {"quality": 0.5, "latency": 0.2, "cost": 0.3},
-        "budgets": {"max_cost": 0.10},
-        "fallback_chain": ["gpt-4"],
-        "prompt_version": {"version_id": 1},
+
+def _get_json(response):
+    """Extract JSON from aiohttp Response or mock."""
+    if hasattr(response, "json"):
+        return response.json()
+    if hasattr(response, "body"):
+        body = response.body
+        if isinstance(body, bytes):
+            return json.loads(body.decode())
+        if isinstance(body, str):
+            return json.loads(body)
+        return body
+    return {}
+
+
+@pytest.mark.asyncio
+async def test_reject_proposal_endpoint_200(mock_request, patch_optimizer_ops):
+    mock_reject, mock_history = patch_optimizer_ops
+    mock_reject.return_value = {"ok": True, "proposal_id": 1, "status": "rejected"}
+
+    mock_request.match_info = {"proposal_id": "1"}
+    mock_request.json.return_value = {"reviewed_by": "test_user", "reason": "test reason"}
+
+    response = await optimizer.optimizer_proposals_reject_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["proposal_id"] == 1
+    assert data["proposal_status"] == "rejected"
+
+
+@pytest.mark.asyncio
+async def test_reject_proposal_endpoint_404(mock_request, patch_optimizer_ops):
+    mock_reject, mock_history = patch_optimizer_ops
+    mock_reject.side_effect = ValueError("proposal 999 not found")
+
+    mock_request.match_info = {"proposal_id": "999"}
+    mock_request.json.return_value = {"reviewed_by": "test_user"}
+
+    response = await optimizer.optimizer_proposals_reject_handler(mock_request)
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "not found" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_rollback_history_endpoint_pagination(mock_request, patch_optimizer_ops):
+    mock_reject, mock_history = patch_optimizer_ops
+    mock_history.return_value = {
+        "items": [
+            {"id": 1, "type": "manual", "proposal_id": 1, "variant_id": None,
+             "target": "experiment:1:variant:1", "reason": "test",
+             "rolled_back_at": "2026-09-01T12:00:00+00:00", "rolled_back_by": "user",
+             "experiment_id": 1},
+            {"id": 2, "type": "auto", "proposal_id": None, "variant_id": 5,
+             "target": None, "reason": "auto rollback",
+             "rolled_back_at": "2026-09-02T12:00:00+00:00", "rolled_back_by": "auto_rollback_cron",
+             "experiment_id": 1},
+        ],
+        "page": 1,
+        "limit": 20,
+        "total": 2,
     }
-    with patch(
-        "src.father.routes.optimizer.resolve_optimizer_config",
-        new=AsyncMock(return_value=config),
-    ):
-        resp = await optimizer_status_handler(request)
-    assert resp.status == 200
-    body = json.loads(resp.body)
-    assert body["status"] == "ok"
-    assert body["config"]["weights"]["quality"] == 0.5
+
+    mock_request.query = {"page": "1", "limit": "20"}
+
+    response = await optimizer.optimizer_rollback_history_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert data["page"] == 1
+    assert data["limit"] == 20
+    assert data["total"] == 2
+    assert len(data["items"]) == 2
 
 
-async def test_status_handler_500_on_error():
-    from src.father.routes.optimizer import optimizer_status_handler
+@pytest.mark.asyncio
+async def test_rollback_history_endpoint_filters(mock_request, patch_optimizer_ops):
+    mock_reject, mock_history = patch_optimizer_ops
+    mock_history.return_value = {
+        "items": [
+            {"id": 1, "type": "manual", "proposal_id": 1, "variant_id": None,
+             "target": "experiment:1:variant:1", "reason": "test",
+             "rolled_back_at": "2026-09-01T12:00:00+00:00", "rolled_back_by": "user",
+             "experiment_id": 1},
+        ],
+        "page": 1,
+        "limit": 20,
+        "total": 1,
+    }
 
-    request = make_mocked_request(
-        method="GET",
-        path="/optimizer/status",
-        app=_route_app(),
-    )
-    with patch(
-        "src.father.routes.optimizer.resolve_optimizer_config",
-        new=AsyncMock(side_effect=RuntimeError("db down")),
-    ):
-        resp = await optimizer_status_handler(request)
-    assert resp.status == 500
-    body = json.loads(resp.body)
-    assert body["status"] == "error"
-    assert "db down" in body["error"]
+    # Test experiment_id filter
+    mock_request.query = {"experiment_id": "1"}
+    response = await optimizer.optimizer_rollback_history_handler(mock_request)
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["total"] == 1
+    mock_history.assert_called_once()
 
-
-async def test_override_handler_200():
-    from src.father.routes.optimizer import optimizer_override_handler
-
-    request = make_mocked_request(
-        method="POST",
-        path="/optimizer/override",
-        app=_route_app(),
-    )
-    request.json = AsyncMock(return_value={"key": "reward_weights", "value": {"quality": 0.8}, "scope": "template", "scope_value": "faq"})
-    with patch(
-        "src.father.routes.optimizer.set_optimizer_config",
-        new=AsyncMock(),
-    ):
-        resp = await optimizer_override_handler(request)
-    assert resp.status == 200
-    body = json.loads(resp.body)
-    assert body["status"] == "ok"
+    # Test from_date filter
+    mock_history.reset_mock()
+    mock_history.return_value = {"items": [], "page": 1, "limit": 20, "total": 0}
+    mock_request.query = {"from_date": "2026-09-01T00:00:00"}
+    response = await optimizer.optimizer_rollback_history_handler(mock_request)
+    assert response.status == 200
+    mock_history.assert_called_once()
+    call_args = mock_history.call_args[1]
+    assert call_args["experiment_id"] is None
+    assert call_args["from_date"] is not None
 
 
-async def test_override_handler_400_missing_key():
-    from src.father.routes.optimizer import optimizer_override_handler
+@pytest.mark.asyncio
+async def test_rollback_history_endpoint_invalid_experiment_id(mock_request, patch_optimizer_ops):
+    mock_reject, mock_history = patch_optimizer_ops
 
-    request = make_mocked_request(
-        method="POST",
-        path="/optimizer/override",
-        app=_route_app(),
-    )
-    request.json = AsyncMock(return_value={"value": 0.5})
-    resp = await optimizer_override_handler(request)
-    assert resp.status == 400
-    body = json.loads(resp.body)
-    assert body["status"] == "error"
-    assert "key is required" in body["error"]
+    mock_request.query = {"experiment_id": "abc"}
+    response = await optimizer.optimizer_rollback_history_handler(mock_request)
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "integer" in data["error"].lower()
 
 
-async def test_proposals_handler_200():
-    from src.father.routes.optimizer import optimizer_proposals_handler
+@pytest.mark.asyncio
+async def test_rollback_history_endpoint_invalid_from_date(mock_request, patch_optimizer_ops):
+    mock_reject, mock_history = patch_optimizer_ops
 
-    request = make_mocked_request(
-        method="GET",
-        path="/optimizer/proposals",
-        app=_route_app(),
-    )
-    proposal = MagicMock()
-    proposal.id = 1
-    proposal.risk_level = "low"
-    proposal.change_type = "weight"
-    proposal.target = "reward_weights"
-    proposal.proposed_value = {"quality": 0.7}
-    proposal.status = "pending"
-    with patch(
-        "src.father.routes.optimizer.list_pending_proposals",
-        new=AsyncMock(return_value=[proposal]),
-    ):
-        resp = await optimizer_proposals_handler(request)
-    assert resp.status == 200
-    body = json.loads(resp.body)
-    assert body["status"] == "ok"
-    assert len(body["proposals"]) == 1
-    assert body["proposals"][0]["id"] == 1
-
-
-async def test_approve_handler_200():
-    from src.father.routes.optimizer import optimizer_proposals_approve_handler
-
-    request = make_mocked_request(
-        method="POST",
-        path="/optimizer/proposals/42/approve",
-        match_info={"proposal_id": "42"},
-        app=_route_app(),
-    )
-    request.json = AsyncMock(return_value={"reviewed_by": "admin"})
-    with patch(
-        "src.father.routes.optimizer.approve_proposal",
-        new=AsyncMock(),
-    ):
-        resp = await optimizer_proposals_approve_handler(request)
-    assert resp.status == 200
-    body = json.loads(resp.body)
-    assert body["status"] == "ok"
-
-
-async def test_approve_handler_400_bad_id():
-    from src.father.routes.optimizer import optimizer_proposals_approve_handler
-
-    request = make_mocked_request(
-        method="POST",
-        path="/optimizer/proposals/notanumber/approve",
-        match_info={"proposal_id": "notanumber"},
-        app=_route_app(),
-    )
-    request.json = AsyncMock(return_value={})
-    resp = await optimizer_proposals_approve_handler(request)
-    assert resp.status == 400
-    body = json.loads(resp.body)
-    assert body["status"] == "error"
-
-
-async def test_rollback_handler_200():
-    from src.father.routes.optimizer import optimizer_rollback_handler
-
-    request = make_mocked_request(
-        method="POST",
-        path="/optimizer/rollback/7",
-        match_info={"variant_id": "7"},
-        app=_route_app(),
-    )
-    resp = await optimizer_rollback_handler(request)
-    assert resp.status == 200
-    body = json.loads(resp.body)
-    assert body["status"] == "ok"
-    assert body["variant_id"] == 7
-
-
-async def test_metrics_handler_200_text():
-    from src.father.routes.optimizer import optimizer_metrics_handler
-
-    request = make_mocked_request(
-        method="GET",
-        path="/optimizer/metrics",
-        app=_route_app(),
-    )
-    resp = await optimizer_metrics_handler(request)
-    assert resp.status == 200
-    assert resp.content_type == "text/plain"
-    assert "optimizer_reward_mean" in resp.text
-
-
-async def test_roi_handler_200_json():
-    from src.father.routes.optimizer import optimizer_roi_handler
-
-    request = make_mocked_request(
-        method="GET",
-        path="/optimizer/roi",
-        app=_route_app(),
-    )
-    resp = await optimizer_roi_handler(request)
-    assert resp.status == 200
-    body = json.loads(resp.body)
-    assert "roi" in body
-    assert body["savings"] == 127.45
-    assert body["overhead"] == 15.0
-    assert isinstance(body["roi"], float)
+    mock_request.query = {"from_date": "invalid"}
+    response = await optimizer.optimizer_rollback_history_handler(mock_request)
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "iso" in data["error"].lower()

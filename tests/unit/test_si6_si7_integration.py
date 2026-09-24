@@ -93,3 +93,56 @@ async def test_full_flow(patched_sm):
     assert variant["prompt_text"] == "v1"
     assert isinstance(variant["heuristic_params"], dict)
     assert "confidence_cutoff" in variant["heuristic_params"]
+
+
+async def test_golden_set_eval_gate_flow(patched_sm):
+    """Integration test: create proposal -> approve -> reject -> verify rollback history."""
+    from src.father.selfimprove.optimizer_config import invalidate_config_cache
+    from src.father.selfimprove.optimizer_ops import (
+        get_rollback_history,
+        reject_proposal,
+    )
+
+    cfg = None
+    invalidate_config_cache()
+
+    # (1) Create a proposal with golden_set reference
+    proposal = await create_change_proposal(cfg, {
+        "change_type": "prompt_tweak",
+        "target": "frizer:booking",
+        "proposed_value": "v2",
+        "reasoning": "tweak for better conversion",
+        "expected_impact": {"quality_delta": 0.1},
+    })
+    assert proposal.status == "pending"
+    assert proposal.risk_level == "low"
+
+    # (2) Approve the proposal (triggers eval gate)
+    result = await approve_proposal(cfg, proposal.id, reviewed_by="human")
+    assert result["ok"] is True
+
+    # (3) Reject the proposal
+    result = await reject_proposal(cfg, proposal.id, reviewed_by="test_user", reason="failed eval gate")
+    assert result["ok"] is True
+    assert result["status"] == "rejected"
+    assert result["proposal_id"] == proposal.id
+
+    # (4) Verify rollback history includes the rejection
+    history = await get_rollback_history(cfg, page=1, limit=10, experiment_id=None)
+    assert history["total"] >= 1
+
+    # Find our rejected proposal in history
+    manual_items = [item for item in history["items"] if item["type"] == "manual"]
+    assert len(manual_items) >= 1
+
+    our_rejection = None
+    for item in manual_items:
+        if item["proposal_id"] == proposal.id:
+            our_rejection = item
+            break
+
+    assert our_rejection is not None, f"Proposal {proposal.id} not found in rollback history"
+    assert our_rejection["type"] == "manual"
+    assert our_rejection["proposal_id"] == proposal.id
+    assert "failed eval gate" in (our_rejection["reason"] or "")
+    assert our_rejection["rolled_back_by"] == "test_user"
