@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import statistics
 import time
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -12,11 +14,16 @@ import jsonschema
 
 from src.father.groq_client import chat_completion
 from src.father.observability import metrics
+from src.father.selfimprove.golden_set_metadata import resolve_golden_set_version_id
 from src.father.selfimprove.optimizer_config import get_optimizer_config
 from src.father.selfimprove.variant_executor import execute_variant
-from src.father.selfimprove.golden_set_metadata import resolve_golden_set_version_id
 
-__all__ = ["evaluate_variant", "load_golden_set", "load_golden_set_with_fallback"]
+__all__ = [
+    "evaluate_variant",
+    "evaluate_variant_batch",
+    "load_golden_set",
+    "load_golden_set_with_fallback",
+]
 
 _GOLDEN_SETS_DIR = Path(__file__).parent.parent.parent.parent / "tests" / "fixtures" / "golden_sets"
 
@@ -276,4 +283,152 @@ async def evaluate_variant(
         "min_quality_threshold": min_quality,
         "max_latency_threshold_ms": max_latency_ms,
         "details": details,
+    }
+
+
+async def evaluate_variant_batch(
+    items: list[dict],
+    max_concurrent_golden_sets: int = 3,
+    db_cfg: Any = None,
+) -> dict:
+    """Evaluate multiple variants across golden sets (v1-19, spec §3.1).
+
+    Items are grouped by ``golden_set_name``; groups run in parallel bounded
+    by ``max_concurrent_golden_sets`` while items within a group run
+    sequentially. Per-item failures are captured in ``errors`` and do not
+    abort the rest of the batch.
+
+    Args:
+        items: List of per-item dicts with ``variant_id`` (required) and
+            ``golden_set_name`` (required), plus optional ``golden_set_version_id``,
+            ``variant_config``, ``template``, ``intent``.
+        max_concurrent_golden_sets: Max number of golden sets evaluated in
+            parallel (clamped to 1-10).
+        db_cfg: Database config for loading optimizer config.
+
+    Returns:
+        Dict with ``results``, ``errors``, ``aggregate``, and ``execution_meta``.
+    """
+    max_concurrent = max(1, min(10, max_concurrent_golden_sets))
+    total_items = len(items)
+    if total_items == 0:
+        return {
+            "results": [],
+            "errors": [],
+            "aggregate": {
+                "total": 0,
+                "passed": 0,
+                "failed": 0,
+                "errors": 0,
+                "mean_quality": 0.0,
+                "p99_latency_ms": 0,
+                "by_golden_set": {},
+            },
+            "execution_meta": {
+                "total_duration_ms": 0,
+                "golden_sets_executed_parallel": 0,
+                "items_per_golden_set_sequential": True,
+            },
+        }
+
+    start = time.perf_counter()
+
+    # Group by golden set, preserving first-seen order and item order within group.
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    for item in items:
+        grouped[item["golden_set_name"]].append(item)
+    group_names = list(grouped.keys())
+
+    results: list[dict] = []
+    errors: list[dict] = []
+    semaphore = asyncio.Semaphore(max_concurrent)
+
+    async def run_group(group_name: str) -> None:
+        async with semaphore:
+            for item in grouped[group_name]:
+                try:
+                    result = await evaluate_variant(
+                        item["variant_id"],
+                        item["golden_set_name"],
+                        variant_config=item.get("variant_config"),
+                        db_cfg=db_cfg,
+                        template=item.get("template"),
+                        intent=item.get("intent"),
+                        golden_set_version_id=item.get("golden_set_version_id"),
+                    )
+                    results.append(result)
+                except FileNotFoundError as e:
+                    errors.append(
+                        {
+                            "variant_id": item["variant_id"],
+                            "golden_set": group_name,
+                            "error": str(e),
+                            "error_type": "NOT_FOUND",
+                        }
+                    )
+                except ValueError as e:
+                    errors.append(
+                        {
+                            "variant_id": item["variant_id"],
+                            "golden_set": group_name,
+                            "error": str(e),
+                            "error_type": "SCHEMA_INVALID",
+                        }
+                    )
+                except Exception as e:
+                    errors.append(
+                        {
+                            "variant_id": item["variant_id"],
+                            "golden_set": group_name,
+                            "error": str(e),
+                            "error_type": "EVAL_ERROR",
+                        }
+                    )
+
+    await asyncio.gather(*(run_group(name) for name in group_names))
+
+    total_duration_ms = int((time.perf_counter() - start) * 1000)
+
+    # Aggregate metrics from successful evaluations only.
+    passed = sum(1 for r in results if r["passed"])
+    failed = len(results) - passed
+    mean_quality = (
+        statistics.mean(r["quality_score"] for r in results) if results else 0.0
+    )
+    p99_latency_ms = max((r["latency_p99_ms"] for r in results), default=0)
+
+    by_golden_set: dict[str, dict] = {}
+    for name in group_names:
+        group_results = [r for r in results if r["golden_set"] == name]
+        group_errors = [e for e in errors if e["golden_set"] == name]
+        group_passed = sum(1 for r in group_results if r["passed"])
+        by_golden_set[name] = {
+            "total": len(grouped[name]),
+            "passed": group_passed,
+            "failed": len(group_results) - group_passed,
+            "errors": len(group_errors),
+            "mean_quality": (
+                statistics.mean(r["quality_score"] for r in group_results)
+                if group_results
+                else 0.0
+            ),
+        }
+
+    return {
+        "results": results,
+        "errors": errors,
+        "aggregate": {
+            "total": total_items,
+            "passed": passed,
+            "failed": failed,
+            "errors": len(errors),
+            "mean_quality": round(mean_quality, 4),
+            "p99_latency_ms": p99_latency_ms,
+            "by_golden_set": by_golden_set,
+        },
+        "execution_meta": {
+            "total_duration_ms": total_duration_ms,
+            "golden_sets_executed_parallel": len(group_names),
+            "items_per_golden_set_sequential": True,
+        },
     }

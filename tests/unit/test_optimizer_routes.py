@@ -342,3 +342,119 @@ async def test_golden_set_deprecate_endpoint_404(mock_request, patch_golden_set_
     data = _get_json(response)
     assert data["status"] == "error"
     assert "not found" in data["error"].lower()
+
+
+@pytest.fixture
+def patch_evaluate_variant_batch():
+    """Patch evaluate_variant_batch in the routes module."""
+    with patch("src.father.routes.optimizer.evaluate_variant_batch", new_callable=AsyncMock) as mock:
+        yield mock
+
+
+@pytest.mark.asyncio
+async def test_batch_evaluate_endpoint_200(mock_request, patch_evaluate_variant_batch):
+    mock_batch = patch_evaluate_variant_batch
+    mock_batch.return_value = {
+        "results": [{"variant_id": 1, "golden_set": "booking_v1", "quality_score": 0.9, "passed": True}],
+        "errors": [],
+        "aggregate": {"total": 1, "passed": 1, "failed": 0, "errors": 0, "mean_quality": 0.9},
+        "execution_meta": {"total_duration_ms": 5, "golden_sets_executed_parallel": 1, "items_per_golden_set_sequential": True},
+    }
+
+    mock_request.json.return_value = {
+        "items": [{"variant_id": 1, "golden_set_name": "booking_v1"}],
+        "max_concurrent_golden_sets": 2,
+    }
+
+    response = await optimizer.optimizer_evaluate_batch_handler(mock_request)
+
+    assert response.status == 200
+    data = _get_json(response)
+    assert data["status"] == "ok"
+    assert "results" in data["result"]
+    assert "errors" in data["result"]
+    assert "aggregate" in data["result"]
+    assert "execution_meta" in data["result"]
+    mock_batch.assert_called_once()
+    call_args = mock_batch.call_args[0]
+    assert call_args[0] == [{"variant_id": 1, "golden_set_name": "booking_v1"}]
+    assert call_args[1] == 2
+
+
+@pytest.mark.asyncio
+async def test_batch_evaluate_endpoint_missing_items_400(mock_request, patch_evaluate_variant_batch):
+    mock_request.json.return_value = {"max_concurrent_golden_sets": 2}
+
+    response = await optimizer.optimizer_evaluate_batch_handler(mock_request)
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "items" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_batch_evaluate_endpoint_empty_items_400(mock_request, patch_evaluate_variant_batch):
+    mock_request.json.return_value = {"items": []}
+
+    response = await optimizer.optimizer_evaluate_batch_handler(mock_request)
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "items" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_batch_evaluate_endpoint_too_many_items_400(mock_request, patch_evaluate_variant_batch):
+    items = [{"variant_id": i, "golden_set_name": f"set_{i}"} for i in range(51)]
+    mock_request.json.return_value = {"items": items}
+
+    response = await optimizer.optimizer_evaluate_batch_handler(mock_request)
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_batch_evaluate_endpoint_missing_variant_id_400(mock_request, patch_evaluate_variant_batch):
+    mock_request.json.return_value = {"items": [{"golden_set_name": "booking_v1"}]}
+
+    response = await optimizer.optimizer_evaluate_batch_handler(mock_request)
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "variant_id" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_batch_evaluate_endpoint_invalid_max_concurrent_400(mock_request, patch_evaluate_variant_batch):
+    mock_request.json.return_value = {
+        "items": [{"variant_id": 1, "golden_set_name": "booking_v1"}],
+        "max_concurrent_golden_sets": 0,
+    }
+
+    response = await optimizer.optimizer_evaluate_batch_handler(mock_request)
+
+    assert response.status == 400
+    data = _get_json(response)
+    assert data["status"] == "error"
+    assert "max_concurrent" in data["error"].lower()
+
+
+@pytest.mark.asyncio
+async def test_batch_evaluate_endpoint_service_error_500(mock_request, patch_evaluate_variant_batch):
+    mock_batch = patch_evaluate_variant_batch
+    mock_batch.side_effect = RuntimeError("boom")
+
+    mock_request.json.return_value = {
+        "items": [{"variant_id": 1, "golden_set_name": "booking_v1"}],
+    }
+
+    response = await optimizer.optimizer_evaluate_batch_handler(mock_request)
+
+    assert response.status == 500
+    data = _get_json(response)
+    assert data["status"] == "error"

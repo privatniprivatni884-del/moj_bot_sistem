@@ -5,7 +5,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from src.father.selfimprove.eval_gate import evaluate_variant
+from src.father.selfimprove.eval_gate import evaluate_variant, evaluate_variant_batch
 from src.father.selfimprove.golden_set_metadata import (
     create_golden_set_version,
     deprecate_golden_set_version,
@@ -30,6 +30,7 @@ __all__ = [
     "optimizer_proposals_reject_handler", "optimizer_rollback_handler",
     "optimizer_rollback_history_handler", "optimizer_metrics_handler",
     "optimizer_roi_handler", "optimizer_evaluate_handler",
+    "optimizer_evaluate_batch_handler",
     "golden_sets_list_handler", "golden_sets_create_handler",
     "golden_set_versions_handler", "golden_set_version_handler",
     "golden_set_update_handler", "golden_set_deprecate_handler",
@@ -151,6 +152,61 @@ async def optimizer_evaluate_handler(request: web.Request) -> web.Response:
         )
     except FileNotFoundError as e:
         return web.json_response({"status": "error", "error": str(e)}, status=404)
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+    return web.json_response({"status": "ok", "result": result})
+
+
+async def optimizer_evaluate_batch_handler(request: web.Request) -> web.Response:
+    """Evaluate multiple variants across golden sets (v1-19).
+
+    Body:
+        items (list): Each item has variant_id (int, required) and
+            golden_set_name (str, required); optional golden_set_version_id,
+            variant_config, template, intent. Max 50 items.
+        max_concurrent_golden_sets (int, optional): 1-10, default 3.
+
+    Returns:
+        JSON with results, errors, aggregate, and execution_meta.
+    """
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"status": "error", "error": "Invalid JSON body"}, status=400)
+
+    items = data.get("items")
+    if not isinstance(items, list) or len(items) == 0:
+        return web.json_response(
+            {"status": "error", "error": "items is required and must be a non-empty list"}, status=400
+        )
+    if len(items) > 50:
+        return web.json_response(
+            {"status": "error", "error": "items must contain at most 50 entries"}, status=400
+        )
+
+    for item in items:
+        if not isinstance(item, dict):
+            return web.json_response(
+                {"status": "error", "error": "each item must be an object"}, status=400
+            )
+        if not isinstance(item.get("variant_id"), int):
+            return web.json_response(
+                {"status": "error", "error": "each item requires an integer variant_id"}, status=400
+            )
+        if not isinstance(item.get("golden_set_name"), str) or not item["golden_set_name"]:
+            return web.json_response(
+                {"status": "error", "error": "each item requires a string golden_set_name"}, status=400
+            )
+
+    max_concurrent = data.get("max_concurrent_golden_sets", 3)
+    if not isinstance(max_concurrent, int) or isinstance(max_concurrent, bool) or not (1 <= max_concurrent <= 10):
+        return web.json_response(
+            {"status": "error", "error": "max_concurrent_golden_sets must be an integer in 1-10"}, status=400
+        )
+
+    try:
+        result = await evaluate_variant_batch(items, max_concurrent, _cfg(request))
     except Exception as e:
         return web.json_response({"status": "error", "error": str(e)}, status=500)
 
