@@ -153,6 +153,7 @@ async def test_restart_policy_max_3_restarts_per_10min(restart_db, monkeypatch):
         flipped = await orch.check_all_fathers(restart_db)
         # Father should still be dead but no restart attempted
         # The mock should not have been called for the 4th time
+        assert mock_spawn.call_count == 3
 
 
 @pytest.mark.asyncio

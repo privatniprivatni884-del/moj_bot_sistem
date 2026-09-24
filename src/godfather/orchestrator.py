@@ -10,7 +10,7 @@ from pathlib import Path
 
 import aiohttp
 import toml
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, true
 
 import src.config as config_mod
 from src.config import DEFAULT_FATHER_API_URL, DatabaseConfig
@@ -288,7 +288,7 @@ async def check_all_fathers(
                 select(FatherRegistry).where(
                     FatherRegistry.managed_by == "orchestrator",
                     FatherRegistry.status == "dead",
-                    FatherRegistry.father_id.not_in(flipped) if flipped else True,
+                    ~FatherRegistry.father_id.in_(flipped) if flipped else true(),
                 )
             )
         ).scalars().all()
