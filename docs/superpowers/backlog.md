@@ -671,10 +671,10 @@ Sve ove stavke su **Post-MVP** (ne blokiraju v1 MVP). Mapirane su iz specifikaci
 | SI-6/7-v1-14 | LLM judge rate limiting (token bucket) | Visok | 📋 Planirano |
 | SI-6/7-v1-15 | Cost budget alerting | Visok | 📋 Planirano |
 | SI-6/7-v1-16 | Rollback history endpoint | Srednji | 📋 Planirano |
-| SI-6/7-v1-17 | Golden set versioning + migracija | Srednji | 📋 Planirano |
+| SI-6/7-v1-17 | Golden set versioning + migracija | Srednji | 📋 Planirano (✅ implementirano 2026-09-25, commit `d1c5c95`; ⚠️ **regresije otkrivene:** test_eval_gate.py 4 failed + test_si6_si7_integration.py 2 errors — popravka u v1-19/v1-20 radu) |
 | SI-6/7-v1-18 | JSON schema validacija golden set-a | Srednji | ✅ **Završeno 2026-09-15** (`GOLDEN_SET_SCHEMA` + `_validate_golden_set` u `eval_gate.py`, `jsonschema` dependency) |
-| SI-6/7-v1-19 | Batch evaluation API | Srednji | 📋 Planirano |
-| SI-6/7-v1-20 | Human override (force approve) | Srednji | 📋 Planirano |
+| SI-6/7-v1-19 | Batch evaluation API | Srednji | 📋 Planirano → **U radu (2026-09-25)** spec `2026-09-25-batch-evaluation-api-design.md` |
+| SI-6/7-v1-20 | Human override (force approve) | Srednji | 📋 Planirano → **U radu (2026-09-25)** spec `2026-09-25-human-override-force-approve-design.md` (pokriva i v1-13: audit log) |
 | SI-6/7-v1-21 | Eval score → bandit weight mapping | Srednji | 📋 Planirano |
 | SI-6/7-v1-22 | Auto-rollback → bandit state sync | Srednji | 📋 Planirano |
 | SI-6/7-v1-23 | Golden set diff tool (CLI/API) | Nizak | 📋 Planirano |
