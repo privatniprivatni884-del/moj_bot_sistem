@@ -102,7 +102,11 @@ async def register_with_father(
     db_cfg: DatabaseConfig,
     father_api_url: str | None = None,
 ) -> bool:
-    base_url = father_api_url or DEFAULT_FATHER_API_URL
+    if father_api_url is None:
+        from src.config import load_config
+        cfg = load_config("config")
+        father_api_url = cfg.father.api_url
+    base_url = father_api_url
     master_key = os.environ.get("BOT_MASTER_KEY", "")
     if not master_key:
         logger.warning("BOT_MASTER_KEY not set, skipping father registration")
