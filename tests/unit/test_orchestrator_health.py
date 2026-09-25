@@ -45,7 +45,6 @@ async def db(tmp_path):
     godfather_path = tmp_path / "h_godfather.db"
     engine = create_async_engine(f"sqlite+aiosqlite:///{h_path}")
 
-    @event.listens_for(engine.sync_engine, "connect")
     def _attach(dbapi_conn, _rec):
         cur = dbapi_conn.cursor()
         # Svaka šema = odvojen fajl: isti fajl pod više aliasa deli zaključavanje
@@ -55,36 +54,40 @@ async def db(tmp_path):
         cur.execute(f"ATTACH DATABASE '{h_path}' AS father2")
         cur.close()
 
-    async with engine.begin() as conn:
-        await conn.run_sync(
-            lambda sync: Base.metadata.create_all(
-                sync,
-                tables=[
-                    t
-                    for t in Base.metadata.sorted_tables
-                    if t.schema in ("father", "godfather")
-                ],
+    event.listen(engine.sync_engine, "connect", _attach)
+
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                lambda sync: Base.metadata.create_all(
+                    sync,
+                    tables=[
+                        t
+                        for t in Base.metadata.sorted_tables
+                        if t.schema in ("father", "godfather")
+                    ],
+                )
             )
-        )
-        # father2 nema ORM metapodatke (BotRegistry vezan na "father"), pa se
-        # prazna kopija bot_registry pravi CTAS-om radi COUNT(*) upita.
-        await conn.execute(
-            text(
-                'CREATE TABLE "father2".bot_registry '
-                'AS SELECT * FROM "father".bot_registry WHERE 0'
+            # father2 nema ORM metapodatke (BotRegistry vezan na "father"), pa se
+            # prazna kopija bot_registry pravi CTAS-om radi COUNT(*) upita.
+            await conn.execute(
+                text(
+                    'CREATE TABLE "father2".bot_registry '
+                    'AS SELECT * FROM "father".bot_registry WHERE 0'
+                )
             )
-        )
 
-    sm = async_sessionmaker(engine, expire_on_commit=False)
-    key = db_mod._engine_key(cfg)
-    db_mod._engines[key] = engine
-    db_mod._sessionmakers[key] = sm
+        sm = async_sessionmaker(engine, expire_on_commit=False)
+        key = db_mod._engine_key(cfg)
+        db_mod._engines[key] = engine
+        db_mod._sessionmakers[key] = sm
 
-    yield cfg
-
-    db_mod._engines.pop(key, None)
-    db_mod._sessionmakers.pop(key, None)
-    await engine.dispose()
+        yield cfg
+    finally:
+        event.remove(engine.sync_engine, "connect", _attach)
+        db_mod._engines.pop(key, None)
+        db_mod._sessionmakers.pop(key, None)
+        await engine.dispose()
 
 
 async def add_father(cfg, fid, schema, status="active", fails=0, port=0):
