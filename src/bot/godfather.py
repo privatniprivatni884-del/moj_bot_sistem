@@ -77,7 +77,6 @@ async def _close_db(app: web.Application) -> None:
 
 async def _start_background_tasks(app: web.Application) -> None:
     app["_health_loop_task"] = asyncio.create_task(health_loop(app))
-    app["_father_procs"] = {}
     tasks = app.get("_bg_tasks", [])
     tasks.append(asyncio.create_task(_check_silent_fathers(app)))
     if app.get("_telegram_token"):
@@ -88,6 +87,10 @@ async def _start_background_tasks(app: web.Application) -> None:
 
 
 async def _cleanup_background_tasks(app: web.Application) -> None:
+    # Cleanup order:
+    # 1. Health loop task (monitors fathers, should stop first)
+    # 2. Other background tasks (silent check, telegram bot, AI loop)
+    # 3. stop_managed_fathers (gracefully stops managed father processes)
     task = app.get("_health_loop_task")
     if task:
         task.cancel()
@@ -186,7 +189,6 @@ def create_app() -> web.Application:
     app = web.Application()
     _init_db_sync(app)
     app["_bg_tasks"] = []
-    app["_father_procs"] = {}
     templates_dir = os.path.join(os.path.dirname(__file__), "..", "godfather", "templates")
     aiohttp_jinja2.setup(
         app,
