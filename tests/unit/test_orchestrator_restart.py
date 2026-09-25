@@ -50,38 +50,35 @@ async def restart_db(tmp_path):
 
     from src.models.base import Base
 
+    @event.listens_for(engine.sync_engine, "connect")
     def _attach(dbapi_conn, _rec):
         cur = dbapi_conn.cursor()
         cur.execute(f"ATTACH DATABASE '{father_path}' AS father")
         cur.execute(f"ATTACH DATABASE '{godfather_path}' AS godfather")
         cur.close()
 
-    event.listen(engine.sync_engine, "connect", _attach)
-
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(
-                lambda sync: Base.metadata.create_all(
-                    sync,
-                    tables=[
-                        t
-                        for t in Base.metadata.sorted_tables
-                        if t.schema in ("father", "godfather")
-                    ],
-                )
+    async with engine.begin() as conn:
+        await conn.run_sync(
+            lambda sync: Base.metadata.create_all(
+                sync,
+                tables=[
+                    t
+                    for t in Base.metadata.sorted_tables
+                    if t.schema in ("father", "godfather")
+                ],
             )
+        )
 
-        sm = db_mod.async_sessionmaker(engine, expire_on_commit=False)
-        key = db_mod._engine_key(cfg)
-        db_mod._engines[key] = engine
-        db_mod._sessionmakers[key] = sm
+    sm = db_mod.async_sessionmaker(engine, expire_on_commit=False)
+    key = db_mod._engine_key(cfg)
+    db_mod._engines[key] = engine
+    db_mod._sessionmakers[key] = sm
 
-        yield cfg
-    finally:
-        event.remove(engine.sync_engine, "connect", _attach)
-        db_mod._engines.pop(key, None)
-        db_mod._sessionmakers.pop(key, None)
-        await engine.dispose()
+    yield cfg
+
+    db_mod._engines.pop(key, None)
+    db_mod._sessionmakers.pop(key, None)
+    await engine.dispose()
 
 
 async def add_father(cfg, fid, schema, status="active", fails=0, port=0, restart_count=0, restart_window_start=None, last_restart_at=None):
@@ -137,7 +134,7 @@ async def test_restart_policy_max_3_restarts_per_10min(restart_db, monkeypatch):
             assert row.restart_window_start is not None
 
         # Second check -> restart_count 2
-        _ = await orch.check_all_fathers(restart_db)
+        flipped = await orch.check_all_fathers(restart_db)
         async with sm() as s:
             row = (await s.execute(
                 select(FatherRegistry).where(FatherRegistry.father_id == "test-father-restart")
@@ -145,7 +142,7 @@ async def test_restart_policy_max_3_restarts_per_10min(restart_db, monkeypatch):
             assert row.restart_count == 2
 
         # Third check -> restart_count 3
-        _ = await orch.check_all_fathers(restart_db)
+        flipped = await orch.check_all_fathers(restart_db)
         async with sm() as s:
             row = (await s.execute(
                 select(FatherRegistry).where(FatherRegistry.father_id == "test-father-restart")
@@ -153,7 +150,7 @@ async def test_restart_policy_max_3_restarts_per_10min(restart_db, monkeypatch):
             assert row.restart_count == 3
 
         # Fourth check -> should NOT try restart (exceeded limit)
-        _ = await orch.check_all_fathers(restart_db)
+        flipped = await orch.check_all_fathers(restart_db)
         # Father should still be dead but no restart attempted
         # The mock should not have been called for the 4th time
         assert mock_spawn.call_count == 3
@@ -223,13 +220,13 @@ async def test_managed_father_restart_on_process_death(restart_db, monkeypatch):
         mock_spawn.return_value = {"father_id": "test-father-death", "api_url": "http://test", "db_schema": "father"}
 
         # First check: fail_count=1, not dead yet
-        _ = await orch.check_all_fathers(restart_db)
-        assert _ == []
+        flipped = await orch.check_all_fathers(restart_db)
+        assert flipped == []
         assert mock_spawn.call_count == 0
 
         # Second check: fail_count=2, not dead yet
-        _ = await orch.check_all_fathers(restart_db)
-        assert _ == []
+        flipped = await orch.check_all_fathers(restart_db)
+        assert flipped == []
         assert mock_spawn.call_count == 0
 
         # Third check: fail_count=3, flips to dead, restart attempted
