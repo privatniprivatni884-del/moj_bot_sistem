@@ -52,6 +52,12 @@ def get_sessionmaker(cfg: DatabaseConfig) -> async_sessionmaker[AsyncSession]:
     return _sessionmakers[key]
 
 
+# Pristine reference. tests/integration/conftest.py rebinds the module attribute
+# at import time and never restores it, which leaks into tests/unit. Anchoring
+# the original here is what lets a unit test put it back.
+_REAL_GET_SESSIONMAKER = get_sessionmaker
+
+
 async def get_session(cfg: DatabaseConfig) -> AsyncSession:
     sm = get_sessionmaker(cfg)
     async with sm() as session:

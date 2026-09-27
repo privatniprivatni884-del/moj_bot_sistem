@@ -6,6 +6,50 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from src.models.base import Base
 
 
+def _declared_schema(cls) -> str | None:
+    for klass in cls.__mro__:
+        table_args = getattr(klass, "__table_args__", None)
+        if isinstance(table_args, dict) and "schema" in table_args:
+            return table_args["schema"]
+        if isinstance(table_args, tuple):
+            for entry in table_args:
+                if isinstance(entry, dict) and "schema" in entry:
+                    return entry["schema"]
+    return None
+
+
+def _canonical_schemas() -> dict[str, str]:
+    return {
+        mapper.local_table.name: schema
+        for mapper in Base.registry.mappers
+        if (schema := _declared_schema(mapper.class_))
+    }
+
+
+@pytest.fixture(autouse=True)
+def _undo_integration_conftest_pollution():
+    """Neutralise state tests/integration/conftest.py leaks into this session.
+
+    That conftest rebinds src.database.get_sessionmaker and clears
+    Base.metadata table schemas at *import* time, and restores neither. Both
+    directories share one pytest process, so every unit test that followed ran
+    against a single shared in-memory database and against schema-less tables.
+
+    The schema damage is self-perpetuating: fixtures that save-and-restore via
+    `if t.schema:` silently record nothing once the schemas are already gone,
+    so no later fixture can put them back. The declarations in each model's
+    __table_args__ are the surviving source of truth, so rebuild from those.
+    """
+    import src.database as db_mod
+
+    db_mod.get_sessionmaker = db_mod._REAL_GET_SESSIONMAKER
+    for name, schema in _canonical_schemas().items():
+        table = Base.metadata.tables.get(name)
+        if table is not None:
+            table.schema = schema
+    yield
+
+
 @pytest.fixture
 async def sm():
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
