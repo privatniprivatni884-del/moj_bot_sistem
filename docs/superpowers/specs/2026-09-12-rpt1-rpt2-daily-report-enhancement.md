@@ -359,3 +359,144 @@ Novi polja se prosleđuju samo ako Father API prihvata (opciono).
 - Register in `wiring.py`
 
 **Phase 4: Regression + Documentation**
+
+---
+
+## 11. AMENDMENT: RPT-3 — Monthly Report Conversion Rate
+
+**Status:** Draft → For Review  
+**Date:** 2026-09-24  
+**Related:** Backlog item RPT-3, uses same `visit_metrics` data as RPT-1
+
+### 11.1 Problem
+Mesečni izveštaj (`monthly_report.py`) već koristi `visit_metrics.aggregate_visit_metrics` preko `compute_monthly_metrics`, ali **samo koristi `visited_not_booked`**. Podaci `visited_clients` i `booked_clients` **već postoje** u agregaciji ali se ne čuvaju niti prikazuju.
+
+Trenutni `MonthlyReport` model ima:
+- `clients_with_bookings` (iz `client_metrics`) — broj klijenata koji su ZAKAZALI
+- `visited_not_booked` (iz `visit_metrics`) — posetili, nisu zakazali
+
+**Fali:** `visited_clients` (ukupno posetilo bota) + `conversion_rate` (booked/visited * 100).
+
+### 11.2 Data Available (Already Computed)
+`aggregate_visit_metrics(rows)["per_bot"]` vraća po botu:
+```python
+{
+    "visited_clients": 35,      # <-- POSTOJI, ne koristi se u monthly
+    "booked_clients": 24,       # <-- POSTOJI, ne koristi se u monthly  
+    "visited_not_booked": 11    # <-- KORISTI SE
+}
+```
+
+### 11.3 Design Changes
+
+#### 11.3.1 Database Migration
+**Nova migracija:** `alembic/versions/xxxx_monthly_report_conversion_rate.py`
+```python
+op.add_column("monthly_reports", sa.Column("visited_clients", sa.Integer(), nullable=False, server_default="0"))
+op.add_column("monthly_reports", sa.Column("conversion_rate", sa.Float(), nullable=True))
+```
+
+#### 11.3.2 Modify `compute_monthly_metrics` (`src/services/monthly_metrics.py`)
+Dodaj u return dict:
+```python
+return {
+    ...,
+    "visited_clients": visit_entry["visited_clients"] if visit_entry else 0,
+    "booked_clients": visit_entry["booked_clients"] if visit_entry else 0,
+    # visited_not_booked već postoji
+}
+```
+
+#### 11.3.3 Modify `_aggregate_and_save` (`src/services/monthly_report.py`)
+Popuni nova polja na `MonthlyReport` modelu:
+```python
+report = MonthlyReport(
+    ...,
+    visited_clients=metrics["visited_clients"],
+    conversion_rate=round(metrics["booked_clients"] / metrics["visited_clients"] * 100, 1) if metrics["visited_clients"] > 0 else None,
+)
+```
+
+#### 11.3.4 Modify `_format_report` (`src/services/monthly_report.py:22`)
+Dodaj liniju u formatiranom tekstu:
+```
+  Konverzija poseta: 68.6%
+```
+
+**Puni novi format:**
+```
+📊 *MESEČNI IZVEŠTAJ* — {business_name}
+Period: {report.month}
+
+📈 Statistika:
+  Ukupno termina: {report.total_appointments}
+  Novih klijenata: {report.new_clients}
+  Povratnih klijenata: {report.returning_clients}
+
+💬 Pitanja: {report.questions_total or 0} (odgovoreno {report.questions_answered or 0})
+  Klijenata sa zakazivanjem: {report.clients_with_bookings or 0}
+  Klijenata sa otkazom: {report.clients_with_cancellations or 0}
+  Stopa otkaza: {rate}
+  Ušli, nisu zakazali: {report.visited_not_booked or 0}
+  Posetilo bota: {report.visited_clients or 0}
+  Konverzija poseta: {report.conversion_rate:.1f}%
+
+💰 Prihod: {report.total_revenue:.0f} RSD
+```
+
+#### 11.3.5 Model Change (`src/models/father/reporting_models.py`)
+```python
+class MonthlyReport(Base, IdentifiedMixin, TimestampMixin):
+    ...
+    visited_clients: Mapped[int] = mapped_column(Integer, default=0)
+    conversion_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+```
+
+### 11.4 Implementation Plan
+
+**Files:**
+- Create: `alembic/versions/xxxx_monthly_report_conversion_rate.py`
+- Modify: `src/models/father/reporting_models.py` (add 2 fields)
+- Modify: `src/services/monthly_metrics.py` (add 2 fields to return)
+- Modify: `src/services/monthly_report.py` (populate + format)
+- Test: `tests/unit/test_monthly_report.py` (TDD)
+
+**Steps (TDD):**
+1. Write failing tests in `test_monthly_report.py` (visited_clients, conversion_rate in model, metrics, format)
+2. Create migration
+3. Add fields to `MonthlyReport` model
+4. Update `compute_monthly_metrics` to return `visited_clients`, `booked_clients`
+5. Update `_aggregate_and_save` to populate new fields
+6. Update `_format_report` to show conversion line
+7. Run migration + regression tests
+
+### 11.5 Acceptance Criteria
+
+| Kriterijum | Verifikacija |
+|------------|--------------|
+| Model: `visited_clients` polje | `MonthlyReport.visited_clients` postoji, default 0 |
+| Model: `conversion_rate` polje | `MonthlyReport.conversion_rate` nullable Float |
+| Metrics: `visited_clients` u return | `compute_monthly_metrics` vraća `visited_clients` iz `visit_metrics` |
+| Metrics: `booked_clients` u return | `compute_monthly_metrics` vraća `booked_clients` iz `visit_metrics` |
+| Save: popunjava nova polja | `_aggregate_and_save` čuva `visited_clients` i `conversion_rate` |
+| Format: konverzija u tekstu | `_format_report` sadrži "Konverzija poseta: XX.X%" |
+| Formula: `booked_clients / visited_clients * 100` | 0 ako `visited_clients == 0` |
+| Migracija | `alembic upgrade head` radi, kolone postoje |
+| Testovi (TDD) | Testovi napisani PRVO → PASS |
+| Ruff | Čist na izmenjenim fajlovima |
+
+### 11.6 Risks & Mitigations
+
+| Rizik | Mitigacija |
+|-------|------------|
+| Division by zero (visited_clients=0) | `conversion_rate = None` (ili 0.0) kada je `visited_clients == 0` |
+| Migracija na postojećim podacima | `server_default="0"` za `visited_clients`, `nullable=True` za `conversion_rate` |
+| `visit_metrics` agregacija za mesec | Koristi isti `start_dt`/`end_dt` kao ostale метрике (već radi) |
+| Backward compat | Nova polja su optional/default, ne breakaju postojeći kod |
+
+### 11.7 Integration Note
+RPT-3 koristi **ISTE** `visit_metrics` funkcije kao RPT-1 (daily). Implementacija RPT-1/2/8 i RPT-3 može da ide **paralelno** jer dele `visit_metrics` layer. Nema konflikta.
+
+---
+
+> **Design amendment written. RPT-3 added to `2026-09-12-rpt1-rpt2-daily-report-enhancement.md`. Ready for implementation plan via `writing-plans` skill.

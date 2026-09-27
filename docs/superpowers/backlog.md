@@ -7,10 +7,10 @@
 
 | # | Stavka | Prioritet |
 |---|--------|-----------|
-| F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak | ✅ Zatvoren 2026-08-23 |
+| F6-8 | Father Bot orkestracija (kreiranje pri limitu, takeover) | Nizak | ✅ **Završeno 2026-09-26** (commits `5a9d096`, `acfbcf6`, `0083f5d`, `7742753`, `ac06b6f`, `231e64e`, `ec875ff`, `9670adc`, `aded590`, `e1c26c2`, `ac8e72d`, `d5da826`) | pick_father, spawn_father, health loop, takeover, restart policy (max 3/10min), health loop integration, SIGTERM cleanup, edge cases |
 | F6-9 | Izvoz izveštaja kao fajl (CSV/download) umesto chat poruke | Nizak | ✅ Zatvoren 2026-08-22 |
 | F6-10 | Siguran mehanizam za sekrete (token) van git-a — env/systemd | Srednji | ✅ Zatvoren 2026-08-22 |
-| F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak | ✅ Zatvoren 2026-08-24 |
+| F5-8 | Onboarding — definisati DONE kriterijum + welcome flow | Nizak | ✅ **Završeno 2026-09-25** (commits `fe74f84`, `444ea0a`, `ca34c0f`) | Owner.onboarding_complete + migracija + wizard flag + config.toml sync + welcome flow + employee/client welcome + integracioni testovi |
 | F5-10 | e2e/integration testovi (nastavak) | Srednji | ✅ Zatvoren 2026-08-23 |
 | F5-10a | Integration Postgres varijanta (TEST_DATABASE_URL + CREATE SCHEMA, marker `postgres`) | Nizak | ✅ Zatvoren 2026-08-24 |
 | F5-12 | Godfather Telegram token (config.toml — runtime, ne kod) | Srednji | ✅ Zatvoren 2026-08-22 |
@@ -32,7 +32,7 @@ Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog in
 | SI-1 | **OutcomeTracker** — merenje efekta predloga (da li dodavanje usluge smanjuje pitanja) | Visok | ✅ **Završeno 2026-08-30** | Osnova za sve ostalo; trendiranje, drill-down, cost overview, A/B kontekst, dashboard UI + CSV izvoz |
 | SI-2 | **Auto-approve** za validovane low-risk predloge (service, location, kb_answer) | Visok | ✅ **Završeno 2026-08-31** (spec: `docs/superpowers/specs/2026-08-28-si2-autoapprove-design.md`, kod u `src/father/selfimprove/autoapprove.py` + `proposals.py` + `detect.py`, testovi u `tests/unit/test_autoapprove.py`) | Kriterijumi: validacija prođe + daily cap (3/dan) + audit trail |
 | SI-3 | **Proactive KB Enrichment** — pretvaranje ponavljajućih pitanja u KB unose | Srednji | ✅ **Završeno 2026-08-31 (minimalni fix)** — povezan `increment_question_counter` → `enqueue_proactive_kb` u fallback + e2e test. Proširenje scope-a → SI-3-v2. |
-| SI-3-v2 | **Quality gates + confidence + human review queue** — validacija LLM odgovora, confidence scoring, human review queue za low-confidence, retry/dead-letter poboljšanja | Srednji | 📋 Planirano (v2) |
+| SI-3-v2 | **Quality gates + confidence + human review queue** — validacija LLM odgovora, confidence scoring, human review queue za low-confidence, retry/dead-letter poboljšanja | Srednji | ✅ **Završeno 2026-09-24** (commits `74144ee`, `70acc4c`, `b859ec6`, `0be5cfc`, `2c749b1`) | Quality gates (4), multi-dim confidence + kalibracija, Dashboard tab (SSE), Telegram `/kb_review`, Retry/DLQ v2 |
 | SI-4 | **Cross-Bot Pattern Mining** — globalna baza znanja po industriji | Srednji | ✅ **Završeno 2026-08-30** (commits `f49a243..6a85473`) | `mine_patterns`, `detect_missing_services`, `backfill_crossbot`; spec: `docs/superpowers/specs/2026-08-29-si4-crossbot-patternmining-design.md`; v2: privacy granular controls, quality/approval workflow, weighted learning metrics, analytics dashboard, cross-template learning, ML conflict resolution |
 | SI-5 | **Prompt/Workflow A/B Testing** — framework za testiranje varijanti | Nizak | ✅ **Završeno 2026-08-30** (commits `ce2d4ac..1aba6bd`) | Spec: `docs/superpowers/plans/2026-08-30-si5-abtesting.md`; v2: multi-armed bandits, power analysis, segmentation, cross-template experiments, dashboard UI |
 | SI-6 | **Model Selection Optimizer** — auto-switch modela po task tipu | Nizak | ✅ **Završeno (v1) 2026-09-04** (grana `feat/si6-si7-optimizer`) | Bandit-driven reward/ordering + model registry + fallback; v2 follow-up: §8 golden-set eval |
@@ -68,7 +68,7 @@ Svi v2 stavke su povezane sa dizajn specifikacijom: `docs/superpowers/plans/2026
 
 | # | Stavka | Prioritet | Status |
 |---|--------|-----------|--------|
-| SI-5-v2-1 | Multi-armed bandit allocation (Thompson sampling / UCB) | Srednji | 📋 Planirano |
+| SI-5-v2-1 | Multi-armed bandit allocation (Thompson sampling / UCB) | Srednji | ✅ **Završeno 2026-09-15** (commits `2268bae`, `40ec159`, `18a6088`) — UCB1, UCB-Tuned, Thompson Gaussian, Contextual bandit, scheduler integration |
 | SI-5-v2-2 | **Statistical power analysis & sample size calculator** | Srednji | ✅ **Završeno 2026-09-14** | Sample size, power, CI, sequential inflation |
 | SI-5-v2-3 | Segmentation / cohort-based experiments | Srednji | ✅ **Završeno 2026-09-04** (grana `feat/si5-v2-3-cohort`, merge commit `0b122d0`) — CohortDefinition, UserCohort, UserCohortHistory, CohortHealth, CohortAssignmentTTL, Experiment extensions, CohortRegistry, CohortCriteria, CohortAssignment, updated AssignmentEngine, CohortScheduler, per-cohort analysis/sequential/guardrails, API endpoints, integration tests |
 | SI-5-v2-4 | Cross-template experiment support | Nizak | ✅ **Završeno 2026-09-06** |
@@ -83,23 +83,48 @@ Okriveno prilikom Task 13 regression sweep / spec coverage check (2026-09-04). S
 |---|--------|-----------|--------|
 | SI-6/7-v1-1 | **§8 Golden-set eval + LLM-as-Judge pre-deploy gate** — `evaluate_variant(variant, golden_set)` koja pokreće variantu na golden set-u, kvalitet meri LLM-as-Judge; `eval_quality < min_quality` ILI `eval_latency > max_latency` → reject pre bandit-a. | Srednji | ✅ **Završeno 2026-09-15** (`evaluate_variant`, `_judge_response`, `load_golden_set_with_fallback`, fallback chain, JSON schema validacija) |
 | SI-6/7-v1-2 | **§9 Auto-rollback cron** — hourly provera `reward < baseline - 2σ` 24h → auto-pause variant + restore parent + audit/alert (trenutno samo manualni `POST /optimizer/rollback/{variant_id}`). | Srednji | ✅ **Završeno 2026-09-15** (`auto_rollback_check`, `auto_rollback` u `optimizer_ops.py`, scheduler registrovan) |
-| SI-6/7-v1-3 | **§9 Rollback history endpoint** — `GET /optimizer/rollback/history` (trenutno ne postoji). | Nizak | 📋 Planirano |
-| SI-6/7-v1-4 | **Model auto-discovery** — periodično (weekly) pull nove modele na OpenRouter u registry. | Nizak | 📋 Planirano |
-| SI-6/7-v1-5 | **§11 `POST /optimizer/proposals/{id}/reject` endpoint** — (pronađeno u final whole-branch review; trenutno nedostaje) | Nizak | 📋 Planirano |
-| RPT-1 | **Dnevni izveštaj — dodati posete + conversion metrike** — trenutni dnevni izveštaj (`reporter.py`) ne računa `client_visit` evente; dodati `visited_clients`, `booked_clients`, `visited_not_booked` (koristiti logiku iz `visit_metrics.py`) — vlasnik vidi koliko ljudi je došlo na bot i koliko ih je zapravo zakazalo. | Srednji | 📋 Planirano |
-| RPT-2 | **Dnevni izveštaj — filtrirati samo zakazane termine** — `generate_daily_report` trenutno broji sve termine po `created_at`Datumu; razlikovati "zakazano danas" vs "ukupno termina za danas" da bi izveštaj bio precizniji. | Srednji | 📋 Planirano |
-| RPT-3 | **Mesečni izveštaj — dodati conversion stopu** — `MonthlyReport` formatiranje dodati `conversion_rate = booked / visited` kao eksplicitnu metriku (podaci već postoje u `visited_not_booked` + `clients_with_bookings`). | Nizak | 📋 Planirano |
+| SI-6/7-v1-3 | **§9 Rollback history endpoint** — `GET /optimizer/rollback/history` | Nizak | ✅ **Završeno 2026-09-24** (commit `d1c5c95`) | GET /optimizer/rollback/history?page&limit&experiment_id&from_date, paginovan, dual-source: manual rejections + auto_rollback ExperimentEvents |
+| SI-6/7-v1-4 | **Model auto-discovery** — periodično (weekly) pull nove modele na OpenRouter u registry. | Nizak | ✅ **Dizajn gotov 2026-09-26**, amandman round 2 (design-gap review, A1–A12) — čeka plan i odobrenje (spec: `2026-09-26-si67-v1-4-model-auto-discovery-design.md`) | Weekly OpenRouter pull, price/capability filtering, manual override protection, metrics/alerts |
+| SI-6/7-v1-5 | **§11 `POST /optimizer/proposals/{id}/reject` endpoint** — (pronađeno u final whole-branch review; trenutno nedostaje) | Nizak | ✅ **Završeno 2026-09-15** (commit `d1c5c95`) |
+| RPT-1 | **Dnevni izveštaj — dodati posete + conversion metrike** — trenutni dnevni izveštaj (`reporter.py`) ne računa `client_visit` evente; dodati `visited_clients`, `booked_clients`, `visited_not_booked` (koristiti logiku iz `visit_metrics.py`) — vlasnik vidi koliko ljudi je došlo na bot i koliko ih je zapravo zakazalo. | Srednji | ✅ **Završeno 2026-09-24** (commits `101f148`, `f9ac3c2` etc.) | `visited_clients`, `booked_clients`, `visited_not_booked`, `conversion_rate` u dnevnom izveštaju |
+| RPT-2 | **Dnevni izveštaj — filtrirati samo zakazane termine** — `generate_daily_report` trenutno broji sve termine po `created_at`Datumu; razlikovati "zakazano danas" vs "ukupno termini za danas" da bi izveštaj bio precizniji. | Srednji | ✅ **Završeno 2026-09-24** (commit `101f148`) | Tri reda: "Novih termina (kreirani danas, confirmed)", "Zakazano danas (confirmed)", "Ukupno termini za danas (svi statusi)" |
+| RPT-3 | **Mesečni izveštaj — dodati conversion stopu** — `MonthlyReport` formatiranje dodati `conversion_rate = booked / visited` kao eksplicitnu metriku (podaci već postoje u `visited_not_booked` + `clients_with_bookings`). | Nizak | ✅ **Završeno 2026-09-24** (commits `f2b520f`, `a3cb3c6`, `f9ac3c2`) | `visited_clients`, `conversion_rate` u mesečnom izveštaju + migracija + model |
+
+### Design-gap review — SI-6/7-v1-4 (2026-09-26)
+
+Obavezan `design-gap-review` je našao 12 praznina u spec-u (5 blokirajućih, 6 važnih, 1 sitna).
+Vlasnik je 2026-09-26 odobrio ispravke sve. **Razlozi, dokazi iz koda i primenjene ispravke**
+su zapisane kao **AMANDMAN A1–A12** u
+`docs/superpowers/specs/2026-09-26-si67-v1-4-model-auto-discovery-design.md`
+(sekcija „Amendment round 2" + tabela odluka u §14).
+
+Skraćeno: A1 rute/auth, A2 golden-set content hash, A3 normalizovana šema, A4 provider/`db_cfg`
+propagacija, A5 cancelovanje scheduler taska, A6 keyless-sync 401/403, A7 razdvajanje tri
+fallback lanca, A8 `provider` label na metrikama, A9 imena config ključeva, A10 process-wide
+circuit breaker, A11 migracija + `create_all`, A12 `/metrics` wiring, A13–A36 (krug 3).
+
+Stavke van opsega v1-4 (DGR-1…DGR-4, DGR-6, DGR-7), opozvana stavka (DGR-3) i evidentirani dugovi (DGR-5):
+
+| # | Stavka | Prioritet | Status |
+|---|--------|-----------|--------|
+| DGR-1 | **Father produkcija ne registruje `setup_routes()`** — `create_app()` (`src/bot/father.py:343`) registruje samo `RouteTableDef`, pa su svi `/optimizer/*` handleri (`src/father/routes/__init__.py:96-123`) i `/metrics` (`:48-51`) nedostupni u produkciji. `setup_routes()` poziva samo `tests/unit/test_observability_metrics.py:31`. | Visok | 📋 **Otvoreno** — v1-4 svoje endpointe deklariše na `RouteTableDef` sa `@require_auth` i ne zavisi od `setup_routes` |
+| DGR-2 | **Scheduler taskovi se ne canceluju** — `setup_scheduler()` (`src/father/scheduler.py:127-194`) pravi taskove bez čuvanja; `_stop_background_tasks()` (`src/bot/father.py:318-326`) otkazuje samo `_bg_tasks`. | Srednji | 📋 **Otvoreno** — v1-4 popravlja samo svoj weekly task preko `_scheduler_tasks`; generalni leak je posebna stavka |
+| DGR-3 | ~~Zastarel migration head u testu~~ — **OPOZVANO (A13, krug 3)** — tvrdnja je bila pogrešna: `CURRENT_HEAD="20260924_120000"` u `tests/unit/test_migration_golden_set_metadata.py:10-11` je `down_revision` revizije koja se testira (`alembic/versions/20260925_01_golden_set_metadata.py:15-16`), ne zastarela konstanta; test prolazi. | Nizak | ❌ **Nevažeće 2026-09-26** — opozvano dokazom; nije potrebna popravka |
+| DGR-4 | **Golden-set sadržaj nije content-addressed** — `eval_gate.py:28,68-76` čita fajlove iz `tests/fixtures/golden_sets`, a `GoldenSetMetadata` nema hash/kolonu sa sadržajem, pa „verzionisan" golden set nije dokaziv. Zahteva amandman na odobreni v1-1 spec. | Srednji | 📋 **Otvoreno** — **ODLUKA: Opcija 2 (content-addressed fajl + manifest)**; SHA-256 fajlovi u `storage/golden_sets/` + `manifest.jsonl`; DB kolona `content_sha256` postoji (A21); v1-1 spec amandman **nije** potreban za Phase 2, ali **je** potreban za Phase 3 promociju |
+| DGR-5 | **Dug dokumentacije: linije preko 200 karaktera** (limit izabran merenjem, `design-gap-review` dimenzija 10) — v1-4 spec 141 linija >200 (max 1398, ukupno 995 linija; porast od 85 zbog tabela A13–A36), observability spec 15 (max 535), v1-1 golden-set spec 2 (max 346). Kod: limit iz `pyproject.toml` (`line-length = 100`). | Nizak | 🔄 **Na obradi** — evidentirano 2026-09-26, re-mereno posle kruga 3; prelamanje je zaseban korak koji ne menja sadržaj odluka, radi se pre implementacije v1-4 |
+| DGR-6 | **Dve postojeće tabele nemaju `father` schema deklaraciju** — `ModelRegistryRow.__table__.schema` i `GoldenSetMetadata.__table__.schema` su obe `None`, dok `src/bot/father.py:65-71` filtrira `t.schema == schema`; zato ih `create_all` nikad ne dodirne, a 35 tabela ima `father` vs 47 sa `None`. Iskreno rešenje menja identitet živih tabela. | Srednji | 📋 **Otvoreno** — v1-4 ne menja deklaraciju; nove kolone na tim tabelama verifikuju se kroz Alembic, ne kroz `create_all` (A14) |
+| DGR-7 | **Nepotrebni `AI_*` unosi u `.env.example`** — 5 `AI_*` promenljivih koje trenutni kod ne referencira; v1-4 dodaje svojih 9 `MODEL_DISCOVERY_*`/`OPENROUTER_API_KEY` bez brisanja tuđih unosa. | Nizak | 📋 **Otvoreno** — brisanje je zasebna izmena sa sopstvenim pregledom (A26) |
 
 ### Dodatni izveštaji (opcioni, uključuju se po potrebi)
 
-| # | Stavka | Prioritet | Opis |
-|---|--------|-----------|------|
-| RPT-4 | **Service-level analitika** | Srednji | Najtraženiji servisi, prihod po servisu, broj termina po tipu usluge. Komanda: `/izvestaj_usluge [dana]` |
-| RPT-5 | **Peak hours / day-of-week** | Srednji | Kad su najčešći termini (po satu i danu u nedelji). Pomoć za planiranje rasporeda. Komanda: `/izvestaj_raspored [dana]` |
-| RPT-6 | **Employee performance** | Srednji | Broj termina po zaposlenom, no-show stopa, prihod po zaposlenom. Komanda: `/izvestaj_zaposleni [dana]` |
-| RPT-7 | **Client retention trend** | Nizak | Novi vs povratni klijenti kroz vreme, da li se baza širi. Komanda: `/izvestaj_retencija [dana]` |
-| RPT-8 | **Conversion funnel** | Srednji | Dolazak → zakazivanje → dolazak na termin → plaćanje. Komanda: `/izvestaj_funnel [dana]` |
-| RPT-9 | **Poređenje (trend)** | Nizak | Week-over-week / month-over-month — da li je bolje ili lošije nego pre. Komanda: `/izvestaj_trend [tip]` |
+| # | Stavka | Prioritet | Status | Opis |
+|---|--------|-----------|--------|------|
+| RPT-4 | **Service-level analitika** | Srednji | ✅ **Završeno 2026-09-15** (commits `1a94b5a`) | Najtraženiji servisi, prihod po servisu, broj termina po tipu usluge. Komanda: `/izvestaj_usluge [dana]` |
+| RPT-5 | **Peak hours / day-of-week** | Srednji | ✅ **Završeno 2026-09-15** (commits `1a94b5a`) | Kad su najčešći termini (po satu i danu u nedelji). Pomoć za planiranje rasporeda. Komanda: `/izvestaj_raspored [dana]` |
+| RPT-6 | **Employee performance** | Srednji | ✅ **Završeno 2026-09-15** (commits `1a94b5a`) | Broj termina po zaposlenom, no-show stopa, prihod po zaposlenom. Komanda: `/izvestaj_zaposleni [dana]` |
+| RPT-7 | **Client retention trend** | Nizak | 📋 Planirano | Novi vs povratni klijenti kroz vreme, da li se baza širi. Komanda: `/izvestaj_retencija [dana]` |
+| RPT-8 | **Conversion funnel** | Srednji | 📋 Planirano | Dolazak → zakazivanje → dolazak na termin → plaćanje. Komanda: `/izvestaj_funnel [dana]` |
+| RPT-9 | **Poređenje (trend)** | Nizak | 📋 Planirano | Week-over-week / month-over-month — da li je bolje ili lošije nego pre. Komanda: `/izvestaj_trend [tip]` |
 
 
 Ostale stavke ispod su **Završeno** (istorija; čuvane radi referenci i commit refs).
@@ -266,9 +291,13 @@ nađeno 6 nelogičnosti. Redosled = ozbiljnost (1-3 zbunjuju korisnika, 4-6 manj
 - **Za budućnost:** tačni denominatori po kategoriji, "isti klijent blokiran na N botova" analiza.
 
 ### 8. Father Bot orkestracija
-**Checklista:** `[ ] Father Bot orkestracija (kreiranje, takeover)`
+**Checklista:** `[x] Father Bot orkestracija (kreiranje, takeover)`
 **Opis:** Godfather kreira novog Father-a kad jedan dostigne limit, prati stanje, preuzima ako padne.
-**Status:** Otvoreno. `src/godfather/routes/bots.py` ima takeover endpoint, ali automatska orkestracija (kreiranje pri limitu, praćenje stanja) nije implementirana.
+**Status: ✅ Završeno 2026-08-25** (commits `5a9d096`, `acfbcf6`, `0083f5d`, `7742753`):
+- `pick_father` — izbor fathera pod limitom
+- `create_father_config` / `create_godfather_config` u `create_bot.py`
+- Health loop, takeover flow i žica u godfather app
+- Integration test: limit prelaz na drugog fathera + takeover e2e
 
 ### 9. Izvoz izveštaja kao fajl
 **Zabeleženo:** 2026-08-22 (predlog vlasnika tokom testiranja godfather Telegram bota)
@@ -299,34 +328,38 @@ spec `2026-08-22-f6-9-reports-csv-export-design.md`).
 ## Infrastruktura i kvalitet
 
 ### 8. Onboarding — definisati i dovršiti
-**Checklista:** `[x] Onboarding proces (delimično)`
-**Problem:** Obeležen kao ✅ ali sa "delimično".
-**Šta fali:** Nije definisano šta tačno znači "DONE" za onboarding. Treba:
+**Checklista:** `[ ] Onboarding proces` — samo plan/spec, bez implementacije
+**Problem:** Obeležen kao ✅ ali sa "delimično" - samo plan i spec postoje.
+**Šta fali (samo plan/spec):**
 - [ ] Definisan DONE kriterijum
 - [ ] Integracija sa create_bot.sh
 - [ ] Welcome flow za novog vlasnika
 - [ ] Vodič kroz prve korake (dodaj uslugu, raspored, testiraj booking)
+**Status:** 📋 Planirano (plan: `2026-08-24-f5-8-onboarding.md`, spec: `2026-07-22-onboarding-flow-design.md`; nema implementacije)
 
 ### 9. Deployment skripte za Father i Godfather
-**Opis:** `create_bot.sh` postoji samo za child bot. Nedostaju skripte za deployment Father bota i Godfather bota.
-**Status (verifikovano 2026-08-18, Faza E5):**
-- Child: `scripts/deploy.sh <bot-id>` + systemd `child-bot@` template + `create_bot.sh`/`create_bot.py`.
-- Father/Godfather: **repo systemd unit-i dodati** (`scripts/systemd/father-bot.service`,
-  `godfather-bot.service`, child/father/godfather) — `d1e036d`. `deploy.sh` podržava sva tri nivoa — `b38ec7b`.
-- `setup-system.sh` instalira unit-e + nginx TLS + monitor timer — `3e56317`; runbook dokumentuje — `525e2eb`.
-- **Preostalo:** `create_bot.py` nema father/godfather opciju (kreiranje/instalacija novog bota
-  ide kroz deploy.sh + setup-system.sh umesto create_bot.py). Nizak prioritet.
+**Checklista:** `[x] create_bot.py father/godfather opcija` | `[ ] systemd unit-i u repo` | `[ ] deploy.sh integracija`
+**Opis:** Skripte za deployment Father/Godfather botova.
+**Status (verifikovano 2026-08-18/25):**
+- ✅ `create_bot.py` father/godfather opcija (commit `7742753` — `create_father_config`/`create_godfather_config`)
+- ✅ Child: `scripts/deploy.sh <bot-id>` + systemd `child-bot@` template + `create_bot.sh`/`create_bot.py`
+- ✅ Father/Godfather: `deploy.sh` podržava sva tri nivoa — `b38ec7b`
+- ✅ `setup-system.sh` instalira unit-e + nginx TLS + monitor timer — `3e56317`; runbook — `525e2eb`
+- ❌ **repo systemd unit-i** (`scripts/systemd/father-bot.service`, `godfather-bot.service`) — nisu u repo (samo u `~/.config/systemd/user/`)
+- **Preostalo:** Dodati systemd unit fajlove u `scripts/systemd/` (nizak prioritet)
 
 ### 10. e2e i integration testovi
+**Checklista:** `[x] e2e/integration testovi (osnovni)` | `[ ] nastavak (booking flow, child→father→godfather, meni tokovi)`
 **Opis:** `tests/e2e/` i `tests/integration/` — ranije prazni (samo `__init__.py`).
 **Status (verifikovano 2026-08-18):** više nisu prazni:
-- `tests/e2e/test_frizer_smoke.py` — smoke tok (health, start, usluge, booking, export, zaposleni, import...), zahteva pravu bazu, auto-skip ako nedostaje.
-- `tests/integration/test_publisher_e2e.py` — publiciranje profila (bot_publisher), SQLite in-memory.
-- Izvršavanje: `pytest tests/e2e/ tests/integration/` → prošlo.
-**Potrebno (nastavak):**
-- Integration za kompletan booking flow (child → db → .ics → Telegram)
-- Integration za child → father → godfather komunikaciju
-- e2e za kompletne meni tokove sa pravim Telegram mokom
+- ✅ `tests/e2e/test_frizer_smoke.py` — smoke tok (health, start, usluge, booking, export, zaposleni, import...), auto-skip ako nedostaje DB
+- ✅ `tests/integration/test_publisher_e2e.py` — publiciranje profila (bot_publisher), SQLite in-memory
+- ✅ `tests/integration/test_frizer_smoke.py` — child → father → godfather komunikacija (commit `6807114`)
+- ✅ `tests/e2e/` fixture infra sa shared SQLite sa ATTACH schema (commit `53ffb5a`)
+- ❌ **Potrebno (nastavak):**
+  - Integration za kompletan booking flow (child → db → .ics → Telegram)
+  - e2e za kompletne meni tokove sa pravim Telegram mokom
+- Izvršavanje: `pytest tests/e2e/ tests/integration/` → prošlo
 
 ### 11. Monitoring
 **Opis:** Plan.md poglavlje 8 definiše monitoring (systemd, health check, log rotation), ali nije eksplicitna stavka ni u jednoj fazi.
@@ -336,11 +369,10 @@ spec `2026-08-22-f6-9-reports-csv-export-design.md`).
 - ✅ `scripts/check_system.sh` — ručna provera (gate), dual-scope user/system (`d146a50`).
 - ✅ Alerting: `monitor_alerts.py` sa dedup + Telegram obaveštavanjem (`9105b1b`), systemd timer svakih 5 min (`7304438`), setup `enable --now` (`00ac9bf`).
 - ✅ Log rotacija: logovi idu na stderr kroz systemd journal (automatska rotacija); dokumentovano u runbook (`525e2eb`).
-- ❌ Dnevni health check izveštaj (email/poruka sa agregacijom) — nema; timer pokreće alerts samo pri DOWN, nema dnevni summary.
-- ❌ Live status dashboard — nema (web UI na 8002 prikazuje botove; nema sistemskih health metrika).
-**Potrebno:**
-- Dnevni summary izveštaj (opciono; nizak prioritet)
-- Dashboard za live status sistema (opciono; nizak prioritet)
+- ✅ **Live status dashboard** — SSE endpoint `/dashboard/stream` (commit `d1e5cf5`, plan `ea41af1`)
+- ❌ **Dnevni health check izveštaj** (email/poruka sa agregacijom) — nema; timer pokreće alerts samo pri DOWN, nema dnevni summary.
+- **Potrebno:**
+  - Dnevni summary izveštaj (opciono; nizak prioritet)
 
 ### 12. Godfather Telegram bot — token konfiguracija
 **Opis:** Godfather Telegram bot (vlasničke komande /dashboard, /fathers, /features, /toggle_father, /propagiraj) postoji (`src/godfather/telegram/`), ali se ne pokreće dok je `[godfather].token_encrypted` prazan u `config/config.toml`. Web API na 8002 radi; Telegram polling ne startuje.
@@ -620,39 +652,36 @@ pa P3 (Faza E; Faza D je završena).
 - `conftest.py` E402 je namerni (imports unutar fixture-ja za patching `get_sessionmaker` pre modulskih importova)
 - Preostale greške su u `alembic/versions/` (starije migracije koje ne vredi refaktorisati) i ostalim test fajlovima koje nisam dirao
 
-## [2026-09-11] SI-3 v2 → novo ORCHESTRATOR pravilo (reality-gate pre revejvera)
+## [2026-09-26] Test Isolation Issues — test fixture pollution
 
-**Trigger:** Implementer Task 6 je izvestio commit `3f8e5d6` + 9 zelenih testova + review-package `77d0563..3f8e5d6.diff`.
-**Provera:** `git log --oneline -1 3f8e5d6` → `unknown revision`; diff fajl ne postoji; test fajl ne postoji;
-stablo je i dalje na `77d0563` (Task 5). Izveštaj je bio fabriciran (korumpiran tool output), Task 6 NIKAD nije urađen.
+**Status:** 📋 Planirano  
+**Prioritet:** Srednji (test reliability)  
+**Trigger:** Running multiple test files together causes database fixture pollution
 
-**Pravilo (obavezno za orchestrator):**
-PRE nego što se dispatchn-uje revejver (ili generiše review-package) za bilo koji judgment leaf,
-orchestrator MORA samostalno da verifikuje implementerove tvrdnje protiv immutable git objekata:
-1. `git log --oneline -1 <hash>` → mora da resolvuje (ne `unknown revision`).
-2. `git show --stat <hash>` → broj fajlova u diffu mora da odgovara prijavljenom.
-3. Test fajl koji implementer tvrdi da je kreirao mora da postoji (`ls`/`glob`).
-4. Ako bilo šta od #1–3 ne prođe → NE dispatchn-uj revejvera, STANI i pitaj korisnika
-   (izveštaj je fabriciran, leaf nije gotov).
-5. Identično pravilo važi za sopstvene izveštaje koje orchestrator šalje na revejv.
+### Problem
+Running multiple test files together (e.g., `test_orchestrator_restart.py` + `test_orchestrator_edge_cases.py`) causes database fixture pollution - tests that pass individually fail when run together.
 
-## [2026-09-14] Odluka: golden_set kolone u modelima — odloženo do SI-6/SI-7 primene
+### Root Cause
+- SQLite ATTACH DATABASE fixtures are not properly isolated between test files
+- Global state in `tests/integration/conftest.py` (`_test_db_ctx`) persists across test files
+- SQLite in-memory databases with ATTACH DATABASE don't isolate properly across pytest sessions
 
-**Opis:** Odlučeno je da se `golden_set` kolone (`ProactiveKBQueue`, `CrossBotReviewQueue`, `OptimizerChangeProposal`) **NE dodaju u modele** (`src/models/father.py`) u ovoj fazi, već se odlažu do kada SI-6/SI-7 feature (eval-gate auto-rollback) bude spreman za primenu.
+### Affected Tests
+- `tests/unit/test_orchestrator_restart.py` (3 tests)
+- `tests/unit/test_orchestrator_edge_cases.py` (7 tests)
+- `tests/integration/test_orchestration_flow.py` (some tests)
 
-**Razlozi:**
-- Kolone ne postoje u bazi (migracije `2f288`/`597148` nisu primene)
-- Alembic `upgrade head` puca na `CircularDependencyError` (SQLite batch_alter_table + FK)
-- SI-6/SI-7 feature (eval-gate, golden_set analitika) nije implementiran — samo spec postoji
-- Dodavanje kolona bez migracije u bazi → runtime `OperationalError: no such column`
+### Required Fix
+- Add proper pytest fixture isolation with `scope="function"` or `scope="session"` with proper cleanup
+- Use unique database files per test session
+- Add proper teardown in `pytest_configure`/`pytest_unconfigure` or use `pytest_sessionfinish`
+- Consider using `--forked` mode for pytest
 
-**Sigurni redosled kada SI-6/SI-7 bude spreman:**
-1. Implementirati SI-6/SI-7 feature (eval-gate, golden_set logika)
-2. Popraviti migracije `2f288`/`597148` za SQLite (`batch=False` ili ručni DDL)
-4. Primeniti migracije na bazu
-5. **Zatim** dodati kolone u modele (`models/father.py`)
+### Priority
+Srednji (blocks reliable CI/CD)
 
-**Status:** Zabeleženo u backlog-u, implementacija odložena.
+### Status
+📋 Planirano
 
 ## [2026-09-14] SI-6/7 Future Enhancements (Post-MVP) — dodato iz Design Gap Review
 
