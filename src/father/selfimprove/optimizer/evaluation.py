@@ -30,7 +30,11 @@ async def _persist_evaluation_history(
 
 
 async def evaluate_and_gate_variant(db_cfg, variant_id: int, golden_set_name: str) -> dict:
-    result = await evaluate_variant(db_cfg, variant_id, golden_set_name)
+    result = await evaluate_variant(
+        variant_id=variant_id,
+        golden_set_name=golden_set_name,
+        db_cfg=db_cfg,
+    )
     await _persist_evaluation_history(db_cfg, variant_id, golden_set_name, result)
     return result
 

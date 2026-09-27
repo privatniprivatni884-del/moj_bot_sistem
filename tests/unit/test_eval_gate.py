@@ -24,14 +24,14 @@ def golden_set_booking():
 @pytest.fixture
 def mock_execute_variant():
     """Mock execute_variant to return controlled responses."""
-    with patch("src.father.selfimprove.eval_gate.execute_variant") as mock:
+    with patch("src.father.selfimprove.eval_gate.evaluate.execute_variant") as mock:
         yield mock
 
 
 @pytest.fixture
 def mock_chat_completion():
     """Mock chat_completion for LLM-as-Judge."""
-    with patch("src.father.selfimprove.eval_gate.chat_completion") as mock:
+    with patch("src.father.selfimprove.eval_gate.judge.chat_completion") as mock:
         yield mock
 
 
@@ -40,7 +40,7 @@ def mock_load_golden_set_with_fallback(golden_set_booking):
     """Mock load_golden_set_with_fallback to return the booking fixture."""
     async def mock_loader(*args, **kwargs):
         return golden_set_booking
-    with patch("src.father.selfimprove.eval_gate.load_golden_set_with_fallback") as mock:
+    with patch("src.father.selfimprove.eval_gate.evaluate.load_golden_set_with_fallback") as mock:
         mock.side_effect = mock_loader
         yield mock
 
@@ -48,8 +48,9 @@ def mock_load_golden_set_with_fallback(golden_set_booking):
 @pytest.fixture
 def mock_get_optimizer_config():
     """Mock get_optimizer_config to return test thresholds."""
-    with patch("src.father.selfimprove.eval_gate.get_optimizer_config") as mock:
-        mock.side_effect = lambda *args, **kwargs: {
+    with patch("src.father.selfimprove.eval_gate.evaluate.get_optimizer_config") as mock, \
+         patch("src.father.selfimprove.eval_gate.loader.get_optimizer_config") as loader_mock:
+        mock.side_effect = loader_mock.side_effect = lambda *args, **kwargs: {
             "eval.min_quality": 0.7,
             "eval.max_latency_p99_ms": 5000,
             "eval.judge_model": "openai/gpt-oss-120b",
@@ -85,7 +86,7 @@ class TestEvaluateVariant:
     @pytest.fixture
     def mock_resolve_version_id(self):
         """Patch resolve_golden_set_version_id to avoid hitting real DB with db_cfg=None."""
-        with patch("src.father.selfimprove.eval_gate.resolve_golden_set_version_id") as mock:
+        with patch("src.father.selfimprove.eval_gate.evaluate.resolve_golden_set_version_id") as mock:
             mock.return_value = 1
             yield mock
 
@@ -156,8 +157,9 @@ class TestEvaluateVariant:
         mock_execute_variant.return_value = "Response"
         mock_chat_completion.return_value = '{"score": 75, "reasoning": "Ok"}'
 
-        with patch("src.father.selfimprove.eval_gate.get_optimizer_config") as mock_config:
-            mock_config.side_effect = lambda *args, **kwargs: {
+        with patch("src.father.selfimprove.eval_gate.evaluate.get_optimizer_config") as mock_config, \
+             patch("src.father.selfimprove.eval_gate.loader.get_optimizer_config") as loader_config:
+            mock_config.side_effect = loader_config.side_effect = lambda *args, **kwargs: {
                 "eval.min_quality": 0.8,  # Higher threshold
                 "eval.max_latency_p99_ms": 1000,
                 "eval.judge_model": "openai/gpt-oss-120b",
@@ -175,7 +177,7 @@ class TestEvaluateVariantVersioning:
 
     @pytest.fixture
     def mock_resolve_version_id(self):
-        with patch("src.father.selfimprove.eval_gate.resolve_golden_set_version_id") as mock:
+        with patch("src.father.selfimprove.eval_gate.evaluate.resolve_golden_set_version_id") as mock:
             yield mock
 
     @pytest.mark.asyncio
