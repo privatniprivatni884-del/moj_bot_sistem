@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy import Boolean, DateTime, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,6 +18,7 @@ class GoldenSetMetadata(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_golden_set_metadata"
     __table_args__ = (
         UniqueConstraint("name", "version", name="uq_golden_set_name_version"),
+        Index("ix_f_golden_set_metadata_content_sha256", "content_sha256"),
     )
 
     name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -27,3 +28,7 @@ class GoldenSetMetadata(Base, IdentifiedMixin, TimestampMixin):
     author: Mapped[str] = mapped_column(String(50), nullable=False, default="system")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     deprecated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    content_sha256: Mapped[str | None] = mapped_column(
+        String(64), nullable=True,
+        doc="SHA-256 over the canonical UTF-8 serialization of the case set (§7.2)",
+    )

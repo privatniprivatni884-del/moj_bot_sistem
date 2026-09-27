@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import time
+from typing import Any
 
 from groq import AsyncGroq
 
@@ -33,8 +34,39 @@ async def chat_completion(
     deadline: DeadlineContext | None = None,
     circuit: CircuitBreaker | None = None,
     retry_metrics: dict | None = None,
+    *,
+    route: dict | None = None,
+    db_cfg: Any | None = None,
 ) -> str:
-    """LLM call with deadline, retry policy (llm), circuit breaker (llm), and metrics."""
+    """LLM call with deadline, retry policy (llm), circuit breaker (llm), and metrics.
+
+    Args:
+        system_prompt: System prompt
+        user_message: User message
+        model: Model name (ignored if route is provided)
+        temperature: Sampling temperature
+        agent_role: Role for metrics labeling
+        deadline: Optional deadline context
+        circuit: Optional circuit breaker (deprecated, use route)
+        retry_metrics: Optional retry metrics dict
+        route: Optional route descriptor from model registry (keyword-only)
+        db_cfg: Optional DB config (keyword-only)
+
+    Returns:
+        Model response text
+    """
+    # If route is provided, use it for provider-aware execution
+    if route is not None:
+        provider = route.get("provider", "groq")
+        model = route.get("provider_model_id", model)
+        if circuit is None:
+            from src.father.observability.circuit_breaker import get_circuit
+            circuit = get_circuit(provider)
+    elif circuit is None:
+        # Default to Groq circuit breaker
+        from src.father.observability.circuit_breaker import get_circuit
+        circuit = get_circuit("groq")
+
     start = time.perf_counter()
 
     async def _call() -> tuple[str, object | None]:
@@ -59,15 +91,16 @@ async def chat_completion(
         )
         duration = time.perf_counter() - start
         if metrics.metric_enabled():
-            metrics._llm_requests.labels(agent_role=agent_role, model=model, status="success").inc()
-            metrics._llm_duration.labels(agent_role=agent_role, model=model).observe(duration)
+            provider = route.get("provider", "groq") if route else "groq"
+            metrics._llm_requests.labels(agent_role=agent_role, model=model, status="success", provider=provider).inc()
+            metrics._llm_duration.labels(agent_role=agent_role, model=model, provider=provider).observe(duration)
             if usage is not None:
                 prompt_tokens = getattr(usage, "prompt_tokens", None)
                 completion_tokens = getattr(usage, "completion_tokens", None)
                 if isinstance(prompt_tokens, int) and prompt_tokens > 0:
-                    metrics._llm_tokens.labels(agent_role=agent_role, model=model, direction="input").inc(prompt_tokens)
+                    metrics._llm_tokens.labels(agent_role=agent_role, model=model, direction="input", provider=provider).inc(prompt_tokens)
                 if isinstance(completion_tokens, int) and completion_tokens > 0:
-                    metrics._llm_tokens.labels(agent_role=agent_role, model=model, direction="output").inc(completion_tokens)
+                    metrics._llm_tokens.labels(agent_role=agent_role, model=model, direction="output", provider=provider).inc(completion_tokens)
             if circuit is not None:
                 circuit.record_success()
         return content
@@ -77,8 +110,9 @@ async def chat_completion(
         raise
     except Exception as e:
         if metrics.metric_enabled():
-            metrics._llm_requests.labels(agent_role=agent_role, model=model, status="error").inc()
-            metrics._llm_errors.labels(agent_role=agent_role, model=model, error_type=type(e).__name__).inc()
+            provider = route.get("provider", "groq") if route else "groq"
+            metrics._llm_requests.labels(agent_role=agent_role, model=model, status="error", provider=provider).inc()
+            metrics._llm_errors.labels(agent_role=agent_role, model=model, error_type=type(e).__name__, provider=provider).inc()
             if circuit is not None:
                 circuit.record_error()
         raise

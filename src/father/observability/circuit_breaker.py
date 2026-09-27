@@ -12,7 +12,7 @@ except ImportError:  # pragma: no cover
 
 from src.father.observability import metrics
 
-__all__ = ["CircuitBreakerConfig", "CircuitBreaker", "CircuitOpenError"]
+__all__ = ["CircuitBreakerConfig", "CircuitBreaker", "CircuitOpenError", "get_circuit"]
 
 
 class CircuitOpenError(RuntimeError):
@@ -193,3 +193,22 @@ class CircuitBreaker:
             "total_decisions": len(self._decisions),
             "timeout_remaining": timeout_remaining,
         }
+
+
+# Global singleton registry for provider-level circuit breakers
+_circuit_registry: dict[str, CircuitBreaker] = {}
+
+
+def get_circuit(name: str, config: CircuitBreakerConfig | None = None) -> CircuitBreaker:
+    """Get or create a process-wide singleton circuit breaker for a provider.
+
+    Args:
+        name: Provider name (e.g., "groq", "openrouter")
+        config: Optional config; uses default if not provided.
+
+    Returns:
+        CircuitBreaker singleton for the given name.
+    """
+    if name not in _circuit_registry:
+        _circuit_registry[name] = CircuitBreaker(circuit_name=name, config=config)
+    return _circuit_registry[name]

@@ -311,11 +311,28 @@ async def _start_background_tasks(app: web.Application) -> None:
     tasks.append(asyncio.create_task(ai_monitor_loop(app)))
     tasks.append(asyncio.create_task(_daily_outcome_loop(app)))
 
-    # Setup scheduled jobs (includes proactive KB cron)
-    setup_scheduler(app)
+    # Setup scheduled jobs (includes proactive KB cron) and store scheduler tasks
+    scheduler_tasks = setup_scheduler(app)
+    app["_scheduler_tasks"] = scheduler_tasks
+
+    # Register provider-level circuit breakers so gauges exist before traffic (A25)
+    from src.father.observability.circuit_breaker import get_circuit
+    get_circuit("groq")
+    get_circuit("openrouter")
 
 
 async def _stop_background_tasks(app: web.Application) -> None:
+    # Cancel scheduler tasks FIRST
+    scheduler_tasks: list[asyncio.Task] = app.get("_scheduler_tasks", [])
+    if scheduler_tasks:
+        for t in scheduler_tasks:
+            t.cancel()
+            try:
+                await t
+            except asyncio.CancelledError:
+                pass
+
+    # Then cancel bg_tasks
     tasks: list[asyncio.Task] | None = app.get("_bg_tasks")
     if tasks:
         for t in tasks:

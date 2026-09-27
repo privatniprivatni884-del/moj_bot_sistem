@@ -5,6 +5,7 @@ from src.father.observability.circuit_breaker import (
     CircuitBreaker,
     CircuitBreakerConfig,
     CircuitOpenError,
+    get_circuit,
 )
 
-__all__ = ["CircuitBreaker", "CircuitBreakerConfig", "CircuitOpenError"]
+__all__ = ["CircuitBreaker", "CircuitBreakerConfig", "CircuitOpenError", "get_circuit"]

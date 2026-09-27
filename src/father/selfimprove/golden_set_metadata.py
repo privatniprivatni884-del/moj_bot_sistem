@@ -1,6 +1,8 @@
 """Golden Set Metadata service layer (v1-17)."""
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import datetime, timezone
 from typing import Any
 
@@ -17,7 +19,38 @@ __all__ = [
     "update_golden_set_metadata",
     "deprecate_golden_set_version",
     "resolve_golden_set_version_id",
+    "compute_case_set_hash",
+    "verify_case_set_hash",
 ]
+
+
+def compute_case_set_hash(case_set: dict) -> str:
+    """SHA-256 over the canonical UTF-8 serialization of a golden-set case set.
+
+    Canonical form is sorted-key, compact-separator JSON, matching the existing
+    prompt-hash pattern at `src/father/selfimprove/prompt_versioning.py:18`
+    (§7.2). Key order in the source document therefore does not change the digest,
+    but any change to the cases does.
+    """
+    canonical = json.dumps(case_set, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+async def verify_case_set_hash(
+    db_cfg: Any,
+    name: str,
+    version: str,
+    case_set: dict,
+) -> bool:
+    """Return True only when the stored hash matches the recomputed case-set hash.
+
+    A version row with no stored hash, an unknown version, or a mismatch all return
+    False, so promotion stays blocked until a writer has recorded the hash (§7.2, A21).
+    """
+    obj = await get_golden_set_metadata(db_cfg, name, version)
+    if obj is None or not obj.content_sha256:
+        return False
+    return obj.content_sha256 == compute_case_set_hash(case_set)
 
 
 async def create_golden_set_version(
@@ -27,8 +60,14 @@ async def create_golden_set_version(
     description: str | None = None,
     tags: dict | None = None,
     author: str = "system",
+    *,
+    case_set: dict | None = None,
 ) -> GoldenSetMetadata:
-    """Create a new golden set version."""
+    """Create a new golden set version.
+
+    When `case_set` is supplied its SHA-256 is stored on the row so that a later
+    shadow or evaluation run can prove which cases were sent (§7.2, A21).
+    """
     sm = database.get_sessionmaker(db_cfg)
     async with sm() as session:
         obj = GoldenSetMetadata(
@@ -38,6 +77,7 @@ async def create_golden_set_version(
             tags=tags,
             author=author,
             is_active=True,
+            content_sha256=compute_case_set_hash(case_set) if case_set is not None else None,
         )
         session.add(obj)
         await session.commit()

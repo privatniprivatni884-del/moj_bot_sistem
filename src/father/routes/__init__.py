@@ -122,6 +122,10 @@ def setup_routes(app):
     app.router.add_put("/optimizer/golden-sets/{name}/versions/{version}", optimizer.golden_set_update_handler)
     app.router.add_post("/optimizer/golden-sets/{name}/versions/{version}/deprecate", optimizer.golden_set_deprecate_handler)
 
+    # Model Catalog routes (SI-6/7-v1-4 Phase 2)
+    app.router.add_get("/optimizer/models", optimizer.optimizer_models_list_handler)
+    app.router.add_post("/optimizer/models/sync", optimizer.optimizer_models_sync_handler)
+
 
 async def cron_kb_staleness(app: web.Application) -> web.Response:
     """Cron endpoint for KB staleness check (monthly)."""

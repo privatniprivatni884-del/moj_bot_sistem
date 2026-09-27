@@ -167,10 +167,14 @@ async def get_variant_for_request(
     # Off by default; shadow mode resolves config without changing variant selection.
     if optimizer_enabled():
         from src.father.selfimprove import optimizer_assignment
-        _optimizer_context = await optimizer_assignment.select_optimizer_variant(None, exp, template, intent)
-        # Shadow-mode note: future Task (Phase 4 extension) will materialize
-        # an ExperimentVariant/BanditState for (prompt_version, model) and select via bandit.
-        # For now resolve config and continue; variant selection proceeds normally.
+        _optimizer_context = await optimizer_assignment.select_optimizer_variant(db_cfg, exp, template, intent)
+        # Materialize provider-aware route from optimizer context (A20)
+        model = _optimizer_context.get("model")
+        if model:
+            from src.father.selfimprove.model_registry import get_route_descriptor
+            _optimizer_route = await get_route_descriptor(db_cfg, model)
+        else:
+            _optimizer_route = None
 
     # Check if bandit is enabled for this experiment
     if not exp.bandit_enabled:
@@ -178,7 +182,7 @@ async def get_variant_for_request(
         return await _v1_get_variant(exp.id, None, None, None, None, None)
 
     # BANDIT IS ENABLED - use bandit allocation
-    return await _bandit_get_variant(exp, bot_id, user_id, session_id, template, intent, db_cfg)
+    return await _bandit_get_variant(exp, bot_id, user_id, session_id, template, intent, db_cfg, _optimizer_route)
 
 
 async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: str, template: str, intent: str):
@@ -215,7 +219,7 @@ async def _v1_get_variant(exp_id: int, bot_id: str, user_id: str, session_id: st
         return variants[-1]
 
 
-async def _bandit_get_variant(exp, bot_id, user_id, session_id, template, intent, db_cfg):
+async def _bandit_get_variant(exp, bot_id, user_id, session_id, template, intent, db_cfg, optimizer_route: dict | None = None):
     """Get variant using bandit allocation."""
     from sqlalchemy import select
 

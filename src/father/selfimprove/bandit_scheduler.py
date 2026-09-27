@@ -20,16 +20,18 @@ async def cron_bandit_persist(app) -> None:
     pass
 
 
-async def cron_bandit_cleanup(session) -> None:
+async def cron_bandit_cleanup(app) -> None:
     """
     Trim old allocation logs (>30 days).
     Called daily at 03:00 UTC by cron.
     """
+    from src.database import get_sessionmaker
     cutoff = datetime.now() - timedelta(days=30)
 
-    # Use the provided session directly
-    stmt = delete(BanditAllocationLog).where(
-        BanditAllocationLog.created_at < cutoff
-    )
-    await session.execute(stmt)
-    await session.commit()
+    sm = get_sessionmaker(app["db_cfg"])
+    async with sm() as session:
+        stmt = delete(BanditAllocationLog).where(
+            BanditAllocationLog.created_at < cutoff
+        )
+        await session.execute(stmt)
+        await session.commit()

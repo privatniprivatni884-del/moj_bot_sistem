@@ -5,7 +5,7 @@ import json
 import logging
 
 from src.crews.godfather.analyst import _validate_content_gap
-from src.crews.godfather.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+from src.crews.godfather.circuit_breaker import get_circuit
 from src.crews.godfather.cost_tracker import CostTracker
 from src.crews.godfather.db import get_pending_escalations, mark_proposal_notified
 from src.crews.godfather.grand_grandfather import run_weekly_review_if_due
@@ -73,7 +73,7 @@ async def godfather_ai_loop(app) -> None:
 
     orchestrator = Orchestrator(db_cfg)
     cost_tracker = CostTracker(db_cfg)
-    circuit_breaker = CircuitBreaker(CircuitBreakerConfig())
+    circuit_breaker = get_circuit("groq")
     app["_circuit_breaker"] = circuit_breaker
 
     cycle_count = 0

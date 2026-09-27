@@ -2,6 +2,26 @@
 
 Deliberately separate from src/father/selfimprove/metrics.py (business
 aggregation facade). This module owns ONLY the Prometheus exposition surface.
+
+Producer/Consumer Table (A22, §9.1):
+
++--------------------------+-----------+-------------------------+
+| Series                   | Producer  | Consumers               |
++==========================+===========+=========================+
+| llm_requests_total       | groq_client, openrouter_client | dashboards, alerts |
+| llm_request_duration_sec | groq_client, openrouter_client | dashboards, alerts |
+| llm_tokens_total         | groq_client, openrouter_client | dashboards, cost calc |
+| llm_cost_usd_total       | groq_client, openrouter_client | dashboards, budget alerts |
+| llm_errors_total         | groq_client, openrouter_client | dashboards, alerting |
+| llm_latency_percentile   | groq_client, openrouter_client | dashboards |
+| llm_cost_usd_total       | (no producer) | dashboards, cost budgets |
+| llm_latency_percentile   | (no producer) | dashboards |
+| dependency_latency_sec   | (no producer) | — |
+| dependency_errors_total  | (no producer) | — |
++--------------------------+-----------+-------------------------+
+
+Series with no producer are excluded from alert inputs in this phase.
+The single producer (llm_* via groq_client/openrouter_client) is updated atomically.
 """
 from __future__ import annotations
 
@@ -21,26 +41,26 @@ __all__ = ["REGISTRY", "generate_latest_text", "metric_enabled"]
 REGISTRY = CollectorRegistry()
 
 _llm_requests = Counter(
-    "llm_requests_total", "LLM calls by role/model/status",
-    ["agent_role", "model", "status"], registry=REGISTRY,
+    "llm_requests_total", "LLM calls by role/model/status/provider",
+    ["agent_role", "model", "status", "provider"], registry=REGISTRY,
 )
 _llm_duration = Histogram(
     "llm_request_duration_seconds", "LLM request latency",
-    ["agent_role", "model"],
+    ["agent_role", "model", "provider"],
     buckets=(1, 2.5, 5, 10, 30, 60, 120), registry=REGISTRY,
 )
 _llm_tokens = Counter(
-    "llm_tokens_total", "Token usage", ["agent_role", "model", "direction"], registry=REGISTRY,
+    "llm_tokens_total", "Token usage", ["agent_role", "model", "direction", "provider"], registry=REGISTRY,
 )
 _llm_cost = Counter(
-    "llm_cost_usd_total", "LLM cost in USD", ["agent_role", "model"], registry=REGISTRY,
+    "llm_cost_usd_total", "LLM cost in USD", ["agent_role", "model", "provider"], registry=REGISTRY,
 )
 _llm_errors = Counter(
-    "llm_errors_total", "LLM errors by type", ["agent_role", "model", "error_type"], registry=REGISTRY,
+    "llm_errors_total", "LLM errors by type", ["agent_role", "model", "error_type", "provider"], registry=REGISTRY,
 )
 _llm_latency_percentile = Summary(
     "llm_latency_percentile", "LLM latency summary p50/p95/p99",
-    ["agent_role", "model"], registry=REGISTRY,
+    ["agent_role", "model", "provider"], registry=REGISTRY,
 )
 
 cb_state = Gauge(

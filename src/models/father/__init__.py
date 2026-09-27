@@ -58,6 +58,11 @@ from src.models.father.experiment_models import (
 )
 from src.models.father.feature_request_models import FeatureRequest
 from src.models.father.golden_set_metadata import GoldenSetMetadata
+from src.models.father.model_discovery_models import (
+    ModelCatalogRow,
+    ModelDiscoveryRunRow,
+    ModelLifecycleEventRow,
+)
 from src.models.father.optimizer_models import (
     ModelRegistryRow,
     OptimizerChangeProposal,
@@ -149,6 +154,10 @@ __all__ = [
     "OptimizerConfig",
     "OptimizerChangeProposal",
     "ModelRegistryRow",
+    # Model Discovery models (SI-6/7-v1-4)
+    "ModelCatalogRow",
+    "ModelDiscoveryRunRow",
+    "ModelLifecycleEventRow",
     # Golden Set models
     "GoldenSetMetadata",
     # Cohort models
