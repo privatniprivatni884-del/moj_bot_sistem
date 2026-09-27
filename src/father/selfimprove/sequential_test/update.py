@@ -8,6 +8,7 @@ from .boundary import _compute_boundary, _observed_stat, _validate_config
 from .errors import SequentialConfigError
 from .result import SequentialResult
 from .state import _ExperimentState
+from .stats import _norm_cdf
 
 __all__ = [
     "update_sequential_test",
@@ -38,9 +39,9 @@ def update_sequential_test(
     max_looks: int = 1,
 ) -> SequentialResult:
     """Process one look of sequential test for an experiment."""
+    _validate_config(method=method, alpha=alpha, max_looks=max_looks)
     state = _experiment_states.get(exp_id)
     if state is None:
-        _validate_config(method=method, alpha=alpha, max_looks=max_looks)
         state = _ExperimentState(method=method, alpha=alpha, max_looks=max_looks)
         _experiment_states[exp_id] = state
     else:
@@ -48,10 +49,11 @@ def update_sequential_test(
         if (state.method != method or state.alpha != alpha or state.max_looks != max_looks):
             raise SequentialConfigError("Configuration mismatch for existing experiment")
 
-    state.look += 1
+    next_look = min(state.look + 1, max_looks)
+    state.look = next_look
     state.results = variant_results
 
-    boundary_z = _compute_boundary(method=method, alpha=alpha, look=state.look, max_looks=max_looks)
+    boundary_z = _compute_boundary(method=method, alpha=alpha, look=next_look, max_looks=max_looks)
     observed_z, stopped_vid = _observed_stat(variant_results)
 
     stop = observed_z >= boundary_z
@@ -59,15 +61,15 @@ def update_sequential_test(
         state.stopped = True
         state.stopped_variant_id = stopped_vid
 
-    alpha_spent = 2.0 * (1.0 - _compute_boundary(method=method, alpha=alpha, look=state.look, max_looks=max_looks))
+    alpha_spent = 2.0 * (1.0 - _norm_cdf(boundary_z))
 
     return SequentialResult(
         stop=stop,
-        look=state.look,
+        look=next_look,
         max_looks=max_looks,
         boundary_z=boundary_z,
         observed_z=observed_z,
-        stopped_variant_id=stopped_vid,
+        stopped_variant_id=stopped_vid if stop else None,
         alpha_spent=alpha_spent,
         method=method,
     )
@@ -88,20 +90,21 @@ async def update_cohort_sequential_test(
     max_looks: int = 1,
 ) -> SequentialResult:
     """Process one look for a specific cohort within an experiment."""
+    _validate_config(method=method, alpha=alpha, max_looks=max_looks)
     key = (exp_id, cohort_name)
     state = _cohort_states.get(key)
     if state is None:
-        _validate_config(method=method, alpha=alpha, max_looks=max_looks)
         state = _ExperimentState(method=method, alpha=alpha, max_looks=max_looks)
         _cohort_states[key] = state
     else:
         if (state.method != method or state.alpha != alpha or state.max_looks != max_looks):
             raise SequentialConfigError("Configuration mismatch for existing cohort")
 
-    state.look += 1
+    next_look = min(state.look + 1, max_looks)
+    state.look = next_look
     state.results = variant_results
 
-    boundary_z = _compute_boundary(method=method, alpha=alpha, look=state.look, max_looks=max_looks)
+    boundary_z = _compute_boundary(method=method, alpha=alpha, look=next_look, max_looks=max_looks)
     observed_z, stopped_vid = _observed_stat(variant_results)
 
     stop = observed_z >= boundary_z
@@ -109,15 +112,15 @@ async def update_cohort_sequential_test(
         state.stopped = True
         state.stopped_variant_id = stopped_vid
 
-    alpha_spent = 2.0 * (1.0 - _compute_boundary(method=method, alpha=alpha, look=state.look, max_looks=max_looks))
+    alpha_spent = 2.0 * (1.0 - _norm_cdf(boundary_z))
 
     return SequentialResult(
         stop=stop,
-        look=state.look,
+        look=next_look,
         max_looks=max_looks,
         boundary_z=boundary_z,
         observed_z=observed_z,
-        stopped_variant_id=stopped_vid,
+        stopped_variant_id=stopped_vid if stop else None,
         alpha_spent=alpha_spent,
         method=method,
     )

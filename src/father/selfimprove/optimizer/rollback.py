@@ -5,13 +5,19 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+import sqlalchemy as sa
+from sqlalchemy import func, select, union_all
 
 import src.database as database
 from src.father.observability import metrics
 from src.father.selfimprove.bandit_state import get_all_bandit_states
 from src.father.selfimprove.optimizer.exceptions import VariantNotFoundError
-from src.models.father import Experiment, ExperimentVariant, OptimizerChangeProposal
+from src.models.father import (
+    Experiment,
+    ExperimentEvent,
+    ExperimentVariant,
+    OptimizerChangeProposal,
+)
 
 __all__ = [
     "auto_rollback_check",
@@ -80,51 +86,85 @@ async def auto_rollback(db_cfg: Any, variant_id: int, reason: str) -> dict:
     return {"status": "rolled_back", "variant_id": variant_id, "reason": reason}
 
 
-async def get_rollback_history(db_cfg, limit: int = 50) -> list[dict]:
-    """Get rollback history from proposals and experiments."""
+async def get_rollback_history(
+    db_cfg,
+    page: int = 1,
+    limit: int = 20,
+    experiment_id: int | None = None,
+    from_date: datetime | None = None,
+) -> dict:
+    """Get paginated rollback history from two sources.
+
+    1. Manual rollbacks: OptimizerChangeProposal with status='rejected'
+    2. Auto rollbacks: ExperimentEvent with event_type in
+       ('auto_rollback', 'force_approve_rollback') — AMANDMAN A2.
+    """
     sm = database.get_sessionmaker(db_cfg)
     async with sm() as session:
-        # From proposals
-        rolled_back_proposals = (
-            await session.execute(
-                select(OptimizerChangeProposal)
-                .where(OptimizerChangeProposal.status == "rolled_back")
-                .order_by(OptimizerChangeProposal.reviewed_at.desc())
-                .limit(limit)
-            )
-        ).scalars().all()
+        manual_query = select(
+            OptimizerChangeProposal.id.label("id"),
+            sa.literal("manual").label("type"),
+            OptimizerChangeProposal.id.label("proposal_id"),
+            sa.cast(None, sa.Integer).label("variant_id"),
+            sa.cast(OptimizerChangeProposal.target, sa.String).label("target"),
+            OptimizerChangeProposal.reasoning.label("reason"),
+            OptimizerChangeProposal.reviewed_at.label("rolled_back_at"),
+            OptimizerChangeProposal.reviewed_by.label("rolled_back_by"),
+        ).where(OptimizerChangeProposal.status == "rejected")
 
-        # From experiments
-        rolled_back_variants = (
-            await session.execute(
-                select(ExperimentVariant)
-                .where(ExperimentVariant.status == "rolled_back")
-                .order_by(ExperimentVariant.rolled_back_at.desc())
-                .limit(limit)
-            )
-        ).scalars().all()
-
-    history = []
-    for p in rolled_back_proposals:
-        history.append(
-            {
-                "type": "proposal",
-                "id": p.id,
-                "rolled_back_at": p.reviewed_at.isoformat() if p.reviewed_at else None,
-                "reason": getattr(p, "rejection_reason", "manual"),
-            }
-        )
-    for v in rolled_back_variants:
-        history.append(
-            {
-                "type": "variant",
-                "id": v.id,
-                "experiment_id": v.experiment_id,
-                "rolled_back_at": v.rolled_back_at.isoformat() if v.rolled_back_at else None,
-                "reason": getattr(v, "rollback_reason", "auto"),
-            }
+        auto_query = select(
+            ExperimentEvent.id.label("id"),
+            sa.literal("auto").label("type"),
+            sa.cast(None, sa.Integer).label("proposal_id"),
+            ExperimentEvent.variant_id.label("variant_id"),
+            sa.cast(None, sa.String).label("target"),
+            ExperimentEvent.payload["reason"].astext.label("reason"),
+            ExperimentEvent.created_at.label("rolled_back_at"),
+            sa.literal("auto_rollback_cron").label("rolled_back_by"),
+        ).where(
+            ExperimentEvent.event_type.in_(("auto_rollback", "force_approve_rollback"))
         )
 
-    # Sort by date descending
-    history.sort(key=lambda x: x["rolled_back_at"] or "", reverse=True)
-    return history[:limit]
+        if experiment_id is not None:
+            manual_query = manual_query.where(
+                OptimizerChangeProposal.target.like(f"experiment:{experiment_id}:%")
+            )
+            auto_query = auto_query.where(ExperimentEvent.experiment_id == experiment_id)
+
+        if from_date is not None:
+            manual_query = manual_query.where(OptimizerChangeProposal.reviewed_at >= from_date)
+            auto_query = auto_query.where(ExperimentEvent.created_at >= from_date)
+
+        combined = union_all(manual_query, auto_query).order_by(sa.desc("rolled_back_at"))
+
+        total_result = await session.execute(
+            select(func.count()).select_from(combined.subquery())
+        )
+        total = total_result.scalar() or 0
+
+        offset = (page - 1) * limit
+        result = await session.execute(combined.offset(offset).limit(limit))
+        rows = result.all()
+
+    items = []
+    for row in rows:
+        item = {
+            "id": row.id,
+            "type": row.type,
+            "proposal_id": row.proposal_id,
+            "variant_id": row.variant_id,
+            "target": row.target,
+            "reason": row.reason,
+            "rolled_back_at": row.rolled_back_at.isoformat() if row.rolled_back_at else None,
+            "rolled_back_by": row.rolled_back_by,
+        }
+        if row.type == "manual" and row.target:
+            try:
+                parts = row.target.split(":")
+                if len(parts) >= 2 and parts[0] == "experiment":
+                    item["experiment_id"] = int(parts[1])
+            except (ValueError, IndexError):
+                pass
+        items.append(item)
+
+    return {"items": items, "page": page, "limit": limit, "total": total}
