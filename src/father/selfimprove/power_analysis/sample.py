@@ -82,6 +82,8 @@ def sample_size_continuous(
     Minimum sample size per variant (rounded up).
     """
     _validate_alpha_power(alpha, power)
+    if mde <= 0.0:
+        raise ValueError(f"mde must be > 0, got {mde!r}")
     if std_dev <= 0:
         raise ValueError("std_dev must be positive")
 

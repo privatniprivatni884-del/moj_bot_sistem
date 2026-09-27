@@ -72,9 +72,10 @@ async def suggest_experiment_design(
         result["warning"] = f"Required sample ({n}) exceeds maximum ({max_sample_per_variant})"
         # Compute achievable power with max sample
         achievable_power = achieved_power_two_proportion(
-            baseline_rate=baseline_rate,
-            mde=expected_mde,
-            n_per_variant=max_sample_per_variant,
+            max_sample_per_variant,
+            max_sample_per_variant,
+            baseline_rate,
+            expected_mde,
             alpha=alpha,
         )
         result["achievable_power_with_max"] = achievable_power
@@ -100,12 +101,15 @@ async def interpret_experiment_result(
     from src.father.selfimprove.power_analysis.power import confidence_interval_two_proportion
 
     mde_observed = observed_rate - baseline_rate
-    ci = confidence_interval_two_proportion(baseline_rate, n_per_variant, observed_rate, n_per_variant, 1 - alpha)
+    ci = confidence_interval_two_proportion(
+        n_per_variant, n_per_variant, baseline_rate, mde_observed, 1 - alpha
+    )
 
     achieved_power = achieved_power_two_proportion(
-        baseline_rate=baseline_rate,
-        mde=mde_observed,
-        n_per_variant=n_per_variant,
+        n_per_variant,
+        n_per_variant,
+        baseline_rate,
+        mde_observed,
         alpha=alpha,
     )
 
