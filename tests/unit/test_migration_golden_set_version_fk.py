@@ -1,11 +1,12 @@
 """Tests for golden_set_version_fk migration (M2)."""
 import os
-import tempfile
 import sqlite3
-from alembic import command
+import tempfile
+
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from alembic import command
 
 REVISION = "20260925_02"
 PREV_REVISION = "20260925_01"

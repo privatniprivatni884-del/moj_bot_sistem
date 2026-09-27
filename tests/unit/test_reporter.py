@@ -324,22 +324,22 @@ class TestGenerateDailyReport:
     @pytest.fixture
     def mock_sessionmaker(self):
         """Create a mock session maker that works with async context manager."""
-        from unittest.mock import MagicMock, AsyncMock
-        
+        from unittest.mock import AsyncMock, MagicMock
+
         session = AsyncMock()
         session.__aenter__.return_value = session
         session.__aexit__.return_value = None
-        
+
         # Default scalar return values
         session.scalar = AsyncMock(return_value=0)
-        
+
         # Default execute return
         exec_result = MagicMock()
         exec_result.scalars.return_value.all.return_value = []
         session.execute = AsyncMock(return_value=exec_result)
         session.execute.return_value.scalar = AsyncMock(return_value=0)
         session.execute.return_value.scalar_one = AsyncMock(return_value=0)
-        
+
         sm = MagicMock()
         sm.return_value = session
         return sm, session
@@ -359,8 +359,8 @@ class TestGenerateDailyReport:
     async def test_rpt1_visit_metrics_in_reportdata(self, mock_sessionmaker, mock_visit_metrics):
         """RPT-1: generate_daily_report populates visited_clients, booked_clients, visited_not_booked, conversion_rate"""
         sm, session = mock_sessionmaker
-        # Scalar calls in order: new_bookings, cancellations, completed, no_shows, 
-        # total_spent, new_clients_today, unmet, features, 
+        # Scalar calls in order: new_bookings, cancellations, completed, no_shows,
+        # total_spent, new_clients_today, unmet, features,
         # scheduled_today_confirmed, total_appointments_for_today
         session.scalar.side_effect = [5, 2, 8, 2, 1000.0, 1, 1, 1, 3, 7]
         session.execute.return_value.scalar.return_value = 5
@@ -461,7 +461,7 @@ class TestGenerateDailyReport:
         session.execute.return_value.scalar_one.return_value = 3
         session.execute.return_value.all.return_value = []
 
-        with patch("src.services.reporter.select") as mock_select:
+        with patch("src.services.reporter.select") as _mock_select:
             pass  # Will be fleshed out in implementation
 
     @pytest.mark.asyncio
@@ -648,7 +648,6 @@ async def test_report_cancellation_rate_zero_when_no_created():
 
 async def test_generate_service_report():
     """RPT-4: Service report sa top uslugama, prihodom, efikasnošću."""
-    from src.config import DatabaseConfig
     from src.services.reporter import generate_service_report
 
     visit_metrics = {
@@ -656,7 +655,7 @@ async def test_generate_service_report():
         "totals": {"bots": 0, "visited_clients": 0, "booked_clients": 0, "visited_not_booked": 0},
     }
     scalars = [0, 0, 0, 0, 0.0, 0, 0, 0, 0, 0]
-    sm = await _make_sm_with_visit_metrics(scalars, [], visit_metrics=visit_metrics)
+    _sm = await _make_sm_with_visit_metrics(scalars, [], visit_metrics=visit_metrics)
 
     # This test will fail initially since function doesn't exist
     try:
@@ -718,4 +717,3 @@ class TestAppointmentCounters:
     @pytest.mark.skip(reason="_compute_appointment_counters not yet implemented")
     def test_compute_appointment_counters_returns_three_values(self):
         """_compute_appointment_counters returns (new_bookings, scheduled_today, total_for_today)"""
-        from src.services.reporter import _compute_appointment_counters

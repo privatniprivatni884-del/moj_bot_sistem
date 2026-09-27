@@ -1,9 +1,8 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-from aiohttp import web
-from aiohttp.test_utils import TestServer, TestClient
 
 from src.bot.godfather import create_app
 
@@ -26,7 +25,7 @@ async def test_health_loop_started_on_app_startup(mock_db):
         # Simulate startup
         for coro in app.on_startup:
             await coro(app)
-        
+
         mock_loop.assert_called_once()
         # Verify task was created and stored
 
@@ -34,18 +33,18 @@ async def test_health_loop_started_on_app_startup(mock_db):
 @pytest.mark.asyncio
 async def test_health_loop_stopped_on_app_shutdown(mock_db):
     """health_loop cancelled on app shutdown."""
-    with patch("src.bot.godfather.health_loop", AsyncMock()) as mock_loop:
+    with patch("src.bot.godfather.health_loop", AsyncMock()):
         with patch("src.bot.godfather.stop_managed_fathers", AsyncMock()):
             app = create_app()
             for coro in app.on_startup:
                 await coro(app)
-            
+
             task = app.get("_health_loop_task")
             assert task is not None
-            
+
             for coro in app.on_cleanup:
                 await coro(app)
-            
+
             # Task should be cancelled
             assert task.cancelled() or task.done()
 
@@ -57,8 +56,8 @@ async def test_stop_managed_fathers_called_on_shutdown(mock_db):
         app = create_app()
         for coro in app.on_startup:
             await coro(app)
-        
+
         for coro in app.on_cleanup:
             await coro(app)
-        
+
         mock_stop.assert_called_once()

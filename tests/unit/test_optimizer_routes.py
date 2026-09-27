@@ -169,12 +169,12 @@ async def test_rollback_history_endpoint_invalid_from_date(mock_request, patch_o
 @pytest.fixture(autouse=True)
 def patch_golden_set_metadata(monkeypatch):
     """Patch golden_set_metadata service functions."""
-    with patch("src.father.routes.optimizer.list_golden_set_metadata", new_callable=AsyncMock) as mock_list, \
-         patch("src.father.routes.optimizer.create_golden_set_version", new_callable=AsyncMock) as mock_create, \
-         patch("src.father.routes.optimizer.get_golden_set_versions", new_callable=AsyncMock) as mock_versions, \
-         patch("src.father.routes.optimizer.get_golden_set_metadata", new_callable=AsyncMock) as mock_get, \
-         patch("src.father.routes.optimizer.update_golden_set_metadata", new_callable=AsyncMock) as mock_update, \
-         patch("src.father.routes.optimizer.deprecate_golden_set_version", new_callable=AsyncMock) as mock_deprecate:
+    with patch("src.father.routes.golden_sets.list_golden_set_metadata", new_callable=AsyncMock) as mock_list, \
+         patch("src.father.routes.golden_sets.create_golden_set_version", new_callable=AsyncMock) as mock_create, \
+         patch("src.father.routes.golden_sets.get_golden_set_versions", new_callable=AsyncMock) as mock_versions, \
+         patch("src.father.routes.golden_sets.get_golden_set_metadata", new_callable=AsyncMock) as mock_get, \
+         patch("src.father.routes.golden_sets.update_golden_set_metadata", new_callable=AsyncMock) as mock_update, \
+         patch("src.father.routes.golden_sets.deprecate_golden_set_version", new_callable=AsyncMock) as mock_deprecate:
         yield mock_list, mock_create, mock_versions, mock_get, mock_update, mock_deprecate
 
 

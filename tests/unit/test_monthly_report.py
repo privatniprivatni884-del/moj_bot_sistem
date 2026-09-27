@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime as real_datetime, timezone
+from datetime import date, timezone
+from datetime import datetime as real_datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

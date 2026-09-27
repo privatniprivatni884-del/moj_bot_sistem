@@ -1,10 +1,11 @@
 """Tests for golden_set_metadata service layer."""
-import pytest
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
-from src.models.base import Base
+import pytest
+
 import src.models.father  # noqa: F401  (populates Base.metadata)
+from src.models.base import Base
 from src.models.father import GoldenSetMetadata
 
 
@@ -100,7 +101,6 @@ class MockSM:
 async def test_create_golden_set_version(monkeypatch):
     import src.database as database
     from src.father.selfimprove.golden_set_metadata import create_golden_set_version
-    from src.models.father import GoldenSetMetadata
 
     store = {}
 
@@ -120,7 +120,6 @@ async def test_create_golden_set_version(monkeypatch):
 
     monkeypatch.setattr(database, "get_sessionmaker", lambda cfg: MockSMCreate(store))
 
-    from src.father.selfimprove.golden_set_metadata import create_golden_set_version
     obj = await create_golden_set_version(None, "test_set", "1.0.0", "desc", {"tag": "val"}, "author")
     assert obj.name == "test_set"
     assert obj.version == "1.0.0"
@@ -133,7 +132,6 @@ async def test_create_golden_set_version(monkeypatch):
 @pytest.mark.asyncio
 async def test_get_golden_set_metadata(monkeypatch):
     import src.database as database
-    from src.models.father import GoldenSetMetadata
 
     store = {"by_name_version": GoldenSetMetadata(
         id=1, name="test", version="1.0.0", description="d", tags={}, author="sys",
@@ -151,7 +149,6 @@ async def test_get_golden_set_metadata(monkeypatch):
 @pytest.mark.asyncio
 async def test_list_golden_set_metadata(monkeypatch):
     import src.database as database
-    from src.models.father import GoldenSetMetadata
     from src.father.selfimprove.golden_set_metadata import list_golden_set_metadata
 
     store = {}
@@ -162,7 +159,6 @@ async def test_list_golden_set_metadata(monkeypatch):
 
     monkeypatch.setattr(database, "get_sessionmaker", lambda cfg: MockSM(store))
 
-    from src.father.selfimprove.golden_set_metadata import list_golden_set_metadata
     # Default active_only=True -> only active items returned
     items = await list_golden_set_metadata(None)
     print(f"list_golden_set_metadata returned: {items}, type: {type(items)}")
@@ -184,7 +180,6 @@ async def test_list_golden_set_metadata(monkeypatch):
 @pytest.mark.asyncio
 async def test_get_golden_set_versions(monkeypatch):
     import src.database as database
-    from src.models.father import GoldenSetMetadata
 
     store = {}
     g1 = GoldenSetMetadata(id=1, name="test", version="1.0.0", is_active=True, created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc))
@@ -204,7 +199,6 @@ async def test_get_golden_set_versions(monkeypatch):
 @pytest.mark.asyncio
 async def test_resolve_golden_set_version_id_explicit(monkeypatch):
     import src.database as database
-    from src.models.father import GoldenSetMetadata
 
     store = {"f_golden_set_metadata:5": GoldenSetMetadata(id=5, name="test", version="2.0.0", is_active=True, created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc))}
 
@@ -218,7 +212,6 @@ async def test_resolve_golden_set_version_id_explicit(monkeypatch):
 @pytest.mark.asyncio
 async def test_resolve_golden_set_version_id_latest_active(monkeypatch):
     import src.database as database
-    from src.models.father import GoldenSetMetadata
 
     store = {"by_name_active": [
         GoldenSetMetadata(id=3, name="test", version="2.0.0", is_active=True, created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc))

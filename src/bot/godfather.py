@@ -98,7 +98,7 @@ async def _cleanup_background_tasks(app: web.Application) -> None:
             await task
         except asyncio.CancelledError:
             pass
-    
+
     # Cancel other background tasks
     tasks: list[asyncio.Task] | None = app.get("_bg_tasks")
     if tasks:
@@ -108,7 +108,7 @@ async def _cleanup_background_tasks(app: web.Application) -> None:
                 await t
             except asyncio.CancelledError:
                 pass
-    
+
     await stop_managed_fathers(app)
 
 

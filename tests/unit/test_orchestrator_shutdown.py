@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -75,7 +75,7 @@ async def test_stop_managed_fathers_kills_after_timeout(monkeypatch):
 @pytest.mark.asyncio
 async def test_stop_managed_fathers_updates_status_to_stopped(monkeypatch):
     """stop_managed_fathers updates FatherRegistry status to 'stopped'."""
-    proc = _proc_mock(alive=False)  # already dead, no terminate/wait needed
+    _ = _proc_mock(alive=False)  # already dead, no terminate/wait needed
 
     async def fake_wait_for(coro, timeout=None):
         return await coro

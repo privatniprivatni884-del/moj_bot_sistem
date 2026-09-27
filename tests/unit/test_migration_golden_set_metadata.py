@@ -1,11 +1,12 @@
 """Tests for golden_set_metadata migration (M1)."""
 import os
-import tempfile
 import sqlite3
-from alembic import command
+import tempfile
+
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
+from alembic import command
 
 REVISION = "20260925_01"
 CURRENT_HEAD = "20260924_120000"

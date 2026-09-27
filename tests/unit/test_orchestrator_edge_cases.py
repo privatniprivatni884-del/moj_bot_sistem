@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
@@ -12,15 +12,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from src import database as db_mod
 from src.config import Config, DatabaseConfig
 from src.godfather.orchestrator import (
-    pick_father,
-    spawn_father,
-    takeover,
-    _safe_schema,
-    _api_url,
     OrchestratorError,
+    _api_url,
+    _safe_schema,
+    pick_father,
+    takeover,
 )
 from src.models.base import Base
-from src.models.father.utils import rebind_father_schema
 from src.models.godfather import FatherRegistry
 
 

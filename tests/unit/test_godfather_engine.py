@@ -111,7 +111,7 @@ class TestGodfatherAppFactory:
             assert len(bg_tasks) == 2  # silent_fathers + godfather_ai_loop
             assert isinstance(bg_tasks[0], asyncio.Task)
             assert not bg_tasks[0].done()
-            
+
             # Health loop task is stored separately
             health_task = app.get("_health_loop_task")
             assert health_task is not None

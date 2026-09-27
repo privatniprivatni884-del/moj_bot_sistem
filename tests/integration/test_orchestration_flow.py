@@ -431,8 +431,9 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
     """Managed father dies -> restart up to 3 times -> then stays dead."""
     cfg = orch_env
     from sqlalchemy import text
-    import src.godfather.orchestrator as orch
+
     import src.database as db_mod
+    import src.godfather.orchestrator as orch
 
     # Patch pick_father to return our test father
     async def mock_pick_father(db_cfg):
@@ -488,7 +489,6 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
         await s.commit()
 
     # Mock spawn_father to always fail (simulate immediate death)
-    original_spawn = orch.spawn_father
     spawn_attempts = []
 
     async def failing_spawn(db_cfg, procs=None):
@@ -506,7 +506,7 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
     # Run check_all_fathers multiple times to trigger restarts
     # First 3 health checks should fail and increment fail_count
     for i in range(3):
-        flipped = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
+        _ = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
 
     # Father should be dead now
     async with sm() as s:
@@ -532,14 +532,14 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
     # Now trigger restart attempts (check_all_fathers also attempts restarts for dead managed fathers)
     # We need to run check_all_fathers again to trigger restart logic
     for attempt in range(3):
-        flipped = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
+        _ = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
         # Each call should attempt a restart
 
     # Verify 3 restart attempts were made
     assert len(spawn_attempts) == 3
 
     # 4th attempt should be blocked by restart policy
-    flipped = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
+    _ = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
     assert len(spawn_attempts) == 3  # No more attempts
 
     # Verify father is still dead and restart_count is 3
@@ -568,10 +568,12 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
 async def test_restart_counter_resets_after_10min_integration(orch_env, tmp_path, monkeypatch):
     """Restart counter resets after 10 minutes."""
     cfg = orch_env
+    from datetime import datetime, timedelta, timezone
+
     from sqlalchemy import text
-    from datetime import datetime, timezone, timedelta
-    import src.godfather.orchestrator as orch
+
     import src.database as db_mod
+    import src.godfather.orchestrator as orch
 
     # Patch pick_father
     async def mock_pick_father(db_cfg):
@@ -643,7 +645,7 @@ async def test_restart_counter_resets_after_10min_integration(orch_env, tmp_path
     monkeypatch.setattr(orch, "_ping", always_fail_ping)
 
     # Run check_all_fathers - should attempt restart since window expired
-    flipped = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
+    _ = await orch.check_all_fathers(cfg, config_dir=tmp_path / "conf")
 
     # Should have attempted restart (window expired, counter reset)
     assert len(spawn_called) == 1
@@ -674,10 +676,11 @@ async def test_restart_counter_resets_after_10min_integration(orch_env, tmp_path
 async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeypatch):
     """Takeover copies bots and updates child TOML [father] api_url."""
     cfg = orch_env
-    from sqlalchemy import text
-    import src.godfather.orchestrator as orch
-    import src.database as db_mod
     import toml as toml_mod
+    from sqlalchemy import text
+
+    import src.database as db_mod
+    import src.godfather.orchestrator as orch
 
     # Setup: two fathers, one with bots, one dies
     await seed_father(cfg, "dead_father", "father", status="dead", port=8997)
@@ -808,14 +811,15 @@ async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeyp
 async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, monkeypatch):
     """Takeover spawns new father if no target available."""
     cfg = orch_env
-    from sqlalchemy import text, event
-    import src.godfather.orchestrator as orch
+    from sqlalchemy import event, text
+
     import src.database as db_mod
+    import src.godfather.orchestrator as orch
 
     # Get engine and add checkout listener for new_father schema BEFORE any DB operations
     engine = db_mod._engines.get(db_mod._engine_key(cfg))
     db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-    
+
     @event.listens_for(engine.sync_engine, "checkout")
     def _attach_new_father(dbapi_conn, _rec, _proxy):
         cur = dbapi_conn.cursor()
@@ -879,7 +883,7 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
             'is_active BOOLEAN DEFAULT 1,'
             'cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,'
             'industry_category VARCHAR(100),'
-            'language_preference VARCHAR(10),' 
+            'language_preference VARCHAR(10),'
             'privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,'
             'privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,'
             'privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,'
@@ -908,7 +912,7 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
             dbs = [row[1] for row in result.fetchall()]
             if "godfather" not in dbs:
                 await session.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
-            
+
             # Check if already exists
             existing = (
                 await session.execute(
