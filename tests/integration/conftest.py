@@ -27,28 +27,21 @@ from src.config import (
 from src.models.base import Base
 from src.security import encrypt_token
 
+# UVEZI mock iz root conftest-a
+from tests.conftest import REAL_GET_SESSIONMAKER, _mock_get_sessionmaker
+
 # Global test sessionmaker storage
 _test_db_ctx = None
 
-
-def _mock_get_sessionmaker(_cfg):
-    """Mock get_sessionmaker that returns the test sessionmaker."""
-    global _test_db_ctx
-    if _test_db_ctx is None:
-        raise RuntimeError("Test sessionmaker not initialized.")
-    return _test_db_ctx
-
-
-# Patch at module level BEFORE any imports that use get_sessionmaker
-src.database.get_sessionmaker = _mock_get_sessionmaker
-
-
-# Store original schemas
+# Store original schemas at import time (OBJECT keys!)
 original_schemas = {}
 for t in Base.metadata.tables.values():
     if t.schema:
-        original_schemas[t.name] = t.schema
+        original_schemas[t] = t.schema
         t.schema = None
+
+# Patch at module level BEFORE any imports that use get_sessionmaker
+src.database.get_sessionmaker = _mock_get_sessionmaker
 
 
 class SqliteDbCfg(DatabaseConfig):
@@ -135,6 +128,26 @@ def _compile_jsonb_sqlite(type_, compiler_, **kw):
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _integration_mock_get_sessionmaker(_init_test_db):
+    """
+    Session-scoped mock za integration suite.
+    Postavlja mock na početku sesije, vraća pravi na kraju.
+    """
+    import src.database as db_mod
+    db_mod.get_sessionmaker = _mock_get_sessionmaker
+    try:
+        yield
+    finally:
+        db_mod.get_sessionmaker = REAL_GET_SESSIONMAKER
+
+
+# Register JSONB -> JSON compilation for SQLite
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(type_, compiler_, **kw):
+    return compiler_.visit_JSON(type_)
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _init_test_db():
     global _test_db_ctx
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -148,9 +161,10 @@ def _init_test_db():
     global _test_db_ctx
     _test_db_ctx = async_sessionmaker(engine, expire_on_commit=False)
     yield
-    asyncio.run(engine.dispose())
 
-    # Restore schemas
+    # Restore schemas at session end (OBJECT keys!)
     for t, s in original_schemas.items():
         if t in Base.metadata.tables:
-            Base.metadata.tables[t].schema = s
+            t.schema = s
+
+    asyncio.run(engine.dispose())

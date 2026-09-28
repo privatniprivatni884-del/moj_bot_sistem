@@ -45,7 +45,7 @@ async def orch_env(app_db, monkeypatch):
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            original_schemas[t.name] = t.schema
+            original_schemas[t] = t.schema
             t.schema = None
 
     async with engine2.begin() as conn:
