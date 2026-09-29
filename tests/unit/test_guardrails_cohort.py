@@ -47,8 +47,8 @@ def _fix_metadata_keys():
 @pytest.fixture
 async def sm():
     """Override conftest sm fixture with metadata fix and JSONB support.
-    
-    Creates ExperimentAssignment table WITHOUT the unique constraint that 
+
+    Creates ExperimentAssignment table WITHOUT the unique constraint that
     prevents multiple variants per cohort (schema bug workaround for tests).
     """
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)

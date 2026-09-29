@@ -869,12 +869,13 @@ class TestEditReasonText:
         update.message.reply_text.assert_not_called()
 
     async def test_reason_empty_prompts_again(self, mock_context):
+        from telegram.ext import ApplicationHandlerStop
+
         update = MagicMock(spec=Update)
         update.message = AsyncMock()
         update.message.text = "   "
         mock_context.user_data["edit_awaiting_reason"] = True
 
-        from telegram.ext import ApplicationHandlerStop
 
         from src.handlers.edit import edit_reason_text_handler
 
@@ -886,6 +887,8 @@ class TestEditReasonText:
         )
 
     async def test_reason_no_database(self, mock_context):
+        from telegram.ext import ApplicationHandlerStop
+
         update = MagicMock(spec=Update)
         update.message = AsyncMock()
         update.message.text = "valid reason"
@@ -894,7 +897,6 @@ class TestEditReasonText:
         mock_context.user_data["edit_changes"] = {}
         mock_context.bot_data["_sessionmaker"] = None
 
-        from telegram.ext import ApplicationHandlerStop
 
         from src.handlers.edit import edit_reason_text_handler
 
@@ -907,6 +909,8 @@ class TestEditReasonText:
 
     @patch("src.handlers.edit.load_config")
     async def test_reason_no_appointment(self, mock_load, mock_context):
+        from telegram.ext import ApplicationHandlerStop
+
         update = MagicMock(spec=Update)
         update.message = AsyncMock()
         update.message.text = "valid reason"
@@ -922,7 +926,6 @@ class TestEditReasonText:
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
-        from telegram.ext import ApplicationHandlerStop
 
         from src.handlers.edit import edit_reason_text_handler
 
@@ -933,6 +936,8 @@ class TestEditReasonText:
 
     @patch("src.handlers.edit.load_config")
     async def test_reason_with_service_change(self, mock_load, mock_context, mock_appointment):
+        from telegram.ext import ApplicationHandlerStop
+
         update = MagicMock(spec=Update)
         update.message = AsyncMock()
         update.message.text = "Promena usluge"
@@ -966,7 +971,6 @@ class TestEditReasonText:
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
-        from telegram.ext import ApplicationHandlerStop
 
         from src.handlers.edit import edit_reason_text_handler
 
@@ -1770,6 +1774,8 @@ class TestClientEditReviewPrompt:
     async def test_review_prompts_owner_when_client_initiated(
         self, mock_load, mock_context, mock_appointment
     ):
+        from telegram.ext import ApplicationHandlerStop
+
         update = MagicMock(spec=Update)
         update.message = AsyncMock()
         update.message.text = "Promena termina"
@@ -1791,7 +1797,6 @@ class TestClientEditReviewPrompt:
         sm = MagicMock(return_value=session)
         mock_context.bot_data["_sessionmaker"] = sm
 
-        from telegram.ext import ApplicationHandlerStop
 
         from src.handlers.edit import edit_reason_text_handler
 

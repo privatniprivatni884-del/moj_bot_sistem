@@ -1,4 +1,6 @@
-from src.father.selfimprove.intent import detect_intent
+import os
+
+from src.father.selfimprove.intent import detect_intent, language_detect
 
 
 def test_detect_price_intent():
@@ -22,10 +24,6 @@ def test_detect_schedule_intent():
 def test_detect_other_intent():
     assert detect_intent("zdravo") == "other"
     assert detect_intent("hello") == "other"
-
-import os
-
-from src.father.selfimprove.intent import language_detect
 
 
 def test_language_detect_cyrillic():

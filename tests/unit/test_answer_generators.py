@@ -4,9 +4,12 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from src.father.selfimprove.answer_generators import (
+    AnswerResult,
     ContextAnswerGenerator,
     EmptyPlaceholderGenerator,
     LLMAnswerGenerator,
+    _parse_llm_response,
+    _sanitize_for_llm,
     get_generator,
 )
 
@@ -91,8 +94,6 @@ def test_get_generator_chain():
     assert isinstance(gen, ContextAnswerGenerator)
     # The chain is handled by proactive_kb.py, not here
 
-from src.father.selfimprove.answer_generators import AnswerResult
-
 
 def test_empty_generator_returns_answerresult_zero_confidence():
     gen = EmptyPlaceholderGenerator()
@@ -136,11 +137,6 @@ def test_context_no_match_confidence_zero():
     assert result.answer is None
     assert result.confidence == 0.0
 
-
-from src.father.selfimprove.answer_generators import (
-    _parse_llm_response,
-    _sanitize_for_llm,
-)
 
 LLM_GEN = "src.father.selfimprove.answer_generators.LLMAnswerGenerator.agenerate"
 

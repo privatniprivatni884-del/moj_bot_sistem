@@ -23,7 +23,7 @@ def _get_template_for_bot(bot_id: str | None, db_cfg: DatabaseConfig) -> str | N
     """Resolve template from BotRegistry by bot_id."""
     if bot_id is None:
         return None
-    sm = get_sessionmaker(db_cfg)
+    _sm = get_sessionmaker(db_cfg)
     # This is a sync helper; caller must be in async context with session
     # For simplicity, we'll handle template resolution in the main functions
     return None  # placeholder

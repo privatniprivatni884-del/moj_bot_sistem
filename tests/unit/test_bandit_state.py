@@ -18,7 +18,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -47,7 +48,7 @@ async def test_upsert_and_get(sm, db_cfg):
         mu=0.7, sigma2=0.1, n_obs=20,
         ucb_sum_rewards=5.0, ucb_n_pulls=15,
         contextual_A=[[1.0, 0.1], [0.1, 1.0]],
-        contextual_b=[0.5, 0.3]
+        contextual_B=[0.5, 0.3]
     )
     assert state.id is not None
     assert state.experiment_id == 1

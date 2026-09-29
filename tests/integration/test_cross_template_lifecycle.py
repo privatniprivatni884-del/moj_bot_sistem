@@ -31,7 +31,7 @@ async def db_ctx():
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            original_schemas[t.name] = t.schema
+            original_schemas[t] = t.schema
             t.schema = None
     try:
         async with engine.begin() as conn:
@@ -41,8 +41,8 @@ async def db_ctx():
     finally:
         await engine.dispose()
         for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
+            if t in original_schemas:
+                t.schema = original_schemas[t]
 
 
 @pytest.fixture(autouse=True)

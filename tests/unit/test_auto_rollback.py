@@ -132,7 +132,9 @@ class TestAutoRollback:
         with patch("src.father.selfimprove.optimizer_ops.get_all_bandit_states") as mock_get_states:
             mock_get_states.return_value = [control, treatment_insufficient]
 
-            mock_experiment = SimpleNamespace(id=1, name="test_exp", status="running")
+            mock_experiment = SimpleNamespace(
+                id=1, name="test_exp", status="running", bandit_enabled=True
+            )
             mock_variant_control = SimpleNamespace(
                 id=1, experiment_id=1, name="control", weight=1.0, config={}, is_control=True
             )

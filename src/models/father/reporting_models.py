@@ -49,6 +49,16 @@ class MonthlyReport(Base, IdentifiedMixin, TimestampMixin):
     clients_with_cancellations: Mapped[int] = mapped_column(Integer, default=0)
     cancellation_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     visited_not_booked: Mapped[int] = mapped_column(Integer, default=0)
+    # RPT-3 new fields
+    visited_clients: Mapped[int] = mapped_column(Integer, default=0)
+    conversion_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    def __init__(self, **kwargs):
+        if "visited_clients" not in kwargs:
+            kwargs["visited_clients"] = 0
+        if "conversion_rate" not in kwargs:
+            kwargs["conversion_rate"] = None
+        super().__init__(**kwargs)
 
 
 class SupervisorReport(Base, IdentifiedMixin, TimestampMixin):

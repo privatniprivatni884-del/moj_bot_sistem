@@ -99,7 +99,6 @@ async def test_start_experiment(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-        exp_id = exp.id
 
     await start_experiment(db_cfg, exp_id=1)
 
@@ -125,7 +124,6 @@ async def test_pause_experiment(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-        exp_id = exp.id
 
     await start_experiment(db_cfg, exp_id=1)
     await pause_experiment(db_cfg, exp_id=1)
@@ -161,7 +159,6 @@ async def test_conclude_experiment(sm, db_cfg):
         await session.flush()
         variant_id = variant.id
 
-        exp_id = 1
         await session.commit()
 
     await conclude_experiment(db_cfg, exp_id=1, winner_variant_id=variant_id)
@@ -180,7 +177,6 @@ async def test_get_experiment(sm, db_cfg):
         exp = Experiment(name="test", template="frizer", variant_type="model")
         session.add(exp)
         await session.commit()
-        exp_id = exp.id
 
     exp = await get_experiment(db_cfg, exp_id=1)
     assert exp.name == "test"

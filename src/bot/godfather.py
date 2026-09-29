@@ -10,6 +10,7 @@ from aiohttp import web
 
 from src.config import DatabaseConfig, load_config
 from src.database import drop_recurring_rule_appointment_id, get_engine, init_schema
+from src.godfather.orchestrator import health_loop, stop_managed_fathers
 from src.godfather.routes import routes
 from src.godfather.telegram.alerts import check_silent_fathers as alerts_check_silent_fathers
 from src.models.godfather import GODFATHER_SCHEMA, Base
@@ -75,6 +76,7 @@ async def _close_db(app: web.Application) -> None:
 
 
 async def _start_background_tasks(app: web.Application) -> None:
+    app["_health_loop_task"] = asyncio.create_task(health_loop(app))
     tasks = app.get("_bg_tasks", [])
     tasks.append(asyncio.create_task(_check_silent_fathers(app)))
     if app.get("_telegram_token"):
@@ -83,12 +85,21 @@ async def _start_background_tasks(app: web.Application) -> None:
 
     tasks.append(asyncio.create_task(godfather_ai_loop(app)))
 
-    from src.godfather.orchestrator import health_loop
 
-    tasks.append(asyncio.create_task(health_loop(app)))
+async def _cleanup_background_tasks(app: web.Application) -> None:
+    # Cleanup order:
+    # 1. Health loop task (monitors fathers, should stop first)
+    # 2. Other background tasks (silent check, telegram bot, AI loop)
+    # 3. stop_managed_fathers (gracefully stops managed father processes)
+    task = app.get("_health_loop_task")
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
-
-async def _stop_background_tasks(app: web.Application) -> None:
+    # Cancel other background tasks
     tasks: list[asyncio.Task] | None = app.get("_bg_tasks")
     if tasks:
         for t in tasks:
@@ -97,6 +108,8 @@ async def _stop_background_tasks(app: web.Application) -> None:
                 await t
             except asyncio.CancelledError:
                 pass
+
+    await stop_managed_fathers(app)
 
 
 async def close_dashboard_streams(app: web.Application) -> None:
@@ -176,7 +189,6 @@ def create_app() -> web.Application:
     app = web.Application()
     _init_db_sync(app)
     app["_bg_tasks"] = []
-    app["_father_procs"] = {}
     templates_dir = os.path.join(os.path.dirname(__file__), "..", "godfather", "templates")
     aiohttp_jinja2.setup(
         app,
@@ -187,10 +199,7 @@ def create_app() -> web.Application:
     app.on_startup.append(_init_db)
     app.on_startup.append(_start_background_tasks)
     app.on_cleanup.append(_close_db)
-    app.on_cleanup.append(_stop_background_tasks)
-    from src.godfather.orchestrator import stop_managed_fathers
-
-    app.on_cleanup.append(stop_managed_fathers)
+    app.on_cleanup.append(_cleanup_background_tasks)
     app.on_shutdown.append(close_dashboard_streams)
     return app
 

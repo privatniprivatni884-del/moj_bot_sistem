@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from src.father.observability import metrics
+
 __all__ = ["compute_reward"]
 
 
@@ -22,9 +24,9 @@ def _sat_weight() -> float:
 async def compute_reward(outcome: Any, cost: float, variant: Any) -> float:
     """
     Compute reward for a variant based on outcome and cost.
-    
+
     Reward = binary_reward * BINARY_WEIGHT + cost_reward * COST_WEIGHT + sat_reward * SAT_WEIGHT
-    
+
     Where:
     - binary_reward: 1.0 (improved), 0.5 (no_change), 0.0 (worsened)
     - cost_reward: -cost_usd (negative because cost is bad)
@@ -60,17 +62,26 @@ async def compute_reward(outcome: Any, cost: float, variant: Any) -> float:
 
     # Compute total reward based on reward type
     if reward_type == "binary":
-        total = binary_reward * _binary_weight()
+        total = binary_reward * binary_weight
     elif reward_type == "cost":
-        total = (-cost) * _cost_weight()
+        total = cost_reward * cost_weight
     elif reward_type == "continuous":
-        total = continuous_reward * _binary_weight()
+        total = continuous_reward * binary_weight
     else:
         # Default: weighted combination
         total = (
-            binary_reward * _binary_weight() +
-            (-cost * _cost_weight()) +
-            sat_reward * _sat_weight()
+            binary_reward * binary_weight +
+            cost_reward * cost_weight +
+            sat_reward * sat_weight
         )
+
+    if metrics.metric_enabled():
+        try:
+            exp_id = str(getattr(variant, "experiment_id", "unknown"))
+            var_id = str(getattr(variant, "id", "unknown"))
+            metrics.bandit_reward.labels(experiment_id=exp_id, variant_id=var_id,
+                                         reward_type=reward_type).observe(float(total))
+        except Exception:  # noqa: BLE001
+            pass
 
     return float(total)

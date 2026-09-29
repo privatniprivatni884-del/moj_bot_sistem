@@ -23,10 +23,14 @@ class FatherRegistry(Base, IdentifiedMixin, TimestampMixin):
     schema_name: Mapped[str | None] = mapped_column(String(63), nullable=True)
     managed_by: Mapped[str] = mapped_column(String(20), default="static", server_default="static")
     fail_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    restart_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    restart_window_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_restart_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __init__(self, **kwargs):
         kwargs.setdefault("managed_by", "static")
         kwargs.setdefault("fail_count", 0)
+        kwargs.setdefault("restart_count", 0)
         super().__init__(**kwargs)
 
 

@@ -118,6 +118,44 @@ class TestRegisterWithFather:
 
         assert result is False
 
+    async def test_uses_config_father_api_url(self, monkeypatch):
+        """register_with_father uses cfg.father.api_url when father_api_url not provided."""
+        from src.config import BotConfig as CfgBotConfig
+        from src.config import Config, FatherConfig
+        from src.config import DatabaseConfig as CfgDatabaseConfig
+
+        mock_cfg = Config(
+            bot=CfgBotConfig(token_encrypted="x", owner_id=1, template="test"),
+            database=CfgDatabaseConfig(),
+            father=FatherConfig(api_url="http://custom-father:8081"),
+        )
+        monkeypatch.setattr("src.config.load_config", lambda _: mock_cfg)
+
+        bot_cfg = MagicMock()
+        bot_cfg.token_encrypted = "enc123"
+        bot_cfg.owner_id = 5718409587
+        bot_cfg.template = "frizer"
+        db_cfg = MagicMock()
+
+        resp_cm = AsyncMock()
+        resp_cm.__aenter__.return_value = resp_cm
+        resp_cm.status = 200
+        resp_cm.json = AsyncMock(return_value={"status": "registered"})
+
+        session = MagicMock()
+        session.post.return_value = resp_cm
+
+        with (
+            patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
+            patch("src.services.registry_client.aiohttp.ClientSession") as mock_cls,
+        ):
+            mock_cls.return_value.__aenter__.return_value = session
+            await register_with_father("test-bot", bot_cfg, db_cfg)
+
+        session.post.assert_called_once()
+        called_url = session.post.call_args[0][0]
+        assert "custom-father:8081" in called_url
+
 
 class TestSendReportToFather:
     async def test_skips_if_no_master_key(self):

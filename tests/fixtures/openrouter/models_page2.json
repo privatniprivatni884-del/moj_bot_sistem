@@ -1,0 +1,70 @@
+{
+  "data": [
+    {
+      "id": "cohere/command-r-plus",
+      "name": "Command R+",
+      "description": "Cohere's flagship model",
+      "provider": {
+        "name": "Cohere"
+      },
+      "architecture": {
+        "modality": ["text"],
+        "supported_parameters": ["temperature", "top_p", "max_tokens"],
+        "context_length": 128000
+      },
+      "pricing": {
+        "prompt": "0.003",
+        "completion": "0.015"
+      },
+      "top_provider": {
+        "context_length": 128000,
+        "max_completion_tokens": 4096
+      }
+    },
+    {
+      "id": "qwen/qwen-2.5-72b-instruct",
+      "name": "Qwen 2.5 72B Instruct",
+      "description": "Alibaba's Qwen 2.5 72B model",
+      "provider": {
+        "name": "Alibaba"
+      },
+      "architecture": {
+        "modality": ["text"],
+        "supported_parameters": ["temperature", "top_p", "max_tokens"],
+        "context_length": 32768
+      },
+      "pricing": {
+        "prompt": "0.0009",
+        "completion": "0.0009"
+      },
+      "top_provider": {
+        "context_length": 32768,
+        "max_completion_tokens": 8192
+      }
+    },
+    {
+      "id": "deepseek/deepseek-chat",
+      "name": "DeepSeek Chat",
+      "description": "DeepSeek's chat model",
+      "provider": {
+        "name": "DeepSeek"
+      },
+      "architecture": {
+        "modality": ["text"],
+        "supported_parameters": ["temperature", "top_p", "max_tokens"],
+        "context_length": 32768
+      },
+      "pricing": {
+        "prompt": "0.00014",
+        "completion": "0.00028"
+      },
+      "top_provider": {
+        "context_length": 32768,
+        "max_completion_tokens": 8192
+      }
+    }
+  ],
+  "links": {
+    "next": null
+  }
+}

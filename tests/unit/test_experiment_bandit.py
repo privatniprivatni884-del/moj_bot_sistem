@@ -21,7 +21,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -40,8 +41,8 @@ def db_cfg():
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.experiment.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.bandit_state.get_sessionmaker", lambda _cfg: sm)
 
 
 async def test_create_experiment_with_bandit_config(sm, db_cfg):
@@ -91,7 +92,6 @@ async def test_start_experiment_activates_bandit(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-        exp_id = exp.id
 
     await start_experiment(db_cfg, exp_id=1)
 
@@ -105,6 +105,7 @@ async def test_start_experiment_activates_bandit(sm, db_cfg):
 
 async def test_pause_experiment_pauses_bandit(sm, db_cfg):
     """Test that pausing experiment pauses bandit allocation."""
+    from sqlalchemy import select
 
     async with sm() as session:
         exp = Experiment(
@@ -115,15 +116,11 @@ async def test_pause_experiment_pauses_bandit(sm, db_cfg):
         )
         session.add(exp)
         await session.commit()
-        exp_id = exp.id
 
     await start_experiment(db_cfg, exp_id=1)
     await pause_experiment(db_cfg, exp_id=1)
 
     async with sm() as session:
-        from sqlalchemy import select
-
-        from src.models.father import Experiment
         exp = (await session.execute(
             select(Experiment).where(Experiment.id == 1)
         )).scalar_one()
@@ -132,6 +129,7 @@ async def test_pause_experiment_pauses_bandit(sm, db_cfg):
 
 async def test_conclude_experiment_stops_bandit(sm, db_cfg):
     """Test that concluding experiment stops bandit allocation."""
+    from sqlalchemy import select
 
     async with sm() as session:
         exp = Experiment(
@@ -152,15 +150,11 @@ async def test_conclude_experiment_stops_bandit(sm, db_cfg):
         await session.flush()
         variant_id = variant.id
 
-        exp_id = 1
         await session.commit()
 
     await conclude_experiment(db_cfg, exp_id=1, winner_variant_id=variant_id)
 
     async with sm() as session:
-        from sqlalchemy import select
-
-        from src.models.father import Experiment
         exp = (await session.execute(
             select(Experiment).where(Experiment.id == 1)
         )).scalar_one()
@@ -325,7 +319,6 @@ async def test_conclude_experiment_sets_concluded_audit(sm, db_cfg):
         await session.flush()
         variant_id = variant.id
 
-        exp_id = 1
         await session.commit()
 
     await conclude_experiment(db_cfg, exp_id=1, winner_variant_id=variant_id, actor="test-user")

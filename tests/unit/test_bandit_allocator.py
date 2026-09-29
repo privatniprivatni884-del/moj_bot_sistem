@@ -19,7 +19,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -98,10 +99,10 @@ async def test_contextual_lints_parameter_recovery():
     # Generate synthetic linear data: y = x^T theta + noise
     np.random.seed(42)
     true_theta = np.random.randn(5)
-    X = np.random.randn(100, 5)
-    y = X @ true_theta + np.random.randn(100) * 0.1
+    X = np.random.randn(100, 5)  # noqa: N806
+    y = X @ true_theta + np.random.randn(100) * 0.1  # noqa: N806
 
-    for x, y_val in zip(X, y):
+    for x, y_val in zip(X, y):  # noqa: N806
         lints.update(x, y_val)
 
     theta_hat = lints.sample_theta()

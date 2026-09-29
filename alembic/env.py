@@ -23,6 +23,7 @@ target_metadata = Base.metadata
 
 FATHER_SCHEMA = "father"
 GODFATHER_SCHEMA = "godfather"
+CHILD_SCHEMA = "child"
 
 
 def include_object(object, name, type_, reflected, compare_to):
@@ -55,7 +56,7 @@ def do_run_migrations(connection):
     is_sqlite = connection.dialect.name == "sqlite"
     if not is_sqlite:
         preparer = connection.dialect.identifier_preparer
-        for schema in (FATHER_SCHEMA, GODFATHER_SCHEMA):
+        for schema in (FATHER_SCHEMA, GODFATHER_SCHEMA, CHILD_SCHEMA):
             quoted = preparer.quote_schema(schema)
             connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {quoted}"))
         quoted_father = preparer.quote_schema(FATHER_SCHEMA)

@@ -5,6 +5,7 @@ import random
 
 import src.database
 from src.config import DatabaseConfig
+from src.father.observability import metrics
 from src.father.selfimprove.bandit_allocator import thompson_sample_binary
 from src.father.selfimprove.bandit_state import get_bandit_state
 from src.models.father import BanditAllocationLog, ExperimentVariant
@@ -41,6 +42,14 @@ async def thompson_binary_select(
                 method="thompson_binary",
                 context=None,
             )
+            if metrics.metric_enabled():
+                try:
+                    metrics.bandit_allocation_ratio.labels(
+                        experiment_id=str(exp_id),
+                        variant_id=str(v.id),
+                    ).set(float(log.allocation_probability))
+                except Exception:  # noqa: BLE001
+                    pass
             session.add(log)
 
             if sample > best_sample:

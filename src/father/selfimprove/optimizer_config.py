@@ -1,4 +1,5 @@
 """Optimizer config runtime loader (SI-6 §10)."""
+
 from __future__ import annotations
 
 import time
@@ -15,6 +16,7 @@ __all__ = [
     "invalidate_config_cache",
     "DEFAULT_EVAL_CONFIG",
     "DEFAULT_AUTO_ROLLBACK_CONFIG",
+    "DEFAULT_MODEL_DISCOVERY_CONFIG",
 ]
 
 _CACHE: dict[tuple, tuple[float, Any]] = {}
@@ -25,6 +27,13 @@ DEFAULT_EVAL_CONFIG = {
     "min_quality": 0.7,
     "max_latency_p99_ms": 5000,
     "judge_model": "openai/gpt-oss-120b",
+    # Golden Set Fallback Chain (SI-6/7-v1.1)
+    "golden_set_fallback_chain": [
+        "template_{template}",
+        "intent_{intent}",
+        "global_default",
+    ],
+    "golden_set_require_exact_match": False,
 }
 
 DEFAULT_AUTO_ROLLBACK_CONFIG = {
@@ -34,10 +43,31 @@ DEFAULT_AUTO_ROLLBACK_CONFIG = {
     "check_interval_hours": 1,
 }
 
+DEFAULT_COST_BUDGET_CONFIG = {
+    "global_daily_usd": 50.0,
+    "variant_daily_usd": 5.0,
+    "warning_threshold": 0.8,
+}
+
+# Model Discovery defaults (SI-6/7-v1-4 Phase 2)
+DEFAULT_MODEL_DISCOVERY_CONFIG = {
+    "enabled": False,
+    "sync_schedule": "0 3 * * 1",  # Weekly Monday 03:00 UTC
+    "price_limit_per_1k": 0.50,
+    "canary_traffic_pct": 5,
+    "min_canary_calls": 100,
+    "max_canary_hours": 24,
+    "eval_threshold": 70,
+    "judge_model_route": "groq",
+    "dry_run_default": True,
+}
+
 # Combined defaults for easy lookup
 _DEFAULT_CONFIG = {
     **{f"eval.{k}": v for k, v in DEFAULT_EVAL_CONFIG.items()},
     **{f"auto_rollback.{k}": v for k, v in DEFAULT_AUTO_ROLLBACK_CONFIG.items()},
+    **{f"cost_budget.{k}": v for k, v in DEFAULT_COST_BUDGET_CONFIG.items()},
+    **{f"model_discovery.{k}": v for k, v in DEFAULT_MODEL_DISCOVERY_CONFIG.items()},
 }
 
 
@@ -140,10 +170,15 @@ async def set_optimizer_config(
             )
         ).scalar_one_or_none()
         if row is None:
-            session.add(OptimizerConfig(
-                key=key, value=value, scope=scope,
-                scope_value=scope_value, updated_by=updated_by,
-            ))
+            session.add(
+                OptimizerConfig(
+                    key=key,
+                    value=value,
+                    scope=scope,
+                    scope_value=scope_value,
+                    updated_by=updated_by,
+                )
+            )
         else:
             row.value = value
             row.version = (row.version or 1) + 1

@@ -50,6 +50,10 @@ from src.models.father import (
     KBReviewAudit,
     KBReviewConfig,
     MissingServiceCandidate,
+    # Model Discovery (SI-6/7-v1-4)
+    ModelCatalogRow,
+    ModelDiscoveryRunRow,
+    ModelLifecycleEventRow,
     MonthlyReport,
     OutcomeMeasurement,
     ProactiveKBQueue,
@@ -118,6 +122,10 @@ __all__ = [
     "UserCohortHistory",
     "CohortHealth",
     "CohortAssignmentTTL",
+    # Model Discovery (SI-6/7-v1-4)
+    "ModelCatalogRow",
+    "ModelDiscoveryRunRow",
+    "ModelLifecycleEventRow",
     "FATHER_SCHEMA",
     "FatherRegistry",
     "SystemReport",

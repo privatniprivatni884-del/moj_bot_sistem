@@ -96,6 +96,8 @@ class TestGodfatherAppFactory:
             patch("src.bot.godfather.init_schema"),
             patch("src.bot.godfather.alerts_check_silent_fathers"),
             patch("src.bot.godfather.load_config", return_value=cfg_stub),
+            patch("src.bot.godfather.health_loop", AsyncMock()) as mock_health_loop,
+            patch("src.bot.godfather.stop_managed_fathers", AsyncMock()) as mock_stop_fathers,
         ):
             from src.bot.godfather import create_app
 
@@ -106,15 +108,24 @@ class TestGodfatherAppFactory:
                     await handler(app)
 
             bg_tasks = app.get("_bg_tasks", [])
-            assert len(bg_tasks) == 3  # silent_fathers + godfather_ai_loop + health_loop
+            assert len(bg_tasks) == 2  # silent_fathers + godfather_ai_loop
             assert isinstance(bg_tasks[0], asyncio.Task)
             assert not bg_tasks[0].done()
 
+            # Health loop task is stored separately
+            health_task = app.get("_health_loop_task")
+            assert health_task is not None
+            assert isinstance(health_task, asyncio.Task)
+            assert not health_task.done()
+            mock_health_loop.assert_called_once()
+
             for handler in app.on_cleanup:
-                if handler.__name__ == "_stop_background_tasks":
+                if handler.__name__ == "_cleanup_background_tasks":
                     await handler(app)
 
             assert bg_tasks[0].done()
+            assert health_task.done() or health_task.cancelled()
+            mock_stop_fathers.assert_awaited_once()
 
     async def test_telegram_bot_not_started_without_token(self):
         cfg_stub = SimpleNamespace(
@@ -148,7 +159,7 @@ class TestGodfatherAppFactory:
             assert "_init_db" in on_startup_names
             assert "_start_background_tasks" in on_startup_names
             assert "_close_db" in on_cleanup_names
-            assert "_stop_background_tasks" in on_cleanup_names
+            assert "_cleanup_background_tasks" in on_cleanup_names
 
     async def test_silent_father_check_runs_one_iteration(self):
         app_mock = {"db_cfg": MagicMock()}

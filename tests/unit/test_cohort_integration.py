@@ -101,7 +101,6 @@ async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
             experiment_id=exp.id, name="variant_a", config={}, weight=1.0, is_control=False
         ))
         await session.commit()
-        exp_id = exp.id
 
     # 2. Assign users to cohorts
     await assign_user_cohort(1, "new", "initial", {}, db_cfg)
@@ -116,9 +115,9 @@ async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
 
     # 4. Get variant for each user (should respect cohort allocation)
 
-    v1 = await get_variant_for_request("bot-1", "1", "sess-1", "beauty", "price")
+    await get_variant_for_request("bot-1", "1", "sess-1", "beauty", "price")
     v2 = await get_variant_for_request("bot-1", "2", "sess-2", "beauty", "price")
-    v3 = await get_variant_for_request("bot-1", "3", "sess-3", "beauty", "price")
+    await get_variant_for_request("bot-1", "3", "sess-3", "beauty", "price")
 
     # User 1 (new) -> control (with 10% holdout chance)
     # User 2 (returning) -> variant_a

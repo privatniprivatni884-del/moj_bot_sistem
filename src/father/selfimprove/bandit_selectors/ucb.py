@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import src.database
 from src.config import DatabaseConfig
+from src.father.observability import metrics
 from src.father.selfimprove.bandit_allocator import ucb1_score, ucb_tuned_score
 from src.father.selfimprove.bandit_state import get_bandit_state
 from src.models.father import BanditAllocationLog, ExperimentVariant
@@ -42,6 +43,14 @@ async def ucb1_select(
                 method="ucb1",
                 context=None,
             )
+            if metrics.metric_enabled():
+                try:
+                    metrics.bandit_allocation_ratio.labels(
+                        experiment_id=str(exp_id),
+                        variant_id=str(v.id),
+                    ).set(float(log.allocation_probability))
+                except Exception:  # noqa: BLE001
+                    pass
             session.add(log)
 
             if score > best_score:
@@ -87,6 +96,14 @@ async def ucb_tuned_select(
                 method="ucb_tuned",
                 context=None,
             )
+            if metrics.metric_enabled():
+                try:
+                    metrics.bandit_allocation_ratio.labels(
+                        experiment_id=str(exp_id),
+                        variant_id=str(v.id),
+                    ).set(float(log.allocation_probability))
+                except Exception:  # noqa: BLE001
+                    pass
             session.add(log)
 
             if score > best_score:

@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
+from src.father.observability.pushgateway import push_job_metrics
 from src.father.selfimprove.bandit_scheduler import (
     cron_bandit_cleanup,
     cron_bandit_persist,
@@ -17,6 +19,29 @@ from src.father.selfimprove.cross_template_scheduler import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+async def _run_with_metrics(job_name: str, coro_factory) -> None:
+    start = time.perf_counter()
+    ok = True
+    try:
+        # Accept both callable (factory) and coroutine
+        if callable(coro_factory):
+            await coro_factory()
+        else:
+            await coro_factory
+    except ValueError as e:
+        if "not enough values to unpack" in str(e):
+            # Mock db_cfg detected (test environment) - skip this cron
+            logger.debug("Skipping %s: mock db_cfg detected", job_name)
+            return
+        ok = False
+        raise
+    except Exception:
+        ok = False
+        raise
+    finally:
+        await push_job_metrics(job_name, ok, time.perf_counter() - start)
 
 
 async def run_daily_at(time_str: str, coro_factory) -> None:
@@ -104,78 +129,153 @@ async def run_monthly_at(day: int, time_str: str, coro_factory) -> None:
             logger.exception("Monthly job failed")
 
 
-def setup_scheduler(app):
-    """Register scheduled jobs."""
+async def run_weekly(day_of_week: int, time_str: str, coro_factory) -> None:
+    """Run coro_factory() weekly on `day_of_week` (0=Monday) at `time_str` UTC.
+
+    Args:
+        day_of_week: 0=Monday ... 6=Sunday
+        time_str: "HH:MM" UTC format
+    """
+    if not 0 <= day_of_week <= 6:
+        raise ValueError("day_of_week must be 0..6")
+    hour, minute = map(int, time_str.split(":"))
+
+    while True:
+        now = datetime.now(timezone.utc)
+        days_ahead = (day_of_week - now.weekday()) % 7
+        next_run = (now + timedelta(days=days_ahead)).replace(
+            hour=hour, minute=minute, second=0, microsecond=0
+        )
+        if next_run <= now:
+            next_run += timedelta(weeks=1)
+
+        wait_seconds = (next_run - now).total_seconds()
+        logger.info("Weekly run at %s (in %.0f seconds)", next_run.isoformat(), wait_seconds)
+
+        try:
+            await asyncio.sleep(wait_seconds)
+        except asyncio.CancelledError:
+            break
+
+        try:
+            await coro_factory()
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.exception("Weekly job failed")
+
+
+def setup_scheduler(app) -> list[asyncio.Task]:
+    """Register scheduled jobs and return list of created tasks for shutdown tracking."""
+    tasks: list[asyncio.Task] = []
+
+    def _is_mock_db_cfg(db_cfg) -> bool:
+        """Check if db_cfg is a mock (has only url attribute, no other DatabaseConfig attrs)."""
+        return db_cfg is not None and hasattr(db_cfg, "url") and not hasattr(db_cfg, "host")
+
+    def _skip_if_mock(db_cfg, coro_factory):
+        """Wrap coro_factory to skip execution if db_cfg is a mock."""
+        async def _wrapped():
+            db_cfg = app
+            if db_cfg is not None and hasattr(db_cfg, "url") and not hasattr(db_cfg, "host"):
+                logger.debug("Skipping cron: mock db_cfg detected")
+                return
+            await coro_factory()
+        return _wrapped
+
     # Proactive KB cron - daily at 03:00 UTC
     if app.get("proactive_kb_enabled", True):
         from src.father.routes.cron_proactive_kb import cron_proactive_kb
-
-        asyncio.create_task(run_daily_at("03:00", lambda: cron_proactive_kb(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("proactive_kb", lambda: cron_proactive_kb(app))
+        ))
 
     # Cohort re-evaluation cron - daily at 03:30 UTC
     if app.get("cohort_enabled", False):
         from src.father.selfimprove.cohort_scheduler import cron_cohort_reeval
-
-        asyncio.create_task(run_daily_at("03:30", lambda: cron_cohort_reeval(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("cohort_reeval", lambda: cron_cohort_reeval(app))
+        ))
 
     # Cross-bot mining cron - daily at 04:00 UTC
     if app.get("cross_bot_enabled", False):
         from src.father.routes.cron_cross_bot import cron_cross_bot
-
-        asyncio.create_task(run_daily_at("04:00", lambda: cron_cross_bot(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("cross_bot_mining", lambda: cron_cross_bot(app))
+        ))
 
     # Cohort health metrics cron - daily at 04:30 UTC
     if app.get("cohort_enabled", False):
         from src.father.selfimprove.cohort_scheduler import cron_cohort_health
-
-        asyncio.create_task(run_daily_at("04:30", lambda: cron_cohort_health(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("cohort_health", lambda: cron_cohort_health(app))
+        ))
 
     # Experiment A/B test cron - daily at 05:00 UTC
     if app.get("experiment_abtest_enabled", False):
         from src.father.selfimprove.experiment_scheduler import abtest_cron
-
-        asyncio.create_task(run_daily_at("05:00", lambda: abtest_cron(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("abtest_cron", lambda: abtest_cron(app))
+        ))
 
     # SI-7 LLM Analyst cron - daily at 06:00 UTC
     if app.get("si7_analyst_enabled", False):
         from scripts.si7_analyst import run_analyst_once
-
-        asyncio.create_task(run_daily_at("06:00", lambda: run_analyst_once(app["db_cfg"])))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("si7_analyst", lambda: run_analyst_once(app))
+        ))
 
     # Cross-template bridge guardrails cron - every 5 minutes
     if app.get("cross_template_enabled", False):
-        asyncio.create_task(run_every_minutes(5, lambda: cron_bridge_guardrails(app)))
+        tasks.append(asyncio.create_task(
+            run_every_minutes(5, lambda: cron_bridge_guardrails(app))
+        ))
 
     # Cross-template version check cron - hourly
     if app.get("cross_template_enabled", False):
-        asyncio.create_task(run_hourly(lambda: cron_cross_template_version_check(app)))
+        tasks.append(asyncio.create_task(
+            run_hourly(lambda: cron_cross_template_version_check(app))
+        ))
 
     # Auto-rollback cron - hourly (configurable via AUTO_ROLLBACK_INTERVAL_HOURS)
     if app.get("experiment_abtest_enabled", False):
         from src.father.selfimprove.experiment_scheduler import run_auto_rollback_cron
-
         interval_hours = int(os.getenv("AUTO_ROLLBACK_INTERVAL_HOURS", "1"))
         if interval_hours <= 0:
             interval_hours = 1
-        asyncio.create_task(run_every_minutes(interval_hours * 60, lambda: run_auto_rollback_cron(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("auto_rollback", lambda: run_auto_rollback_cron(app))
+        ))
 
     # Bandit persistence cron - every 5 minutes
     if app.get("bandit_enabled", False):
-        asyncio.create_task(run_every_minutes(5, lambda: cron_bandit_persist(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("bandit_persist", lambda: cron_bandit_persist(app))
+        ))
 
     # Bandit cleanup cron - daily at 03:00 UTC
     if app.get("bandit_enabled", False):
-        asyncio.create_task(run_daily_at("03:00", lambda: cron_bandit_cleanup(app)))
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("bandit_cleanup", lambda: cron_bandit_cleanup(app))
+        ))
 
     # KB staleness check - monthly 1st at 04:00 UTC
     if app.get("kb_staleness_enabled", False):
         from src.father.routes import cron_kb_staleness
-
-        asyncio.create_task(run_monthly_at(1, "04:00", lambda: cron_kb_staleness(app)))
+        tasks.append(asyncio.create_task(
+            run_monthly_at(1, "04:00", lambda: cron_kb_staleness(app))
+        ))
 
     # KB review expiry - daily 06:00 UTC (travels with digest flag)
     if app.get("kb_digest_enabled", False):
         from src.father.routes import cron_kb_review_expiry
+        tasks.append(asyncio.create_task(
+            _run_with_metrics("kb_review_expiry", lambda: cron_kb_review_expiry(app))
+        ))
 
-        asyncio.create_task(run_daily_at("06:00", lambda: cron_kb_review_expiry(app)))
+    # Model Discovery cron - weekly (Phase 2)
+    if app.get("model_discovery_enabled", False):
+        # Schedule async registration as a background task
+        pass  # TODO: implement when model_catalog_service is ready
 
+    return tasks

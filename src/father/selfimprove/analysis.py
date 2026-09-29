@@ -87,8 +87,9 @@ async def compute_variant_metrics(
 ) -> VariantMetrics:
     """Compute metrics for a single variant across one measurement window."""
     if db_cfg is None:
-        db_cfg = DatabaseConfig()
-    sm = get_sessionmaker(db_cfg)
+        sm = get_sessionmaker(None)
+    else:
+        sm = get_sessionmaker(db_cfg)
 
     async with sm() as session:
         variant = await session.get(ExperimentVariant, variant_id)

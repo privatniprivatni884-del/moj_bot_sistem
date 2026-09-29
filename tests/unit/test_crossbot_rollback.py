@@ -16,7 +16,8 @@ async def sm():
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
-            orig[t.name] = t.schema; t.schema = None
+            orig[t.name] = t.schema
+            t.schema = None
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -41,12 +42,16 @@ def _bind(sm, monkeypatch):
 
 async def test_revoke_sets_answer_false(sm, db_cfg):
     async with sm() as session:
-        owner = Owner(telegram_id=1, name="O"); session.add(owner); await session.flush()
+        owner = Owner(telegram_id=1, name="O")
+        session.add(owner)
+        await session.flush()
         entry = CrossBotKBEntry(template="frizer", question_hash="h", question_text="q",
                                 answer_text="a", intent="price", language="sr", source_bot_id="bot-1")
-        session.add(entry); await session.flush()
+        session.add(entry)
+        await session.flush()
         kg = KnowledgeBase(owner_id=owner.id, question="q", answer="a", answered=True, cross_bot_source=True, template="frizer")
-        session.add(kg); await session.flush()
+        session.add(kg)
+        await session.flush()
         session.add(CrossBotPropagationLog(
             crossbot_kb_entry_id=entry.id, template="frizer", question_hash="h", question_text="q",
             target_bot_ids=["bot-2"], source_bot_id="bot-1", answer_text="a", status="active",

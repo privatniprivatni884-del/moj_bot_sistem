@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from aiohttp import web
 
+from src.father.observability.metrics import generate_latest_text, metric_enabled  # noqa: E501
+
 routes = web.RouteTableDef()
 
 from . import (  # noqa: E402 — needed after routes for analytics circular import
@@ -42,6 +44,11 @@ def setup_routes(app):
     app.router.add_post("/cron/bandit-cleanup", cron_bandit_cleanup)
     app.router.add_post("/cron/cohort-reeval", cron_cohort_reeval)
     app.router.add_post("/cron/cohort-health", cron_cohort_health)
+
+    if metric_enabled():
+        async def metrics_handler(request: web.Request) -> web.Response:
+            return web.Response(body=generate_latest_text(), content_type="text/plain; version=0.0.4", charset="utf-8")
+        app.router.add_get("/metrics", metrics_handler)
 
     # Cohort API routes
     from .cohort_api import (
@@ -91,10 +98,33 @@ def setup_routes(app):
     app.router.add_post("/optimizer/override", optimizer.optimizer_override_handler)
     app.router.add_get("/optimizer/proposals", optimizer.optimizer_proposals_handler)
     app.router.add_post("/optimizer/proposals/{proposal_id}/approve", optimizer.optimizer_proposals_approve_handler)
+    app.router.add_post("/optimizer/proposals/{proposal_id}/reject", optimizer.optimizer_proposals_reject_handler)
     app.router.add_post("/optimizer/rollback/{variant_id}", optimizer.optimizer_rollback_handler)
+    app.router.add_get("/optimizer/rollback/history", optimizer.optimizer_rollback_history_handler)
     app.router.add_get("/optimizer/metrics", optimizer.optimizer_metrics_handler)
     app.router.add_get("/optimizer/roi", optimizer.optimizer_roi_handler)
     app.router.add_post("/optimizer/evaluate", optimizer.optimizer_evaluate_handler)
+    app.router.add_post("/optimizer/evaluate/batch", optimizer.optimizer_evaluate_batch_handler)
+    app.router.add_post(
+        "/optimizer/proposals/{proposal_id}/force-approve",
+        optimizer.optimizer_force_approve_handler,
+    )
+    app.router.add_post(
+        "/optimizer/force-approve/rollback/{variant_id}",
+        optimizer.optimizer_force_approve_rollback_handler,
+    )
+
+    # Golden Set Metadata routes (v1-17)
+    app.router.add_get("/optimizer/golden-sets", optimizer.golden_sets_list_handler)
+    app.router.add_post("/optimizer/golden-sets", optimizer.golden_sets_create_handler)
+    app.router.add_get("/optimizer/golden-sets/{name}/versions", optimizer.golden_set_versions_handler)
+    app.router.add_get("/optimizer/golden-sets/{name}/versions/{version}", optimizer.golden_set_version_handler)
+    app.router.add_put("/optimizer/golden-sets/{name}/versions/{version}", optimizer.golden_set_update_handler)
+    app.router.add_post("/optimizer/golden-sets/{name}/versions/{version}/deprecate", optimizer.golden_set_deprecate_handler)
+
+    # Model Catalog routes (SI-6/7-v1-4 Phase 2)
+    app.router.add_get("/optimizer/models", optimizer.optimizer_models_list_handler)
+    app.router.add_post("/optimizer/models/sync", optimizer.optimizer_models_sync_handler)
 
 
 async def cron_kb_staleness(app: web.Application) -> web.Response:

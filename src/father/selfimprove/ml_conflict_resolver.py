@@ -64,9 +64,9 @@ def _extract_features(conflict: CrossBotConflict) -> dict:
     """Extract features from conflict for ML."""
 
     try:
-        answers = json.loads(conflict.conflicting_answers)
-    except:
-        answers = []
+        _answers = json.loads(conflict.conflicting_answers)
+    except (json.JSONDecodeError, TypeError):
+        _answers = []
 
     # Simple feature extraction (placeholder)
     return {
@@ -81,7 +81,7 @@ def _extract_features(conflict: CrossBotConflict) -> dict:
 
 
 def _get_champion_model(db_cfg) -> tuple[RandomForestClassifier | None, str | None]:
-    sm = get_sessionmaker(db_cfg)
+    _sm = get_sessionmaker(db_cfg)
     # This is sync for simplicity; in real impl would be async
     # Just return None for now - fallback will be used
     return None, None
@@ -104,18 +104,18 @@ async def train_conflict_model(db_cfg, version_tag: str | None = None) -> str:
         return "insufficient_data"
 
     # Prepare training data
-    X, y = [], []
+    X, y = [], []  # noqa: N806
     for r in rows:
         feat_dict = r.features
         x = [feat_dict.get(f, 0) for f in FEATURES]
-        X.append(x)
+        X.append(x)  # noqa: N806
         y.append(r.resolution)
 
-    X = np.array(X)
+    X = np.array(X)  # noqa: N806
     y = np.array(y)
 
     model = RandomForestClassifier(n_estimators=100, class_weight="balanced", random_state=42)
-    model.fit(X, y)
+    model.fit(X, y)  # noqa: N806
 
     # Generate version
     from datetime import datetime
@@ -165,14 +165,14 @@ async def predict_conflict_resolution(db_cfg, conflict: CrossBotConflict) -> str
 
     model = joblib.load(model_path)
     features = _extract_features(conflict)
-    X = np.array([[features.get(f, 0) for f in FEATURES]])
-    proba = model.predict_proba(X)[0]
+    X = np.array([[features.get(f, 0) for f in FEATURES]])  # noqa: N806
+    proba = model.predict_proba(X)[0]  # noqa: N806
     max_prob = np.max(proba)
 
     if max_prob < _min_confidence():
         return "auto_weighted"
 
-    pred = model.predict(X)[0]
+    pred = model.predict(X)[0]  # noqa: N806
     return pred
 
 
