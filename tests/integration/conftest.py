@@ -1,15 +1,15 @@
-"""Integration test configuration - patch get_sessionmaker before any imports."""
+"""Integration test configuration - patch get_sessionmaker before any imports.
+Supports both PostgreSQL (when DATABASE_URL is set) and SQLite (fallback).
+"""
 
 import os
-
-os.environ.setdefault("CROSS_TEMPLATE_EXPERIMENTS", "true")
-
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
@@ -44,25 +44,10 @@ for t in Base.metadata.tables.values():
 src.database.get_sessionmaker = _mock_get_sessionmaker
 
 
-class SqliteDbCfg(DatabaseConfig):
-    """Database config for integration tests - uses PostgreSQL if DATABASE_URL is set, otherwise SQLite."""
-    url_override: str = ""
-
-    @property
-    def url(self) -> str:
-        database_url = os.environ.get("DATABASE_URL")
-        if database_url:
-            return database_url
-        return self.url_override or super().url
-
-
 def _get_test_db_config() -> DatabaseConfig:
     """Get test database config - use PostgreSQL if DATABASE_URL is set, otherwise SQLite."""
     database_url = os.environ.get("DATABASE_URL")
     if database_url:
-        # Parse DATABASE_URL: postgresql+asyncpg://user:pass@host:port/db
-        # Format: postgresql+asyncpg://user:pass@host:port/dbname
-        import re
         match = re.match(r'postgresql\+asyncpg://([^:]+):([^@]+)@([^:]+):(\d+)/(.+)', database_url)
         if match:
             user, password, host, port, database = match.groups()
@@ -74,7 +59,6 @@ def _get_test_db_config() -> DatabaseConfig:
                 database=database,
                 db_schema="father"
             )
-    # Fallback to SQLite
     return DatabaseConfig(
         host="",
         port=1,
@@ -83,6 +67,18 @@ def _get_test_db_config() -> DatabaseConfig:
         database="",
         db_schema="father"
     )
+
+
+class SqliteDbCfg(DatabaseConfig):
+    """Database config for integration tests - uses PostgreSQL if DATABASE_URL is set, otherwise SQLite."""
+    url_override: str = ""
+
+    @property
+    def url(self) -> str:
+        database_url = os.environ.get("DATABASE_URL")
+        if database_url:
+            return database_url
+        return self.url_override or super().url
 
 
 class TestDatabaseConfig(DatabaseConfig):
@@ -100,6 +96,13 @@ class TestDatabaseConfig(DatabaseConfig):
         if database_url:
             return database_url
         return "sqlite+aiosqlite:///:memory:"
+
+
+def _cfg(path: Path, schema: str) -> SqliteDbCfg:
+    return SqliteDbCfg(
+        host="", port=0, user="", password="", database="",
+        db_schema=schema, url_override=f"sqlite+aiosqlite:///{path}",
+    )
 
 
 def make_child_cfg(db_path: Path, owner_id: int = 555000111) -> Config:
@@ -131,29 +134,44 @@ def make_child_cfg(db_path: Path, owner_id: int = 555000111) -> Config:
 
 @pytest_asyncio.fixture
 async def app_db(tmp_path: Path):
-    db_path = tmp_path / "integration.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    """Create a PostgreSQL-compatible test database."""
+    database_url = os.environ.get("DATABASE_URL")
+    if database_url:
+        # Use PostgreSQL
+        engine = create_async_engine(database_url)
+        async with engine.begin() as conn:
+            # Create schemas
+            for schema in ["father", "father2", "godfather"]:
+                await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
+            await conn.run_sync(Base.metadata.create_all)
+        sm = async_sessionmaker(engine, expire_on_commit=False)
+        yield SimpleNamespace(engine=engine, sm=sm, path=None)
+        await engine.dispose()
+    else:
+        # SQLite fallback
+        db_path = tmp_path / "integration.db"
+        engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
 
-    @event.listens_for(engine.sync_engine, "connect")
-    def _attach(dbapi_conn, _rec):
-        cur = dbapi_conn.cursor()
-        cur.execute(f"ATTACH DATABASE '{db_path}' AS father")
-        cur.execute(f"ATTACH DATABASE '{db_path}' AS godfather")
-        cur.close()
+        @event.listens_for(engine.sync_engine, "connect")
+        def _attach(dbapi_conn, _rec):
+            cur = dbapi_conn.cursor()
+            cur.execute(f"ATTACH DATABASE '{db_path}' AS father")
+            cur.execute(f"ATTACH DATABASE '{db_path}' AS godfather")
+            cur.close()
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
-    sm = async_sessionmaker(engine, expire_on_commit=False)
+        sm = async_sessionmaker(engine, expire_on_commit=False)
 
-    def register(cfg: DatabaseConfig) -> None:
-        key = db_mod._engine_key(cfg)
-        db_mod._engines[key] = engine
-        db_mod._sessionmakers[key] = sm
+        def register(cfg: DatabaseConfig) -> None:
+            key = db_mod._engine_key(cfg)
+            db_mod._engines[key] = engine
+            db_mod._sessionmakers[key] = sm
 
-    yield SimpleNamespace(engine=engine, sm=sm, path=db_path, register=register)
+        yield SimpleNamespace(engine=engine, sm=sm, path=db_path, register=register)
 
-    await engine.dispose()
+        await engine.dispose()
 
 
 # Register JSONB -> JSON compilation for SQLite
@@ -185,21 +203,68 @@ def _compile_jsonb_sqlite(type_, compiler_, **kw):
 @pytest.fixture(scope="session", autouse=True)
 def _init_test_db():
     global _test_db_ctx
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    import asyncio
+    database_url = os.environ.get("DATABASE_URL")
+    if database_url:
+        # PostgreSQL - use the CI database
+        engine = create_async_engine(database_url)
 
-    async def _init():
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-    asyncio.run(_init())
+        async def _init():
+            global _test_db_ctx
+            async with engine.begin() as conn:
+                for schema in ["father", "father2", "godfather"]:
+                    await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
+                await conn.run_sync(Base.metadata.create_all)
 
-    global _test_db_ctx
-    _test_db_ctx = async_sessionmaker(engine, expire_on_commit=False)
-    yield
+        import asyncio
+        asyncio.run(_init())
 
-    # Restore schemas at session end (OBJECT keys!)
-    for t, s in original_schemas.items():
-        if t in Base.metadata.tables:
-            t.schema = s
+        _test_db_ctx = async_sessionmaker(engine, expire_on_commit=False)
+        yield
 
-    asyncio.run(engine.dispose())
+        asyncio.run(engine.dispose())
+    else:
+        # SQLite
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        import asyncio
+
+        async def _init():
+            global _test_db_ctx
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+        asyncio.run(_init())
+
+        _test_db_ctx = async_sessionmaker(engine, expire_on_commit=False)
+        yield
+
+        # Restore schemas at session end (OBJECT keys!)
+        for t, s in original_schemas.items():
+            if t in Base.metadata.tables:
+                t.schema = s
+
+        asyncio.run(engine.dispose())
+
+
+
+def _compile_jsonb_sqlite(type_, compiler_, **kw):
+    return compiler_.visit_JSON(type_)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _integration_mock_get_sessionmaker(_init_test_db):
+    """
+    Session-scoped mock za integration suite.
+    Postavlja mock na početku sesije, vraća pravi na kraju.
+    """
+    import src.database as db_mod
+    db_mod.get_sessionmaker = _mock_get_sessionmaker
+    try:
+        yield
+    finally:
+        db_mod.get_sessionmaker = REAL_GET_SESSIONMAKER
+
+
+# Register JSONB -> JSON compilation for SQLite
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(type_, compiler_, **kw):
+    return compiler_.visit_JSON(type_)
+
