@@ -54,6 +54,7 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     last_analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     cross_learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    father_id: Mapped[str | None] = mapped_column(String(255), nullable=True, server_default="")
     industry_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
     language_preference: Mapped[str | None] = mapped_column(String(10), nullable=True)
     privacy_kb_propagation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

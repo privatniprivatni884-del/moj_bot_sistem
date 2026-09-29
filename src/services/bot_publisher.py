@@ -83,7 +83,7 @@ async def create_bot(
                 "error": "nema dostupnog fathera pod limitom",
                 "code": 503,
             }
-    _, father_url, father_schema = father
+    father_id, father_url, father_schema = father
 
     path = create_config(
         bot_id, token, owner_id, template, config_dir,
@@ -98,14 +98,15 @@ async def create_bot(
                 f'INSERT INTO "{father_schema}".bot_registry '
                 "(bot_id, token_encrypted, owner_telegram_id, template, "
                 "status, is_active, cross_learning_enabled, privacy_kb_propagation, "
-                "privacy_schedule_mining, privacy_missing_service, cross_template_enabled) "
-                "VALUES (:b, :t, :o, :tp, 'active', 1, 1, 1, 1, 1, 0)"
+                "privacy_schedule_mining, privacy_missing_service, cross_template_enabled, father_id) "
+                "VALUES (:b, :t, :o, :tp, 'active', 1, 1, 1, 1, 1, 0, :fid)"
             ),
             {
                 "b": bot_id,
                 "t": encrypted,
                 "o": owner_id,
                 "tp": template,
+                "fid": father_id,
             },
         )
         await session.commit()

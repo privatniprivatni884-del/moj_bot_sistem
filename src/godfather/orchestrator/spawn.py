@@ -47,14 +47,15 @@ async def spawn_father(
 
     cfg = _gf_cfg()
     python_exe = sys.executable
-    script = Path(cfg.paths.father_entry or "src/bot/father.py").resolve()
+    father_entry = getattr(getattr(cfg, "paths", None), "father_entry", None) or "src/bot/father.py"
+    script = Path(father_entry).resolve()
 
     env = {
         **dict(subprocess.os.environ),
         "FATHER_ID": father_id,
         "FATHER_SCHEMA": schema_name,
         "FATHER_PORT": str(port),
-        "FATHER_DB_DSN": cfg.database.dsn,
+        "FATHER_DB_DSN": cfg.database.url,
     }
 
     proc = await asyncio.create_subprocess_exec(

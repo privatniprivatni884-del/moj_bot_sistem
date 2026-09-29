@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 from aiohttp import web
 from sqlalchemy import event, select, text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from src.config import Config
 from src.database import get_sessionmaker
@@ -25,112 +25,58 @@ def _cfg(path, schema):
 
 
 @pytest_asyncio.fixture
-async def orch_env(app_db, monkeypatch):
-    """Use app_db but create a separate database file for father2 and attach it."""
-    cfg = _cfg(app_db.path, "father")
-    app_db.register(cfg)
-
-    db_path = app_db.path
-    engine: AsyncEngine = app_db.engine
-
-    # Create a separate database file for father2
-    father2_db = Path(db_path).with_name("father2.db")
-    father2_db_path = str(father2_db)
-    main_db_path = str(db_path)
-
-    # Create tables in father2 database
-    engine2 = create_async_engine(f"sqlite+aiosqlite:///{father2_db_path}")
-
-    # Strip schemas for SQLite and create tables in father2 database
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t] = t.schema
-            t.schema = None
-
-    async with engine2.begin() as conn:
+async def orch_env(tmp_path, monkeypatch, request):
+    """Create a completely isolated database per test with father and father2 schemas.
+    
+    Uses a single database file with ATTACH for multiple schemas (like app_db fixture).
+    """
+    import src.database as db_mod
+    
+    # Use test name in path to ensure complete isolation
+    test_name = request.node.name.replace('[', '_').replace(']', '_')
+    unique_path = tmp_path / f"integration_{test_name}.db"
+    cfg = _cfg(unique_path, "father")
+    
+    # CRITICAL: Clear caches BEFORE creating new engines to prevent pollution
+    db_mod._engines.clear()
+    db_mod._sessionmakers.clear()
+    
+    # Create isolated engine for this test (fresh database)
+    engine = create_async_engine(f"sqlite+aiosqlite:///{unique_path}")
+    
+    # Create all tables from metadata (includes father_id column from model)
+    async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    
+    sm = async_sessionmaker(engine, expire_on_commit=False)
+    key = db_mod._engine_key(cfg)
+    db_mod._engines[key] = engine
+    db_mod._sessionmakers[key] = sm
 
-    # Restore schemas for other tests
-    for t, s in original_schemas.items():
-        if t in Base.metadata.tables:
-            Base.metadata.tables[t].schema = s
-
-    # Also create bot_registry in father2 schema (in the father2 database file)
-    async with engine2.connect() as conn:
-        await conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS bot_registry (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                bot_id VARCHAR(255) UNIQUE NOT NULL,
-                token_encrypted VARCHAR(255) NOT NULL,
-                owner_telegram_id BIGINT NOT NULL,
-                template VARCHAR(255) DEFAULT '',
-                status VARCHAR(20) DEFAULT 'active',
-                last_report_at DATETIME,
-                last_event_at DATETIME,
-                last_analyzed_at DATETIME,
-                is_active BOOLEAN DEFAULT 1,
-                cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
-                industry_category VARCHAR(100),
-                language_preference VARCHAR(10),
-                privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
-                privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
-                privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
-                cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
-                experiment_bucket VARCHAR(20)
-            )
-        """))
-        await conn.commit()
-        # Verify table exists in father2 database
-        result = await conn.execute(text("SELECT name FROM sqlite_master WHERE type='table' AND name='bot_registry'"))
-        table = result.fetchone()
-        print(f"bot_registry table in father2.db: {table}")
-
-    # Attach father2 database to main engine as father2 schema
-    main_db_path = str(db_path)
+# Create THREE separate database files for complete isolation
+    # 1. Main database (for godfather schema - FatherRegistry)
+    # 2. Father database (for father schema - bot_registry)  
+    # 3. Father2 database (for father2 schema - bot_registry)
+    father_db = tmp_path / f"father_{test_name}.db"
+    father2_db = tmp_path / f"father2_{test_name}.db"
+    father_db_path = str(father_db)
     father2_db_path = str(father2_db)
+    main_db_path = str(unique_path)
 
-    @event.listens_for(engine.sync_engine, "connect")
-    def _attach_f2(dbapi_conn, _rec):
-        print("ATTACH f2 event firing")
-        cur = dbapi_conn.cursor()
-        cur.execute(f"ATTACH DATABASE '{father2_db_path}' AS father2")
-        cur.close()
-
-    # Add checkout event listener to attach schemas for every connection
-    @event.listens_for(engine.sync_engine, "checkout")
-    def _checkout(dbapi_conn, _rec, _proxy):
-        print("CHECKOUT event firing")
-        cur = dbapi_conn.cursor()
-        # Check if already attached
-        cur.execute("PRAGMA database_list")
-        dbs = [row[1] for row in cur.fetchall()]
-        if "father" not in dbs:
-            cur.execute(f"ATTACH DATABASE '{main_db_path}' AS father")
-        if "godfather" not in dbs:
-            cur.execute(f"ATTACH DATABASE '{main_db_path}' AS godfather")
-        if "father2" not in dbs:
-            cur.execute(f"ATTACH DATABASE '{father2_db_path}' AS father2")
-        cur.close()
-
-    # Also attach for the current connection - checkout event will handle this
-    # async with engine.begin() as conn:
-    #     await conn.exec_driver_sql(f"ATTACH DATABASE '{father2_db_path}' AS father2")
-
-    # Create father schema tables using a fresh connection with the father schema attached
-    # The app_db fixture attaches the main database as "father" schema
-    # We need to create the tables in the "father" schema explicitly
+# Attach father and father2 database files with journal_mode=DELETE to avoid WAL conflicts
     async with engine.connect() as conn:
-        # Check if father schema is attached
-        result = await conn.execute(text("PRAGMA database_list"))
-        dbs = result.fetchall()
-        print("Database list:", dbs)
-
-        # Create bot_registry in father schema
+        await conn.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
+        await conn.execute(text(f"ATTACH DATABASE '{father2_db_path}' AS father2"))
+        await conn.execute(text(f"ATTACH DATABASE '{main_db_path}' AS godfather"))
+        
+        # Disable WAL mode for attached databases to avoid read-only issues
+        await conn.execute(text('PRAGMA father.journal_mode = DELETE'))
+        await conn.execute(text('PRAGMA father2.journal_mode = DELETE'))
+        await conn.execute(text('PRAGMA godfather.journal_mode = DELETE'))
+        
+        # Create tables in father schema
         await conn.execute(text(f"""
-            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}".bot_registry (
+            CREATE TABLE IF NOT EXISTS "father".bot_registry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -150,20 +96,14 @@ async def orch_env(app_db, monkeypatch):
                 privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
                 privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
                 cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
-                experiment_bucket VARCHAR(20)
+                experiment_bucket VARCHAR(20),
+                father_id VARCHAR(255)
             )
         """))
-        await conn.commit()
-        print(f"Created bot_registry in {FATHER_SCHEMA} schema")
-
-        # Check if table exists
-        result = await conn.execute(text(f'SELECT name FROM "{FATHER_SCHEMA}".sqlite_master WHERE type="table"'))
-        tables = result.fetchall()
-        print(f"Tables in {FATHER_SCHEMA}:", [t[0] for t in tables])
-
-        # Also create bot_registry in father2 schema in the main database
+        
+        # Create tables in father2 schema
         await conn.execute(text(f"""
-            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}2".bot_registry (
+            CREATE TABLE IF NOT EXISTS "father2".bot_registry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -183,68 +123,66 @@ async def orch_env(app_db, monkeypatch):
                 privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
                 privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
                 cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
-                experiment_bucket VARCHAR(20)
+                experiment_bucket VARCHAR(20),
+                father_id VARCHAR(255)
             )
         """))
+        
+        # Create other necessary tables in father and father2 schemas
+        await conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS "father".father_registry (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                father_id VARCHAR(255) UNIQUE NOT NULL,
+                name VARCHAR(255) DEFAULT '',
+                api_key_hash VARCHAR(255) NOT NULL,
+                status VARCHAR(50) DEFAULT 'active',
+                is_active BOOLEAN DEFAULT 1,
+                last_report_at DATETIME,
+                child_bot_count INTEGER DEFAULT 0,
+                port INTEGER,
+                schema_name VARCHAR(255),
+                managed_by VARCHAR(50),
+                restart_count INTEGER DEFAULT 0,
+                restart_window_start DATETIME,
+                last_restart_at DATETIME,
+                fail_count INTEGER DEFAULT 0
+            )
+        """))
+        
+        await conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS "father2".father_registry (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                father_id VARCHAR(255) UNIQUE NOT NULL,
+                name VARCHAR(255) DEFAULT '',
+                api_key_hash VARCHAR(255) NOT NULL,
+                status VARCHAR(50) DEFAULT 'active',
+                is_active BOOLEAN DEFAULT 1,
+                last_report_at DATETIME,
+                child_bot_count INTEGER DEFAULT 0,
+                port INTEGER,
+                schema_name VARCHAR(255),
+                managed_by VARCHAR(50),
+                restart_count INTEGER DEFAULT 0,
+                restart_window_start DATETIME,
+                last_restart_at DATETIME,
+                fail_count INTEGER DEFAULT 0
+            )
+        """))
+        
         await conn.commit()
-        print(f"Created bot_registry in {FATHER_SCHEMA}2 schema")
-
-        # Verify table exists
-        result = await conn.execute(text(f'SELECT name FROM "{FATHER_SCHEMA}2".sqlite_master WHERE type="table" AND name="bot_registry"'))
+        
+        # Verify tables exist
+        result = await conn.execute(text(f'SELECT name FROM "father".sqlite_master WHERE type="table" AND name="bot_registry"'))
         table = result.fetchone()
-        print(f"bot_registry table in {FATHER_SCHEMA}2: {table}")
-
-        # Also create experiment tables in father schema for the tests
-        await conn.execute(text(f"""
-            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}".f_experiments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                name VARCHAR(255) NOT NULL,
-                template VARCHAR(255),
-                status VARCHAR(20) DEFAULT 'draft',
-                variant_type VARCHAR(20) DEFAULT 'ab',
-                traffic_allocation JSON DEFAULT '{{}}',
-                holdout_percentage REAL DEFAULT 0.05,
-                bandit_enabled BOOLEAN DEFAULT 0,
-                bandit_type VARCHAR(50),
-                bandit_config JSON DEFAULT '{{}}',
-                bandit_reward_type VARCHAR(20) DEFAULT 'binary',
-                burn_in_pulls INTEGER DEFAULT 10,
-                exploitation_threshold REAL DEFAULT 0.95,
-                created_by VARCHAR(255),
-                power_config JSON DEFAULT '{{}}',
-                cross_template_enabled BOOLEAN DEFAULT 0,
-                source_template VARCHAR(255),
-                target_templates JSON DEFAULT '[]',
-                bridge_strategy VARCHAR(20),
-                propagation_mode VARCHAR(20),
-                pause_reason TEXT,
-                winner_variant_id BIGINT,
-                started_at DATETIME,
-                started_by VARCHAR(255),
-                paused_at DATETIME,
-                paused_by VARCHAR(255),
-                concluded_at DATETIME,
-                concluded_by VARCHAR(255),
-                summary TEXT
-            )
-        """))
-
-        await conn.execute(text(f"""
-            CREATE TABLE IF NOT EXISTS "{FATHER_SCHEMA}".f_experiment_variants (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                experiment_id BIGINT NOT NULL,
-                name VARCHAR(255) NOT NULL,
-                config JSON DEFAULT '{{}}',
-                weight REAL DEFAULT 1.0,
-                is_control BOOLEAN DEFAULT 0,
-                bandit_reward_type VARCHAR(20) DEFAULT 'binary'
-            )
-        """))
-        await conn.commit()
+        print(f"bot_registry table in father schema: {table}")
+        
+        result = await conn.execute(text(f'SELECT name FROM "father2".sqlite_master WHERE type="table" AND name="bot_registry"'))
+        table = result.fetchone()
+        print(f"bot_registry table in father2 schema: {table}")
 
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
@@ -253,7 +191,14 @@ async def orch_env(app_db, monkeypatch):
     try:
         yield cfg
     finally:
-        await engine2.dispose()
+        await engine.dispose()
+        # Clear database module caches to prevent test pollution
+        db_mod._engines.clear()
+        db_mod._sessionmakers.clear()
+        # Remove the unique database files
+        for p in [unique_path, father_db, father2_db]:
+            if p.exists():
+                p.unlink()
 
 
 async def seed_father(cfg, fid, schema, status="active", port=0):
@@ -285,13 +230,20 @@ async def test_limit_overflow_routes_to_second_father(orch_env, tmp_path, monkey
         async with sm() as session:
             # Attach schemas for this connection (check if already attached)
             db_path = db_cfg.url.replace('sqlite+aiosqlite:///', '')
-            father2_db_path = db_path.replace('integration.db', 'father2.db')
+            # Fixture creates father_<test_name>.db and father2_<test_name>.db alongside main db
+            import os
+            db_dir = os.path.dirname(db_path)
+            db_basename = os.path.basename(db_path)
+            # main db is integration_<test_name>.db -> father db is father_<test_name>.db
+            test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+            father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+            father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
 
-            # Check and attach father
+            # Check and attach father (separate file, not main db)
             result = await session.execute(text("PRAGMA database_list"))
             dbs = [row[1] for row in result.fetchall()]
             if "father" not in dbs:
-                await session.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+                await session.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
             if "godfather" not in dbs:
                 await session.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
             if "father2" not in dbs:
@@ -301,11 +253,12 @@ async def test_limit_overflow_routes_to_second_father(orch_env, tmp_path, monkey
             max_bots = orch._gf_cfg().godfather.max_bots_per_father
             best = None
             best_count = -1
+            from src.models.godfather import FatherRegistry
             rows = (
                 await session.execute(
-                    select(orch.FatherRegistry).where(
-                        orch.FatherRegistry.is_active.is_(True),
-                        orch.FatherRegistry.status.in_(("active", "starting")),
+                    select(FatherRegistry).where(
+                        FatherRegistry.is_active.is_(True),
+                        FatherRegistry.status.in_(("active", "starting")),
                     )
                 )
             ).scalars().all()
@@ -356,6 +309,12 @@ async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
     from aiohttp.test_utils import TestClient, TestServer
     from sqlalchemy import text
 
+    # DEBUG: Print all fathers in database
+    print(f"DEBUG: Config URL: {cfg.url}")
+    sm = get_sessionmaker(cfg)
+    async with sm() as s:
+        fathers = (await s.execute(select(FatherRegistry))).scalars().all()
+        print(f"DEBUG: Fathers in DB at test start: {[(f.father_id, f.schema_name, f.status) for f in fathers]}")
 
     happ = web.Application()
     happ.router.add_get("/health", lambda req: web.json_response({"status": "ok"}))
@@ -370,21 +329,26 @@ async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
 
     sm = get_sessionmaker(cfg)
     async with sm() as s:
-        # Attach schemas for this session
+        # Attach schemas for this session (fixture creates father_<test>.db and father2_<test>.db)
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{father2_db_path}' AS father2"))
         await s.execute(text(
             'INSERT INTO "father".bot_registry '
-            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled) "
-            "VALUES ('orphan-1', 'tok', 42, 'frizer', 'active', 1, 1, 1, 1, 1, 0)"
+            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled, father_id) "
+            "VALUES ('orphan-1', 'tok', 42, 'frizer', 'active', 1, 1, 1, 1, 1, 0, 'orphan_father')"
         ))
         await s.commit()
 
@@ -397,7 +361,7 @@ async def test_takeover_end_to_end_via_http(orch_env, tmp_path, monkeypatch):
     original_ping = orch._ping
 
     async def smart_ping(url):
-        return await original_ping(live_url if ":8040" in url else url)
+        return await original_ping(live_url if live_url in url else url)
 
     monkeypatch.setattr(orch, "_ping", smart_ping)
     async def mock_pick_father(db_cfg):
@@ -440,11 +404,16 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
         sm = db_mod.get_sessionmaker(db_cfg)
         async with sm() as session:
             db_path = db_cfg.url.replace('sqlite+aiosqlite:///', '')
-            father2_db_path = db_path.replace('integration.db', 'father2.db')
+            import os
+            db_dir = os.path.dirname(db_path)
+            db_basename = os.path.basename(db_path)
+            test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+            father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+            father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
             result = await session.execute(text("PRAGMA database_list"))
             dbs = [row[1] for row in result.fetchall()]
             if "father" not in dbs:
-                await session.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+                await session.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
             if "godfather" not in dbs:
                 await session.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
             if "father2" not in dbs:
@@ -467,11 +436,16 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
     sm = get_sessionmaker(cfg)
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -511,11 +485,16 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
     # Father should be dead now
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -545,11 +524,16 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
     # Verify father is still dead and restart_count is 3
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -580,11 +564,16 @@ async def test_restart_counter_resets_after_10min_integration(orch_env, tmp_path
         sm = db_mod.get_sessionmaker(db_cfg)
         async with sm() as session:
             db_path = db_cfg.url.replace('sqlite+aiosqlite:///', '')
-            father2_db_path = db_path.replace('integration.db', 'father2.db')
+            import os
+            db_dir = os.path.dirname(db_path)
+            db_basename = os.path.basename(db_path)
+            test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+            father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+            father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
             result = await session.execute(text("PRAGMA database_list"))
             dbs = [row[1] for row in result.fetchall()]
             if "father" not in dbs:
-                await session.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+                await session.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
             if "godfather" not in dbs:
                 await session.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
             if "father2" not in dbs:
@@ -607,11 +596,16 @@ async def test_restart_counter_resets_after_10min_integration(orch_env, tmp_path
     sm = get_sessionmaker(cfg)
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -653,11 +647,16 @@ async def test_restart_counter_resets_after_10min_integration(orch_env, tmp_path
     # Verify restart_count was reset and new attempt counted
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -689,11 +688,16 @@ async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeyp
     sm = get_sessionmaker(cfg)
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -702,13 +706,13 @@ async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeyp
         # Add bots to dead father's schema
         await s.execute(text(
             'INSERT INTO "father".bot_registry '
-            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled) "
-            "VALUES ('bot-1', 'tok1', 42, 'frizer', 'active', 1, 1, 1, 1, 1, 0)"
+            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled, father_id) "
+            "VALUES ('bot-1', 'tok1', 42, 'frizer', 'active', 1, 1, 1, 1, 1, 0, 'dead_father')"
         ))
         await s.execute(text(
             'INSERT INTO "father".bot_registry '
-            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled) "
-            "VALUES ('bot-2', 'tok2', 43, 'frizer', 'active', 1, 1, 1, 1, 1, 0)"
+            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled, father_id) "
+            "VALUES ('bot-2', 'tok2', 43, 'frizer', 'active', 1, 1, 1, 1, 1, 0, 'dead_father')"
         ))
         await s.commit()
 
@@ -727,11 +731,16 @@ async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeyp
         sm = db_mod.get_sessionmaker(db_cfg)
         async with sm() as session:
             db_path = db_cfg.url.replace('sqlite+aiosqlite:///', '')
-            father2_db_path = db_path.replace('integration.db', 'father2.db')
+            import os
+            db_dir = os.path.dirname(db_path)
+            db_basename = os.path.basename(db_path)
+            test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+            father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+            father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
             result = await session.execute(text("PRAGMA database_list"))
             dbs = [row[1] for row in result.fetchall()]
             if "father" not in dbs:
-                await session.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+                await session.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
             if "godfather" not in dbs:
                 await session.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
             if "father2" not in dbs:
@@ -749,7 +758,7 @@ async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeyp
     monkeypatch.setattr(orch, "pick_father", mock_pick_father)
 
     # Trigger takeover
-    result = await orch.takeover(cfg, "dead_father", config_dir=conf)
+    result = await orch.takeover(cfg, "dead_father", "live_father")
 
     # Verify result
     assert result["moved"] == 2
@@ -758,11 +767,16 @@ async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeyp
     # Verify bots copied to live_father's schema (father2)
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -782,11 +796,16 @@ async def test_takeover_copies_bots_and_updates_toml(orch_env, tmp_path, monkeyp
     # Verify dead father's child_bot_count is 0
     async with sm() as s:
         db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        import os
+        db_dir = os.path.dirname(db_path)
+        db_basename = os.path.basename(db_path)
+        test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+        father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+        father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -816,9 +835,17 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
     import src.database as db_mod
     import src.godfather.orchestrator as orch
 
+    # Compute correct database paths (fixture creates father_<test>.db and father2_<test>.db)
+    db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
+    import os
+    db_dir = os.path.dirname(db_path)
+    db_basename = os.path.basename(db_path)
+    test_suffix = db_basename.replace('integration_', '').replace('.db', '')
+    father_db_path = os.path.join(db_dir, f'father_{test_suffix}.db')
+    father2_db_path = os.path.join(db_dir, f'father2_{test_suffix}.db')
+
     # Get engine and add checkout listener for new_father schema BEFORE any DB operations
     engine = db_mod._engines.get(db_mod._engine_key(cfg))
-    db_path = cfg.url.replace('sqlite+aiosqlite:///', '')
 
     @event.listens_for(engine.sync_engine, "checkout")
     def _attach_new_father(dbapi_conn, _rec, _proxy):
@@ -834,23 +861,40 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
 
     sm = get_sessionmaker(cfg)
     async with sm() as s:
-        father2_db_path = db_path.replace('integration.db', 'father2.db')
+        # Attach all required databases (fixture doesn't use checkout event)
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
-        if "godfather" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "father2" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{father2_db_path}' AS father2"))
+        if "godfather" not in dbs:
+            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "new_father" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS new_father"))
+
+        # DEBUG: Check databases before INSERT
+        result = await s.execute(text("PRAGMA database_list"))
+        dbs = [row[1] for row in result.fetchall()]
+        print(f"DEBUG before INSERT: databases = {dbs}")
+
+        # DEBUG: Check father database file permissions
+        import os
+        print(f"DEBUG: father_db_path = {father_db_path}, exists={os.path.exists(father_db_path)}, writable={os.access(father_db_path, os.W_OK) if os.path.exists(father_db_path) else 'N/A'}")
+
+        # DEBUG: Try direct write to father database
+        try:
+            await s.execute(text('INSERT INTO "father".bot_registry (bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled, father_id) VALUES ("debug-bot", "tok", 1, "test", "active", 1, 1, 1, 1, 1, 0, "test-father")'))
+            print("DEBUG: direct write SUCCESS")
+            await s.execute(text('DELETE FROM "father".bot_registry WHERE bot_id = "debug-bot"'))
+        except Exception as e:
+            print(f"DEBUG: direct write FAILED: {e}")
 
         # Add a bot to dead father's schema
         await s.execute(text(
             'INSERT INTO "father".bot_registry '
-            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled) "
-            "VALUES ('lonely-bot', 'tok', 42, 'frizer', 'active', 1, 1, 1, 1, 1, 0)"
+            "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active, cross_learning_enabled, privacy_kb_propagation, privacy_schedule_mining, privacy_missing_service, cross_template_enabled, father_id) "
+            "VALUES ('lonely-bot', 'tok', 42, 'frizer', 'active', 1, 1, 1, 1, 1, 0, 'lonely_dead')"
         ))
         await s.commit()
 
@@ -898,6 +942,7 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
         return None
 
     monkeypatch.setattr(orch, "pick_father", mock_pick_father_none)
+    monkeypatch.setattr("src.godfather.orchestrator.lifecycle.pick_father", mock_pick_father_none)
 
     # Mock spawn_father to succeed and return a new father
     # Also insert the new father into FatherRegistry
@@ -933,7 +978,7 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
 
     monkeypatch.setattr(orch, "spawn_father", mock_spawn_father)
 
-    # Trigger takeover
+    # Trigger takeover (no target father provided - should spawn new)
     result = await orch.takeover(cfg, "lonely_dead", config_dir=tmp_path / "conf")
 
     # Verify new father was spawned and used
@@ -946,7 +991,7 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
@@ -965,7 +1010,7 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
         result = await s.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if "father" not in dbs:
-            await s.execute(text(f"ATTACH DATABASE '{db_path}' AS father"))
+            await s.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
         if "godfather" not in dbs:
             await s.execute(text(f"ATTACH DATABASE '{db_path}' AS godfather"))
         if "father2" not in dbs:
