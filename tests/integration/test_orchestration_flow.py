@@ -71,8 +71,15 @@ async def orch_env(tmp_path, monkeypatch, request):
 
         # Create isolated engine for this test (fresh database)
         # Use NullPool to avoid connection pooling issues with ATTACH
+        from sqlalchemy.ext.asyncio import async_sessionmaker
         from sqlalchemy.pool import NullPool
         engine = create_async_engine(f"sqlite+aiosqlite:///{unique_path}", poolclass=NullPool)
+
+        # Register engine in db_mod for tests to access
+        cfg = _cfg(tmp_path / f"integration_{test_name}.db", "father")
+        key = db_mod._engine_key(cfg)
+        db_mod._engines[key] = engine
+        db_mod._sessionmakers[key] = async_sessionmaker(engine, expire_on_commit=False)
 
         # Set journal mode to DELETE on main database BEFORE creating tables
         async with engine.connect() as conn:
