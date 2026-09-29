@@ -45,16 +45,48 @@ src.database.get_sessionmaker = _mock_get_sessionmaker
 
 
 class SqliteDbCfg(DatabaseConfig):
-    """SQLite database config for integration tests."""
+    """Database config for integration tests - uses PostgreSQL if DATABASE_URL is set, otherwise SQLite."""
     url_override: str = ""
 
     @property
     def url(self) -> str:
+        database_url = os.environ.get("DATABASE_URL")
+        if database_url:
+            return database_url
         return self.url_override or super().url
 
 
+def _get_test_db_config() -> DatabaseConfig:
+    """Get test database config - use PostgreSQL if DATABASE_URL is set, otherwise SQLite."""
+    database_url = os.environ.get("DATABASE_URL")
+    if database_url:
+        # Parse DATABASE_URL: postgresql+asyncpg://user:pass@host:port/db
+        # Format: postgresql+asyncpg://user:pass@host:port/dbname
+        import re
+        match = re.match(r'postgresql\+asyncpg://([^:]+):([^@]+)@([^:]+):(\d+)/(.+)', database_url)
+        if match:
+            user, password, host, port, database = match.groups()
+            return DatabaseConfig(
+                host=host,
+                port=int(port),
+                user=user,
+                password=password,
+                database=database,
+                db_schema="father"
+            )
+    # Fallback to SQLite
+    return DatabaseConfig(
+        host="",
+        port=1,
+        user="",
+        password="",
+        database="",
+        db_schema="father"
+    )
+
+
 class TestDatabaseConfig(DatabaseConfig):
-    """Test database config for SQLite - use a proper DatabaseConfig object."""
+    """Test database config - uses PostgreSQL if DATABASE_URL is set, otherwise SQLite."""
     host: str = ""
     port: int = 1
     user: str = ""
@@ -64,6 +96,9 @@ class TestDatabaseConfig(DatabaseConfig):
 
     @property
     def url(self) -> str:
+        database_url = os.environ.get("DATABASE_URL")
+        if database_url:
+            return database_url
         return "sqlite+aiosqlite:///:memory:"
 
 

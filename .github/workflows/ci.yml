@@ -37,6 +37,22 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bot
+          POSTGRES_PASSWORD: citest
+          POSTGRES_DB: moj_bot_sistem
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U bot -d moj_bot_sistem"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://bot:citest@127.0.0.1:5433/moj_bot_sistem
     defaults:
       run:
         working-directory: .
@@ -55,8 +71,11 @@ jobs:
       - name: Ruff
         run: ruff check src/ tests/
 
-      - name: Unit + schema tests (SQLite)
+      - name: Unit + schema tests (PostgreSQL)
         run: pytest tests/unit tests/scripts -p no:cacheprovider
+
+      - name: Integration tests (PostgreSQL)
+        run: pytest tests/integration -p no:cacheprovider
 
       - name: House rules (merge)
         run: bash scripts/check_house_rules.sh merge

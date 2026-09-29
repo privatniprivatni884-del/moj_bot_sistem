@@ -1,18 +1,14 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 import pytest_asyncio
 from aiohttp import web
 from sqlalchemy import event, select, text
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from src.config import Config
 from src.database import get_sessionmaker
 from src.godfather import orchestrator as orch
-from src.models import Base
-from src.models.father import FATHER_SCHEMA
 from src.models.godfather import FatherRegistry
 from tests.integration.conftest import SqliteDbCfg
 
@@ -27,35 +23,23 @@ def _cfg(path, schema):
 @pytest_asyncio.fixture
 async def orch_env(tmp_path, monkeypatch, request):
     """Create a completely isolated database per test with father and father2 schemas.
-    
+
     Uses a single database file with ATTACH for multiple schemas (like app_db fixture).
     """
     import src.database as db_mod
-    
+
     # Use test name in path to ensure complete isolation
     test_name = request.node.name.replace('[', '_').replace(']', '_')
     unique_path = tmp_path / f"integration_{test_name}.db"
     cfg = _cfg(unique_path, "father")
-    
+
     # CRITICAL: Clear caches BEFORE creating new engines to prevent pollution
     db_mod._engines.clear()
     db_mod._sessionmakers.clear()
-    
-    # Create isolated engine for this test (fresh database)
-    engine = create_async_engine(f"sqlite+aiosqlite:///{unique_path}")
-    
-    # Create all tables from metadata (includes father_id column from model)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    
-    sm = async_sessionmaker(engine, expire_on_commit=False)
-    key = db_mod._engine_key(cfg)
-    db_mod._engines[key] = engine
-    db_mod._sessionmakers[key] = sm
 
 # Create THREE separate database files for complete isolation
     # 1. Main database (for godfather schema - FatherRegistry)
-    # 2. Father database (for father schema - bot_registry)  
+    # 2. Father database (for father schema - bot_registry)
     # 3. Father2 database (for father2 schema - bot_registry)
     father_db = tmp_path / f"father_{test_name}.db"
     father2_db = tmp_path / f"father2_{test_name}.db"
@@ -63,19 +47,52 @@ async def orch_env(tmp_path, monkeypatch, request):
     father2_db_path = str(father2_db)
     main_db_path = str(unique_path)
 
-# Attach father and father2 database files with journal_mode=DELETE to avoid WAL conflicts
+    # Pre-create attached database files with correct journal mode using URI
+    import sqlite3
+    for db_path in [father_db_path, father2_db_path]:
+        conn = sqlite3.connect(f'file:{db_path}?mode=rwc&journal_mode=delete', uri=True)
+        conn.execute('PRAGMA locking_mode = NORMAL')
+        conn.close()
+
+# Create isolated engine for this test (fresh database)
+    # Use NullPool to avoid connection pooling issues with ATTACH
+    from sqlalchemy.pool import NullPool
+    engine = create_async_engine(f"sqlite+aiosqlite:///{unique_path}", poolclass=NullPool)
+
+    # Set journal mode to DELETE on main database BEFORE creating tables
     async with engine.connect() as conn:
-        await conn.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
-        await conn.execute(text(f"ATTACH DATABASE '{father2_db_path}' AS father2"))
-        await conn.execute(text(f"ATTACH DATABASE '{main_db_path}' AS godfather"))
-        
-        # Disable WAL mode for attached databases to avoid read-only issues
-        await conn.execute(text('PRAGMA father.journal_mode = DELETE'))
-        await conn.execute(text('PRAGMA father2.journal_mode = DELETE'))
-        await conn.execute(text('PRAGMA godfather.journal_mode = DELETE'))
-        
-        # Create tables in father schema
-        await conn.execute(text(f"""
+        await conn.execute(text('PRAGMA journal_mode = DELETE'))
+        await conn.execute(text('PRAGMA locking_mode = NORMAL'))
+
+# Add checkout event listener to re-attach databases on each new connection
+    @event.listens_for(engine.sync_engine, "checkout")
+    def _attach_databases(dbapi_conn, _rec, _proxy):
+        cur = dbapi_conn.cursor()
+        # Disable WAL on main database first
+        cur.execute('PRAGMA journal_mode = DELETE')
+        cur.execute('PRAGMA locking_mode = NORMAL')
+        cur.execute("PRAGMA database_list")
+        dbs = [row[1] for row in cur.fetchall()]
+        if "father" not in dbs:
+            cur.execute(f"ATTACH DATABASE '{father_db_path}' AS father")
+            cur.execute('PRAGMA father.journal_mode = DELETE')
+            cur.execute('PRAGMA father.locking_mode = NORMAL')
+        if "father2" not in dbs:
+            cur.execute(f"ATTACH DATABASE '{father2_db_path}' AS father2")
+            cur.execute('PRAGMA father2.journal_mode = DELETE')
+            cur.execute('PRAGMA father2.locking_mode = NORMAL')
+        if "godfather" not in dbs:
+            cur.execute(f"ATTACH DATABASE '{main_db_path}' AS godfather")
+            cur.execute('PRAGMA godfather.journal_mode = DELETE')
+            cur.execute('PRAGMA godfather.locking_mode = NORMAL')
+        cur.close()
+
+# Tables will be created by checkout event listener on first connection
+    # (no initial ATTACH here - checkout event handles it)
+
+    # Create tables in attached databases using a fresh connection
+    async with engine.connect() as conn:
+        await conn.execute(text("""
             CREATE TABLE IF NOT EXISTS "father".bot_registry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -100,9 +117,9 @@ async def orch_env(tmp_path, monkeypatch, request):
                 father_id VARCHAR(255)
             )
         """))
-        
+
         # Create tables in father2 schema
-        await conn.execute(text(f"""
+        await conn.execute(text("""
             CREATE TABLE IF NOT EXISTS "father2".bot_registry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -127,9 +144,9 @@ async def orch_env(tmp_path, monkeypatch, request):
                 father_id VARCHAR(255)
             )
         """))
-        
+
         # Create other necessary tables in father and father2 schemas
-        await conn.execute(text(f"""
+        await conn.execute(text("""
             CREATE TABLE IF NOT EXISTS "father".father_registry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -150,8 +167,8 @@ async def orch_env(tmp_path, monkeypatch, request):
                 fail_count INTEGER DEFAULT 0
             )
         """))
-        
-        await conn.execute(text(f"""
+
+        await conn.execute(text("""
             CREATE TABLE IF NOT EXISTS "father2".father_registry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -172,15 +189,15 @@ async def orch_env(tmp_path, monkeypatch, request):
                 fail_count INTEGER DEFAULT 0
             )
         """))
-        
+
         await conn.commit()
-        
+
         # Verify tables exist
-        result = await conn.execute(text(f'SELECT name FROM "father".sqlite_master WHERE type="table" AND name="bot_registry"'))
+        result = await conn.execute(text('SELECT name FROM "father".sqlite_master WHERE type="table" AND name="bot_registry"'))
         table = result.fetchone()
         print(f"bot_registry table in father schema: {table}")
-        
-        result = await conn.execute(text(f'SELECT name FROM "father2".sqlite_master WHERE type="table" AND name="bot_registry"'))
+
+        result = await conn.execute(text('SELECT name FROM "father2".sqlite_master WHERE type="table" AND name="bot_registry"'))
         table = result.fetchone()
         print(f"bot_registry table in father2 schema: {table}")
 
