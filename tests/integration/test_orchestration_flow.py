@@ -10,7 +10,7 @@ from src.config import Config
 from src.database import get_sessionmaker
 from src.godfather import orchestrator as orch
 from src.models.godfather import FatherRegistry
-from tests.integration.conftest import SqliteDbCfg
+from tests.integration.conftest import SqliteDbCfg, _get_test_db_config
 
 
 def _cfg(path, schema):
@@ -25,197 +25,221 @@ async def orch_env(tmp_path, monkeypatch, request):
     """Create a completely isolated database per test with father and father2 schemas.
 
     Uses a single database file with ATTACH for multiple schemas (like app_db fixture).
-    """
+"""
+    import os
+
     import src.database as db_mod
 
     # Use test name in path to ensure complete isolation
     test_name = request.node.name.replace('[', '_').replace(']', '_')
-    unique_path = tmp_path / f"integration_{test_name}.db"
-    cfg = _cfg(unique_path, "father")
+
+    # Check if we should use PostgreSQL (from CI) or SQLite (local)
+    database_url = os.environ.get("DATABASE_URL")
+    use_postgres = database_url is not None
+
+    if use_postgres:
+        # Use PostgreSQL from CI
+        cfg = _get_test_db_config()
+    else:
+        # Use SQLite with test-specific paths
+        unique_path = tmp_path / f"integration_{test_name}.db"
+        cfg = _cfg(tmp_path / f"integration_{test_name}.db", "father")
 
     # CRITICAL: Clear caches BEFORE creating new engines to prevent pollution
     db_mod._engines.clear()
     db_mod._sessionmakers.clear()
 
-# Create THREE separate database files for complete isolation
-    # 1. Main database (for godfather schema - FatherRegistry)
-    # 2. Father database (for father schema - bot_registry)
-    # 3. Father2 database (for father2 schema - bot_registry)
-    father_db = tmp_path / f"father_{test_name}.db"
-    father2_db = tmp_path / f"father2_{test_name}.db"
-    father_db_path = str(father_db)
-    father2_db_path = str(father2_db)
-    main_db_path = str(unique_path)
+    if not use_postgres:
+        # Create THREE separate database files for complete isolation (SQLite only)
+        # 1. Main database (for godfather schema - FatherRegistry)
+        # 2. Father database (for father schema - bot_registry)
+        # 3. Father2 database (for father2 schema - bot_registry)
+        test_name = request.node.name.replace('[', '_').replace(']', '_')
+        unique_path = tmp_path / f"integration_{test_name}.db"
+        father_db = tmp_path / f"father_{test_name}.db"
+        father2_db = tmp_path / f"father2_{test_name}.db"
+        father_db_path = str(father_db)
+        father2_db_path = str(father2_db)
+        main_db_path = str(unique_path)
 
-    # Pre-create attached database files with correct journal mode using URI
-    import sqlite3
-    for db_path in [father_db_path, father2_db_path]:
-        conn = sqlite3.connect(f'file:{db_path}?mode=rwc&journal_mode=delete', uri=True)
-        conn.execute('PRAGMA locking_mode = NORMAL')
-        conn.close()
+        # Pre-create attached database files with correct journal mode using URI
+        import sqlite3
+        for db_path in [father_db_path, father2_db_path]:
+            conn = sqlite3.connect(f'file:{db_path}?mode=rwc&journal_mode=delete', uri=True)
+            conn.execute('PRAGMA locking_mode = NORMAL')
+            conn.close()
 
-# Create isolated engine for this test (fresh database)
-    # Use NullPool to avoid connection pooling issues with ATTACH
-    from sqlalchemy.pool import NullPool
-    engine = create_async_engine(f"sqlite+aiosqlite:///{unique_path}", poolclass=NullPool)
+        # Create isolated engine for this test (fresh database)
+        # Use NullPool to avoid connection pooling issues with ATTACH
+        from sqlalchemy.pool import NullPool
+        engine = create_async_engine(f"sqlite+aiosqlite:///{unique_path}", poolclass=NullPool)
 
-    # Set journal mode to DELETE on main database BEFORE creating tables
-    async with engine.connect() as conn:
-        await conn.execute(text('PRAGMA journal_mode = DELETE'))
-        await conn.execute(text('PRAGMA locking_mode = NORMAL'))
+        # Set journal mode to DELETE on main database BEFORE creating tables
+        async with engine.connect() as conn:
+            await conn.execute(text('PRAGMA journal_mode = DELETE'))
+            await conn.execute(text('PRAGMA locking_mode = NORMAL'))
 
-# Add checkout event listener to re-attach databases on each new connection
-    @event.listens_for(engine.sync_engine, "checkout")
-    def _attach_databases(dbapi_conn, _rec, _proxy):
-        cur = dbapi_conn.cursor()
-        # Disable WAL on main database first
-        cur.execute('PRAGMA journal_mode = DELETE')
-        cur.execute('PRAGMA locking_mode = NORMAL')
-        cur.execute("PRAGMA database_list")
-        dbs = [row[1] for row in cur.fetchall()]
-        if "father" not in dbs:
-            cur.execute(f"ATTACH DATABASE '{father_db_path}' AS father")
-            cur.execute('PRAGMA father.journal_mode = DELETE')
-            cur.execute('PRAGMA father.locking_mode = NORMAL')
-        if "father2" not in dbs:
-            cur.execute(f"ATTACH DATABASE '{father2_db_path}' AS father2")
-            cur.execute('PRAGMA father2.journal_mode = DELETE')
-            cur.execute('PRAGMA father2.locking_mode = NORMAL')
-        if "godfather" not in dbs:
-            cur.execute(f"ATTACH DATABASE '{main_db_path}' AS godfather")
-            cur.execute('PRAGMA godfather.journal_mode = DELETE')
-            cur.execute('PRAGMA godfather.locking_mode = NORMAL')
-        cur.close()
+        # Add checkout event listener to re-attach databases on each new connection
+        @event.listens_for(engine.sync_engine, "checkout")
+        def _attach_databases(dbapi_conn, _rec, _proxy):
+            cur = dbapi_conn.cursor()
+            # Disable WAL on main database first
+            cur.execute('PRAGMA journal_mode = DELETE')
+            cur.execute('PRAGMA locking_mode = NORMAL')
+            cur.execute("PRAGMA database_list")
+            dbs = [row[1] for row in cur.fetchall()]
+            if "father" not in dbs:
+                cur.execute(f"ATTACH DATABASE '{father_db_path}' AS father")
+                cur.execute('PRAGMA father.journal_mode = DELETE')
+                cur.execute('PRAGMA father.locking_mode = NORMAL')
+            if "father2" not in dbs:
+                cur.execute(f"ATTACH DATABASE '{father2_db_path}' AS father2")
+                cur.execute('PRAGMA father2.journal_mode = DELETE')
+                cur.execute('PRAGMA father2.locking_mode = NORMAL')
+            if "godfather" not in dbs:
+                cur.execute(f"ATTACH DATABASE '{main_db_path}' AS godfather")
+                cur.execute('PRAGMA godfather.journal_mode = DELETE')
+                cur.execute('PRAGMA godfather.locking_mode = NORMAL')
+            cur.close()
 
-# Tables will be created by checkout event listener on first connection
-    # (no initial ATTACH here - checkout event handles it)
+        # Tables will be created by checkout event listener on first connection
+        # (no initial ATTACH here - checkout event handles it)
 
-    # Create tables in attached databases using a fresh connection
-    async with engine.connect() as conn:
-        await conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS "father".bot_registry (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                bot_id VARCHAR(255) UNIQUE NOT NULL,
-                token_encrypted VARCHAR(255) NOT NULL,
-                owner_telegram_id BIGINT NOT NULL,
-                template VARCHAR(255) DEFAULT '',
-                status VARCHAR(20) DEFAULT 'active',
-                last_report_at DATETIME,
-                last_event_at DATETIME,
-                last_analyzed_at DATETIME,
-                is_active BOOLEAN DEFAULT 1,
-                cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
-                industry_category VARCHAR(100),
-                language_preference VARCHAR(10),
-                privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
-                privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
-                privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
-                cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
-                experiment_bucket VARCHAR(20),
-                father_id VARCHAR(255)
-            )
-        """))
+        # Create tables in attached databases using a fresh connection
+        async with engine.connect() as conn:
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS "father".bot_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    bot_id VARCHAR(255) UNIQUE NOT NULL,
+                    token_encrypted VARCHAR(255) NOT NULL,
+                    owner_telegram_id BIGINT NOT NULL,
+                    template VARCHAR(255) DEFAULT '',
+                    status VARCHAR(20) DEFAULT 'active',
+                    last_report_at DATETIME,
+                    last_event_at DATETIME,
+                    last_analyzed_at DATETIME,
+                    is_active BOOLEAN DEFAULT 1,
+                    cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
+                    industry_category VARCHAR(100),
+                    language_preference VARCHAR(10),
+                    privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
+                    privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
+                    privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
+                    cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
+                    experiment_bucket VARCHAR(20),
+                    father_id VARCHAR(255)
+                )
+            """))
 
-        # Create tables in father2 schema
-        await conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS "father2".bot_registry (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                bot_id VARCHAR(255) UNIQUE NOT NULL,
-                token_encrypted VARCHAR(255) NOT NULL,
-                owner_telegram_id BIGINT NOT NULL,
-                template VARCHAR(255) DEFAULT '',
-                status VARCHAR(20) DEFAULT 'active',
-                last_report_at DATETIME,
-                last_event_at DATETIME,
-                last_analyzed_at DATETIME,
-                is_active BOOLEAN DEFAULT 1,
-                cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
-                industry_category VARCHAR(100),
-                language_preference VARCHAR(10),
-                privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
-                privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
-                privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
-                cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
-                experiment_bucket VARCHAR(20),
-                father_id VARCHAR(255)
-            )
-        """))
+            # Create tables in father2 schema
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS "father2".bot_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    bot_id VARCHAR(255) UNIQUE NOT NULL,
+                    token_encrypted VARCHAR(255) NOT NULL,
+                    owner_telegram_id BIGINT NOT NULL,
+                    template VARCHAR(255) DEFAULT '',
+                    status VARCHAR(20) DEFAULT 'active',
+                    last_report_at DATETIME,
+                    last_event_at DATETIME,
+                    last_analyzed_at DATETIME,
+                    is_active BOOLEAN DEFAULT 1,
+                    cross_learning_enabled BOOLEAN DEFAULT 1 NOT NULL,
+                    industry_category VARCHAR(100),
+                    language_preference VARCHAR(10),
+                    privacy_kb_propagation BOOLEAN DEFAULT 1 NOT NULL,
+                    privacy_schedule_mining BOOLEAN DEFAULT 1 NOT NULL,
+                    privacy_missing_service BOOLEAN DEFAULT 1 NOT NULL,
+                    cross_template_enabled BOOLEAN DEFAULT 0 NOT NULL,
+                    experiment_bucket VARCHAR(20),
+                    father_id VARCHAR(255)
+                )
+            """))
 
-        # Create other necessary tables in father and father2 schemas
-        await conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS "father".father_registry (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                father_id VARCHAR(255) UNIQUE NOT NULL,
-                name VARCHAR(255) DEFAULT '',
-                api_key_hash VARCHAR(255) NOT NULL,
-                status VARCHAR(50) DEFAULT 'active',
-                is_active BOOLEAN DEFAULT 1,
-                last_report_at DATETIME,
-                child_bot_count INTEGER DEFAULT 0,
-                port INTEGER,
-                schema_name VARCHAR(255),
-                managed_by VARCHAR(50),
-                restart_count INTEGER DEFAULT 0,
-                restart_window_start DATETIME,
-                last_restart_at DATETIME,
-                fail_count INTEGER DEFAULT 0
-            )
-        """))
+            # Create other necessary tables in father and father2 schemas
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS "father".father_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    father_id VARCHAR(255) UNIQUE NOT NULL,
+                    name VARCHAR(255) DEFAULT '',
+                    api_key_hash VARCHAR(255) NOT NULL,
+                    status VARCHAR(50) DEFAULT 'active',
+                    is_active BOOLEAN DEFAULT 1,
+                    last_report_at DATETIME,
+                    child_bot_count INTEGER DEFAULT 0,
+                    port INTEGER,
+                    schema_name VARCHAR(255),
+                    managed_by VARCHAR(50),
+                    restart_count INTEGER DEFAULT 0,
+                    restart_window_start DATETIME,
+                    last_restart_at DATETIME,
+                    fail_count INTEGER DEFAULT 0
+                )
+            """))
 
-        await conn.execute(text("""
-            CREATE TABLE IF NOT EXISTS "father2".father_registry (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                father_id VARCHAR(255) UNIQUE NOT NULL,
-                name VARCHAR(255) DEFAULT '',
-                api_key_hash VARCHAR(255) NOT NULL,
-                status VARCHAR(50) DEFAULT 'active',
-                is_active BOOLEAN DEFAULT 1,
-                last_report_at DATETIME,
-                child_bot_count INTEGER DEFAULT 0,
-                port INTEGER,
-                schema_name VARCHAR(255),
-                managed_by VARCHAR(50),
-                restart_count INTEGER DEFAULT 0,
-                restart_window_start DATETIME,
-                last_restart_at DATETIME,
-                fail_count INTEGER DEFAULT 0
-            )
-        """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS "father2".father_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    father_id VARCHAR(255) UNIQUE NOT NULL,
+                    name VARCHAR(255) DEFAULT '',
+                    api_key_hash VARCHAR(255) NOT NULL,
+                    status VARCHAR(50) DEFAULT 'active',
+                    is_active BOOLEAN DEFAULT 1,
+                    last_report_at DATETIME,
+                    child_bot_count INTEGER DEFAULT 0,
+                    port INTEGER,
+                    schema_name VARCHAR(255),
+                    managed_by VARCHAR(50),
+                    restart_count INTEGER DEFAULT 0,
+                    restart_window_start DATETIME,
+                    last_restart_at DATETIME,
+                    fail_count INTEGER DEFAULT 0
+                )
+            """))
 
-        await conn.commit()
+            await conn.commit()
 
-        # Verify tables exist
-        result = await conn.execute(text('SELECT name FROM "father".sqlite_master WHERE type="table" AND name="bot_registry"'))
-        table = result.fetchone()
-        print(f"bot_registry table in father schema: {table}")
+            # Verify tables exist
+            result = await conn.execute(text('SELECT name FROM "father".sqlite_master WHERE type="table" AND name="bot_registry"'))
+            table = result.fetchone()
+            print(f"bot_registry table in father schema: {table}")
 
-        result = await conn.execute(text('SELECT name FROM "father2".sqlite_master WHERE type="table" AND name="bot_registry"'))
-        table = result.fetchone()
-        print(f"bot_registry table in father2 schema: {table}")
+            result = await conn.execute(text('SELECT name FROM "father2".sqlite_master WHERE type="table" AND name="bot_registry"'))
+            table = result.fetchone()
+            print(f"bot_registry table in father2 schema: {table}")
 
-    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    fake.godfather.max_bots_per_father = 1
-    monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
+        fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
+        fake.godfather.max_bots_per_father = 1
+        monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
 
-    try:
-        yield cfg
-    finally:
-        await engine.dispose()
-        # Clear database module caches to prevent test pollution
-        db_mod._engines.clear()
-        db_mod._sessionmakers.clear()
-        # Remove the unique database files
-        for p in [unique_path, father_db, father2_db]:
-            if p.exists():
-                p.unlink()
+        try:
+            yield cfg
+        finally:
+            await engine.dispose()
+            # Clear database module caches to prevent test pollution
+            db_mod._engines.clear()
+            db_mod._sessionmakers.clear()
+            # Remove the unique database files
+            for p in [unique_path, father_db, father2_db]:
+                if p.exists():
+                    p.unlink()
+    else:
+        # PostgreSQL mode - just yield the config
+        fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
+        fake.godfather.max_bots_per_father = 1
+        monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
+        try:
+            yield cfg
+        finally:
+            pass
 
 
 async def seed_father(cfg, fid, schema, status="active", port=0):
