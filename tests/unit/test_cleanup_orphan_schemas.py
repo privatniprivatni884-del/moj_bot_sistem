@@ -19,6 +19,13 @@ async def _fake_registry(*args, **kwargs):
     return {"frizer_e276ed25", "zubar_00001111"}
 
 
+def _fake_counts(counts):
+    async def _count(url, schema):
+        return counts[schema]
+
+    return _count
+
+
 class _FakeResult:
     def __init__(self, rows):
         self._rows = rows
@@ -161,7 +168,124 @@ class TestIsValidIdent:
         assert _is_valid_ident(value) is False
 
 
+class _TableNameResult:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return self._rows
+
+
+class _TableNameConn(_FakeConn):
+    async def execute(self, stmt, params=None):
+        if "information_schema.tables" in str(stmt):
+            return _TableNameResult(["order items"])
+        raise AssertionError("brojanje redova ne sme da se izvrsi za nevalidno ime tabele")
+
+
+class TestCountRowsRejectsUnsafeTable:
+    async def test_rejects_table_name_with_space(self):
+        engine = _FakeEngine([])
+        engine._conn = _TableNameConn([])
+        with patch(
+            "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
+        ):
+            with pytest.raises(ValueError, match="nebezbedan naziv tabele"):
+                await count_rows("postgresql+asyncpg://x/y", "shema")
+
+
 class TestCountRowsRejectsUnsafeSchema:
     async def test_rejects_quoted_schema_name(self):
         with pytest.raises(ValueError, match="nebezbedan naziv"):
             await count_rows("postgresql+asyncpg://x/y", 'a"; DROP TABLE z; --')
+
+
+class TestMainWithCounts:
+    @pytest.mark.asyncio
+    async def test_main_refuses_schema_with_rows_and_returns_1(self):
+        with patch(
+            "scripts.cleanup_orphan_schemas.discover_orphan_schemas",
+            new=AsyncMock(return_value=["ziv"]),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.count_rows",
+            new=AsyncMock(return_value=27),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.drop_schemas", new=AsyncMock()
+        ) as drop_mock:
+            code = await main(["--execute", "--db-url", "postgresql+asyncpg://x"])
+        assert code == 1
+        drop_mock.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_main_allows_schema_with_rows_when_explicit(self):
+        with patch(
+            "scripts.cleanup_orphan_schemas.discover_orphan_schemas",
+            new=AsyncMock(return_value=["ziv"]),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.count_rows",
+            new=AsyncMock(return_value=27),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.drop_schemas", new=AsyncMock()
+        ) as drop_mock:
+            code = await main(
+                ["--execute", "--db-url", "postgresql+asyncpg://x", "--allow", "ziv"]
+            )
+        assert code == 0
+        drop_mock.assert_awaited_once()
+        args = drop_mock.await_args[0]
+        assert args[0] == "postgresql+asyncpg://x"
+        assert args[1] == ["ziv"]
+
+    @pytest.mark.asyncio
+    async def test_main_drops_only_empty_schema_not_the_one_with_rows(self):
+        counts = {"prazan": 0, "ziv": 27}
+        with patch(
+            "scripts.cleanup_orphan_schemas.discover_orphan_schemas",
+            new=AsyncMock(return_value=["prazan", "ziv"]),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.count_rows",
+            new=AsyncMock(side_effect=_fake_counts(counts)),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.drop_schemas", new=AsyncMock()
+        ) as drop_mock:
+            code = await main(["--execute", "--db-url", "postgresql+asyncpg://x"])
+        assert code == 1
+        drop_mock.assert_awaited_once()
+        assert drop_mock.await_args[0][1] == ["prazan"]
+
+    @pytest.mark.asyncio
+    async def test_main_drops_live_schema_when_allowed_together_with_empty(self):
+        counts = {"prazan": 0, "ziv": 27}
+        with patch(
+            "scripts.cleanup_orphan_schemas.discover_orphan_schemas",
+            new=AsyncMock(return_value=["prazan", "ziv"]),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.count_rows",
+            new=AsyncMock(side_effect=_fake_counts(counts)),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.drop_schemas", new=AsyncMock()
+        ) as drop_mock:
+            code = await main(
+                ["--execute", "--db-url", "postgresql+asyncpg://x", "--allow", "ziv"]
+            )
+        assert code == 0
+        drop_mock.assert_awaited_once()
+        assert drop_mock.await_args[0][1] == ["prazan", "ziv"]
+
+    @pytest.mark.asyncio
+    async def test_main_aborts_on_count_rows_value_error(self):
+        with patch(
+            "scripts.cleanup_orphan_schemas.discover_orphan_schemas",
+            new=AsyncMock(return_value=["los_schema"]),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.count_rows",
+            new=AsyncMock(side_effect=ValueError("nebezbedan naziv tabele: 'order items'")),
+        ), patch(
+            "scripts.cleanup_orphan_schemas.drop_schemas", new=AsyncMock()
+        ) as drop_mock:
+            code = await main(["--execute", "--db-url", "postgresql+asyncpg://x"])
+        assert code == 2
+        drop_mock.assert_not_awaited()

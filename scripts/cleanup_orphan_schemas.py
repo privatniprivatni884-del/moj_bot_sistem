@@ -118,7 +118,7 @@ async def count_rows(db_url: str, schema: str) -> int:
             total = 0
             for table in tables:
                 if not _is_valid_ident(table):
-                    continue
+                    raise ValueError(f"nebezbedan naziv tabele: {table!r}")
                 count = (
                     await conn.execute(text(f'SELECT COUNT(*) FROM "{schema}"."{table}"'))
                 ).scalar_one()
@@ -173,7 +173,11 @@ async def main(argv: list[str] | None = None) -> int:
 
     log.info("Pronadjeno %d sirotih shema: %s", len(orphans), ", ".join(orphans))
 
-    row_counts = {s: await count_rows(args.db_url, s) for s in orphans}
+    try:
+        row_counts = {s: await count_rows(args.db_url, s) for s in orphans}
+    except ValueError as exc:
+        log.error("Neuspešno brojanje redova: %s", exc)
+        return 2
     removable, refused = classify_orphans(orphans, row_counts, set(args.allow))
 
     if refused:
