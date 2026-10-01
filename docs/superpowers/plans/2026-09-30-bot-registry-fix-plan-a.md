@@ -626,12 +626,19 @@ Expected: `frizer-e276ed25 | father1 | NULL` — **`father_id` NIJE obrisan**
 Run: `pytest tests/unit/test_bot_registry_columns.py -v`
 Expected: **PASS**
 
-- [ ] **Step 10: Proveri da `alembic check` ne vidi razlike**
+- [ ] **Step 10: Proveri da je revizija jedini head i da je lanac ispravan**
 
-Run: `alembic check`
-Expected: `No new upgrade operations detected.`
+Run: `alembic heads` i `alembic history | head`
+Expected: **`e3f4a5b6c7d8 (head)`** i `d2b3c4d5e6f7 -> e3f4a5b6c7d8`.
 
-Ako prijavi razliku, model i migracija nisu usklađene — vrati se na Step 8.
+> **AMANDMAN A13 (2026-09-30):** prvobitni Step 10 je tražio
+> `alembic check` → `No new upgrade operations detected.` **To nije dostižno u ovom
+> okruženju.** `alembic check` prijavljuje veliki postojeći drift (mnoge `f_*` tabele u
+> `father` šemi) i vraća **FAILED** već na baseline head-u `d2b3c4d5e6f7`, pre bilo kakve
+> naše izmene. To je **pre-existing** stanje (metadata vs. reflektovana baza), van opsega
+> I3. Umesto te nemoguće provere, Step 10 validira da je revizija ispravno ulančana kao
+> jedini head. Pre-existing `alembic check` drift se beleži kao nalaz (backlog), ne
+> popravlja ovde. Ne menjati `alembic check` očekivanje nazad na „nula razlika".
 
 - [ ] **Step 11: Proveri `downgrade` NA TESTNOJ BAZI, ne na produkciji**
 
@@ -683,7 +690,7 @@ ruff check src/services/bot_publisher.py scripts/cleanup_orphan_schemas.py \
 
 python3 scripts/cleanup_orphan_schemas.py --dry-run
 
-alembic check
+alembic heads
 ```
 
 **Kriterijum završetka plana A:**
@@ -693,7 +700,7 @@ alembic check
 - [ ] `ruff` čist
 - [ ] `child` se **ne** nudi za brisanje
 - [ ] `father.bot_registry.father_id` je i dalje `father1`
-- [ ] `alembic check` prijavljuje razlike nula
+- [ ] `alembic heads` prijavljuje tačno jedan head: `e3f4a5b6c7d8`
 
 **Van opsega plana A** (za Plan B): `clone_plan.py`, `data_clone.py`, `bot_cloner.py`,
 UI forma, rute, `copy_operational`. Plan A **ne** dodaje nijednu novu rutu — zato ne
