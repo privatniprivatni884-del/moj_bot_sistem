@@ -394,15 +394,29 @@ Zameni deo od linije 124 (`log.info("Pronadjeno %d sirotih shema...")`) do kraja
 **Objašnjenje exit koda:** `1` ako je bilo odbijenih šema, `0` ako je sve čisto. Pozivač
 (`make clean-schemas` ili CI) time vidi da su podaci zaustavljeni brisanje.
 
-- [ ] **Step 9: Dry-run na živoj bazi — `child` više ne sme biti ponuđen**
+- [ ] **Step 9: Dry-run na živoj bazi — šema sa redovima mora biti odbijena**
 
 Run: `python3 scripts/cleanup_orphan_schemas.py --dry-run --verbose`
-Expected u izlazu: `Odbijeno ... shema sa podacima` i `child` **mora** biti u listi odbijenih, ne u listi za brisanje.
+Expected u izlazu: `Odbijeno 1 shema sa podacima` i **`config` (1 red)** u listi
+odbijenih; `child`, `father3`, `father9` u listi „Bezbedno za brisanje".
 
 Prethodno stanje (2026-09-30, pre fix-a) bilo je:
 `Pronadjeno 4 sirotih shema: child, config, father3, father9`
 
-**Ovo ne briše ništa.** Ako `child` ipada u „Bezbedno za brisanje", STOP i prijavi — znači da `count_rows` ne radi kako je napisano.
+Izmereno stanje baze (2026-09-30, read-only COUNT):
+
+| šema | tabele | redova |
+|---|---|---|
+| `child` | 0 | 0 |
+| `config` | 23 | 1 |
+| `father3` | 0 | 0 |
+| `father9` | 0 | 0 |
+
+Dakle `config` je jedina šema sa podacima; `child` je prazna (0 tabela).
+
+**Ovo ne briše ništa.** Ako `config` ipada u „Bezbedno za brisanje" (ili se ne
+pojavi u odbijenima), STOP i prijavi — znači da `count_rows` ne radi kako je
+napisano.
 
 - [ ] **Step 10: Test exit koda na odbijenoj šemi**
 
