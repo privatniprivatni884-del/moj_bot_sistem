@@ -115,6 +115,48 @@ Stavke van opsega v1-4 (DGR-1…DGR-4, DGR-6, DGR-7), opozvana stavka (DGR-3) i 
 | DGR-6 | **Dve postojeće tabele nemaju `father` schema deklaraciju** — `ModelRegistryRow.__table__.schema` i `GoldenSetMetadata.__table__.schema` su obe `None`, dok `src/bot/father.py:65-71` filtrira `t.schema == schema`; zato ih `create_all` nikad ne dodirne, a 35 tabela ima `father` vs 47 sa `None`. Iskreno rešenje menja identitet živih tabela. | Srednji | 📋 **Otvoreno** — v1-4 ne menja deklaraciju; nove kolone na tim tabelama verifikuju se kroz Alembic, ne kroz `create_all` (A14) |
 | DGR-7 | **Nepotrebni `AI_*` unosi u `.env.example`** — 5 `AI_*` promenljivih koje trenutni kod ne referencira; v1-4 dodaje svojih 9 `MODEL_DISCOVERY_*`/`OPENROUTER_API_KEY` bez brisanja tuđih unosa. | Nizak | 📋 **Otvoreno** — brisanje je zasebna izmena sa sopstvenim pregledom (A26) |
 
+### Design-gap review — `bot_registry` schema drift (2026-09-30)
+
+`design-gap-review` kroz 10 dimenzija na spec-u
+`docs/superpowers/specs/2026-09-30-bot-registry-schema-drift-analiza.md`.
+Vlasnik je 2026-09-30 odobrio ispravke. Razlozi, dokazi iz koda i primenjene ispravke
+zapisani su kao **AMANDMAN A1–A4** u tom spec-u (§8a).
+
+| # | Stavka | Prioritet | Status |
+|---|--------|-----------|--------|
+| DGR-8 | **`DEFAULT ''` drift guard tiho briše podatke u nepraznim tabelama** — `src/bot/father.py:77` dodaje `("bot_registry", "father_id", "VARCHAR(255) DEFAULT ''")`. Uzor je uzet iz konteksta u kom je `father.bot_registry` bila prazna, pa je legitimno. Ali `frizer_e276ed25.bot_registry` **ima** red (`frizer-e276ed25`) čiji je pravi `father_id = father1` u `father.bot_registry` — primena praznog defaulta bi ga obrisala bez greške. `src/models/father/bot_models.py:57` dopušta `NULL`. | Visok | 🔄 **Na obradi** — A1 prepisuje Z2 kao dvostepni (`ADD COLUMN` → `UPDATE ... FROM father.bot_registry` → provera `count(father_id <> '') = 1`). **Opšti obrazac** (prazan default na nepraznoj tabeli) ostaje kao regresioni rizik za svaku novu drift stavku |
+| DGR-9 | **`BotRegistry.father_id` se nigde ne čita** — `grep -rn "\.father_id" src/` daje isključivo `FatherRegistry.father_id`, a to je druga klasa (`src/models/godfather.py:11`, `{"schema": GODFATHER_SCHEMA}`). Niko ne čita kolonu iz `godfather`/`frizer_e276ed25` šeme → Z1 popisuje mrtvu kopiju da ne pukne postojeći `INSERT` u `bot_publisher.py`. | Srednji | 📋 **Otvoreno** — A2 utvrdio da kolona postoji samo radi prolaska `INSERT`-a. Trajno rešenje je uklanjanje duplikata (spec O3), ne održavanje kolone. Vezano uz P2 (da li duplikat uopšte treba da postoji) |
+| DGR-10 | **Nema testa za `bot_registry.father_id` drift** — `tests/unit/test_bot_publisher.py` i `tests/unit/test_father_registry_columns.py` postoje ali ne pokrivaju `father_id`. Upravo nepostojanje testa je omogućilo da se ovaj propust zakljuje. | Srednji | 📋 **Otvoreno** — A3 propisuje 3 testa: (a) publisher protiv `godfather` šeme bez kolone → očekuje `UndefinedColumnError`; (b) nakon migracije → prolazi; (c) `count(father_id <> '') = 1` u `frizer_e276ed25`. TDD redosled |
+| DGR-11 | **Dug dokumentacije: linije preko 200 karaktera** (limit izabran merenjem, `design-gap-review` dimenzija 10) — novi spec `2026-09-30-bot-registry-schema-drift-analiza.md`: `max=265`, **3 linije** preko 200 (`:392`, `:409`, `:410`). | Nizak | 📋 **Otvoreno** — reflow je zaseban korak koji ne menja sadržaj odluka; radi se pre implementacije Z1–Z3 |
+
+### Nalazi iz spec-a za kloniranje (2026-09-30)
+
+| # | Stavka | Prioritet | Status | Opis |
+|---|--------|-----------|--------|------|
+| DGR-12 | **`SELECT *` pri kopiranju tiho kvari primarni ključ** — `frizer_e276ed25.appointments` i sveže kreirana šema imaju istih 20 kolona u **različitom redosledu**: poz. 12 `notes`→`location`, poz. 18 `location`→`recurring_rule_id`, poz. 20 `payment_status`→**`id`**. `INSERT..SELECT *` ne bi prijavio grešku — upisao bi `payment_status` u PK svih 27 termina. | **Kritičan** | ✅ **Rešeno u spec-u** — A6 propisuje eksplicitnu listu kolona; test u §8.1 hvata `payment_status→id`. Napomena: `config` šema ovde služi samo kao **referenca redosleda**, ne kao meta kloniranja |
+| DGR-13 | **Nema paritetnog gate-a između struktura** — `frizer_e276ed25.owners` ima `is_worker`+`onboarding_complete`, `config.owners` ih nema. Drift postoji i smer se menja po tablici. `INSERT..SELECT *` bi pao na broju kolona ili tiho izgubio vrednosti. | Visok | ✅ **Rešeno u spec-u** — A7: obavezan gate u koraku 6, blokira sa razlogom, nikad ne preskače tiho |
+| DGR-14 | **Nove rute bi bile mrtav kod** — `godfather.py:197` `app.add_routes(routes)` ← `routes/__init__.py:11-15` je eksplicitna konatenacija 7 modula. Modul sa rutama bez import-a u listu = ništa. | Visok | ✅ **Rešeno u spec-u** — A8: §3.2 navodi tačan lanac registracije; test hvata `401` (montirano) vs `404` (nije montirano) |
+| DGR-15 | **`status='archived'` već postoji za drugi entitet** — `ml_conflict_resolver.py:190` koristi ga za `ConflictModelRegistry`, ne `BotRegistry`. `bot_models.py:51` je `String(20)` bez `CHECK`. | Srednji | ✅ **Odlučeno (vlasnik)** — `is_active=false` + `status='archived'`; deljenje vrednosti svesno prihvaćeno, dokumentovano u §7.4. `is_active` je mašinski izvor istine |
+| DGR-16 | **Nema provenance traga kloniranja** — posle više kloniranja nema odgovora „koji bot je klon čega". | Srednji | ✅ **Odlučeno (vlasnik)** — A9: nova kolona `bot_registry.cloned_from`, nullable, u istoj Alembic reviziji kao I3 |
+| DGR-17 | **I1 će verovatno slomiti postojeće testove** — `test_bot_publisher.py` patch-uje `get_sessionmaker` (103, 122, 140, 167) i `child_session` (193-230). Ako patchuje pogrešno mesto, test **prolazi iz pogrešnog razloga** i ne pokriva I1. | Visok | 📋 **Otvoreno** — §8.3 lista pogođenih testova; TDD redosled u §8.4 traži baseline pre I1 fiksa |
+| DGR-18 | **Nedostaju edge-case testovi za klon** — izvor sa 0 redova; `new_bot_id` šema već postoji (delimičan klon); duplikat u `id_map`; nepostojeći template; cilj sa dodatnom kolonom; prekid kopiranja. | Srednji | 📋 **Otvoreno** — §8.2 propisuje 6 slučajeva (F9-1…F9-6) pre implementacije |
+| DGR-19 | **Preširoke tabele u spec-u za kloniranje** — `2026-09-30-bot-clone-design.md`: **15 linija** preko 200 znakova, `max=489` na `:46`. Sve 15 su **markdown tabele**, ne tekst: `:33-35` (uskladjenje), `:41-50` (A1–A10, najšire), `:56` (kućna pravila), `:422` (F8 regresija). | Nizak | 📋 **Otvoreno** — **reflow ovde nije moguć**: u GFM tabeli ćelija se ne prelama na novi red, umetanje `\n` razbija tabelu. Potrebno **restrukturiranje**, ne prelamanje. Vidi donji plan. Ne dira sadržaj odluka — samo format |
+
+**DGR-19 plan restrukturiranja (kad se izvrši):**
+
+| Linije | Tabela | Akcija | Cilj |
+|---|---|---|---|
+| `:41-50` | §2.2 Amandmani (A1–A10) | Razlomiti na **podsekcije po kategoriji**: 2.2.1 ispravka usklađivanja (I1–I3), 2.2.2 amandmani (A1–A10). Svaki amandman kao kratak blok: **odluka** / **pasus nadređenog spec-a** / **dokaz** / **obrazloženje** | A6–A10 imaju dokaz u ćeliji od 460+ znakova; prosečni red je nečitljiv u diff-u |
+| `:33-35` | §2.1 Usklađenje (I1–I3) | Isto — 3 stavke, svaka kao blok sa **„Zašto nije amandman"** podnaslovom | 462–474 znaka po redu |
+| `:56` | §2.3 Kućna pravila | Razdvojiti na dve kolone bez treće: pravilo → primena. Premestiti brojčke detalje (`bot_publisher.py` 235→270) u napomenu ispod | Jedan red nosi 4 fajla + 4 broja |
+| `:422` | §8.3 Regresija (F8) | Razdvojiti „šta patch-uje" i „rizik" u zasebne blokove po test fajlu | 233 znaka; tekst je ključan za TDD |
+
+**Kriterijum završetka:** `awk '{ if (length($0)>m) m=length($0) } END { print m }'` daje ≤200
+i `grep -cE '.{201,}'` daje 0.
+
+**Ne raditi usput** sa implementacijom I1–I3 ili klona — formatiranje je zaseban korak,
+da diff amandmana ostane čitljiv za pregled.
+
 ### Dodatni izveštaji (opcioni, uključuju se po potrebi)
 
 | # | Stavka | Prioritet | Status | Opis |
