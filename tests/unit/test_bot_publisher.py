@@ -11,6 +11,7 @@ import toml
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.config import DatabaseConfig
+from src.godfather.orchestrator import OrchestratorError
 from src.models.base import Base
 from src.security import decrypt_token
 from src.services.bot_publisher import create_bot, create_config, get_profile, publish_profile
@@ -188,6 +189,33 @@ class TestCreateBot:
         assert params["t"] != "tok123"
         session.commit.assert_awaited_once()
 
+    async def test_returns_503_when_spawn_father_fails(self, tmp_path: Path, monkeypatch):
+        _set_key()
+        session, sm = self._father_session(existing=None)
+        monkeypatch.setattr(
+            "src.godfather.orchestrator.pick_father", AsyncMock(return_value=None)
+        )
+        monkeypatch.setattr(
+            "src.godfather.orchestrator.spawn_father",
+            AsyncMock(side_effect=OrchestratorError("father nije mogao da se pokrene")),
+        )
+        config_dir = tmp_path / "config"
+        with patch("src.services.bot_publisher.get_sessionmaker", return_value=sm):
+            result = await create_bot(
+                "spawn-fail",
+                "tok123",
+                9,
+                "frizer",
+                "hosted",
+                db_cfg=_DUMMY_CFG,
+                config_dir=config_dir,
+            )
+        assert result["success"] is False
+        assert result["error"] == "father nije mogao da se pokrene"
+        assert result["code"] == 503
+        session.commit.assert_not_awaited()
+        assert not list(config_dir.glob("*.toml"))
+
 
 class TestPublishProfile:
     async def test_upserts_owner_and_services(self, child_cm):
@@ -265,6 +293,8 @@ class TestRegistrySchemaScoping:
             ctx.__aexit__ = AsyncMock(return_value=None)
             return MagicMock(return_value=ctx)
 
+        caller_cfg = DatabaseConfig(db_schema="godfather")
+
         with patch("src.services.bot_publisher.get_sessionmaker", side_effect=_capture):
             await create_bot(
                 "dup-schema",
@@ -272,9 +302,13 @@ class TestRegistrySchemaScoping:
                 1,
                 "frizer",
                 "client",
-                db_cfg=DatabaseConfig(db_schema="godfather"),
+                db_cfg=caller_cfg,
                 config_dir=tmp_path / "config",
             )
 
         assert seen, "get_sessionmaker nije pozvan"
         assert seen == ["father"], f"registry upit koristi {seen}, ocekivano ['father']"
+        assert caller_cfg.db_schema == "godfather", (
+            "create_bot je mutirao db_cfg pozivaoca; "
+            "pick_father/spawn_father moraju dobiti originalni cfg"
+        )
