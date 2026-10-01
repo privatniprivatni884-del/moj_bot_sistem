@@ -51,13 +51,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    conn = op.get_bind()
-    is_sqlite = conn.dialect.name == "sqlite"
-    reg_schema = None if is_sqlite else "father"
+    """Skida SAMO kolonu koju je ova revizija dodala (cloned_from).
 
-    for col_name in ["cloned_from", "father_id"]:
-        if is_sqlite:
-            continue
-        if _column_exists(conn, "bot_registry", col_name, reg_schema):
-            with op.batch_alter_table("bot_registry", schema=reg_schema) as batch_op:
-                batch_op.drop_column(col_name)
+    father_id se NE dira: postoji od ranije (ručni ALTER/drift) i nosi
+    identitet `father1`; drop bi ga nepovratno obrisao. Revizija poseduje
+    samo cloned_from.
+    """
+    conn = op.get_bind()
+    if conn.dialect.name == "sqlite":
+        return
+    if _column_exists(conn, "bot_registry", "cloned_from", "father"):
+        with op.batch_alter_table("bot_registry", schema="father") as batch_op:
+            batch_op.drop_column("cloned_from")

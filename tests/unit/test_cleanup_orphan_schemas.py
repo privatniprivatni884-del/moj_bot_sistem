@@ -10,7 +10,9 @@ from scripts.cleanup_orphan_schemas import (
     classify_orphans,
     count_rows,
     discover_orphan_schemas,
+    drop_schemas,
     get_registered_bot_ids,
+    list_schemas,
     main,
 )
 
@@ -201,6 +203,137 @@ class TestCountRowsRejectsUnsafeSchema:
     async def test_rejects_quoted_schema_name(self):
         with pytest.raises(ValueError, match="nebezbedan naziv"):
             await count_rows("postgresql+asyncpg://x/y", 'a"; DROP TABLE z; --')
+
+
+class _CountingResult:
+    def __init__(self, *, tables=None, count=None):
+        self._tables = tables
+        self._count = count
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return self._tables
+
+    def scalar_one(self):
+        return self._count
+
+
+class _CountingConn:
+    def __init__(self, tables, counts):
+        self._tables = tables
+        self._counts = iter(counts)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, stmt, params=None):
+        if "information_schema.tables" in str(stmt):
+            return _CountingResult(tables=self._tables)
+        return _CountingResult(count=next(self._counts))
+
+
+class TestCountRowsHappyPath:
+    async def test_sums_counts_across_tables(self):
+        engine = _FakeEngine([])
+        engine._conn = _CountingConn(["a", "b", "c"], [0, 5, 3])
+        with patch(
+            "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
+        ):
+            total = await count_rows("postgresql+asyncpg://x/y", "shema")
+        assert total == 8
+
+    async def test_zero_tables_returns_zero(self):
+        engine = _FakeEngine([])
+        engine._conn = _CountingConn([], [])
+        with patch(
+            "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
+        ):
+            assert await count_rows("postgresql+asyncpg://x/y", "shema") == 0
+
+
+class _RowsResult:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def all(self):
+        return self._rows
+
+
+class _ScalarConn:
+    def __init__(self, rows):
+        self._rows = rows
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, *args, **kwargs):
+        return _RowsResult(self._rows)
+
+
+class _ScalarEngine:
+    def __init__(self, rows):
+        self._conn = _ScalarConn(rows)
+
+    def connect(self):
+        return self._conn
+
+    async def dispose(self):
+        pass
+
+
+class TestListSchemas:
+    async def test_returns_schema_names(self):
+        engine = _ScalarEngine([("father",), ("child",)])
+        with patch(
+            "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
+        ):
+            schemas = await list_schemas("postgresql+asyncpg://x/y")
+        assert schemas == ["father", "child"]
+
+
+class _BeginConn:
+    def __init__(self):
+        self.statements = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, stmt, params=None):
+        self.statements.append(str(stmt))
+
+
+class _BeginEngine:
+    def __init__(self):
+        self._conn = _BeginConn()
+
+    def begin(self):
+        return self._conn
+
+    async def dispose(self):
+        pass
+
+
+class TestDropSchemas:
+    async def test_drops_each_schema_with_cascade(self):
+        engine = _BeginEngine()
+        with patch(
+            "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
+        ):
+            await drop_schemas("postgresql+asyncpg://x/y", ["child", "father9"])
+        joined = " ".join(engine._conn.statements)
+        assert 'DROP SCHEMA IF EXISTS "child" CASCADE' in joined
+        assert 'DROP SCHEMA IF EXISTS "father9" CASCADE' in joined
 
 
 class TestMainWithCounts:
