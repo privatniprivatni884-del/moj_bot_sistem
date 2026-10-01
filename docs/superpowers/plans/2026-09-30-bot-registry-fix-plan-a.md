@@ -781,3 +781,33 @@ alembic heads
 **Van opsega plana A** (za Plan B): `clone_plan.py`, `data_clone.py`, `bot_cloner.py`,
 UI forma, rute, `copy_operational`. Plan A **ne** dodaje nijednu novu rutu — zato ne
 zahteva registraciju u `src/godfather/routes/__init__.py`.
+
+## Integracija / merge — odluka (2026-10-01)
+
+> **AMANDMAN A17 (odobren 2026-10-01):** integracija Plan A u `main` se **odlaže**.
+> Zapisano da se ne dogodi propust pri kasnijem merge-u.
+
+**Ključna činjenica (provereno):** grana `feat/bot-registry-fix` je bazirana na
+**`feat/si67-v1-4-a21`** (`101d577`), **ne na `main`**. `main` je predak naše grane, ali
+**ne sadrži SI67 v1-4**:
+
+- `main` (lokalno `653c028`; `origin/main` `58f7fd2`) vs. baza `101d577`.
+- `main..HEAD` = **30 commit-ova** = 17 commit-ova Plan A + **13 commit-ova SI67 v1-4**
+  (`cb93cf6..101d577`: module split, auto-discovery, golden-set, power-analysis, itd.).
+- Plan A **zavisi od SI67 baze**: kolona `father_id` postoji na `101d577`, a **ne
+  postoji na `main`**; `src/models/father/bot_models.py` i `src/services/bot_publisher.py`
+  se razlikuju (`git diff main 101d577 -- <fajlovi>`).
+
+**Odluka: odložiti integraciju (opcija 3). Zabranjeno do daljeg:**
+
+1. **FF-merge `feat/bot-registry-fix` → `main`** — uvukao bi 13 SI67 v1-4 commit-ova
+   koji nisu deo Plan A.
+2. **Rebase Plan A na `main`** — konflikti u `bot_models.py`/`bot_publisher.py`
+   (`father_id` ne postoji na `main`); stvara drugu, divergentnu kopiju Plan A.
+
+**Put integracije (kada se odluči):** prvo integrisati **`feat/si67-v1-4-a21`**
+(`101d577`) u `main`, a zatim Plan A — lanac je linearan, pa je tada integracija Plan A
+**trivijalan fast-forward**.
+
+**Okidač za reviziju:** pre bilo kakvog merge-a Plan A, ili kada se odluči sudbina
+SI67 v1-4. Praćeno kao **DGR-24** u `docs/superpowers/backlog.md`.
