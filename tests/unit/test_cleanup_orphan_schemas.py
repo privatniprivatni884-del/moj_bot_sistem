@@ -256,42 +256,9 @@ class TestCountRowsHappyPath:
             assert await count_rows("postgresql+asyncpg://x/y", "shema") == 0
 
 
-class _RowsResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def all(self):
-        return self._rows
-
-
-class _ScalarConn:
-    def __init__(self, rows):
-        self._rows = rows
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *exc):
-        return False
-
-    async def execute(self, *args, **kwargs):
-        return _RowsResult(self._rows)
-
-
-class _ScalarEngine:
-    def __init__(self, rows):
-        self._conn = _ScalarConn(rows)
-
-    def connect(self):
-        return self._conn
-
-    async def dispose(self):
-        pass
-
-
 class TestListSchemas:
     async def test_returns_schema_names(self):
-        engine = _ScalarEngine([("father",), ("child",)])
+        engine = _FakeEngine([("father",), ("child",)])
         with patch(
             "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
         ):

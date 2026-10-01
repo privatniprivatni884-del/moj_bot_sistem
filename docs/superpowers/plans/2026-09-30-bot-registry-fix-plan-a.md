@@ -354,7 +354,15 @@ poreklom iz HTTP zahteva.
 > **happy path** (petlja + `SELECT COUNT(*)` + `total +=`) nije pokriven — postojeći
 > testovi gađaju samo `raise` guard-ove, a `main` testovi mockuju `count_rows`. To je
 > kapija koja odlučuje da li se šema briše, pa pokrivenost mora biti stvarna (plan ≥90%,
-> inače regresija koja vrati `0` tiho briše neprazne šeme). Dodati na kraj fajla:
+> inače regresija koja vrati `0` tiho briše neprazne šeme).
+>
+> **AMANDMAN A16 (2026-09-30):** fajl `tests/unit/test_cleanup_orphan_schemas.py` je
+> nakon A15 prešao granicu od 400 linija (424). Rešenje BEZ novog fajla: novi testovi
+> koriste postojeći `_FakeEngine`/`_FakeConn`/`_FakeResult` (bez novog `_ScalarEngine`);
+> `TestListSchemas` koristi `_FakeEngine([("father",), ("child",)])`. Da bi se dostiglo
+> planom traženih ≥90% pokrivenosti fajla, uz `count_rows` happy path dodati su i testovi
+> za `list_schemas` i `drop_schemas` (fake engine sa `begin()`). Konačno: 391 linija,
+> pokrivenost skripte 91%. Dodati na kraj fajla:
 >
 > ```python
 > class _CountingResult:
