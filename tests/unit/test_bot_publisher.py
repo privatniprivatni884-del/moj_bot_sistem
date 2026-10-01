@@ -10,6 +10,7 @@ import pytest_asyncio
 import toml
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from src.config import DatabaseConfig
 from src.models.base import Base
 from src.security import decrypt_token
 from src.services.bot_publisher import create_bot, create_config, get_profile, publish_profile
@@ -243,3 +244,37 @@ class TestGetProfile:
     async def test_rejects_invalid_bot_id(self):
         with pytest.raises(RuntimeError, match="neispravan bot_id"):
             await get_profile("../../etc", db_cfg=_DUMMY_CFG)
+
+
+class TestRegistrySchemaScoping:
+    async def test_registry_read_uses_father_schema_regardless_of_caller(
+        self, tmp_path: Path
+    ):
+        _set_key()
+        seen: list[str] = []
+
+        def _capture(cfg):
+            seen.append(cfg.db_schema)
+            ctx = MagicMock()
+            session = AsyncMock()
+            result = MagicMock()
+            result.scalar_one_or_none.return_value = MagicMock()
+            session.execute.return_value = result
+            session.commit = AsyncMock()
+            ctx.__aenter__ = AsyncMock(return_value=session)
+            ctx.__aexit__ = AsyncMock(return_value=None)
+            return MagicMock(return_value=ctx)
+
+        with patch("src.services.bot_publisher.get_sessionmaker", side_effect=_capture):
+            await create_bot(
+                "dup-schema",
+                "tok",
+                1,
+                "frizer",
+                "client",
+                db_cfg=DatabaseConfig(db_schema="godfather"),
+                config_dir=tmp_path / "config",
+            )
+
+        assert seen, "get_sessionmaker nije pozvan"
+        assert seen == ["father"], f"registry upit koristi {seen}, ocekivano ['father']"

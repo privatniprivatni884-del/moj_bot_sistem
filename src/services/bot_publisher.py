@@ -32,6 +32,10 @@ def _load_father_db_cfg() -> DatabaseConfig:
     )
 
 
+def _father_scoped(cfg: DatabaseConfig) -> DatabaseConfig:
+    return cfg.model_copy(update={"db_schema": FATHER_SCHEMA})
+
+
 def _build_config(owner_telegram_id: int, template: str, template_data: dict) -> Config:
     cfg = {
         "bot": {
@@ -61,7 +65,7 @@ async def create_bot(
     if config_path.exists():
         return {"success": False, "error": "bot_id već postoji", "code": 409}
 
-    sm = get_sessionmaker(db_cfg)
+    sm = get_sessionmaker(_father_scoped(db_cfg))
     async with sm() as session:
         result = await session.execute(select(BotRegistry).where(BotRegistry.bot_id == bot_id))
         existing = result.scalar_one_or_none()
