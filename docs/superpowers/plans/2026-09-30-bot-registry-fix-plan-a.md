@@ -343,7 +343,8 @@ class TestCountRowsRejectsUnsafeSchema:
             await count_rows("postgresql+asyncpg://x/y", 'a"; DROP TABLE z; --')
 ```
 
-Ukupno 10 testova u fajlu (5 iz Step 1 + 5 ovde).
+Ukupno 9 testova u fajlu na kraju Plana A (5 iz Step 1 + 4 ovde); kasnije amandmani
+A15/A16 dodaju happy-path i helper testove → 30 testova (vidi A15/A16).
 
 **Zašto `count_rows` validira ime šeme:** naziv se interpolira u
 `SELECT COUNT(*) FROM "{schema}"."{table}"`. Iako dolazi iz `information_schema`,
@@ -419,7 +420,7 @@ poreklom iz HTTP zahteva.
 - [ ] **Step 7: Potvrdi da PROLAZE**
 
 Run: `pytest tests/unit/test_cleanup_orphan_schemas.py -v`
-Expected: **10 passed**
+Expected: **9 passed** u ovoj fazi; posle A15/A16 → **30 passed** (pokrivenost fajla ≥90%)
 
 - [ ] **Step 8: Poveži u `main`**
 
