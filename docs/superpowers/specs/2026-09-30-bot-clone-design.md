@@ -1,7 +1,7 @@
 # Kloniranje child bota sa podacima + ispravka korena registry kvara
 
-**Datum:** 2026-09-30
-**Status:** DRAFT — čeka odobrenje
+**Datum:** 2026-09-30 (revizija 2026-10-01: A18, A19, §4.2b, G2, G3, G3b, §5.1, §5.2, §5.3, §5.4, §8.1, §8.4, §10)
+**Status:** ODOBRENO (Plan A realizovan; Plan B čeka odobrenje plana)
 **Nadređeni dizajn:** [2026-08-11-godfather-bot-publish-design.md](2026-08-11-godfather-bot-publish-design.md) (REALIZOVANO)
 **Povezani:** [2026-09-30-bot-registry-schema-drift-analiza.md](2026-09-30-bot-registry-schema-drift-analiza.md) (dijagnostika)
 
@@ -48,6 +48,9 @@ Odluke su mapirane na pasuse nadređenog spec-a. Razlikujemo tri kategorije:
 | **A8** | Rute se **eksplicitno registruju** u `src/godfather/routes/__init__.py` | **L93-99** Web UI; **L118-129** tabela fajlova | Dokazano (F2): `godfather.py:197` `app.add_routes(routes)` ← `routes` je konatenacija 7 modula (`routes/__init__.py:11-15`). Modul sa rutama, ali bez import-a = mrtav kod. Vidi §3.2. |
 | **A9** | Nova kolona `bot_registry.cloned_from` (nullable) | **L118-129** tabela fajlova; **L74** „Registruje u father (BotRegistry)" | Dokazano (F5): bez traga izvora, posle više kloniranja nema odgovora „koji bot je klon čega". Kolona se dodaje u **istu** Alembic reviziju kao I3 → jedan prolaz kroz migraciju. |
 | **A10** | `status='archived'` je **dokumentovano deljena vrednost** | **L36** predviđa `pending`/`hosted`/`client_hosted`; **L157** odstupanje | Dokazano (F4): `'archived'` već postoji u `ml_conflict_resolver.py:190`, ali za **`ConflictModelRegistry`**, ne `BotRegistry`. `bot_models.py:51` je `String(20)` bez CHECK ograničenja. Odluka vlasnika: `is_active=false` + `status='archived'`; svesno se prihvata dijeljenje vrednosti između dva domena. Vidi §7.4. |
+| **A18** | **Sam klon kreira ciljnu šemu** pre gate-a pariteta (A7), **POSLE** `create_bot` | §4.2 i G3 tvrdili su da `create_bot()` stvara šemu `create_all`-om | **Ispravka netačne pretpostavke spec-a.** Dokazano u kodu: `create_bot()` (`bot_publisher.py`) ne dodiruje child šemu. Jedino mesto koje kreira child tabele je `src/bot/child/startup.py:21-24` (`init_schema` + `create_all`), i to **tek kad se child bot proces pokrene**. Normalan redosled je „kloniraj → pa pokreni novi bot", pa u trenutku gate-a/kopiranja ciljna šema gotovo sigurno **ne postoji**. Bez ovog amandmana svaki prvi klon pada na `relation does not exist`. Reuse je tačan: `init_schema(engine, schema)` + `[t for t in Base.metadata.tables.values() if not t.schema]`; `create_all` je po defaultu `checkfirst=True` → idempotentan. **Redosled:** posle `create_bot`, ne pre (§4.2, odluka vlasnika 2026-10-01) — inače pad `create_bot` ostavlja praznu šemu bez registry reda, koju korak 2 potom odbija, a I2 je ne briše. **Napomena:** `create_all` i dalje **ne dodaje kolone** postojećim tabelama, pa A7 gate ostaje obavezan. |
+| **A19** | `copy_operational` kopira **samo operativne tabele** i prepisuje FK preko `id_map` | §5.2 je navodila svih 7 tabela, uključujući `owners`/`services`/`employees` | **Ispravka A/B preklapanja.** Korak 6 (`publish_profile(source=stari)`) već stvara `owners`/`services`/`employees`, i to **upsert-om po poslovnom ključu** → novi ID-jevi ne moraju biti isti kao izvorni. Da se `copy_operational` kopira i te tabele: (1) `owners.telegram_id` je `unique=True` (`child.py:63`) → konflikt kad A i B oba upišu ownera; (2) `appointments` kopirane SQL-om nose **izvorni** `employee_id`/`service_id` koji ne postoje u novoj šemi → FK puca ili pogađa pogrešan red. Zato `id_map` postaje obavezni ulaz u `copy_operational`, a §5.2 se svodi na operativni podskup. `employee_services` se dodaje u copy set sa guard-om (vidi §5.2). |
+| **A20** | **`id_map` je NOVI izlaz `publish_profile`, ne postojeći** | §4.2 je pisao `publish_profile(source=stari, id_map)` kao da je `id_map` već ulaz | Dokazano u kodu: `publish_profile` (`bot_publisher.py:178-212`) **ne prima i ne vraća** nikakav mapping. Njegovi upsert-i rade **po imenu**: `_upsert_services` (`:137`) po `Service.name`, `_upsert_employee` (`:159`) po `Employee.name`, `_upsert_owner` (`:122`) po `Owner.telegram_id`. `_upsert_services` vraća samo `int` (`created`), ne objekte. Dakle spec je **izmišljao `id_map` kao postojeći** — Plan B ga mora **implementirati od nule**. Posledica: tri privremena helpera moraju promeniti potpis da vrate svoje ORM objekte, a `publish_profile` dobija novi ključ u povratnom `dict`-u. **Ovo je zaseban zadatak u Planu B**, ne deo A2. |
 
 ### 2.3 Odluke mapirane na kućna pravila (L131–136)
 
@@ -69,10 +72,12 @@ GODFATHER DASHBOARD
   └─ forma "Kloniraj bota"
        └─ POST /api/clone-bot   (@require_auth)
             └─ src/services/bot_cloner.py      ← NOVO: orkestracija + rute
+                 ├─ ensure_schema()             → database.py  (postoji, A18)
                  ├─ plan_clone()      → clone_plan.py   (NOVO, read-only)
+                 ├─ backup_schema()   → services/backup.py (postoji)
                  ├─ create_bot()      → bot_publisher  (postoji, I1 popravljen)
-                 ├─ publish_profile(source=stari)     (postoji, A2)
-                 ├─ copy_operational()→ data_clone.py (NOVO)
+                 ├─ publish_profile(source=stari) → id_map  (postoji + A2, **A20**)
+                 ├─ copy_operational(id_map) → data_clone.py (NOVO)
                  └─ verify_clone()    → clone_plan.py
 ```
 
@@ -85,9 +90,10 @@ od 400 linija. `bot_cloner.py` drži orkestraciju + HTTP rute; `clone_plan.py` j
 
 | Korak | postojeći mehanizam | Lokacija |
 |---|---|---|
-| Kreiranje configa + enkripcija tokena | `create_config()` | `create_bot.py:21` |
+| Kreiranje configa + enkripcija tokena | `create_config()` | `scripts/create_bot.py:21` |
 | Validacija `bot_id` | `is_valid_bot_id()` | `bot_publisher.py:57` |
 | Odabir/spawn fathera | `pick_father()` / `spawn_father()` | `bot_publisher.py:73–79` |
+| **Kreiranje ciljne šeme (A18)** | **`init_schema()` + `create_all`** | **`database.py:86`, `bot/child/startup.py:21-24`** |
 | Registracija u registry | `INSERT "{father_schema}".bot_registry` | `bot_publisher.py:98` |
 | Upsert vlasnika | `_upsert_owner()` | `bot_publisher.py:117` |
 | Upsert delatnosti | `_upsert_services()` | `bot_publisher.py:132` |
@@ -96,8 +102,10 @@ od 400 linija. `bot_cloner.py` drži orkestraciju + HTTP rute; `clone_plan.py` j
 | Pisanje u child šemu | `child_session(db_cfg, bot_id)` | `bot_publisher.py:187` |
 | Backup šeme | `backup_schema()` | `services/backup.py:58` |
 
-**9 od 10 koraka postoji.** Novo: `clone_plan.py`, `data_clone.py`, `source` parametar,
-ruta, forma, opcioni `copy_operational`.
+**11 od 12 koraka postoji.** Novo: `clone_plan.py`, `data_clone.py`, `source` parametar,
+`ensure_schema` poziv, ruta, forma, opcioni `copy_operational`, i **`id_map` izlaz
+(A20)**. **Nijedan novi mehanizam kreiranja šeme nije izmišljen** — A18 samo poziva postojeći
+`init_schema` + `create_all` iz `bot/child/startup.py:21-24`, prvi put izvan child startupa.
 
 ### 3.2 Runtime wiring (A8, F2) — bez ovoga je sve mrtvo
 
@@ -137,7 +145,13 @@ plan = {
   "owner": {"telegram_id": 111, "name": "..."},
   "employees": [{"name": "...", "telegram_id": 222}],
   "services": [{"name": "...", "duration_minutes": 30, "price": 30.0}],
-  "operational": {"appointments": 27, "client_history": 5},
+  "operational": {
+    "appointments": 27,
+    "client_history": 5,
+    "employee_schedules": 4,
+    "employee_services": 6,
+    "recurring_rules": 0
+  },
   "structure_parity": {
     "ok": false,
     "mismatch": {"owners": {"missing_in_target": ["is_worker", "onboarding_complete"]}}
@@ -149,7 +163,7 @@ plan = {
 ```
 
 Plan **takođe** nosi listu kolona po tabeli (`clone_columns`) — čitanu iz
-`information_schema.columns` za izvor. Ista lista se koristi u koraku 6, bez ponovnog
+`information_schema.columns` za izvor. Ista lista se koristi u koraku 8, bez ponovnog
 čitanja. Vidi §5.3 i §5.4.
 
 ### 4.2 Izvršenje
@@ -158,28 +172,52 @@ Plan **takođe** nosi listu kolona po tabeli (`clone_columns`) — čitanu iz
 |---|---|---|---|
 | 1 | Validacija `new_bot_id` | uvek | `is_valid_bot_id()` |
 | 2 | Provera da `new_bot_id` ne postoji | uvek | config fajl + registry |
-| 3 | **Backup nove šeme** | uvek (obavezan) | `backup_schema()` |
-| 4 | `create_bot()` | uvek | postojeći (I1 popravljen) |
-| 5 | `publish_profile(source=stari, id_map)` | `A: profil` | postojeći + A2 |
-| 6 | **Gate pariteta** | uvek, pre koraka 7 | NOVO, §5.4 (A7) |
-| 7 | `copy_operational()` | `B: operativno` | NOVO, eksplicitne kolone (A6) |
-| 8 | `verify_clone()` | uvek | NOVO, read-only |
-| 9 | Arhiviraj izvornika | `archive_source` flag | NOVO, A3 |
+| 3 | `create_bot()` | uvek | postojeći (I1 popravljen) |
+| 4 | **Kreiranje ciljne šeme** | uvek | `init_schema` + `create_all` (**A18**) |
+| 5 | **Backup izvora + registry** | uvek (obavezan) | `backup_schema(izvor)` + `backup_schema(father)` — §4.2b |
+| 6 | `publish_profile(source=stari) → id_map` | `A: profil` | postojeći + A2, **A20** |
+| 7 | **Gate pariteta** | uvek, pre koraka 8 | NOVO, §5.4 (A7) |
+| 8 | `copy_operational(id_map)` | `B: operativno` | NOVO, eksplicitne kolone (A6, A19) |
+| 9 | `verify_clone()` | uvek | NOVO, read-only |
+| 10 | Arhiviraj izvornika | `archive_source` flag | NOVO, A3 |
 
-**Gate pariteta (6) je uvek, i ide pre kopiranja** — ali posle `create_bot`, jer se ciljna
-šema tek u koraku 4 stvara (`create_all` sa `CREATE TABLE IF NOT EXISTS` ne dodaje kolone
-postojećim tabelama). Bez ovog koraka `copy_operational` bi napao cilj sa nedovoljnim
-kolonama.
+**Kreiranje ciljne šeme (4) ide POSLE `create_bot` (3), ne pre** — odluka vlasnika 2026-10-01.
+Razlog je **redosledna bezbednost**: `create_bot` (`bot_publisher.py:68`) upisuje u `father.bot_registry`
+i pravi config fajl. Ako bi šema kreirana prvo, a `create_bot` padne (503 nema fathera, 409
+sukob, greška na disku), ostala bi **prazna child šema bez registry reda**. Korak 2 bi je
+onda odbijao („već postoji"), a `cleanup_orphan_schemas` je ne bi obrisao jer nema podataka
+(I2 pravilo: šema sa tabelama se ne briše). Obrnut redosled — registry prvo, šema drugi —
+daje jednoznačno stanje: ili postoji registry red i šema, ili ništa.
 
-**Nijedan korak ne briše podatke.** Backup (3) je mreža; sve ostalo samo dodaje.
+**Gate pariteta (7) je uvek, i ide pre kopiranja (8)** — posle kreiranja šeme (4), jer
+`CREATE TABLE IF NOT EXISTS` **ne dodaje kolone** postojećim tabelama. Upravo zato gate
+(A7) ostaje obavezan **iako** klon sam kreira šemu.
+
+**Nijedan korak ne briše podatke.** Backup (5) je mreža; sve ostalo samo dodaje.
+
+### 4.2b Backup (5) — šta se zapravo backup-uje
+
+Pošto korak 2 garantuje da `new_bot_id` **ne postoji**, ciljna šema u tom trenutku nema
+sadržaj, pa `pg_dump --schema=<nova>` daje **prazan dump** (exit 0) — mreža koja nikad ne
+uhvata ništa. Odluka vlasnika: backupuju se **izvorna** šema i `father` šema.
+
+| Šta | Zašto | Kako |
+|---|---|---|
+| **Izvorna** šema | Jedina čiji se sadržaj čita u koraku 8; operater dobija referentni dump za proveru konačnog stanja | `backup_schema(db_cfg, source_bot_id, label="clone_src")` |
+| **`father`** šema | Jedina koju korak 10 menja (`status='archived'`); `bot_registry` je bez nje nepovratno izmenjen | `backup_schema(db_cfg, father_schema, label="clone_registry")` |
+
+Odluka vlasnika 2026-10-01: **oba** dump-a, bez `skip_backup` opcije (G2). Dump izvorne
+šeme je veći i sporiji, ali jedini koji operateru pokazuje „šta je tačno klonirano", a
+ponavlja se samo jednom po klonu.
 
 ### 4.3 Bezbednosne granice
 
 | # | Granica | Mehanizam |
 |---|---|---|
 | **G1** | Bez `plan` koraka nema izvršenja | Rute ne primaju `confirm=true` bez prethodnog `plan_clone` u istom zahtevu ciklusa |
-| **G2** | Backup je obavezan | Nema `skip_backup` opcije |
-| **G3** | Operativni deo ne kopira strukturu | Nova šema je već kreirana `create_all`-om u koraku 4; samo `INSERT..SELECT` |
+| **G2** | Backup je obavezan | Nema `skip_backup` opcije; backupuju se **izvorna** i **`father`** šema (§4.2b) |
+| **G3** | Operativni deo ne kopira strukturu | Nova šema je već kreirana u koraku 4 (`init_schema` + `create_all`, **A18**); samo `INSERT..SELECT` |
+| **G3b** | `copy_operational` **ne sme** dirati `owners`/`services`/`employees` | Vlasnost tih tabela je isključivo kod `publish_profile` (A19). SQL put ih prepisuje samo kroz `id_map`, i to **samo** operativne kolone koje na njih pokazuju (`appointments.owner_id` itd.) |
 | **G4** | Transakcija ili ništa | `copy_operational` je jedna transakcija; greška → rollback |
 | **G5** | Source ne sme biti isti kao target | Validacija prije koraka 3 |
 
@@ -201,34 +239,107 @@ Poslovni podaci su razdvojeni **šemom**, ne kolonom. `bot_id` postoji na 14 tab
 (`bot_questions`, `pending_events`, `daily_reports`, …) — ali to su operativne/log tabele
 starog bota i **ne kloniraju se**.
 
-**Posledica:** nema transformacije identiteta po entitetima — mapiranje Telegram ID-ja
-se radi u `publish_profile` (A5), ne u SQL kopiranju.
+**Posledica:** `bot_id` se ne prepisuje — ni u jednoj koloni, ni u jednom upitu.
 
-**Ali** „trivijalno `INSERT..SELECT`" je **pogrešno** — i to je A6/F1. Kopiranje je
-trivijalno po broju redova, ali ne i po strukturi: redosled kolona se razlikuje (§5.3)
-i skup kolona može da se razlikuje (§5.4). Oba su tihi gubici podataka bez gate-a.
+**A transformacija identiteta ipak postoji, i to je `id_map` (A19).** Iz prethodne rečenice
+se ne može zaključiti da je kopiranje „trivialno `INSERT..SELECT`": `owners`/`services`/
+`employees` se u novoj šemi dobijaju upsert-om, pa njihovi `id`-jevi **ne moraju** biti
+izvorni. Zato operativne tabele u `INSERT..SELECT` prepisuju FK kolone preko `id_map` (§5.2).
 
-### 5.2 Redosled iz FK grafa (izveden iz `information_schema`, ne pretpostavljen)
+Telegram ID-jevi (`owners.telegram_id`, `employees.telegram_id`,
+`appointments.client_telegram_id`) se mapiraju u `publish_profile` (A5) — **ne** u SQL-u.
+
+**Ali** „trivijalno `INSERT..SELECT`" je i dalje **pogrešno** po strukturi — i to je A6/F1.
+Kopiranje je trivijalno po broju redova, ali ne i po strukturi: redosled kolona se razlikuje
+(§5.3) i skup kolona može da se razlikuje (§5.4). Oba su tihi gubici podataka bez gate-a.
+
+### 5.2 Vlasnost tabela i copy set (A19)
 
 ```
 owners
- ├─→ services
- ├─→ employees ──→ employee_schedules
- └─→ client_history
+  ├─→ services
+  ├─→ employees ──→ employee_schedules
+  │              └─→ employee_services ──→ services
+  └─→ client_history
 recurring_rules ──→ appointments (takođe → employees, owners, services)
 ```
 
-Tabela → redosled kopiranja:
+Graf je isti, ali **ko kreira red** je bitno — i tu se rasklapa uvođenje greške:
 
-| # | Tabela | Zavisnost |
+| Tabela | Ko je kreira | Ključ upserta | Kako ID nastaje |
+|---|---|---|---|
+| `owners` | `publish_profile` (A) | `telegram_id` (`bot_publisher.py:122`) | upsert → novi `id` |
+| `services` | `publish_profile` (A) | `name` (`:137`) | upsert po nazivu → novi `id` |
+| `employees` | `publish_profile` (A) | `name` (`:159`) | upsert → novi `id` |
+| `recurring_rules` | `copy_operational` (B) | eksplicitno, `GREATEST(max(id), …)` |
+| `employee_schedules` | `copy_operational` (B) | eksplicitno, posle `employees` |
+| `employee_services` | `copy_operational` (B) | eksplicitno, posle `employees` + `services` |
+| `appointments` | `copy_operational` (B) | eksplicitno, posle svega navedenog |
+| `client_history` | `copy_operational` (B) | eksplicitno, posle `owners` |
+
+**Copy set za B je, dakle, 5 tabela:** `recurring_rules`, `employee_schedules`,
+`employee_services`, `appointments`, `client_history`. `owners`, `services` i `employees`
+nisu u copy setu — oni su ulaz `id_map`-a, ne izvor.
+
+**Zašto ne „trivijalni `INSERT..SELECT` svih osam":** zato što A upsertuje po poslovnom ključu
+(`services` i `employees` po **imenu**, `owners` po `telegram_id`), pa **izvorni `id` ne mora
+postati novi `id`**. SQL koji bi slepo preslikao `appointments.employee_id = 17` bi stavio FK
+na zaposlenog koji u novoj šemi možda ima `id = 23` — pogađa pogrešan red bez ijedne greške.
+A uz `owners.telegram_id` `unique=True` (`child.py:63`), pisanje ownera i iz A i iz B je
+direktan konflikt.
+
+### 5.2a `id_map` — NOVO, i tačno šta sadrži (A20)
+
+`id_map` **ne postoji u kodu** i mora se implementirati. Oblik:
+
+```
+id_map = {
+    "owners":         {"111": 1},                    # telegram_id (str) → novi id
+    "services":       {"Šišanje": 4, "Boja": 5},     # name → novi id
+    "employees":      {"Ana": 6, "Marko": 7},        # name → novi id
+}
+```
+
+**Zašto ključevi nisu izvorni `id`-jevi:** upsert radi po imenu (`_upsert_services:137`,
+`_upsert_employee:159`), pa jedini pouzdani ključ za preslikavanje je **isti onaj po kome
+je upsert tražio**. Ako bi `id_map` bio indeksiran po izvornom `id`, trebalo bi ga
+napuniti pre upserta — za šta treba čitati izvornu šemu ručno, umesto da se iskoristi ono
+što A već zna.
+
+Obavezan uslov: **ime mora biti jedinstveno unutar ownera.** Ako dva zaposlena imaju isto
+ime, `_upsert_employee` ih je već „spojio" u jedan red (`select` po imenu vraća
+`scalar_one_or_none`, a drugi upsert neće ništa dodati) → mapping je gubitan pre nego što
+počne. Zato `publish_profile` pri izvoru `source=` **mora** prijaviti duplikate imena kao
+grešku, ne ih tiho spojiti.
+
+**Ograničenje koje treba znati:** postojeći `_upsert_services` (`:136-152`) postojeće
+delatnosti **ne ažurira** — samo dodaje nove po nazivu. Dakle klon **ne preuzima promene
+trajanja/cene** usluga koje je operater menjao na izvoru; vredi se znati i prijaviti u
+planu. A19 to ne popravlja jer bi promena trajanja/cene bila **kanonska izmena podataka**,
+šire od opsega klona; prijavljuje se kao nalaz u backlog.
+
+**Zato `id_map` postaje obavezni ulaz u `copy_operational`** (A2 ga je već predvideo za
+A5/Telegram mapiranje). Njime se, u samom `INSERT..SELECT`, prepisuju:
+
+| Tabela | Kolona | Prepis |
 |---|---|---|
-| 1 | `owners` | — (koren) |
-| 2 | `services` | `owners` |
-| 3 | `employees` | `owners` |
-| 4 | `recurring_rules` | (nezavisan, ali `appointments` ga traži) |
-| 5 | `employee_schedules` | `employees` |
-| 6 | `appointments` | `employees`, `owners`, `recurring_rules`, `services` |
-| 7 | `client_history` | `owners` |
+| `appointments` | `owner_id`, `service_id`, `employee_id` | `id_map` (bez preslikavanja → `NULL` za nullable, inače **blokiraj**) |
+| `client_history` | `owner_id` | `id_map` |
+| `employee_schedules` | `employee_id` | `id_map` |
+| `employee_services` | `employee_id`, `service_id` | `id_map` |
+
+`client_telegram_id` se **ne** prepisuje SQL-om — njega mapira A5 (`publish_profile`), §5.1.
+
+**Guard za `employee_services`:** kopira se samo redovi koji postoje u novom `id_map`-u
+(svaki `employee_id` **i** `service_id` mora da ima preslikavanje). Ako `id_map` ne pokriva
+neki red, taj red se **preskače i prijavljuje u `clone_result`** — nikad tiho. Bez `id_map`-a
+(B bez A) `employee_services` se uopšte ne kopira, i to se takođe prijavljuje; razlog je
+šema delimično bez zaposlenih usluga, a ne tih gubitak podataka.
+
+**Zašto `employee_services` uopšte u setu:** bez njih klon ima raspored zaposlenih
+(`employee_schedules`) ali **nema nijedne veze zaposleni→usluga**, pa raspored ne može da
+se primeni ni na jedan termin. Vezni redovi su mali (`INSERT..SELECT` jedne tabele) i
+strogo se čuvaju kroz `id_map`.
 
 ### 5.3 Mehanizam
 
@@ -250,19 +361,32 @@ kao deo plana do izvršenja.
 `payment_status` u primarni ključ svih 27 termina, a `employee_schedules` bi referencirao
 nepostojeće ID-jeve. Eksplicitne kolone uklanjaju zavisnost od redosleda potpuno.
 
-Unutar **jedne transakcije**, sa `SET LOCAL session_replication_role = replica`
-na ulazu (isključuje FK proveru tokom kopiranja) i `SET LOCAL session_replication_role = DEFAULT`
-na izlazu. Nakon kopiranja: `SELECT setval(pg_get_serial_sequence(...))` za svaku sekvencu,
-`GREATEST(max(id), last_value)` da se ne vrati brojač.
+Unutar **jedne transakcije**, sa FK proverom **uključenom**.
 
-**Zašto `replica`, a ne `disable_trigger`:** `session_replication_role` je jedna izjava,
-resetuje se u `finally`, i pokriva sve FK trigere uniformno. `ALTER TABLE ... DISABLE TRIGGER`
-zahteva poseban lock po tabeli.
+**Promena u odnosu na raniju verziju ovog dokumenta (A19):** ranije je ovde bio
+`SET LOCAL session_replication_role = replica` na ulazu i `= DEFAULT` na izlazu, „da ne
+bi FK-a smetala". Sa `id_map` prepisom (A19) FK vrednosti su **tačne**, pa ta mreža više
+nije potrebna — i upravo suprotno, **isključivanje bi uklonilo jedinu proveru koja hvata
+loš `id_map`**. Odluka vlasnika: proveru ne dirati. Loš `id_map` sada pada kao FK
+violation → rollback (G4) → `clone_result` sa razlogom, umesto da tiho upiše termine na
+pogrešnog zaposlenog.
+
+Nakon kopiranja: `SELECT setval(pg_get_serial_sequence(...))` za svaku sekvencu u copy
+setu, `GREATEST(max(id), last_value)` da se brojač ne vrati unazad. Ovo je potrebno jer
+`id` se kopira **doslovno** sa izvora (izolovana šema → bez kolizije), pa sekvenca koja
+je krenula od 1 posle `INSERT..SELECT` eksplicitnih `id`-eva nastavlja da broji od 1 i
+sledeći običan `INSERT` bi pao na duplikat.
+
+**Zašto eksplicitno `id` izvora, a ne `GENERATED` u cilju:** operativne tabele su u
+izolovanoj šemi, pa nema kolizije sa izvorom, a **`id` se mora zadržati** da bi
+`recurring_rule_id` i ostale veze ostale interne i konzistentne. Provera integriteta
+posle prepisa je deo `verify_clone()` (korak 9).
 
 ### 5.4 Gate pariteta strukture (A7, F3)
 
-`plan_clone` upoređuje skup kolona izvor/cilj za svih 7 tabela i **blokira** pre izvršenja
-ako se razlikuju. Prikaz u UI-ju: koja kolona nedostaje u kojoj šemi.
+`plan_clone` upoređuje skup kolona izvor/cilj za **svih 8 tabela** koje tok dodiruje — 3 koje
+dodiruje A (`owners`, `services`, `employees`) i 5 iz copy seta B — i **blokira** pre
+izvršenja ako se razlikuju. Prikaz u UI-ju: koja kolona nedostaje u kojoj šemi.
 
 | Situacija | Ponašanje |
 |---|---|
@@ -270,6 +394,16 @@ ako se razlikuju. Prikaz u UI-ju: koja kolona nedostaje u kojoj šemi.
 | Cilj **nema** kolonu koju izvor ima | 🔴 **blokiraj**, prikaži naziv; traži `ALTER TABLE ADD COLUMN` ili migraciju izvora |
 | Cilj **ima** kolonu koju izvor nema | 🟡 nastavi, ostavi `NULL`/default; prikaži u planu |
 | Tabela ne postoji u cilju | 🔴 blokiraj |
+| Tabela ne postoji u izvoru | ⚪ preskoči (nema je za kopiranje); prikaži u planu |
+
+**Zašto i tabele koje dodiruje A:** `publish_profile(source=stari)` **čita** izvornu šemu
+kroz ORM modele. Ako izvor nema kolonu koju model očekuje (`is_worker`,
+`onboarding_complete`), čitanje puca — isto kao što bi `SELECT *` pucao za B. Gate ne
+štiti samo `INSERT..SELECT`, štiti i put kojim se profil učitava.
+
+**Napomena o prioritetu smera:** za 3 tabele iz A smer je „model je izvor istine"
+(`src/models/child.py`), pa nedostatak u **izvoru** znači da je izvorna šema zastarela i
+traži migraciju izvora. Za copy set smer je isti kao ranije — izvor čita, cilj prima.
 
 **Ovo nikad ne preskače tiho.** Gubitak vrednosti zbog nepodudarne strukture je tačno
 klasa greške koju ovaj projekat već ima (`Z2` u povezanoj analizi: `DEFAULT ''` bez prenosa
@@ -353,6 +487,18 @@ Odluka vlasnika: zadržati oba polja. `is_active` je mašinski čitljiv (koristi
 `cleanup_orphan_schemas.py`); `status` je čoveku čitljiv. Ako se jednog dana pojavi
 potreba za jednim izvorom istine, `is_active` je taj.
 
+**Šta `archived` zaista radi, a šta ne (provereno 2026-10-01):** svih 26 mesta u kodu koja
+čitaju `BotRegistry` filtrira **`status == "active"`** ili **`is_active`** (npr.
+`src/father/routes/bots.py:119,154,164,225`, `src/bot/father.py:150-151`,
+`src/crews/father/db.py:334`). Nijedan ne razlikuje `archived` od bilo čega drugog — svi
+traže tačno `"active"`.
+
+Znači **`status='archived'` je informativno polje, ne mehanizam.** Arhiviranje bot-a
+de facto radi **isključivo preko `is_active=false`**. `archived` daje operateru čitljivu
+oznaku u UI-ju, ali da ga neko promeni u `'active'` dok `is_active` ostane `false`, bot
+**nastavlja da bude isključen** (i obrnuto). Zato test iz §8.1 dokazuje isključenje preko
+`is_active`, a ne preko `status`.
+
 ### 7.5 Obuhvat entiteta: `bot_registry`, ne `father_registry` (F7)
 
 Baza ima **dva nezavisna registryja**:
@@ -386,18 +532,31 @@ Nema curenja. Pravila za ovaj spec:
 | Nivo | Test | Očekivanje |
 |---|---|---|
 | Jedinični | `clone_plan` bez DB (mock) | vraća prazan plan, ne puca |
-| Jedinični | `copy_operational` redosled tabela | tačan redosled iz FK grafa (7 tabela) |
+| Jedinični | `copy_operational` redosled tabela | tačan redosled iz FK grafa, **5 tabela** u copy setu (§5.2) |
+| Jedinični | `copy_operational` ne dira `owners`/`services`/`employees` | nijedan `INSERT` u te tri tabele (G3b) |
+| Jedinični | `id_map` preslikava FK u `INSERT..SELECT` | `appointments.employee_id` ide kao `id_map` izraz, ne sirovo |
+| Jedinični | `id_map` bez pokrivanja za non-null FK | **blokirano**, ne upis sirovog izvornog `id` |
+| Jedinični | `employee_services` guard | red bez pokrivenog `employee_id` se preskače **i prijavljuje** |
+| Jedinični | FK provera nije isključena | u generisanom SQL-u **nema** `session_replication_role` |
 | **Jedinični** | **A6: SQL sadrži eksplicitne kolone, ne `SELECT *`** | **`SELECT *` ne prolazi ni za jednu tabelu** |
 | **Jedinični** | **A6: redosled kolona se ne menja** | **`payment_status` nikad ne ide u `id`** |
 | **Jedinični** | **A7: paritet, cilj nema kolonu** | **blokirano, ne tiho preskočeno** |
 | **Jedinični** | **A7: paritet, samo redosled različit** | **prolazi** |
 | **Jedinični** | **A8: `grep bot_cloner_routes src/`** | **≥ 2 hita (import + upotreba)** |
 | **Jedinični** | **A8: ruta na živom app objektu bez sesije** | **401, ne 404** (404 = nije montirana) |
-| Jedinični | `id_map` prazan unos | zadržava stari ID |
+| Jedinični | `id_map` prazan unos na nullable FK (`appointments.employee_id`) | upisuje `NULL`, ne stari `id` |
+| Jedinični | `id_map` prazan unos na non-null FK (`appointments.service_id`) | **blokirano** (nema tihog pada na izvorni `id`) |
+| Jedinični | A20: `publish_profile` vraća `id_map` sa 3 ključa | `owners`/`services`/`employees` prisutni |
+| Jedinični | A20: `source=None` (template) vraća ponašanje identično | ključ `id_map` prisutan, ostalo isto |
+| Jedinični | A20: duplikat imena zaposlenog pri `source=` | **greška, ne tiho spojen red** |
+| Jedinični | A20: `id_map` ključevi su imena, ne izvorni `id`-jevi | `services["Šišanje"]`, ne `services[17]` |
+| Jedinični | A10: arhiviranje isključuje bota | `is_active=false` izostavljuje iz `bots.py`-upita |
 | Jedinični | G5: source == target | odbijeno, 400 |
 | Integracioni | plan nad `frizer_e276ed25` | 27 termina, 6 delatnosti |
 | Integracioni | puni ciklus A | brojevi pre == posle |
 | Integracioni | puni ciklus A+B | isto, uključujući operativno |
+| Integracioni | B bez A (nema `id_map`) | operativno se preskače **i prijavljuje**, ne tiho |
+| Integracioni | FK kršenje namerno ubačeno (loš `id_map`) | rollback, `clone_result` sa razlogom |
 | Integracioni | rollback pri grešci u kopiranju | nema parcijalnih podataka |
 | Integracioni | reset sekvenci posle kopiranja | sledeći insert ne pokušava duplikat `id` |
 
@@ -431,13 +590,31 @@ pogrešno mesto i test ne pokriva I1 — signal da regresioni test iz §8.4 nedo
 
 ### 8.4 TDD redosled (strogo)
 
+**Plan A (završen, I1–I3):**
+
 1. **Prvo** regresioni test: `create_bot` sa `godfather` `db_cfg` ne sme čitati
-   `godfather.bot_registry`. Mora **PASTI** na trenutnom kodu.
-2. Zatim I1 fix → test prolazi.
-3. Zatim A6/A7/A8 testovi pre implementacije.
-4. Tek onda clone.
+   `godfather.bot_registry`. Mora **PASTI** na trenutnom kodu. ✓
+2. Zatim I1 fix → test prolazi. ✓
+3. Zatim I2 (`cleanup_orphan_schemas`) i I3 (migracija). ✓
+
+**Plan B (sledeći):**
+
+4. **Prvo** test za **A20**: `publish_profile` vraća `id_map`; `source=None` ponašanje
+   nepromenjeno; duplikat imena → greška. Mora **PASTI** pre implementacije.
+5. Zatim **A2** test: `publish_profile(source=…)` čita izvor umesto template-a. Mora **PASTI**.
+6. Zatim **A18** test: `ensure_schema` na nepostojeću šemu → šema i tabele postoje;
+   na postojeću šemu → no-op. Mora **PASTI**.
+7. Zatim **A19** test: `copy_operational` ne dira `owners`/`services`/`employees`; FK ide
+   preko `id_map`; non-null bez pokrivenosti → blokiraj. Mora **PASTI**.
+8. Zatim A6/A7/A8/A10 testovi pre implementacije.
+9. Tek onda `clone_plan.py`, `data_clone.py`, `bot_cloner.py`, forma.
 
 Bez koraka 1 ne vidimo da li je fix delovao — test koji nikad nije pao ne dokazuje ništa.
+Isto važi za 4–8: **prvo pada, pa implementacija.**
+
+**Redosled implementacije prati ovaj redosled, ne §4.2.** A20/A2 idu pre A18 jer `id_map`
+ne zavisi od šeme cilja; A18 pre A19 jer `copy_operational` cilja šemu koju je klon tek
+kreirao.
 
 ---
 
@@ -466,12 +643,17 @@ je `is_active=false`, ne `DROP`.
 | **Nepodudarna struktura tiho gubi vrednosti** | 🔴 | **A7: gate pariteta koji blokira, ne preskače** |
 | **Rute nisu montirane (mrtav kod)** | 🔴 | **A8: obavezna registracija + test 401 ≠ 404** |
 | `cleanup_orphan_schemas` obriše novu šemu | 🔴 | I2 (R1/R2) pre kloniranja |
+| **Termin upućuje na pogrešnog zaposlenog/uslugu** | 🔴 | **A19: FK prepis preko `id_map`; non-null bez pokrivenosti → blokiraj. FK provera ostaje uključena (§5.3), pa loš `id_map` pada kao violation, ne tiho.** |
+| **Loš `id_map` upisuje termine na pogrešne redove** | 🔴 | A19 guard (non-null bez preslikavanja → blokiraj); FK provera ON; `verify_clone` (korak 9) broji nepodudarnosti |
+| `id_map` nije dostupan (B bez A) | 🟡 | `employee_services` se preskače **i prijavljuje**; operativni brojevi se ne prepisuju tiho |
 | Dupli `bot_id` pri kloniranju | 🟡 | Validacija korak 2; jedinična ograničenja na registryju |
-| Termin upućuje na stare `owner_id`/`service_id` | 🟡 | Zadržava se **konstantan** ID u `INSERT..SELECT`; legitimni su u novoj šemi |
 | Klon u letu | 🟡 | `copy_operational` je transakcija; konkurencija se vidi u `verify_clone` |
-| Novi `child` servis se ne pokrene | 🟡 | Klon ne zavisi od servisa; `create_all` već pravi šemu |
+| **Ciljna šema ne postoji u trenutku klona** | 🟡→✅ | **A18: klon sam kreira šemu (`init_schema` + `create_all`), ne čeka child proces. `create_all` je `checkfirst` → no-op ako bot već radi.** |
 | Regression u `publish_profile` | 🟡 | `source=None` je podrazumevano → ponašanje identično |
-| **`status='archived'` deli vrednost sa `ConflictModelRegistry`** | 🟡 | **A10: svesno prihvaćeno (§7.4); `is_active` je izvor istine** |
+| **`id_map` ne postoji — spec ga je izmišljao** | 🔴 | **A20: Plan B ga implementira od nule; tri helpera menjaju potpis da vrate ORM objekte; `publish_profile` dobija novi ključ u povratnom `dict`-u** |
+| **Duplikat imena zaposlenog** — upsert po imenu (`_upsert_employee:159`) tiho spaja dve osobe u jedan red, mapping gubitan pre početka | 🔴 | `publish_profile` pri `source=` **mora** prijaviti duplikat imena kao grešku; `id_map` je bez toga nepotpun tiho |
+| **`_upsert_services` ne ažurira postojeće usluge** (`:136-152`) — klon ne preuzima promene trajanja/cene | 🟡 | Van opsega klona (kanonska izmena podataka); **prijavljuje se u `clone_result` i backlog**, ne popravlja se tiho |
+| **`status='archived'` ne menja ponašanje** — svih 24 upotrebe `BotRegistry` filtrira `status == "active"` ili `is_active`, nijedna ne razlikuje `archived` | ⚪ | A10: `archived` je **informativno**; `is_active` je izvor istine. Test dokazuje da arhiviranje isključuje bota iz `bots.py:119,154,164,225` |
 | **`cloned_from` nije popunjen za ručno kreirane botove** | 🟡 | nullable po dizajnu; `verify_clone` prijavljuje prazno |
 
 ---
