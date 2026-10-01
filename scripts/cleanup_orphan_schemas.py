@@ -80,6 +80,54 @@ async def discover_orphan_schemas(db_url: str) -> list[str]:
     ]
 
 
+def classify_orphans(
+    orphans: list[str],
+    row_counts: dict[str, int],
+    allowed: set[str],
+) -> tuple[list[str], list[tuple[str, int]]]:
+    removable: list[str] = []
+    refused: list[tuple[str, int]] = []
+    for schema in orphans:
+        rows = row_counts.get(schema, 0)
+        if rows == 0 or schema in allowed:
+            removable.append(schema)
+        else:
+            refused.append((schema, rows))
+    return removable, refused
+
+
+def _is_valid_ident(value: str) -> bool:
+    return bool(value) and all(c.isalnum() or c == "_" for c in value)
+
+
+async def count_rows(db_url: str, schema: str) -> int:
+    if not _is_valid_ident(schema):
+        raise ValueError(f"nebezbedan naziv sheme: {schema!r}")
+    engine = create_async_engine(db_url)
+    try:
+        async with engine.connect() as conn:
+            tables = (
+                await conn.execute(
+                    text(
+                        "SELECT table_name FROM information_schema.tables "
+                        "WHERE table_schema = :s AND table_type = 'BASE TABLE'"
+                    ),
+                    {"s": schema},
+                )
+            ).scalars().all()
+            total = 0
+            for table in tables:
+                if not _is_valid_ident(table):
+                    continue
+                count = (
+                    await conn.execute(text(f'SELECT COUNT(*) FROM "{schema}"."{table}"'))
+                ).scalar_one()
+                total += int(count)
+            return total
+    finally:
+        await engine.dispose()
+
+
 async def drop_schemas(db_url: str, schemas: list[str]) -> None:
     engine = create_async_engine(db_url)
     try:
@@ -96,6 +144,8 @@ async def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true",
                         help="Prikuplja listu i stampa je, ali ne brise (default)")
     parser.add_argument("--execute", action="store_true", help="Zaista brise utvrdjene sheme")
+    parser.add_argument("--allow", action="append", default=[],
+                        help="Sema koja sme da se obrise iako ima redove (ponovljivo)")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
 
@@ -123,13 +173,32 @@ async def main(argv: list[str] | None = None) -> int:
 
     log.info("Pronadjeno %d sirotih shema: %s", len(orphans), ", ".join(orphans))
 
+    row_counts = {s: await count_rows(args.db_url, s) for s in orphans}
+    removable, refused = classify_orphans(orphans, row_counts, set(args.allow))
+
+    if refused:
+        log.error(
+            "Odbijeno %d shema sa podacima (nisam obrisan): %s",
+            len(refused),
+            ", ".join(f"{s} ({n} redova)" for s, n in refused),
+        )
+        log.error(
+            "Ako je brisanje namerno, potvrdi: --allow <shema> za svaku"
+        )
+
+    if not removable:
+        log.info("Nema bezbednih shema za brisanje. Nista nije obrisano.")
+        return 1 if refused else 0
+
+    log.info("Bezbedno za brisanje: %s", ", ".join(removable))
+
     if args.execute:
-        log.warning("Brisem %d shema...", len(orphans))
-        await drop_schemas(args.db_url, orphans)
+        log.warning("Brisem %d shema...", len(removable))
+        await drop_schemas(args.db_url, removable)
         log.info("Obrisano.")
     else:
         log.info("Dry-run: nista nije obrisano. Pokreni sa --execute da obrises.")
-    return 0
+    return 1 if refused else 0
 
 
 if __name__ == "__main__":

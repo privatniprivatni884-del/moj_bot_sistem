@@ -6,6 +6,9 @@ import pytest
 
 from scripts.cleanup_orphan_schemas import (
     RegistryUnavailableError,
+    _is_valid_ident,
+    classify_orphans,
+    count_rows,
     discover_orphan_schemas,
     get_registered_bot_ids,
     main,
@@ -115,3 +118,50 @@ async def test_registered_bot_ids_normalize_dash_to_underscore():
     ):
         registered = await get_registered_bot_ids("postgresql+asyncpg://x")
     assert registered == {"frizer_e276ed25", "zubar_00001111"}
+
+
+class TestClassifyOrphans:
+    def test_empty_schema_is_removable(self):
+        removable, refused = classify_orphans(["prazan"], {"prazan": 0}, set())
+        assert removable == ["prazan"]
+        assert refused == []
+
+    def test_schema_with_rows_is_refused(self):
+        removable, refused = classify_orphans(["ziv"], {"ziv": 27}, set())
+        assert removable == []
+        assert refused == [("ziv", 27)]
+
+    def test_explicit_allow_overrides_rows(self):
+        removable, refused = classify_orphans(["ziv"], {"ziv": 27}, {"ziv"})
+        assert removable == ["ziv"]
+        assert refused == []
+
+    def test_missing_row_count_treated_as_empty(self):
+        removable, refused = classify_orphans(["nepoznat"], {}, set())
+        assert removable == ["nepoznat"]
+        assert refused == []
+
+    def test_mixed_set_keeps_order(self):
+        orphans = ["a", "b", "c", "d"]
+        counts = {"a": 0, "b": 0, "c": 5, "d": 0}
+        removable, refused = classify_orphans(orphans, counts, set())
+        assert removable == ["a", "b", "d"]
+        assert refused == [("c", 5)]
+
+
+class TestIsValidIdent:
+    @pytest.mark.parametrize("value", ["child", "frizer_e276ed25", "father1"])
+    def test_accepts_legit_identifiers(self, value):
+        assert _is_valid_ident(value) is True
+
+    @pytest.mark.parametrize(
+        "value", ["", 'a"b', "a;b", "a-b", "a b", 'x"; DROP TABLE y; --']
+    )
+    def test_rejects_unsafe_identifiers(self, value):
+        assert _is_valid_ident(value) is False
+
+
+class TestCountRowsRejectsUnsafeSchema:
+    async def test_rejects_quoted_schema_name(self):
+        with pytest.raises(ValueError, match="nebezbedan naziv"):
+            await count_rows("postgresql+asyncpg://x/y", 'a"; DROP TABLE z; --')
