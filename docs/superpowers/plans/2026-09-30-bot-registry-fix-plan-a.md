@@ -288,7 +288,7 @@ async def count_rows(db_url: str, schema: str) -> int:
             total = 0
             for table in tables:
                 if not _is_valid_ident(table):
-                    continue
+                    raise ValueError(f"nebezbedan naziv tabele: {table!r}")
                 count = (
                     await conn.execute(text(f'SELECT COUNT(*) FROM "{schema}"."{table}"'))
                 ).scalar_one()
@@ -297,6 +297,14 @@ async def count_rows(db_url: str, schema: str) -> int:
     finally:
         await engine.dispose()
 ```
+
+> **AMANDMAN A11 (odobren 2026-09-30):** prvobitna verzija je imala `continue`
+> na nevalidno ime tabele. To **pod-brojava** šemu (tabela sa razmakom u imenu se
+> preskoči → 0 redova → šema se briše), što ruši cilj Task 2. Odobreno da se
+> tretira kao nesigurno: `raise ValueError`. Nalaz revizije Task 2 (Important).
+> Uz to, `main` hvata taj `ValueError` (i onaj iz `_is_valid_ident` nad imenom
+> šeme) → `log.error` + `return 2`, bez brisanja (isto kao
+> `RegistryUnavailableError` putanja).
 
 - [ ] **Step 6: Oživi `count_rows` testom**
 
@@ -363,7 +371,12 @@ Zameni deo od linije 124 (`log.info("Pronadjeno %d sirotih shema...")`) do kraja
 ```python
     log.info("Pronadjeno %d sirotih shema: %s", len(orphans), ", ".join(orphans))
 
-    row_counts = {s: await count_rows(args.db_url, s) for s in orphans}
+    try:
+        row_counts = {s: await count_rows(args.db_url, s) for s in orphans}
+    except ValueError as exc:
+        log.error("Neuspesno brojanje redova: %s", exc)
+        return 2
+
     removable, refused = classify_orphans(orphans, row_counts, set(args.allow))
 
     if refused:
