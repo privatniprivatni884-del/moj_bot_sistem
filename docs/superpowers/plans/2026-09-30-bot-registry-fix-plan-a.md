@@ -84,7 +84,7 @@ class TestRegistrySchemaScoping:
         def _capture(cfg):
             seen.append(cfg.db_schema)
             ctx = MagicMock()
-            session = MagicMock()
+            session = AsyncMock()
             result = MagicMock()
             result.scalar_one_or_none.return_value = MagicMock()
             session.execute.return_value = result
