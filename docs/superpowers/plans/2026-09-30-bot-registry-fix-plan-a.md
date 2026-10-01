@@ -350,6 +350,64 @@ Ukupno 10 testova u fajlu (5 iz Step 1 + 5 ovde).
 provera je nužna jer je `count_rows` javna funkcija koju će Plan B zvati sa `bot_id`-om
 poreklom iz HTTP zahteva.
 
+> **AMANDMAN A15 (2026-09-30):** finalni whole-branch review je našao da `count_rows`
+> **happy path** (petlja + `SELECT COUNT(*)` + `total +=`) nije pokriven — postojeći
+> testovi gađaju samo `raise` guard-ove, a `main` testovi mockuju `count_rows`. To je
+> kapija koja odlučuje da li se šema briše, pa pokrivenost mora biti stvarna (plan ≥90%,
+> inače regresija koja vrati `0` tiho briše neprazne šeme). Dodati na kraj fajla:
+>
+> ```python
+> class _CountingResult:
+>     def __init__(self, *, tables=None, count=None):
+>         self._tables = tables
+>         self._count = count
+>
+>     def scalars(self):
+>         return self
+>
+>     def all(self):
+>         return self._tables
+>
+>     def scalar_one(self):
+>         return self._count
+>
+>
+> class _CountingConn:
+>     def __init__(self, tables, counts):
+>         self._tables = tables
+>         self._counts = iter(counts)
+>
+>     async def __aenter__(self):
+>         return self
+>
+>     async def __aexit__(self, *exc):
+>         return False
+>
+>     async def execute(self, stmt, params=None):
+>         if "information_schema.tables" in str(stmt):
+>             return _CountingResult(tables=self._tables)
+>         return _CountingResult(count=next(self._counts))
+>
+>
+> class TestCountRowsHappyPath:
+>     async def test_sums_counts_across_tables(self):
+>         engine = _FakeEngine([])
+>         engine._conn = _CountingConn(["a", "b", "c"], [0, 5, 3])
+>         with patch(
+>             "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
+>         ):
+>             total = await count_rows("postgresql+asyncpg://x/y", "shema")
+>         assert total == 8
+>
+>     async def test_zero_tables_returns_zero(self):
+>         engine = _FakeEngine([])
+>         engine._conn = _CountingConn([], [])
+>         with patch(
+>             "scripts.cleanup_orphan_schemas.create_async_engine", return_value=engine
+>         ):
+>             assert await count_rows("postgresql+asyncpg://x/y", "shema") == 0
+> ```
+
 - [ ] **Step 7: Potvrdi da PROLAZE**
 
 Run: `pytest tests/unit/test_cleanup_orphan_schemas.py -v`
@@ -581,17 +639,26 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    conn = op.get_bind()
-    is_sqlite = conn.dialect.name == "sqlite"
-    reg_schema = None if is_sqlite else "father"
+    """Skida SAMO kolonu koju je ova revizija dodala (cloned_from).
 
-    for col_name in ["cloned_from", "father_id"]:
-        if is_sqlite:
-            continue
-        if _column_exists(conn, "bot_registry", col_name, reg_schema):
-            with op.batch_alter_table("bot_registry", schema=reg_schema) as batch_op:
-                batch_op.drop_column(col_name)
+    father_id se NE dira: postoji od ranije (ručni ALTER/drift) i nosi
+    identitet `father1`; drop bi ga nepovratno obrisao. Revizija poseduje
+    samo cloned_from.
+    """
+    conn = op.get_bind()
+    if conn.dialect.name == "sqlite":
+        return
+    if _column_exists(conn, "bot_registry", "cloned_from", "father"):
+        with op.batch_alter_table("bot_registry", schema="father") as batch_op:
+            batch_op.drop_column("cloned_from")
 ```
+
+> **AMANDMAN A14 (2026-09-30):** prvobitni `downgrade()` je bezuslovno dropovao i
+> `cloned_from` i `father_id`. Pošto `upgrade()` preskoči postojeći `father_id` (guard),
+> `alembic downgrade -1` na produkciji bi obrisao `father1` — tiho, bez oporavka. Nalaz
+> finalnog whole-branch review-a (Critical). Ispravka: revizija poseduje samo
+> `cloned_from`, pa downgrade skida samo njega; `father_id` ostaje netaknut. Uklanjanje
+> `father_id` je (ako ikada) posao zasebne revizije koja ga sama i dodaje.
 
 **Bez `server_default`** po DGR-8. `father_id` se ne dodaje ponovo jer već postoji —
 guard to preskače na produkciji, a na svežoj bazi je doda nullable.
