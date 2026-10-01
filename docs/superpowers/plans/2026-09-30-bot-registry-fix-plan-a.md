@@ -494,9 +494,9 @@ def test_clone_provenance_columns_exist_on_model():
     assert {"father_id", "cloned_from"} <= cols
 
 
-def test_father_id_has_no_server_default():
+def test_father_id_is_nullable():
     col = BotRegistry.__table__.columns["father_id"]
-    assert col.server_default is None
+    assert col.nullable is True
 
 
 def test_cloned_from_is_nullable():
@@ -504,12 +504,20 @@ def test_cloned_from_is_nullable():
     assert col.nullable is True
 ```
 
+> **AMANDMAN A12 (2026-09-30):** prvobitni test je tvrdio
+> `father_id.server_default is None`. To **ne** odgovara postojećem dizajnu: model
+> (`bot_models.py:57`) ima `server_default=""`, a produkcijska kolona ima `DEFAULT ''`.
+> Uklanjanje tog defaulta je **odvojen** DGR-8/A1 posao, van opsega I3. Test je zato
+> ispravljen da pinuje odluku koju I3 zaista nosi: `father_id` je `nullable` (`NULL` je
+> dozvoljena odsutna vrednost). Nalaz pre-flight-a Task 3.
+
 - [ ] **Step 3: Potvrdi da PADA**
 
 Run: `pytest tests/unit/test_bot_registry_columns.py -v`
-Expected: **2 passed, 1 FAILED** — `test_clone_provenance_columns_exist_on_model` pada
-jer `cloned_from` ne postoji u modelu. `test_father_id_has_no_server_default` **prolazi**
-već sada (zaštita DGR-8 je već ispravna u modelu).
+Expected: **1 passed, 1 FAILED, 1 ERROR** — `test_father_id_is_nullable` prolazi već
+sada; `test_clone_provenance_columns_exist_on_model` **pada** jer `cloned_from` ne
+postoji u modelu; `test_cloned_from_is_nullable` **greši** (`KeyError` na
+`BotRegistry.__table__.columns["cloned_from"]`).
 
 - [ ] **Step 4: Proveri da nijedan postojeći test ne pada zbog ovoga**
 
