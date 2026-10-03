@@ -198,6 +198,19 @@ migracija `father_id server_default` divergencija) vodi se pod **DGR-8** (A12).
 | DGR-48 | **Redosled: shema se kreira poslije nego što je potrebna.** `build_app()` (`main.py:71-82`) gradi `Application` sa `.persistence(DBPersistence(...))`; PTB osvježava persistence **prije** `post_init`, a `_setup_db` → `init_schema` (`startup.py:21`) se izvršava tek u `post_init` (`main.py:78`). Prvi `CREATE TABLE persistence_entry` zato pakuje u nepostojeću shemu → `InvalidSchemaNameError: no schema has been selected to create in`, bot pada na `failed to start` prije nego `post_init` uopšte počne. **Svaki novi bot prvi put pada.** | 🔴 Visok | 🟡 **Zaobilazeno privremeno** — `CREATE SCHEMA IF NOT EXISTS frizer_novi` ručno prije pokretanja. Traži kodnu izmjenu: `init_schema` prije `Application.builder()` (tj. u `build_app` prije `.persistence()`), ili `DBPersistence._ensure_table` da ne pada bez sheme |
 | DGR-49 | **Dokumentovana komanda za pokretanje bota ne postoji.** Runbook i istraživanje navode `python -m src.bot.child <bot_id>`, ali `src/bot/child/` nema `__main__.py` → `No module named src.bot.child.__main__`. Ispravno je `python -m src.bot.child.main <bot_id>`; `pyproject.toml:41` definiše `child-bot` console script. Takođe: **`src/bot/child/main.py:150` je default `bot_id="config"`** — poziv bez argumnenta tiho pokreće `config/config.toml` (prazan token) umjesto da prijavi grešku. | 🟠 Srednji | ⏳ **Otvoreno** — ažurirati `docs/ops/runbook.md` i `scripts/systemd/child-bot@.service:10` (`-m src.bot.child.main %i` umesto `-m src.bot.child %i`); razmisliti da default bude greška, ne `config` |
 
+
+| DGR-51 | **`create_all` za cijelu `father` šemu je slomljen — father ne može podići svežu bazu.** `Base.metadata.create_all(tables=father_tables)` pada na `f_cohort_assignment_ttl` jer taj model ima FK na `f_experiments`, a `f_experiments` nije u `father` šemi (`UndefinedTableError: relation "f_experiments" does not exist`). Na postojećoj produkciji se greška ne vidi jer `checkfirst=True` preskoči postojeće tabele — father radi samo zato što je produkcija migrirana Alembicom. **Putanja `src/bot/father.py:71` ne može izvesti novi father deployment na praznoj bazi.** | 🔴 Visok | ⏳ **Otvoreno** — potrebno (a) potvrditi namjeru: je li `f_experiments` namjerna cros-shema referenca, pogrešno deklarisan schema, ili nedostaje model; (b) `father.py` treba da koristi Alembic head umesto `create_all`; (c) `tests/postgres/conftest.py` zato pravi samo tražene tabele (`pg_tables`), ne cijelu šemu |
+| DGR-52 | **`finally` blok u fixture-u maskira originalnu grešku.** Prva verzija `tests/postgres/conftest.py` je imala `TRUNCATE` u `finally`; kad bi `create_all` pao, TRUNCATE bi pao na nepostojećim tabelama i **zamijenio** originalni `UndefinedTableError` sa `no such table`, pa se uzrok gubitka. Fixture sada čisti tabele po imenu (`DELETE` po tablici koja je stvarno kreirana), u zasebnom `try/finally` samo za `dispose()`. | 🟠 Srednji | ✅ Rješeno (2026-10-03) — cleanup više ne može preuzeti gresku setup-a |
+
+## DGR-50 riješeno (2026-10-03) — `tests/postgres/` fixture
+
+Napravljen `tests/postgres/conftest.py` sa izolovanom test bazom:
+- `pg_url` (session): odbija produkcijski URL, drop+recreate test bazu jednom po sesiji
+- `pg_tables` (function): koje tabele test treba (podrazumijevano `bot_registry`)
+- `father_schema`: gradi tražene tabele iz **pravih modela**, `DELETE` cleanup, `dispose` u `finally`
+- `bot_master_key`: privremeni validan 64-hex ključ
+
+Provjereno u sva tri režima: produkcijski URL → **odbijeno**, bez URL → **skip**, test baza → **prolazi**; i potvrđeno da i dalje pada na DGR-43. Napomena: `create_all` pokriva tabele, ne kolone — zato se baza rekreira iznova umesto ALTER-a (inače bi obrisana kolona tiho ostala obrisana).
 ## Zabilježeno 2026-10-03 — konfiguracija i okruženje (trenutno stanje)
 
 **Odluke vlasnika:**
