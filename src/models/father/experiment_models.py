@@ -24,7 +24,7 @@ JSONB_VARIANT = JSONB().with_variant(sa.JSON(), "sqlite")
 class Experiment(Base, IdentifiedMixin, TimestampMixin):
     """A/B experiment definition."""
     __tablename__ = "f_experiments"
-    __table_args__ = {}
+    __table_args__ = {"schema": FATHER_SCHEMA}
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
