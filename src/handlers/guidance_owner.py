@@ -21,9 +21,13 @@ logger = logging.getLogger(__name__)
 
 async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     start_guidance(context, "owner", "wizard", "welcome")
+    msg = update.message or update.effective_message
+    if msg is None:
+        logger.warning("start_owner_wizard: update nema poruku (update_id=%s)", update.update_id)
+        return
     templates = list_templates()
     if templates:
-        await update.message.reply_text(
+        await msg.reply_text(
             "Dobrodošli! Želite li da učitate šablon delatnosti?\n"
             f"Dostupni: {', '.join(templates)}\n"
             "Pošaljite naziv šablona ili napišite *ne* za ručno podešavanje."
@@ -31,7 +35,7 @@ async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE)
         context.user_data["guidance"].step = "ask_template"
         context.user_data["guidance"].data["templates"] = templates
         return
-    await update.message.reply_text(
+    await msg.reply_text(
         "Dobrodošli! Prvo da dodamo usluge koje nudite.\n"
         "Pošaljite uslugu u formatu: Ime Trajanje Cena\n"
         "Primer: Šišanje 30 800\n"

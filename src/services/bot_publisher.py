@@ -15,7 +15,33 @@ from src.profile_loader import apply_template_to_config
 from src.services.onboarding import _sync_locations, _sync_schedules
 from src.templates import load_template
 
-__all__ = ["create_config", "generate_bot_id", "create_bot", "publish_profile", "get_profile"]
+__all__ = [
+    "create_config",
+    "generate_bot_id",
+    "create_bot",
+    "publish_profile",
+    "get_profile",
+    "_pair_by_name",
+]
+
+
+def _pair_by_name(
+    source_items: list[tuple[int, str]],
+    target_objects: list,
+    name_attr: str = "name",
+) -> dict[str, int]:
+    """Spaja izvorne (source_id, name) sa ciljnim objektima po imenu.
+
+    Vraća mapu: str(source_id) -> target.id
+    """
+    target_by_name = {getattr(obj, name_attr): obj for obj in target_objects}
+    result = {}
+    for source_id, name in source_items:
+        target_obj = target_by_name.get(name)
+        if target_obj is None:
+            raise ValueError(f"Nedostaje par za {name} (source_id={source_id})")
+        result[str(source_id)] = target_obj.id
+    return result
 
 
 def _load_father_db_cfg() -> DatabaseConfig:
@@ -30,6 +56,10 @@ def _load_father_db_cfg() -> DatabaseConfig:
         database=default_cfg.database.database,
         db_schema=FATHER_SCHEMA,
     )
+
+
+def _father_scoped(cfg: DatabaseConfig) -> DatabaseConfig:
+    return cfg.model_copy(update={"db_schema": FATHER_SCHEMA})
 
 
 def _build_config(owner_telegram_id: int, template: str, template_data: dict) -> Config:
@@ -61,7 +91,7 @@ async def create_bot(
     if config_path.exists():
         return {"success": False, "error": "bot_id već postoji", "code": 409}
 
-    sm = get_sessionmaker(db_cfg)
+    sm = get_sessionmaker(_father_scoped(db_cfg))
     async with sm() as session:
         result = await session.execute(select(BotRegistry).where(BotRegistry.bot_id == bot_id))
         existing = result.scalar_one_or_none()
@@ -99,7 +129,8 @@ async def create_bot(
                 "(bot_id, token_encrypted, owner_telegram_id, template, "
                 "status, is_active, cross_learning_enabled, privacy_kb_propagation, "
                 "privacy_schedule_mining, privacy_missing_service, cross_template_enabled, father_id) "
-                "VALUES (:b, :t, :o, :tp, 'active', 1, 1, 1, 1, 1, 0, :fid)"
+                "VALUES (:b, :t, :o, :tp, 'active', "
+                ":a, :cl, :pk, :ps, :pm, :ct, :fid)"
             ),
             {
                 "b": bot_id,
@@ -107,6 +138,12 @@ async def create_bot(
                 "o": owner_id,
                 "tp": template,
                 "fid": father_id,
+                "a": True,
+                "cl": True,
+                "pk": True,
+                "ps": True,
+                "pm": True,
+                "ct": False,
             },
         )
         await session.commit()
@@ -129,23 +166,27 @@ async def _upsert_owner(session, cfg: Config, owner_telegram_id: int) -> Owner:
     return owner
 
 
-async def _upsert_services(session, owner_id: int, services: list) -> int:
-    result = await session.execute(select(Service.name).where(Service.owner_id == owner_id))
-    existing = {row[0] for row in result.all()}
+async def _upsert_services(session, owner_id: int, services: list) -> tuple[list[Service], int]:
+    """Upsert services and return (list of all target Service objects, count of newly created)."""
+    result = await session.execute(select(Service).where(Service.owner_id == owner_id))
+    existing_by_name = {svc.name: svc for svc in result.scalars().all()}
+    target_services = []
     created = 0
     for svc in services:
-        if svc.name not in existing:
-            session.add(
-                Service(
-                    owner_id=owner_id,
-                    name=svc.name,
-                    description=svc.description,
-                    duration_minutes=svc.duration_minutes,
-                    price=svc.price,
-                )
+        if svc.name not in existing_by_name:
+            new_svc = Service(
+                owner_id=owner_id,
+                name=svc.name,
+                description=svc.description,
+                duration_minutes=svc.duration_minutes,
+                price=svc.price,
             )
+            session.add(new_svc)
+            await session.flush()
+            existing_by_name[svc.name] = new_svc
             created += 1
-    return created
+        target_services.append(existing_by_name[svc.name])
+    return target_services, created
 
 
 async def _upsert_employee(session, owner_id: int, emp: dict) -> Employee:
@@ -177,6 +218,7 @@ async def publish_profile(
     template: str,
     employees: list | None = None,
     db_cfg: DatabaseConfig | None = None,
+    source: str | None = None,
 ) -> dict:
     if not is_valid_bot_id(bot_id):
         return {"success": False, "error": "neispravan bot_id", "code": 400}
@@ -184,28 +226,55 @@ async def publish_profile(
     template_data = load_template(template)
     cfg = _build_config(owner_telegram_id, template, template_data)
 
+    # Read source profile if cloning
+    source_profile = None
+    if source:
+        from src.services.clone_plan import read_source_profile
+        source_profile = await read_source_profile(db_cfg, source)
+        if source_profile is None:
+            return {"success": False, "error": "izvorni bot ne postoji ili je nevalidan", "code": 400}
+
     async with child_session(db_cfg, bot_id) as session:
         owner = await _upsert_owner(session, cfg, owner_telegram_id)
-        services_created = await _upsert_services(session, owner.id, cfg.bot.services)
+        target_services, services_created = await _upsert_services(session, owner.id, cfg.bot.services)
         await _sync_schedules(cfg, session, owner)
         await _sync_locations(cfg, session, owner)
 
-        employee_names: list[str] = []
+        # Upsert employees and collect target employees
+        target_employees = []
         if employees:
             for emp in employees:
                 employee = await _upsert_employee(session, owner.id, emp)
-                employee_names.append(employee.name)
+                target_employees.append(employee)
         else:
             result = await session.execute(select(Employee).where(Employee.owner_id == owner.id))
-            employee_names = [e.name for e in result.scalars().all()]
+            target_employees = list(result.scalars().all())
 
         await session.commit()
 
-    return {
+    # Build id_map if cloning from source
+    id_map = None
+    if source_profile:
+        id_map = {}
+        # Owner mapping (always single owner per bot)
+        id_map["owners"] = {str(source_profile["owner_id"]): owner.id}
+        # Services mapping by name
+        source_services = [(s.source_id, s.name) for s in source_profile["services"]]
+        id_map["services"] = _pair_by_name(source_services, target_services)
+        # Employees mapping by name
+        source_employees = [(e["source_id"], e["name"]) for e in source_profile["employees"]]
+        id_map["employees"] = _pair_by_name(source_employees, target_employees)
+        # Recurring rules (verbatim ID mapping)
+        id_map["recurring_rules"] = {str(sid): tid for sid, tid in source_profile["recurring_rule_ids"]}
+
+    result = {
         "services_created": services_created,
         "owner": owner_telegram_id,
-        "employees": employee_names,
+        "employees": [e.name for e in target_employees],
     }
+    if id_map:
+        result["id_map"] = id_map
+    return result
 
 
 async def get_profile(bot_id: str, db_cfg: DatabaseConfig | None = None) -> dict:

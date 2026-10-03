@@ -22,15 +22,16 @@ from src.godfather.feature_requests import (
     get_cross_category_analytics,
     mark_all_features_implemented,
     mark_feature_implemented,
+    propagate_template,
+    toggle_father_status,
 )
 from src.godfather.services import (
     get_all_fathers,
     get_dashboard_data,
     get_father_with_report,
     get_template_list,
-    propagate_template,
-    toggle_father_status,
 )
+from src.services.bot_cloner import clone_request, plan_clone_request
 
 logger = logging.getLogger(__name__)
 
@@ -329,3 +330,77 @@ routes = [
     web.post("/publish-profile", publish_profile_submit),
     web.get("/profile", profile_view),
 ]
+
+
+# =============================================================================
+# CLONE BOT ROUTES (Session-based, per A23b)
+# =============================================================================
+
+def _flag(form: dict, key: str, default: bool = True) -> bool:
+    """Parsira checkbox vrednost iz forme."""
+    raw = form.get(key)
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        return raw.lower() not in ("0", "false", "off", "no", "")
+    return bool(raw)
+
+
+@require_web_session
+@aiohttp_jinja2.template("bot_clone.html")
+async def clone_bot_page(request: web.Request) -> dict:
+    """Prikazuje formu za kloniranje bota sa izborom izvora."""
+    from src.services.bot_cloner import list_clone_sources
+    sources = await list_clone_sources(request.app["db_cfg"])
+    templates = await get_template_list()
+    return {"sources": sources, "templates": templates}
+
+
+@require_web_session
+async def clone_plan_submit(request: web.Request) -> web.Response:
+    """POST /clone-bot/plan - Generiše plan kloniranja."""
+    form = await request.post()
+    db_cfg = request.app["db_cfg"]
+
+    source, target = _payload(form)
+    if not source or not target:
+        raise web.HTTPBadRequest(text="Izvorni i ciljni bot_id su obavezni.")
+    if source == target:
+        raise web.HTTPBadRequest(text="Izvorni i ciljni bot_id ne mogu biti isti.")
+
+    data, status = await plan_clone_request(db_cfg, dict(form))
+    return web.json_response(data, status=status)
+
+
+@require_web_session
+async def clone_bot_submit(request: web.Request) -> web.Response:
+    """POST /clone-bot - Izvršava kloniranje."""
+    form = await request.post()
+    db_cfg = request.app["db_cfg"]
+
+    source, target = _payload(form)
+    bot_token = str(form.get("bot_token") or "")
+    plan_token = str(form.get("plan_token") or "")
+    if not bot_token:
+        raise web.HTTPBadRequest(text="bot_token je obavezan.")
+    if not plan_token:
+        raise web.HTTPBadRequest(text="plan_token je obavezan.")
+
+    result, status = await clone_request(db_cfg, dict(form))
+    return web.json_response(result, status=status)
+
+
+def _payload(form: dict) -> tuple[str, str]:
+    return (
+        str(form.get("source_bot_id") or "").strip(),
+        str(form.get("target_bot_id") or "").strip(),
+    )
+
+
+routes.extend([
+    web.get("/clone-bot", clone_bot_page),
+    web.post("/clone-bot/plan", clone_plan_submit),
+    web.post("/clone-bot", clone_bot_submit),
+])
