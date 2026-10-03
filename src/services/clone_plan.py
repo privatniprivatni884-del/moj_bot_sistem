@@ -145,11 +145,11 @@ async def read_source_profile(db_cfg: DatabaseConfig, source: str | None) -> dic
         return None
     async with child_session(db_cfg, source) as session:
         owner_row = (
-            await session.execute(text('SELECT "id", "name" FROM "owners" LIMIT 1'))
+            await session.execute(text('SELECT "id", "name", "telegram_id" FROM "owners" LIMIT 1'))
         ).first()
         if owner_row is None:
             return None
-        owner_id, owner_name = owner_row
+        owner_id, owner_name, owner_telegram_id = owner_row
         svc_rows = (
             await session.execute(
                 text(
@@ -178,6 +178,7 @@ async def read_source_profile(db_cfg: DatabaseConfig, source: str | None) -> dic
     return {
         "owner_id": owner_id,
         "owner_name": owner_name,
+        "owner_telegram_id": owner_telegram_id,
         "services": [
             SimpleNamespace(
                 source_id=r[0],
@@ -200,12 +201,12 @@ def _entities(profile: dict | None) -> dict[str, list[dict]]:
     if not profile:
         return {"owners": [], "services": [], "employees": []}
     return {
-        "owners": [{"source_id": profile["owner_id"], "name": "vlasnik"}],
+        "owners": [{"source_id": profile["owner_id"], "name": "vlasnik", "telegram_id": profile.get("owner_telegram_id")}],
         "services": [
             {"source_id": s.source_id, "name": s.name} for s in profile["services"]
         ],
         "employees": [
-            {"source_id": e["source_id"], "name": e["name"]}
+            {"source_id": e["source_id"], "name": e["name"], "telegram_id": e.get("telegram_id")}
             for e in profile["employees"]
         ],
     }

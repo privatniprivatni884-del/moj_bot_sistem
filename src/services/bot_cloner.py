@@ -72,6 +72,27 @@ def _payload(form: dict) -> tuple[str, str]:
     )
 
 
+def _parse_telegram_map(form: dict) -> dict | None:
+    """
+    Parsira telegram_map iz form data.
+    aiohttp šalje: telegram_map[owners][1]=123 -> {'owners': {'1': '123'}}
+    Vraća dict sa int ključevima i int vrednostima, ili None.
+    """
+    tm = form.get("telegram_map")
+    if not tm:
+        return None
+    out = {}
+    for entity_type, mapping in tm.items():
+        if isinstance(mapping, dict):
+            out[entity_type] = {}
+            for k, v in mapping.items():
+                try:
+                    out[entity_type][int(k)] = int(v)
+                except (ValueError, TypeError):
+                    pass
+    return out if out else None
+
+
 async def plan_clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
     source, target = _payload(form)
     if not is_valid_bot_id(source) or not is_valid_bot_id(target):
@@ -85,7 +106,6 @@ async def plan_clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, 
     hosting = str(form.get("hosting") or "client")
     include_profile = _flag(form, "include_profile")
     include_operational = _flag(form, "include_operational")
-    telegram_map = None  # TODO: implement telegram_map parsing
     return await plan_clone(
         db_cfg,
         source_bot_id=source,
@@ -110,7 +130,7 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
     include_profile = _flag(form, "include_profile")
     include_operational = _flag(form, "include_operational")
     archive_source_flag = _flag(form, "archive_source", default=False)
-    telegram_map = None  # TODO: implement telegram_map parsing
+    telegram_map = _parse_telegram_map(form)
 
     if not bot_token:
         return {"success": False, "error": "bot_token je obavezan", "code": 400}
@@ -125,12 +145,13 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
         target_bot_id=target,
         bot_token=bot_token,
         plan_token=plan_token,
-        owner_id=int(form.get("owner_id") or 0),
-        template=str(form.get("template") or ""),
-        hosting=str(form.get("hosting") or "client"),
-        include_profile=_flag(form, "include_profile"),
-        include_operational=_flag(form, "include_operational"),
-        archive_source_flag=_flag(form, "archive_source", default=False),
+        owner_id=owner_id,
+        template=template,
+        hosting=hosting,
+        include_profile=include_profile,
+        include_operational=include_operational,
+        archive_source_flag=archive_source_flag,
+        telegram_map=telegram_map,
     )
 
 
@@ -236,6 +257,7 @@ async def clone_bot(
                 columns,
                 id_map,
                 entities=entities,
+                telegram_map=telegram_map,
             )
             if not copied.get("success"):
                 return copied
