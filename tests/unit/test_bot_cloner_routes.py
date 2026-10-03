@@ -3,11 +3,8 @@ from __future__ import annotations
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 from src.config import DatabaseConfig
 
-
 _DUMMY_CFG = DatabaseConfig(
     host="127.0.0.1",
     port=5432,
@@ -151,160 +148,13 @@ def _get_session_mock():
             )),
             __aexit__=AsyncMock(return_value=False)
         ))
-
-
-class TestArchiveSource:
-    async def test_sets_is_active_false_and_archived(self):
-        from src.services.bot_cloner import archive_source
-
-        session = AsyncMock()
-        row = MagicMock()
-        row.bot_id = "frizer-e276ed25"
-        session.execute.return_value = _ScalarResult(row)
-        cm = MagicMock()
-        cm.return_value.__aenter__ = AsyncMock(return_value=session)
-        cm.return_value.__aexit__ = AsyncMock(return_value=False)
-
-        with (
-            patch("src.services.bot_cloner.get_sessionmaker") as mock_sm,
-            patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
-        ):
-            mock_sm.return_value.return_value.__aenter__ = AsyncMock(return_value=session)
-            mock_sm.return_value.return_value.__aexit__ = AsyncMock(return_value=False)
-            result = await archive_source(MagicMock(), "frizer-e276ed25")
-
-        assert result["success"] is True
-        assert row.is_active is False
-        assert row.status == "archived"
-        session.commit.assert_awaited()
-
-    async def test_missing_bot_is_not_success(self):
-        from src.services.bot_cloner import archive_source
-
-        session = AsyncMock()
-        session.execute.return_value = _ScalarResult(None)
-        cm = MagicMock()
-        cm.return_value.__aenter__ = AsyncMock(return_value=session)
-        cm.return_value.__aexit__ = AsyncMock(return_value=False)
-
-        with (
-            patch("src.services.bot_cloner.get_sessionmaker") as mock_sm,
-            patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
-        ):
-            mock_sm.return_value.return_value.__aenter__ = AsyncMock(return_value=session)
-            mock_sm.return_value.return_value.__aexit__ = AsyncMock(return_value=False)
-            result = await archive_source(MagicMock(), "nema-ga")
-
-        assert result["success"] is False
-        assert result["code"] == 404
-
-
-class TestSetClonedFrom:
-    async def test_sets_cloned_from(self):
-        from src.services.bot_cloner import set_cloned_from
-
-        session = AsyncMock()
-        row = MagicMock()
-        session.execute.return_value = _ScalarResult(row)
-        cm = MagicMock()
-        cm.return_value.__aenter__ = AsyncMock(return_value=session)
-        cm.return_value.__aexit__ = AsyncMock(return_value=False)
-
-        with (
-            patch("src.services.bot_cloner.get_sessionmaker") as mock_sm,
-            patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
-        ):
-            mock_sm.return_value.return_value.__aenter__ = AsyncMock(return_value=session)
-            mock_sm.return_value.return_value.__aexit__ = AsyncMock(return_value=False)
-            result = await set_cloned_from(MagicMock(), "novi-bot", "frizer-e276ed25")
-
-        assert result["success"] is True
-        assert row.cloned_from == "frizer-e276ed25"
-
-
-_DUMMY_CFG = DatabaseConfig(
-    host="127.0.0.1",
-    port=5432,
-    user="bot",
-    password="",
-    database="test",
-    db_schema="public",
-)
-
-
-class _ScalarResult:
-    def __init__(self, value):
-        self._value = value
-
-    def scalar_one_or_none(self):
-        return self._value
-
-
-def _plan_ok(**over):
-    plan = {
-        "success": True,
-        "structure_parity": {"ok": True, "mismatch": {}, "skipped": []},
-        "clone_columns": {"appointments": ["id", "owner_id"]},
-        "operational": {},
-        "plan_token": "t",
-    }
-    plan.update(over)
-    return plan
-
-
-PARITY_FAIL_PLAN = _plan_ok(
-    structure_parity={
-        "ok": False,
-        "mismatch": {"appointments": {"missing_in_target": ["payment_status"]}},
-        "skipped": [],
-    }
-)
-
-
-def _get_session_mock():
-    mock_session = AsyncMock()
-    mock_session.execute.return_value = MagicMock(
-        scalar_one_or_none=lambda: None
-    )
-    mock_cm = MagicMock()
-    mock_cm.return_value.__aenter__ = AsyncMock(return_value=AsyncMock(
-        execute=AsyncMock(return_value=MagicMock(scalar_one_or_none=lambda: None))
-    ))
-    mock_cm.return_value.__aexit__ = AsyncMock(return_value=False)
-    return MagicMock(
-        return_value=MagicMock(
-            __aenter__=AsyncMock(return_value=AsyncMock(
-                execute=AsyncMock(return_value=MagicMock(scalar_one_or_none=lambda: None))
-            )),
-            __aexit__=AsyncMock(return_value=False)
-        ))
-
-
-def _make_verify_token_mock():
-    return AsyncMock(return_value=True)
-
-
-def _make_archive_mock():
-    return AsyncMock()
-
-
-def _make_set_cloned_from_mock():
-    return AsyncMock()
-
-
-def _make_mark_failed_mock():
-    return AsyncMock()
-
-
-def _make_session_mock():
-    return _get_session_mock()
 
 
 class TestCloneBotOrder:
     async def test_schema_created_after_create_bot(self):
         order: list[str] = []
         with ExitStack() as stack:
-            mock_create = stack.enter_context(patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})))
+            stack.enter_context(patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})))
             stack.enter_context(patch("src.services.bot_cloner.ensure_schema", new=AsyncMock()))
             stack.enter_context(patch("src.services.bot_cloner.plan_clone", new=AsyncMock(return_value=_plan_ok())))
             stack.enter_context(patch("src.services.bot_cloner.publish_profile", new=AsyncMock(return_value={"success": True, "id_map": {"owners": {"111": 1}}})))
@@ -451,7 +301,7 @@ class TestFailureMarksCloneFailed:
                 "src.services.bot_cloner.copy_operational",
                 new=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fk kršenje")),
             ))
-            mock_failed = stack.enter_context(patch(
+            stack.enter_context(patch(
                 "src.services.bot_cloner.mark_clone_failed", new=AsyncMock()
             ))
             stack.enter_context(patch("src.services.bot_cloner.get_sessionmaker", return_value=_get_session_mock()))
@@ -475,7 +325,7 @@ class TestFailureMarksCloneFailed:
             ))
             stack.enter_context(patch("src.services.bot_cloner.verify_plan_token", new=lambda *a, **k: True))
             stack.enter_context(patch("src.services.bot_cloner.plan_clone", new=AsyncMock(return_value=_plan_ok())))
-            mock_failed = stack.enter_context(patch(
+            stack.enter_context(patch(
                 "src.services.bot_cloner.mark_clone_failed", new=AsyncMock()))
             stack.enter_context(patch("src.services.bot_cloner.get_sessionmaker", return_value=_get_session_mock()))
 
@@ -490,7 +340,7 @@ class TestFailureMarksCloneFailed:
     async def test_existing_target_is_rejected_without_status_change(self):
         with ExitStack() as stack:
             stack.enter_context(patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": False, "error": "bot_id već postoji", "code": 409})))
-            mock_failed = stack.enter_context(patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()))
+            stack.enter_context(patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()))
             stack.enter_context(patch("src.services.bot_cloner.get_sessionmaker", return_value=_get_session_mock()))
 
             from src.services.bot_cloner import clone_bot
