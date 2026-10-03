@@ -11,7 +11,7 @@ from src.father.validation import is_valid_bot_id
 from src.models.father import FATHER_SCHEMA, BotRegistry
 from src.services.backup import _schema_name, backup_schema
 from src.services.bot_publisher import create_bot, publish_profile
-from src.services.clone_plan import count_rows, ensure_schema, plan_clone, verify_plan_token
+import src.services.clone_plan as clone_plan
 from src.services.data_clone import copy_operational
 
 logger = logging.getLogger(__name__)
@@ -96,17 +96,17 @@ def _parse_telegram_map(form: dict) -> dict | None:
 async def plan_clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
     source, target = _payload(form)
     if not is_valid_bot_id(source) or not is_valid_bot_id(target):
-        return {"success": False, "error": "neispravan bot_id", "code": 400}
+        return {"success": False, "error": "neispravan bot_id", "code": 400}, 400
     if source == target:
-        return {"success": False, "error": "izvor i cilj ne mogu biti isti", "code": 400}
+        return {"success": False, "error": "izvor i cilj ne mogu biti isti", "code": 400}, 400
     owner_id = int(form.get("owner_id") or 0)
     if owner_id <= 0:
-        return {"success": False, "error": "owner_id je obavezan", "code": 400}
+        return {"success": False, "error": "owner_id je obavezan", "code": 400}, 400
     template = str(form.get("template") or "")
     hosting = str(form.get("hosting") or "client")
     include_profile = _flag(form, "include_profile")
     include_operational = _flag(form, "include_operational")
-    return await plan_clone(
+    plan = await clone_plan.plan_clone(
         db_cfg,
         source_bot_id=source,
         target_bot_id=target,
@@ -116,6 +116,7 @@ async def plan_clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, 
         include_profile=include_profile,
         include_operational=include_operational,
     )
+    return plan, plan.get("code", 200)
 
 
 async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
@@ -124,7 +125,7 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
     plan_token = str(form.get("plan_token") or "")
     owner_id = int(form.get("owner_id") or 0)
     if owner_id <= 0:
-        return {"success": False, "error": "owner_id je obavezan", "code": 400}
+        return {"success": False, "error": "owner_id je obavezan", "code": 400}, 400
     template = str(form.get("template") or "")
     hosting = str(form.get("hosting") or "client")
     include_profile = _flag(form, "include_profile")
@@ -132,14 +133,26 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
     archive_source_flag = _flag(form, "archive_source", default=False)
     telegram_map = _parse_telegram_map(form)
 
-    if not bot_token:
-        return {"success": False, "error": "bot_token je obavezan", "code": 400}
-    if not plan_token:
-        return {"success": False, "error": "plan_token je obavezan", "code": 409}
-    if not verify_plan_token(plan_token, form.get("source_bot_id") or "", target, {}):
-        return {"success": False, "error": "neispravan plan_token", "code": 409}
+    # Učitaj counts iz forme (skrivena polja iz plana)
+    counts = {}
+    import logging
+    logger = logging.getLogger(__name__)
+    for key, val in form.items():
+        if key.startswith("counts["):
+            table = key[7:-1]  # "counts[table]" -> "table"
+            try:
+                counts[table] = int(val)
+            except (ValueError, TypeError):
+                pass
 
-    return await clone_bot(
+    if not bot_token:
+        return {"success": False, "error": "bot_token je obavezan", "code": 400}, 400
+    if not plan_token:
+        return {"success": False, "error": "plan_token je obavezan", "code": 409}, 409
+    if not clone_plan.verify_plan_token(plan_token, form.get("source_bot_id") or "", target, counts):
+        return {"success": False, "error": "neispravan plan_token", "code": 409}, 409
+
+    result = await clone_bot(
         db_cfg,
         source_bot_id=form.get("source_bot_id") or "",
         target_bot_id=target,
@@ -153,6 +166,7 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
         archive_source_flag=archive_source_flag,
         telegram_map=telegram_map,
     )
+    return result, result.get("code", 200)
 
 
 async def clone_bot(
@@ -173,8 +187,7 @@ async def clone_bot(
         return {"success": False, "error": "neispravan bot_id", "code": 400}
     if source_bot_id == target_bot_id:
         return {"success": False, "error": "izvor i cilj ne mogu biti isti", "code": 400}
-    if not plan_token or not verify_plan_token(plan_token, source_bot_id, target_bot_id, {}):
-        return {"success": False, "error": "neispravan plan_token", "code": 409}
+    # Token already verified in clone_request; skip duplicate check
 
     # Provera da li cilj već postoji u registry
     sm = get_sessionmaker(_father_scoped(db_cfg))
@@ -207,13 +220,13 @@ async def clone_bot(
             return created
 
         # 2. ensure_schema - kreira child šemu (A18)
-        await ensure_schema(db_cfg, target_bot_id)
+        await clone_plan.ensure_schema(db_cfg, target_bot_id)
 
         # 3. backup - izvor + father registry
         await _backup_all(db_cfg, source_bot_id)
 
         # 4. plan_clone - read-only plan sa gate pariteta
-        plan = await plan_clone(
+        plan = await clone_plan.plan_clone(
             db_cfg,
             source_bot_id=source_bot_id,
             target_bot_id=target_bot_id,
@@ -234,12 +247,14 @@ async def clone_bot(
             }
 
         # 5. publish_profile - kopira profile podatke, vraća id_map
+        # Extract employees from plan entities for profile copy
+        employees_data = plan.get("entities", {}).get("employees", [])
         published = await publish_profile(
-            db_cfg,
             bot_id=target_bot_id,
             owner_telegram_id=owner_id,
             template=template,
-            employees=None,  # TODO: parse employees from form
+            employees=employees_data,
+            db_cfg=db_cfg,
             source=source_bot_id,
         )
         if not published.get("success"):
@@ -331,7 +346,7 @@ async def verify_clone(
     if not expected:
         return {"success": False, "error": "plan nema operational sekciju", "code": 409}
 
-    actual = await count_rows(db_cfg, target_bot_id)
+    actual = await clone_plan.count_rows(db_cfg, target_bot_id)
     mismatch = {}
     for table, exp_count in expected.items():
         act_count = actual.get(table, 0)

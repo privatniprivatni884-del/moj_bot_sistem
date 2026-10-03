@@ -180,6 +180,16 @@ function renderPlan(plan) {
   `;
   document.getElementById('plan-content').innerHTML = html;
   
+  // Dodaj skrivena polja za counts u target formu
+  const countsHtml = Object.entries(plan.operational || {}).map(([t, n]) =>
+    `<input type="hidden" name="counts[${t}]" value="${n}">`
+  ).join('');
+  // Profile table counts from plan.profile_counts (actual DB counts)
+  const profileCountsHtml = Object.entries(plan.profile_counts || {}).map(([t, n]) =>
+    `<input type="hidden" name="counts[${t}]" value="${n}">`
+  ).join('');
+  document.getElementById('target-section').insertAdjacentHTML('afterbegin', countsHtml + profileCountsHtml);
+  
   // Popuni telegram_map tabelu
   const tbody = document.querySelector('#telegram-map-table tbody');
   const entities = plan.entities || { owners: [], services: [], employees: [] };

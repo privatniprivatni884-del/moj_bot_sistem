@@ -106,13 +106,18 @@ def _now_aware() -> datetime:
     return datetime.now(tz=timezone.utc)
 
 
+def _now_iso() -> str:
+    # Use Z suffix instead of +00:00 to avoid URL encoding issues (+ -> space)
+    return datetime.now(tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+
+
 def make_plan_token(
     source_bot_id: str, target_bot_id: str, counts: dict[str, int]
 ) -> str:
     payload = "|".join(
         [source_bot_id, target_bot_id] + [f"{k}={counts[k]}" for k in sorted(counts)]
     )
-    stamp = _now_aware().isoformat()
+    stamp = _now_iso()
     body = f"{payload}|{stamp}"
     digest = hmac.new(
         _get_master_key().encode(), body.encode(), hashlib.sha256
@@ -125,18 +130,25 @@ def verify_plan_token(
 ) -> bool:
     try:
         stamp, digest = token.split("|", 1)
-        issued = datetime.fromisoformat(stamp)
-    except (AttributeError, TypeError, ValueError):
+        # Handle Z suffix (UTC) - fromisoformat in Python 3.11+ handles Z
+        stamp_for_parse = stamp
+        if stamp.endswith('Z'):
+            stamp_for_parse = stamp[:-1] + '+00:00'
+        issued = datetime.fromisoformat(stamp_for_parse)
+    except (AttributeError, TypeError, ValueError) as e:
         return False
     if _now_aware() - issued > timedelta(minutes=15):
         return False
     payload = "|".join(
         [source_bot_id, target_bot_id] + [f"{k}={counts[k]}" for k in sorted(counts)]
     )
+    # Use original stamp (with Z) for HMAC, same as make_plan_token
     expected = hmac.new(
         _get_master_key().encode(), f"{payload}|{stamp}".encode(), hashlib.sha256
     ).hexdigest()
-    return hmac.compare_digest(digest, expected)
+    match = hmac.compare_digest(digest, expected)
+    if not match:
+        return match
 
 
 async def read_source_profile(db_cfg: DatabaseConfig, source: str | None) -> dict | None:
@@ -243,6 +255,7 @@ async def plan_clone(
         "include_profile": include_profile,
         "include_operational": include_operational,
         "operational": {table: counts.get(table, 0) for table in CLONE_TABLES},
+        "profile_counts": {table: counts.get(table, 0) for table in PROFILE_TABLES},
         "structure_parity": parity,
         "owner_name": profile["owner_name"] if profile else "",
         "clone_columns": {
