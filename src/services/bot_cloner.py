@@ -276,27 +276,6 @@ async def clone_bot(
 
 
 async def list_clone_sources(db_cfg: DatabaseConfig | None) -> list[dict]:
-    """Aktivni botovi koji mogu biti izvor; čita se iz  šeme, ne iz ciljne."""
-    if not db_cfg:
-        return []
-    from src.database import get_sessionmaker
-    from src.models.father import BotRegistry
-    from src.services.bot_publisher import _father_scoped
-
-    sm = get_sessionmaker(_father_scoped(db_cfg))
-    async with sm() as session:
-        result = await session.execute(
-            select(BotRegistry.bot_id, BotRegistry.template, BotRegistry.cloned_from)
-            .where(BotRegistry.is_active.is_(True), BotRegistry.status == "active")
-            .order_by(BotRegistry.bot_id)
-        )
-        return [
-            {"bot_id": r[0], "template": r[1], "cloned_from": r[2]}
-            for r in result.all()
-        ]
-
-
-async def list_clone_sources(db_cfg: DatabaseConfig | None) -> list[dict]:
     """Aktivni botovi koji mogu biti izvor; čita se iz `father` šeme, ne iz ciljne."""
     if not db_cfg:
         return []
