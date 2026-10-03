@@ -62,7 +62,8 @@ def json_loads(data: bytes) -> Any:
     """Deserijalizuje JSON bytes nazad u Python objekte sa type restoration."""
     try:
         return _decode_types(json.loads(data.decode("utf-8")))
-    except json.JSONDecodeError:
-        # Fallback za stari pickle podaci (transition period)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        # Fallback za stari pickle podaci (transition period).
+        # data.decode() baca UnicodeDecodeError za binarne podatke, ne samo JSONDecodeError.
         import pickle
         return pickle.loads(data)

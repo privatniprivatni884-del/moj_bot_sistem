@@ -213,6 +213,16 @@ async def orch_env(tmp_path, monkeypatch, request):
             """))
 
             await conn.commit()
+            # Set schema on model classes for rebind_father_schema to work
+            from src.models.father import BotRegistry, rebind_father_schema
+            from src.models.godfather import FatherRegistry
+            BotRegistry.__table__.schema = "father"
+            FatherRegistry.__table__.schema = "father"
+            rebind_father_schema("father")
+            rebind_father_schema("father2")
+            # Also set father2 schema for father2 tables
+            from src.models.godfather import FatherRegistry as FatherRegistry2
+            FatherRegistry2.__table__.schema = "father2"
 
             # Verify tables exist
             result = await conn.execute(text('SELECT name FROM "father".sqlite_master WHERE type="table" AND name="bot_registry"'))

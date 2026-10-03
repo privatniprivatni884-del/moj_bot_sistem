@@ -25,10 +25,14 @@ class ScheduleItem(BaseModel):
 
 
 class BotConfig(BaseModel):
+    
+    
     token_encrypted: str
     owner_id: int
     template: str = ""
     booking_type: str = "fixed"
+    proxy: str | None = None
+    
     buffer_minutes: int = 0
     location: str = ""
     timezone: str = "Europe/Belgrade"

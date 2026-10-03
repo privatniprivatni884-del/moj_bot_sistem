@@ -74,6 +74,7 @@ async def _init_db(app: web.Application) -> None:
 
     async with engine.begin() as conn:
         for table, col, coltype in (
+            ("bot_registry", "father_id", "VARCHAR(255) DEFAULT ''"),
             ("bot_registry", "last_event_at", "TIMESTAMPTZ"),
             ("bot_registry", "last_analyzed_at", "TIMESTAMPTZ"),
             ("bot_events", "event_key", "VARCHAR(64)"),

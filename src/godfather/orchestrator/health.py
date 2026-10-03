@@ -31,7 +31,7 @@ class OrchestratorError(RuntimeError):
 
 async def _ping(url: str) -> bool:
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession() as http_session:
             async with session.get(f"{url}/health", timeout=aiohttp.ClientTimeout(total=HEALTH_TIMEOUT_S)) as resp:
                 return resp.status == 200
     except Exception:
@@ -50,9 +50,9 @@ async def check_all_fathers(
     from src.godfather.orchestrator import spawn_father as spawn_father_func
 
     # Health check: ping active/starting fathers AND dead managed fathers (to detect recovery)
-    async with sm() as session:
+    async with sm() as db_session:
         rows = (
-            await session.execute(
+            await db_session.execute(
                 select(FatherRegistry).where(
                     FatherRegistry.status.in_(("active", "starting", "dead")),
                     # Only include dead if managed by orchestrator
@@ -70,10 +70,10 @@ async def check_all_fathers(
             results[fid] = False
 
     flipped: list[str] = []
-    async with sm() as session:
+    async with sm() as db_session:
         for fid, ok in results.items():
             row = (
-                await session.execute(
+                await db_session.execute(
                     select(FatherRegistry).where(FatherRegistry.father_id == fid)
                 )
             ).scalar_one()
@@ -87,29 +87,29 @@ async def check_all_fathers(
             if row.fail_count >= HEALTH_MAX_FAILS and row.status != "dead":
                 row.status = "dead"
                 flipped.append(fid)
-        await session.commit()
+        await db_session.commit()
 
     # Attempt restart for managed fathers that flipped to dead THIS check
     for fid in flipped:
-        async with sm() as session:
+        async with sm() as db_session:
             row = (
-                await session.execute(
+                await db_session.execute(
                     select(FatherRegistry).where(FatherRegistry.father_id == fid)
                 )
             ).scalar_one()
             if row.managed_by == "orchestrator":
                 restarted = await _attempt_restart(db_cfg, row, spawn_father_func, procs=procs)
                 # Always commit restart_count increment (policy counts attempts, not just successes)
-                await session.commit()
+                await db_session.commit()
                 if restarted:
                     logger.info("Restarted managed father %s (restart #%d)", fid, row.restart_count)
                 else:
                     logger.warning("Restart blocked for managed father %s (limit reached)", fid)
 
     # Also attempt restart for OTHER dead managed fathers (persistent restart attempts)
-    async with sm() as session:
+    async with sm() as db_session:
         dead_managed = (
-            await session.execute(
+            await db_session.execute(
                 select(FatherRegistry).where(
                     FatherRegistry.managed_by == "orchestrator",
                     FatherRegistry.status == "dead",
@@ -119,15 +119,15 @@ async def check_all_fathers(
         ).scalars().all()
 
     for row in dead_managed:
-        async with sm() as session:
+        async with sm() as db_session:
             # Re-fetch in new session to avoid detached instance issues
             row = (
-                await session.execute(
+                await db_session.execute(
                     select(FatherRegistry).where(FatherRegistry.father_id == row.father_id)
                 )
             ).scalar_one()
             restarted = await _attempt_restart(db_cfg, row, spawn_father_func, procs=procs)
-            await session.commit()
+            await db_session.commit()
             if restarted:
                 logger.info("Restarted dead managed father %s (restart #%d)", row.father_id, row.restart_count)
             else:
@@ -163,16 +163,20 @@ async def stop_managed_fathers(app) -> None:
         return
 
     sm = database.get_sessionmaker(db_cfg)
-    async with sm() as session:
+    async with sm() as db_session:
         rows = (
-            await session.execute(
+            await db_session.execute(
                 select(FatherRegistry).where(FatherRegistry.is_active.is_(True))
             )
         ).scalars().all()
         for row in rows:
             url = _api_url(row)
             try:
-                async with aiohttp.ClientSession() as session:
-                    await session.post(f"{url}/shutdown", timeout=aiohttp.ClientTimeout(total=5))
+                async with aiohttp.ClientSession() as http_session:
+                    await http_session.post(f"{url}/shutdown", timeout=aiohttp.ClientTimeout(total=5))
             except Exception:
                 logger.exception("Failed to shutdown father %s", row.father_id)
+            # Mark father as stopped in database
+            row.status = "stopped"
+            row.is_active = False
+        await db_session.commit()
