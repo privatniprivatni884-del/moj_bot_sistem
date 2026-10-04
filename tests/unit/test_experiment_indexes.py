@@ -1,4 +1,5 @@
 import os
+import re
 import sqlite3
 import tempfile
 
@@ -6,6 +7,19 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
 from alembic import command
+
+MIGRATION_FILE = "alembic/versions/a61f2fa09481_add_f_experiments_indexes.py"
+
+
+def _get_migration_revisions():
+    """Extract revision and down_revision from migration file."""
+    with open(MIGRATION_FILE, "r") as f:
+        content = f.read()
+    revision_match = re.search(r"revision:\s*str\s*=\s*['\"]([^'\"]+)['\"]", content)
+    down_revision_match = re.search(r"down_revision:\s*Union\[[^\]]+\]\s*=\s*['\"]([^'\"]+)['\"]", content)
+    revision = revision_match.group(1) if revision_match else "a61f2fa09481"
+    down_revision = down_revision_match.group(1) if down_revision_match else "e3f4a5b6c7d8"
+    return revision, down_revision
 
 
 def _create_f_experiments_and_related(db_path):
@@ -127,6 +141,7 @@ def _create_f_experiments_and_related(db_path):
 
 def test_f_experiments_indexes_exist():
     """Verify all required indexes exist on f_experiments table."""
+    revision, down_revision = _get_migration_revisions()
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
 
@@ -136,15 +151,12 @@ def test_f_experiments_indexes_exist():
         cfg = Config("alembic.ini")
         cfg.set_main_option("sqlalchemy.url", f"sqlite+aiosqlite:///{db_path}")
 
-        # Stamp at the previous revision (before indexes migration)
-        command.stamp(cfg, "e3f4a5b6c7d8")
-        # Apply the indexes migration
-        command.upgrade(cfg, "a61f2fa09481")
+        command.stamp(cfg, down_revision)
+        command.upgrade(cfg, revision)
 
         engine = create_engine(f"sqlite:///{db_path}")
         insp = inspect(engine)
 
-        # Check f_experiments indexes
         indexes = insp.get_indexes("f_experiments")
         index_names = {idx["name"] for idx in indexes}
 
@@ -163,6 +175,7 @@ def test_f_experiments_indexes_exist():
 
 def test_fk_indexes_on_related_tables():
     """Verify FK indexes on experiment_variants, assignments, events, results, bandit_state."""
+    revision, down_revision = _get_migration_revisions()
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
 
@@ -172,8 +185,8 @@ def test_fk_indexes_on_related_tables():
         cfg = Config("alembic.ini")
         cfg.set_main_option("sqlalchemy.url", f"sqlite+aiosqlite:///{db_path}")
 
-        command.stamp(cfg, "e3f4a5b6c7d8")
-        command.upgrade(cfg, "a61f2fa09481")
+        command.stamp(cfg, down_revision)
+        command.upgrade(cfg, revision)
 
         engine = create_engine(f"sqlite:///{db_path}")
         insp = inspect(engine)
@@ -209,6 +222,7 @@ def test_fk_indexes_on_related_tables():
 
 def test_partial_index_running():
     """Verify partial index on status='running'."""
+    revision, down_revision = _get_migration_revisions()
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
 
@@ -218,8 +232,8 @@ def test_partial_index_running():
         cfg = Config("alembic.ini")
         cfg.set_main_option("sqlalchemy.url", f"sqlite+aiosqlite:///{db_path}")
 
-        command.stamp(cfg, "e3f4a5b6c7d8")
-        command.upgrade(cfg, "a61f2fa09481")
+        command.stamp(cfg, down_revision)
+        command.upgrade(cfg, revision)
 
         engine = create_engine(f"sqlite:///{db_path}")
         insp = inspect(engine)
@@ -229,11 +243,16 @@ def test_partial_index_running():
         index_names = {idx["name"] for idx in indexes}
         assert "ix_f_experiments_running" in index_names, "Missing partial index ix_f_experiments_running"
 
-        # For SQLite, check the index has a WHERE clause (partial index)
+        # For SQLite, check the index has the status column (partial index not natively supported)
         running_idx = next((idx for idx in indexes if idx["name"] == "ix_f_experiments_running"), None)
         assert running_idx is not None
-        # SQLite doesn't support partial indexes natively, but the column should be indexed
         assert "status" in running_idx["column_names"]
+
+        # For PostgreSQL, verify the WHERE clause exists
+        # We can't easily test this with SQLite, but we verify the migration generates correct SQL
+        migration_content = open(MIGRATION_FILE).read()
+        assert "WHERE status = 'running'" in migration_content, "Migration missing WHERE clause for partial index"
+        assert "CONCURRENTLY" in migration_content, "Migration missing CONCURRENTLY for partial index"
     finally:
         if os.path.exists(db_path):
             os.unlink(db_path)
