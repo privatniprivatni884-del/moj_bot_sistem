@@ -60,8 +60,8 @@ async def _dispatch_document(update: Update, context: ContextTypes.DEFAULT_TYPE)
 def build_app(bot_id: str) -> Application:
     from src.commands.spec_data import MENU_LABELS
     from src.commands.wiring import register_commands, register_unknown_command
+    from src.database import get_engine, init_schema
     from src.persistence import DBPersistence
-    from src.database import init_schema, get_engine
 
     cfg = _child.load_config(bot_id)
 
@@ -70,7 +70,6 @@ def build_app(bot_id: str) -> Application:
         await _child._on_startup(app)
 
     import socket
-    socket_options = [(socket.AF_INET, socket.SOCK_STREAM, 0)]
 
     # DGR-48: Create schema BEFORE building Application with persistence
     # PTB's DBPersistence creates tables at build time, so schema must exist first
@@ -158,7 +157,10 @@ def build_app(bot_id: str) -> Application:
 
 def main(bot_id: str | None = None) -> None:
     if bot_id is None:
-        bot_id = sys.argv[1] if len(sys.argv) > 1 else "config"
+        if len(sys.argv) > 1:
+            bot_id = sys.argv[1]
+        else:
+            raise SystemExit("Usage: python -m src.bot.child.main <bot_id>")
 
     from src.logging_config import setup_logging
     setup_logging()

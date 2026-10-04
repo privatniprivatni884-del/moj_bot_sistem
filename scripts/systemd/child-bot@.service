@@ -1,19 +1,17 @@
 [Unit]
-Description=Moj Bot Sistem - child bot %i
-After=network-online.target
-Wants=network-online.target
+Description=Child Bot %i
+After=network.target postgresql.service
+Wants=postgresql.service
 
 [Service]
 Type=simple
-User=bot
+User=botuser
 WorkingDirectory=/opt/moj_bot_sistem
-Environment=PATH=/opt/moj_bot_sistem/.venv/bin
-EnvironmentFile=/opt/moj_bot_sistem/.env
-ExecStart=/opt/moj_bot_sistem/.venv/bin/python -m src.bot.child %i
-Restart=always
-RestartSec=5
-StartLimitInterval=300
-StartLimitBurst=3
+ExecStart=/opt/moj_bot_sistem/.venv/bin/python -m src.bot.child.main %i
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
