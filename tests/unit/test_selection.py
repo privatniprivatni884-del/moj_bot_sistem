@@ -37,6 +37,10 @@ async def db(tmp_path):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     import src.database as db_mod
+
+    # Import father models to register BotRegistry table in Base.metadata
+    import src.models.father.bot_models  # noqa: F401
+    import src.models.godfather  # noqa: F401
     from src.models.base import Base
 
     cfg = _sqlite_cfg(tmp_path, "father")
@@ -124,7 +128,7 @@ async def test_pick_father_uses_for_update_skip_locked(db, monkeypatch):
         use_select_for_update=True,
         skip_locked=True,
     )
-    monkeypatch.setattr("src.godfather.orchestrator.helpers._gf_cfg", lambda: fake)
+    monkeypatch.setattr("src.godfather.orchestrator.selection._gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=0)
 
@@ -186,7 +190,7 @@ async def test_pick_father_warning_at_80pct(db, monkeypatch, caplog):
         use_select_for_update=True,
         skip_locked=True,
     )
-    monkeypatch.setattr("src.godfather.orchestrator.helpers._gf_cfg", lambda: fake)
+    monkeypatch.setattr("src.godfather.orchestrator.selection._gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=8)  # 80% capacity
 
@@ -208,15 +212,100 @@ async def test_pick_father_full_returns_none(db, monkeypatch):
         use_select_for_update=True,
         skip_locked=True,
     )
-    monkeypatch.setattr("src.godfather.orchestrator.helpers._gf_cfg", lambda: fake)
+    monkeypatch.setattr("src.godfather.orchestrator.selection._gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=1)
 
     # With 1 bot and max_bots_per_father=1, should return None
     result = await pick_father(db)
-    # Note: In SQLite test setup, the count query might not work correctly due to
-    # attached databases. This test verifies the logic path.
-    assert result is None or result[0] == "father1"
+    assert result is None, f"Expected None when father at capacity, got {result}"
+
+
+@pytest.mark.asyncio
+async def test_pick_father_lock_timeout_applied(monkeypatch):
+    """Verify lock_timeout_ms is applied as statement_timeout for PostgreSQL."""
+    from sqlalchemy.sql.elements import TextClause
+
+    from src.config import Config, DatabaseConfig, FatherSelectionConfig
+    from src.models.godfather import FatherRegistry
+
+    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
+    fake.godfather.max_bots_per_father = 5
+    fake.godfather.warning_utilization_pct = 80
+    fake.godfather.father_selection = FatherSelectionConfig(
+        use_select_for_update=True,
+        skip_locked=True,
+        lock_timeout_ms=3000,
+    )
+    # Use PostgreSQL URL so pick_father detects it and applies statement_timeout
+    class PostgresDbCfg(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return "postgresql+asyncpg://user:pass@localhost/db"
+    fake.database = PostgresDbCfg()
+    monkeypatch.setattr("src.godfather.orchestrator.selection._gf_cfg", lambda: fake)
+
+    # Use the same PostgreSQL config for db_cfg parameter
+    test_db = PostgresDbCfg()
+
+    # Mock the sessionmaker to capture statements without real DB
+    import src.database as db_mod
+    executed_statements = []
+    father_rows = [FatherRegistry(
+        father_id="father1",
+        api_key_hash="",
+        status="active",
+        port=8001,
+        schema_name="father",
+    )]
+
+    class MockResult:
+        def __init__(self, rows=None):
+            self._rows = rows or []
+
+        def scalars(self):
+            class Scalars:
+                def __init__(self, rows):
+                    self._rows = rows
+                def all(self):
+                    return self._rows
+            return Scalars(self._rows)
+
+        def scalar_one(self):
+            return 0  # bot count = 0
+
+    class MockSession:
+        def __init__(self):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def execute(self, stmt, *args, **kwargs):
+            if isinstance(stmt, TextClause):
+                stmt_str = str(stmt)
+                executed_statements.append(stmt_str)
+                if "statement_timeout" in stmt_str:
+                    return MockResult()
+            elif hasattr(stmt, '_for_update_arg'):  # FOR UPDATE query
+                return MockResult(father_rows)
+            return MockResult()
+
+    class MockSessionMaker:
+        def __call__(self):
+            return MockSession()
+
+    monkeypatch.setattr(db_mod, "get_sessionmaker", lambda cfg: MockSessionMaker())
+
+    await pick_father(test_db)
+
+    # Verify SET LOCAL statement_timeout was executed with lock_timeout_ms
+    timeout_stmts = [s for s in executed_statements if "statement_timeout" in s]
+    assert len(timeout_stmts) == 1
+    assert "3000" in timeout_stmts[0]
 
 
 @pytest.mark.asyncio
@@ -231,7 +320,7 @@ async def test_pick_father_starting_counts_toward_capacity(db, monkeypatch):
         use_select_for_update=True,
         skip_locked=True,
     )
-    monkeypatch.setattr("src.godfather.orchestrator.helpers._gf_cfg", lambda: fake)
+    monkeypatch.setattr("src.godfather.orchestrator.selection._gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=0, status="starting")
 
@@ -257,7 +346,7 @@ async def test_pick_father_retry_on_lock_timeout(db, monkeypatch):
         retry_attempts=3,
         retry_delay_ms=100,
     )
-    monkeypatch.setattr("src.godfather.orchestrator.helpers._gf_cfg", lambda: fake)
+    monkeypatch.setattr("src.godfather.orchestrator.selection._gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=0)
 
