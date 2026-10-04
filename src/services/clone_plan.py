@@ -114,12 +114,14 @@ def _now_iso() -> str:
 def make_plan_token(
     source_bot_id: str, target_bot_id: str, counts: dict[str, int]
 ) -> str:
-    payload = "|".join(
+    import logging
+    logger = logging.getLogger(__name__)
+    import logging; logger = logging.getLogger(__name__); logger.warning(f"make_plan_token: source={source_bot_id}, target={target_bot_id}, counts={counts}"); payload = "|".join(
         [source_bot_id, target_bot_id] + [f"{k}={counts[k]}" for k in sorted(counts)]
     )
     stamp = _now_iso()
     body = f"{payload}|{stamp}"
-    digest = hmac.new(
+    import logging; logger = logging.getLogger(__name__); logger.warning(f"make_plan_token: master_key={_get_master_key()[:10]}..."); digest = hmac.new(
         _get_master_key().encode(), body.encode(), hashlib.sha256
     ).hexdigest()
     return f"{stamp}|{digest}"
@@ -128,6 +130,9 @@ def make_plan_token(
 def verify_plan_token(
     token: str, source_bot_id: str, target_bot_id: str, counts: dict[str, int]
 ) -> bool:
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.warning(f"verify_plan_token ENTRY v2: token={token[:20]}..., source={source_bot_id}, target={target_bot_id}, counts={counts}")
     try:
         stamp, digest = token.split("|", 1)
         # Handle Z suffix (UTC) - fromisoformat in Python 3.11+ handles Z
@@ -139,16 +144,20 @@ def verify_plan_token(
         return False
     if _now_aware() - issued > timedelta(minutes=15):
         return False
-    payload = "|".join(
+    import logging; logger = logging.getLogger(__name__); logger.warning(f"make_plan_token: source={source_bot_id}, target={target_bot_id}, counts={counts}"); payload = "|".join(
         [source_bot_id, target_bot_id] + [f"{k}={counts[k]}" for k in sorted(counts)]
     )
+    logger.warning(f"verify_plan_token: source={source_bot_id}, target={target_bot_id}, counts={counts}, stamp={stamp}, payload={payload}")
     # Use original stamp (with Z) for HMAC, same as make_plan_token
     expected = hmac.new(
         _get_master_key().encode(), f"{payload}|{stamp}".encode(), hashlib.sha256
     ).hexdigest()
     match = hmac.compare_digest(digest, expected)
     if not match:
-        return match
+        logger.warning(f"verify_plan_token: HMAC mismatch. source={source_bot_id}, target={target_bot_id}, counts={counts}, stamp={stamp}")
+        logger.warning(f"  expected={expected}, got={digest}")
+        return False
+    return match
 
 
 async def read_source_profile(db_cfg: DatabaseConfig, source: str | None) -> dict | None:

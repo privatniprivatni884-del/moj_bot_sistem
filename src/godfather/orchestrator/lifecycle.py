@@ -5,22 +5,39 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import secrets
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import toml
-from sqlalchemy import select, text
+from prometheus_client import Counter, Histogram
+from sqlalchemy import select, text, update
 
 import src.database as database
 from src.config import DatabaseConfig
-from src.godfather.orchestrator.helpers import _api_url, _safe_schema
+from src.godfather.orchestrator.helpers import _api_url, _gf_cfg, _safe_schema
 from src.godfather.orchestrator.selection import pick_father
 from src.models.godfather import FatherRegistry
 
 logger = logging.getLogger(__name__)
 
-RESTART_MAX_PER_WINDOW = 3
-RESTART_WINDOW_SECONDS = 600
+# Prometheus metrics
+father_restart_attempts = Counter(
+    "father_restart_attempts_total",
+    "Total restart attempts",
+    ["father_id", "result"],
+)
+father_restart_duration = Histogram(
+    "father_restart_duration_seconds",
+    "Restart duration in seconds",
+    ["father_id"],
+)
+father_dead_total = Counter(
+    "father_dead_total",
+    "Total fathers marked dead",
+    ["father_id"],
+)
 
 
 def _resolve_config_dir(db_cfg: DatabaseConfig, config_dir: Path) -> Path:
@@ -29,7 +46,7 @@ def _resolve_config_dir(db_cfg: DatabaseConfig, config_dir: Path) -> Path:
         return config_dir
     # Try to find config dir relative to database file
     # db_cfg.url format: sqlite+aiosqlite:///path/to/db
-    match = re.match(r'sqlite\+aiosqlite:///(.+)', db_cfg.url)
+    match = re.match(r"sqlite\+aiosqlite:///(.+)", db_cfg.url)
     if match:
         db_path = Path(match.group(1))
         potential = db_path.parent / "conf"
@@ -40,38 +57,112 @@ def _resolve_config_dir(db_cfg: DatabaseConfig, config_dir: Path) -> Path:
 
 async def _attempt_restart(
     db_cfg: DatabaseConfig,
-    father: FatherRegistry,
+    father: "FatherRegistry",
     spawn_father_func,
     procs: dict[str, asyncio.subprocess.Process] | None = None,
 ) -> bool:
     """Attempt to restart a managed father. Returns True if restarted."""
+    cfg = _gf_cfg().father
     now = datetime.now(timezone.utc)
 
-    # Check restart policy: max 3 restarts per 10 minutes
-    if father.restart_count >= RESTART_MAX_PER_WINDOW:
+    # Check restart policy: max restarts per window
+    if father.restart_count >= cfg.restart_max_per_window:
         if father.restart_window_start:
             # Ensure both datetimes are timezone-aware for comparison
             window_start = father.restart_window_start
             if window_start.tzinfo is None:
                 window_start = window_start.replace(tzinfo=timezone.utc)
-            if (now - window_start).total_seconds() < RESTART_WINDOW_SECONDS:
-                logger.warning("Father %s exceeded restart limit (3/10min)", father.father_id)
+            if (now - window_start).total_seconds() < cfg.restart_window_seconds:
+                logger.warning(
+                    "Father %s exceeded restart limit (%d/%ds)",
+                    father.father_id, cfg.restart_max_per_window, cfg.restart_window_seconds
+                )
+                # Mark as dead, trigger takeover
+                await _mark_father_dead(db_cfg, father.father_id)
                 return False
         # Window expired or no window_start - reset window
         father.restart_count = 0
         father.restart_window_start = now
 
-    # Increment restart count on ATTEMPT (not just success) - policy counts attempts
+    # Check max lifetime restarts
+    if father.restart_count >= cfg.restart_max_lifetime:
+        logger.warning(
+            "Father %s exceeded max lifetime restarts (%d)",
+            father.father_id, cfg.restart_max_lifetime
+        )
+        await _mark_father_dead(db_cfg, father.father_id)
+        return False
+
+    # Calculate backoff with jitter
+    attempt = father.restart_count
+    base = cfg.restart_backoff_base_seconds
+    max_delay = cfg.restart_backoff_max_seconds
+    multiplier = cfg.restart_backoff_multiplier
+    jitter_pct = cfg.restart_jitter_pct
+
+    delay = min(base * (multiplier ** attempt), max_delay)
+    jitter = delay * jitter_pct * (secrets.randbelow(200) / 100 - 1)  # ±jitter%
+    final_delay = max(0, delay + jitter)
+
+    if attempt > 0:  # No delay on first attempt
+        logger.info(
+            "Father %s restart attempt %d: waiting %.1fs",
+            father.father_id, attempt + 1, final_delay
+        )
+        await asyncio.sleep(final_delay)
+
+    # Increment restart count on ATTEMPT (not just success)
     father.restart_count += 1
     if father.restart_count == 1:
         father.restart_window_start = now
     father.last_restart_at = now
 
+    # Circuit breaker check before restart
+    from src.father.observability.circuit_breaker import get_circuit
+    if get_circuit(f"father:{father.father_id}").is_open:
+        logger.warning("Father %s circuit breaker open, skipping restart", father.father_id)
+        return False
+
+    start_time = time.time()
     try:
         await spawn_father_func(db_cfg, procs=procs)
+        father_restart_attempts.labels(father_id=father.father_id, result="success").inc()
         return True
-    except Exception:
+    except Exception as e:
+        father_restart_attempts.labels(father_id=father.father_id, result="failed").inc()
+        logger.error("Father %s restart failed: %s", father.father_id, e)
         return False
+    finally:
+        duration = time.time() - start_time
+        father_restart_duration.labels(father_id=father.father_id).observe(duration)
+
+
+async def _mark_father_dead(db_cfg: DatabaseConfig, father_id: str) -> bool:
+    """Mark father as dead + trigger circuit breaker + takeover WITH RETRY."""
+    sm = database.get_sessionmaker(db_cfg)
+    async with sm() as session:
+        await session.execute(
+            update(FatherRegistry)
+            .where(FatherRegistry.father_id == father_id)
+            .values(status="dead", is_active=False)
+        )
+        await session.commit()
+
+    # Circuit breaker
+    from src.father.observability.circuit_breaker import get_circuit
+    get_circuit(f"father:{father_id}").force_open()
+    father_dead_total.labels(father_id=father_id).inc()
+
+    # Trigger takeover WITH RETRY (max 3 times)
+    for attempt in range(3):
+        try:
+            await takeover(db_cfg, father_id)
+            return True
+        except Exception as e:
+            logger.error("Takeover attempt %d failed for %s: %s", attempt + 1, father_id, e)
+            if attempt < 2:
+                await asyncio.sleep(5 * (attempt + 1))
+    return False
 
 
 async def takeover(
@@ -156,8 +247,8 @@ async def takeover(
         result = await session.execute(text("PRAGMA database_list"))
         dbs = [row[1] for row in result.fetchall()]
         if tgt_schema not in dbs:
-            db_url = db_cfg.url.replace('sqlite+aiosqlite:///', '')
-            target_db_path = db_url.replace('integration.db', f'{tgt_schema}.db')
+            db_url = db_cfg.url.replace("sqlite+aiosqlite:///", "")
+            target_db_path = db_url.replace("integration.db", f"{tgt_schema}.db")
             await session.execute(text(f"ATTACH DATABASE '{target_db_path}' AS {tgt_schema}"))
 
         for bot_id, tok, owner, tmpl, status in bots:

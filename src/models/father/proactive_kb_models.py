@@ -69,14 +69,14 @@ class ProactiveKBQueue(Base, IdentifiedMixin, TimestampMixin):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     golden_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
     golden_set_version_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("f_golden_set_metadata.id", ondelete="RESTRICT"), nullable=True
+        Integer, ForeignKey("father.f_golden_set_metadata.id", ondelete="RESTRICT"), nullable=True
     )
 
     quality_gate_result: Mapped[str | None] = mapped_column(String(20), nullable=True)
     quality_gate_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     confidence_dims: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     calibrated_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
-    review_assignee_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"), nullable=True)
+    review_assignee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review_sla_due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     review_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     review_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -109,7 +109,7 @@ class KBReviewAudit(Base, IdentifiedMixin, TimestampMixin):
     )
 
     queue_entry_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"), nullable=True, index=True)
+    reviewer_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     action: Mapped[str] = mapped_column(String(50), nullable=False)
     old_values: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     new_values: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)

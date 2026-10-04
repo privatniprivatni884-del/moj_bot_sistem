@@ -19,6 +19,7 @@ class GoldenSetMetadata(Base, IdentifiedMixin, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("name", "version", name="uq_golden_set_name_version"),
         Index("ix_f_golden_set_metadata_content_sha256", "content_sha256"),
+        {"schema": "father"},
     )
 
     name: Mapped[str] = mapped_column(String(100), nullable=False)

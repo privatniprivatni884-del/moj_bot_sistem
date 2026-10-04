@@ -45,6 +45,8 @@ def verify_session_cookie(request: web.Request) -> bool:
     master_key = _get_master_key()
     expected = _sign(payload, master_key)
     if not hmac.compare_digest(sig, expected):
+        import logging
+        logging.getLogger(__name__).warning(f"Cookie HMAC mismatch: raw={raw[:50]}..., expected={expected[:10]}..., got={sig[:10]}...")
         return False
     try:
         data = json.loads(payload)

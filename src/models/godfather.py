@@ -14,7 +14,7 @@ class FatherRegistry(Base, IdentifiedMixin, TimestampMixin):
 
     father_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(255), default="")
-    api_key_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    api_key_hash: Mapped[str | None] = mapped_column(String(255), nullable=True, default="")
     status: Mapped[str] = mapped_column(String(50), default="active")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_report_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

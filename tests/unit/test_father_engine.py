@@ -50,7 +50,25 @@ class TestFatherAppFactory:
         db_cfg_mock = MagicMock()
         db_cfg_mock.url = "sqlite+aiosqlite://"
 
+        # Create result mock with synchronous scalar_one_or_none (returns None = no existing row)
+        result_mock = MagicMock()
+        result_mock.scalar_one_or_none = MagicMock(return_value=None)
+
+        # Create session mock with async execute
+        session_mock = AsyncMock()
+        session_mock.execute = AsyncMock(return_value=result_mock)
+
+        # Create async context manager for session
+        session_cm = AsyncMock()
+        session_cm.__aenter__ = AsyncMock(return_value=session_mock)
+        session_cm.__aexit__ = AsyncMock(return_value=False)
+
+        # Create sessionmaker that returns the async context manager directly (not a coroutine)
+        def mock_sessionmaker():
+            return session_cm
+
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=mock_sessionmaker) as _,
             patch("src.bot.father.get_engine", return_value=engine_mock) as mock_get_engine,
             patch("src.bot.father.init_schema", return_value=None) as mock_init_schema,
             patch("src.bot.father._load_db_config", return_value=db_cfg_mock),
@@ -71,6 +89,7 @@ class TestFatherAppFactory:
 
     async def test_create_app_registers_all_hooks(self):
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.bot.father.get_engine"),
             patch("src.bot.father._load_db_config"),
         ):
@@ -87,6 +106,7 @@ class TestFatherAppFactory:
 
     async def test_background_tasks_start_and_stop(self):
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.bot.father.get_engine"),
             patch("src.bot.father._load_db_config"),
         ):
@@ -111,6 +131,7 @@ class TestFatherAppFactory:
 
     async def test_background_tasks_exclude_crew_loop(self):
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.bot.father.get_engine"),
             patch("src.bot.father._load_db_config"),
         ):
@@ -161,6 +182,7 @@ class TestFatherAppFactory:
         from src.bot.father import _check_silent_bots
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.bot.father.get_sessionmaker", return_value=sm_mock),
             patch("src.bot.father.SILENT_CHECK_INTERVAL", 0.01),
         ):
@@ -197,6 +219,7 @@ class TestFatherAppFactory:
         from src.bot.father import _check_silent_bots
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.bot.father.get_sessionmaker", return_value=sm_mock),
             patch("src.bot.father.SILENT_CHECK_INTERVAL", 0.01),
             patch("src.bot.father.logger.warning") as warning_mock,
@@ -240,11 +263,23 @@ class TestInitDb:
         return conn
 
     def _make_app(self, conn):
-        app = {"db_engine": self._make_engine(conn)}
+        app = {
+            "db_engine": self._make_engine(conn),
+            "father_id": "test-father",
+            "port": 8001,
+            "schema": "father",
+            "db_cfg": MagicMock(url="sqlite+aiosqlite://"),
+        }
         drop_mock = AsyncMock()
         ctx = (
             patch("src.bot.father.init_schema", return_value=None),
             patch("src.bot.father.drop_recurring_rule_appointment_id", drop_mock),
+            patch("src.bot.father.get_sessionmaker", return_value=lambda: AsyncMock(
+                __aenter__=AsyncMock(return_value=AsyncMock(
+                    execute=AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=None)))
+                )),
+                __aexit__=AsyncMock(return_value=False)
+            )),
         )
         return app, ctx, drop_mock
 
@@ -258,7 +293,7 @@ class TestInitDb:
         conn = self._make_conn([1] * 5)
         app, ctx, drop_mock = self._make_app(conn)
 
-        with ctx[0], ctx[1]:
+        with ctx[0], ctx[1], ctx[2]:
             await _init_db(app)
 
         run_call = conn.run_sync.await_args_list[0]
@@ -275,7 +310,7 @@ class TestInitDb:
         conn = self._make_conn([None] * 10 + [1])
         app, ctx, drop_mock = self._make_app(conn)
 
-        with ctx[0], ctx[1]:
+        with ctx[0], ctx[1], ctx[2]:
             await _init_db(app)
 
         texts = self._alter_texts(conn)
@@ -289,7 +324,7 @@ class TestInitDb:
         conn = self._make_conn([1] * 11)
         app, ctx, drop_mock = self._make_app(conn)
 
-        with ctx[0], ctx[1]:
+        with ctx[0], ctx[1], ctx[2]:
             await _init_db(app)
 
         assert conn.execute.call_count == 0
@@ -297,10 +332,11 @@ class TestInitDb:
     async def test_init_db_dedupes_and_adds_constraint_when_missing(self):
         from src.bot.father import _init_db
 
-        conn = self._make_conn([1] * 10 + [None])
+        # 11 columns (all exist = 1) + 1 constraint check (doesn't exist = None)
+        conn = self._make_conn([1] * 11 + [None])
         app, ctx, drop_mock = self._make_app(conn)
 
-        with ctx[0], ctx[1]:
+        with ctx[0], ctx[1], ctx[2]:
             await _init_db(app)
 
         texts = self._alter_texts(conn)
@@ -315,7 +351,7 @@ class TestInitDb:
         conn = self._make_conn([1] * 11)
         app, ctx, drop_mock = self._make_app(conn)
 
-        with ctx[0], ctx[1]:
+        with ctx[0], ctx[1], ctx[2]:
             await _init_db(app)
 
         texts = self._alter_texts(conn)
@@ -329,6 +365,7 @@ class TestInitDb:
         app = {"db_engine": MagicMock()}
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.bot.father.init_schema", return_value=None),
             patch("src.bot.father.Base", fake_base),
             patch("src.bot.father.drop_recurring_rule_appointment_id", AsyncMock()),
@@ -373,6 +410,7 @@ class TestBotRegistry:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -405,6 +443,7 @@ class TestBotRegistry:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -462,6 +501,7 @@ class TestDailyReportEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -488,6 +528,7 @@ class TestDailyReportEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -563,6 +604,7 @@ class TestAnalyticsAggregateEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.analytics.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -596,6 +638,7 @@ class TestAnalyticsAggregateEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.analytics.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -645,6 +688,7 @@ class TestAnalyticsAggregateEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.analytics.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -772,6 +816,7 @@ class TestEventEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.events.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -833,6 +878,7 @@ class TestSilentBotsEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -856,6 +902,7 @@ class TestSilentBotsEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -904,6 +951,7 @@ class TestDashboardEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -960,6 +1008,7 @@ class TestBackupEndpoint:
         dummy.write_text("-- mock")
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch("src.father.routes.bots.backup_schema", return_value=dummy) as mock_bk,
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
@@ -1010,6 +1059,7 @@ class TestMonthlyReportEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -1052,6 +1102,7 @@ class TestTakeoverEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -1074,6 +1125,7 @@ class TestTakeoverEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
@@ -1099,6 +1151,7 @@ class TestTakeoverEndpoint:
         sm = MagicMock(return_value=session)
 
         with (
+            patch("src.bot.father.get_sessionmaker", return_value=AsyncMock()) as _,
             patch("src.father.routes.bots.get_sessionmaker", return_value=sm),
             patch.dict("os.environ", {"BOT_MASTER_KEY": "test-key"}),
         ):
