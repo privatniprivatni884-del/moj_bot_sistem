@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
-from sqlalchemy import or_, select, text
+from sqlalchemy import or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
@@ -149,6 +149,23 @@ async def _register_father_self(app: web.Application) -> None:
             )
             session.add(row)
             logger.info("Registered father in registry: %s (schema=%s, port=%s)", father_id, schema, port)
+        await session.commit()
+
+
+async def _deregister_father_self(app: web.Application) -> None:
+    """Deregister this father instance from the father_registry on shutdown."""
+    father_id = app.get("father_id")
+    port = app.get("port")
+    db_cfg = app.get("db_cfg")
+    if not all([father_id, port, db_cfg]):
+        return
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        await session.execute(
+            update(FatherRegistry)
+            .where(FatherRegistry.father_id == father_id)
+            .values(is_active=False, status="stopped")
+        )
         await session.commit()
 
 
@@ -391,6 +408,28 @@ async def _stop_background_tasks(app: web.Application) -> None:
                 pass
 
 
+async def _on_shutdown(app: web.Application) -> None:
+    """Handle graceful shutdown: deregister father and cancel all tasks."""
+    await _deregister_father_self(app)
+    # Cancel scheduler tasks FIRST
+    scheduler_tasks: list[asyncio.Task] = app.get("_scheduler_tasks", [])
+    for t in scheduler_tasks:
+        t.cancel()
+        try:
+            await t
+        except asyncio.CancelledError:
+            pass
+    # Then cancel bg_tasks
+    tasks: list[asyncio.Task] | None = app.get("_bg_tasks")
+    if tasks:
+        for t in tasks:
+            t.cancel()
+            try:
+                await t
+            except asyncio.CancelledError:
+                pass
+
+
 def create_app(
     father_id: str = "father1",
     port: int = FATHER_PORT,
@@ -408,6 +447,7 @@ def create_app(
     app.add_routes(routes)
     app.on_startup.append(_init_db)
     app.on_startup.append(_start_background_tasks)
+    app.on_shutdown.append(_on_shutdown)
     app.on_cleanup.append(_close_db)
     app.on_cleanup.append(_stop_background_tasks)
     return app
