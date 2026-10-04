@@ -10,7 +10,9 @@ from functools import wraps
 
 import aiohttp_jinja2
 from aiohttp import web
+from sqlalchemy import text
 
+from src.database import get_sessionmaker
 from src.godfather.auth import (
     _get_master_key,
     clear_session_cookie,
@@ -22,8 +24,6 @@ from src.godfather.feature_requests import (
     get_cross_category_analytics,
     mark_all_features_implemented,
     mark_feature_implemented,
-    propagate_template,
-    toggle_father_status,
 )
 from src.godfather.services import (
     get_all_fathers,
@@ -31,9 +31,24 @@ from src.godfather.services import (
     get_father_with_report,
     get_template_list,
 )
+from src.godfather.services_reports import toggle_father_status
+from src.godfather.services_templates import propagate_template
 from src.services.bot_cloner import clone_request, plan_clone_request
 
 logger = logging.getLogger(__name__)
+
+
+@require_web_session
+async def health_check(request: web.Request) -> web.Response:
+    db_cfg = request.app["db_cfg"]
+    try:
+        sm = get_sessionmaker(db_cfg)
+        async with sm() as session:
+            await session.execute(text("SELECT 1"))
+        return web.json_response({"status": "ok", "db": True})
+    except Exception as e:
+        logger.error(f"Health check failed: {e}")
+        return web.json_response({"status": "degraded", "db": False}, status=503)
 
 
 async def root_redirect(request: web.Request) -> web.Response:
@@ -311,6 +326,7 @@ async def feature_implement(request: web.Request) -> web.Response:
 
 routes = [
     web.get("/", root_redirect),
+    web.get("/health", health_check),
     web.get("/login", login_get),
     web.post("/login", login_post),
     web.get("/logout", logout),
@@ -377,7 +393,18 @@ async def clone_plan_submit(request: web.Request) -> web.Response:
 @require_web_session
 async def clone_bot_submit(request: web.Request) -> web.Response:
     """POST /clone-bot - Izvršava kloniranje."""
+    print("DEBUG: clone_bot_submit CALLED")
     form = await request.post()
+    print(f"DEBUG clone_bot_submit form keys: {list(form.keys())}")
+    import logging
+    logger = logging.getLogger(__name__)
+    form_dict = dict(form)
+    print(f"DEBUG clone_bot_submit form keys: {list(form_dict.keys())}")
+    for k, v in form_dict.items():
+        print(f"  form[{k!r}] = {v!r}")
+    logger.warning(f"clone_bot_submit form keys: {list(form_dict.keys())}")
+    for k, v in form_dict.items():
+        logger.warning(f"  form[{k!r}] = {v!r}")
     db_cfg = request.app["db_cfg"]
 
     source, target = _payload(form)
