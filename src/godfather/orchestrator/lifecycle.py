@@ -16,6 +16,7 @@ from sqlalchemy import select, text, update
 
 import src.database as database
 from src.config import DatabaseConfig
+from src.father.observability.circuit_breaker import get_circuit
 from src.godfather.orchestrator.helpers import _api_url, _gf_cfg, _safe_schema
 from src.godfather.orchestrator.selection import pick_father
 from src.models.godfather import FatherRegistry
@@ -101,7 +102,7 @@ async def _attempt_restart(
     jitter_pct = cfg.restart_jitter_pct
 
     delay = min(base * (multiplier ** attempt), max_delay)
-    jitter = delay * jitter_pct * (secrets.randbelow(200) / 100 - 1)  # ±jitter%
+    jitter = delay * jitter_pct * (secrets.randbelow(201) / 100 - 1)  # ±jitter%
     final_delay = max(0, delay + jitter)
 
     if attempt > 0:  # No delay on first attempt
@@ -118,7 +119,6 @@ async def _attempt_restart(
     father.last_restart_at = now
 
     # Circuit breaker check before restart
-    from src.father.observability.circuit_breaker import get_circuit
     if get_circuit(f"father:{father.father_id}").is_open:
         logger.warning("Father %s circuit breaker open, skipping restart", father.father_id)
         return False
@@ -149,7 +149,6 @@ async def _mark_father_dead(db_cfg: DatabaseConfig, father_id: str) -> bool:
         await session.commit()
 
     # Circuit breaker
-    from src.father.observability.circuit_breaker import get_circuit
     get_circuit(f"father:{father_id}").force_open()
     father_dead_total.labels(father_id=father_id).inc()
 

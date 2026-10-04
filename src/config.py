@@ -161,6 +161,17 @@ def load_config(bot_id: str) -> Config:
     if father_selection_raw:
         godfather_raw["father_selection"] = father_selection_raw
 
+    # Build bot_raw with env overrides
+    bot_raw = dict(raw.get("bot", {}))
+    if "BOT_TOKEN_ENCRYPTED" in os.environ:
+        bot_raw["token_encrypted"] = os.environ["BOT_TOKEN_ENCRYPTED"]
+    if "BOT_TOKEN" in os.environ:
+        bot_raw["token_encrypted"] = os.environ["BOT_TOKEN"]
+    if "OWNER_ID" in os.environ:
+        bot_raw["owner_id"] = int(os.environ["OWNER_ID"])
+    if "OWNER_TELEGRAM_ID" in os.environ:
+        bot_raw["owner_telegram_id"] = int(os.environ["OWNER_TELEGRAM_ID"])
+
     return Config(
         bot=BotConfig(**bot_raw),
         database=DatabaseConfig(**dict(raw.get("database", {}))),

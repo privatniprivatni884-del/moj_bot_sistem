@@ -178,6 +178,19 @@ class CircuitBreaker:
             self._opened_at = time.time()
         self._emit_metrics()
 
+    def force_open(self, reason: str = "forced") -> None:
+        """Force the circuit breaker into OPEN state."""
+        self._state = self._STATE_OPEN
+        self._reason = reason
+        self._opened_at = time.time()
+        self._emit_metrics()
+
+    @property
+    def is_open(self) -> bool:
+        """Check if circuit breaker is in OPEN state."""
+        self._maybe_recover()
+        return self._state == self._STATE_OPEN
+
     def status(self) -> dict:
         self._maybe_recover()
         timeout_remaining = 0.0
