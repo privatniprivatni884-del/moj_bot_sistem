@@ -25,14 +25,14 @@ class ScheduleItem(BaseModel):
 
 
 class BotConfig(BaseModel):
-    
-    
+
+
     token_encrypted: str
     owner_id: int
     template: str = ""
     booking_type: str = "fixed"
     proxy: str | None = None
-    
+
     buffer_minutes: int = 0
     location: str = ""
     timezone: str = "Europe/Belgrade"
@@ -77,12 +77,22 @@ class FatherConfig(BaseModel):
     api_url: str = DEFAULT_FATHER_API_URL
 
 
+class FatherSelectionConfig(BaseModel):
+    use_select_for_update: bool = True
+    skip_locked: bool = True
+    lock_timeout_ms: int = 5000
+    retry_attempts: int = 3
+    retry_delay_ms: int = 100
+
+
 class GodfatherConfig(BaseModel):
     token_encrypted: str = ""
     owner_telegram_id: int = 0
     api_url: str = "http://127.0.0.1:8002"
     api_key: str = ""
     max_bots_per_father: int = 10
+    warning_utilization_pct: int = 80
+    father_selection: FatherSelectionConfig = Field(default_factory=FatherSelectionConfig)
 
 
 class Config(BaseModel):
@@ -119,6 +129,10 @@ def load_config(bot_id: str) -> Config:
     godfather_raw["token_encrypted"] = os.environ.get(
         "GODFATHER_BOT_TOKEN", godfather_raw.get("token_encrypted", "")
     )
+
+    father_selection_raw = raw.get("father_selection", {})
+    if father_selection_raw:
+        godfather_raw["father_selection"] = father_selection_raw
 
     return Config(
         bot=BotConfig(**bot_data),

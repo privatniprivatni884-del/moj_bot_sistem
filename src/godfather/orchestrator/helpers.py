@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+
 import src.config as config_mod
 from src.config import DEFAULT_FATHER_API_URL
 from src.models.godfather import FatherRegistry
+
+logger = logging.getLogger(__name__)
 
 
 def _safe_schema(name: str) -> str:
