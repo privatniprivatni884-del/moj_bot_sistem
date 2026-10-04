@@ -24,7 +24,14 @@ JSONB_VARIANT = JSONB().with_variant(sa.JSON(), "sqlite")
 class Experiment(Base, IdentifiedMixin, TimestampMixin):
     """A/B experiment definition."""
     __tablename__ = "f_experiments"
-    __table_args__ = {"schema": FATHER_SCHEMA}
+    __table_args__ = (
+        Index("ix_f_experiments_name", "name", unique=True),
+        Index("ix_f_experiments_status", "status"),
+        Index("ix_f_experiments_template_status", "template", "status"),
+        Index("ix_f_experiments_status_created", "status", "created_at"),
+        Index("ix_f_experiments_running", "status", postgresql_where=sa.text("status = 'running'")),
+        {"schema": FATHER_SCHEMA},
+    )
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="")
@@ -73,6 +80,7 @@ class ExperimentVariant(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_experiment_variants"
     __table_args__ = (
         UniqueConstraint("experiment_id", "name", name="uq_exp_variant_name"),
+        Index("ix_f_experiment_variants_exp_id", "experiment_id"),
         {"schema": FATHER_SCHEMA},
     )
 
@@ -89,6 +97,7 @@ class ExperimentAssignment(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_experiment_assignments"
     __table_args__ = (
         UniqueConstraint("experiment_id", "assignment_type", "assignment_key", name="uq_exp_assignment"),
+        Index("ix_f_experiment_assignments_exp_id", "experiment_id"),
         {"schema": FATHER_SCHEMA},
     )
 
@@ -101,7 +110,10 @@ class ExperimentAssignment(Base, IdentifiedMixin, TimestampMixin):
 class ExperimentEvent(Base, IdentifiedMixin, TimestampMixin):
     """Event log for experiment analysis/debugging."""
     __tablename__ = "f_experiment_events"
-    __table_args__ = {}
+    __table_args__ = (
+        Index("ix_f_experiment_events_exp_created", "experiment_id", "created_at"),
+        {"schema": FATHER_SCHEMA},
+    )
 
     experiment_id: Mapped[int] = mapped_column(Integer, nullable=False)
     variant_id: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -115,6 +127,7 @@ class ExperimentResult(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_experiment_results"
     __table_args__ = (
         UniqueConstraint("experiment_id", "variant_id", "window_days", name="uq_exp_result"),
+        Index("ix_f_experiment_results_exp_window", "experiment_id", "window_days"),
         {"schema": FATHER_SCHEMA},
     )
 
@@ -135,6 +148,7 @@ class BanditState(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "f_bandit_state"
     __table_args__ = (
         UniqueConstraint("experiment_id", "variant_id", name="uq_bandit_state_exp_var"),
+        Index("ix_f_bandit_state_exp_id", "experiment_id"),
         {"schema": FATHER_SCHEMA},
     )
 
