@@ -234,7 +234,10 @@ async def takeover(
                     )
                 ).scalar_one()
 
-        # Get bots to move
+        # Get bots to move - use SQLAlchemy ORM for portability
+        # Query bots from dead father's schema
+
+        # Use text() with proper quoting for cross-dialect compatibility
         bots_result = await session.execute(
             text(f'SELECT bot_id, token_encrypted, owner_telegram_id, template, status FROM "{old_schema}".bot_registry')
         )
@@ -242,13 +245,22 @@ async def takeover(
         inserted = 0
         bot_ids = []
 
-        # Attach target schema if needed
-        result = await session.execute(text("PRAGMA database_list"))
-        dbs = [row[1] for row in result.fetchall()]
-        if tgt_schema not in dbs:
-            db_url = db_cfg.url.replace("sqlite+aiosqlite:///", "")
-            target_db_path = db_url.replace("integration.db", f"{tgt_schema}.db")
-            await session.execute(text(f"ATTACH DATABASE '{target_db_path}' AS {tgt_schema}"))
+        # For PostgreSQL, we don't need ATTACH DATABASE - schemas are in same database
+        # For SQLite, we need to attach the target database
+        is_sqlite = db_cfg.url.startswith("sqlite")
+
+        if is_sqlite:
+            # SQLite: attach target database
+            result = await session.execute(text("PRAGMA database_list"))
+            dbs = [row[1] for row in result.fetchall()]
+            if tgt_schema not in dbs:
+                db_url = db_cfg.url.replace("sqlite+aiosqlite:///", "")
+                target_db_path = db_url.replace("integration.db", f"{tgt_schema}.db")
+                await session.execute(text(f"ATTACH DATABASE '{target_db_path}' AS {tgt_schema}"))
+        else:
+            # PostgreSQL: schemas are in same database, just ensure target schema exists
+            # The target schema should already exist from spawn_father
+            pass
 
         for bot_id, tok, owner, tmpl, status in bots:
             bot_ids.append(bot_id)

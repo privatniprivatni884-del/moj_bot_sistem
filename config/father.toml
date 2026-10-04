@@ -1,0 +1,15 @@
+# Father bot configuration
+# Restart backoff configuration
+[father]
+# Restart policy: max restarts per time window
+restart_max_per_window = 3
+restart_window_seconds = 600
+
+# Exponential backoff configuration (seconds)
+restart_backoff_base_seconds = 30
+restart_backoff_max_seconds = 300
+restart_backoff_multiplier = 2.0
+restart_jitter_pct = 0.15
+
+# Maximum lifetime restarts before permanent dead
+restart_max_lifetime = 10
