@@ -21,6 +21,7 @@ from src.father.routes import routes
 from src.father.scheduler import setup_scheduler
 from src.father.selfimprove.scheduler import daily_outcome_job
 from src.models.father import FATHER_SCHEMA, Base, BotRegistry
+from src.models.godfather import FatherRegistry
 from src.services.father_feature_requests import upsert_feature_request
 from src.services.godfather_forwarder import (
     forward_pending_feature_requests,
@@ -67,6 +68,10 @@ async def _init_db(app: web.Application) -> None:
         raise RuntimeError("No father schema tables registered in metadata")
 
     async with engine.begin() as conn:
+        # DGR-51b: Use create_all with checkfirst=True for bootstrap
+        # NOT Alembic: this is schema bootstrap, not migration.
+        # Alembic is for schema EVOLUTION (v1->v2 with rollback).
+        # Here we just need tables to exist. checkfirst=True is idempotent.
         await conn.run_sync(
             Base.metadata.create_all, tables=father_tables, checkfirst=True
         )
@@ -103,6 +108,48 @@ async def _init_db(app: web.Application) -> None:
         await _migrate_event_key_unique(conn)
 
     logger.info("Father Bot DB initialized (schema: %s)", FATHER_SCHEMA)
+
+    # DGR-45: Father self-registration at startup
+    await _register_father_self(app)
+
+
+async def _register_father_self(app: web.Application) -> None:
+    """Register this father instance in the father_registry."""
+    father_id = app.get("father_id")
+    port = app.get("port")
+    schema = app.get("schema", FATHER_SCHEMA)
+    db_cfg = app.get("db_cfg")
+
+    if not all([father_id, port, db_cfg]):
+        logger.warning("Cannot register father: missing father_id, port, or db_cfg")
+        return
+
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(FatherRegistry).where(FatherRegistry.father_id == father_id)
+        )
+        row = result.scalar_one_or_none()
+        if row:
+            # Update existing
+            row.schema_name = schema
+            row.port = port
+            row.is_active = True
+            row.status = "active"
+            logger.info("Updated father_registry: %s (schema=%s, port=%s)", father_id, schema, port)
+        else:
+            # Insert new
+            from src.models.godfather import FatherRegistry as FatherRegistryModel
+            row = FatherRegistryModel(
+                father_id=father_id,
+                schema_name=schema,
+                port=port,
+                is_active=True,
+                status="active",
+            )
+            session.add(row)
+            logger.info("Registered father in registry: %s (schema=%s, port=%s)", father_id, schema, port)
+        await session.commit()
 
 
 async def _migrate_event_key_unique(conn) -> None:
