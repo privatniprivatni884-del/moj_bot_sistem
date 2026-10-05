@@ -169,7 +169,7 @@ class CrossBotReviewQueue(Base, IdentifiedMixin, TimestampMixin):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     golden_set: Mapped[str | None] = mapped_column(String(100), nullable=True)
     golden_set_version_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("f_golden_set_metadata.id", ondelete="RESTRICT"), nullable=True
+        Integer, ForeignKey("father.f_golden_set_metadata.id", ondelete="RESTRICT"), nullable=True
     )
     edited_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
     review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -69,6 +69,18 @@ tar xzf <backup>.config.tgz -C /  # pa prepisivanje u /opt/moj_bot_sistem
 3. Obnovi DB iz poslednjeg `*.sql.gz`.
 4. Podigni servise; izvrši `scripts/check_system.sh`.
 
+## Child Bot Operations
+
+## Start Child Bot
+```bash
+python -m src.bot.child.main <bot_id>
+```
+
+Example:
+```bash
+python -m src.bot.child.main frizer-novi
+```
+
 ## Schemе i migracije
 
 - Izvor istine: SQLAlchemy modeli (`src/models/`).

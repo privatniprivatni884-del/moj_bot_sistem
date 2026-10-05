@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
-from sqlalchemy import or_, select, text
+from sqlalchemy import or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
@@ -21,6 +21,7 @@ from src.father.routes import routes
 from src.father.scheduler import setup_scheduler
 from src.father.selfimprove.scheduler import daily_outcome_job
 from src.models.father import FATHER_SCHEMA, Base, BotRegistry
+from src.models.godfather import FatherRegistry
 from src.services.father_feature_requests import upsert_feature_request
 from src.services.godfather_forwarder import (
     forward_pending_feature_requests,
@@ -67,6 +68,10 @@ async def _init_db(app: web.Application) -> None:
         raise RuntimeError("No father schema tables registered in metadata")
 
     async with engine.begin() as conn:
+        # DGR-51b: Use create_all with checkfirst=True for bootstrap
+        # NOT Alembic: this is schema bootstrap, not migration.
+        # Alembic is for schema EVOLUTION (v1->v2 with rollback).
+        # Here we just need tables to exist. checkfirst=True is idempotent.
         await conn.run_sync(
             Base.metadata.create_all, tables=father_tables, checkfirst=True
         )
@@ -74,6 +79,7 @@ async def _init_db(app: web.Application) -> None:
 
     async with engine.begin() as conn:
         for table, col, coltype in (
+            ("bot_registry", "father_id", "VARCHAR(255) DEFAULT ''"),
             ("bot_registry", "last_event_at", "TIMESTAMPTZ"),
             ("bot_registry", "last_analyzed_at", "TIMESTAMPTZ"),
             ("bot_events", "event_key", "VARCHAR(64)"),
@@ -102,6 +108,65 @@ async def _init_db(app: web.Application) -> None:
         await _migrate_event_key_unique(conn)
 
     logger.info("Father Bot DB initialized (schema: %s)", FATHER_SCHEMA)
+
+    # DGR-45: Father self-registration at startup
+    await _register_father_self(app)
+
+
+async def _register_father_self(app: web.Application) -> None:
+    """Register this father instance in the father_registry."""
+    father_id = app.get("father_id")
+    port = app.get("port")
+    schema = app.get("schema", FATHER_SCHEMA)
+    db_cfg = app.get("db_cfg")
+
+    if not all([father_id, port, db_cfg]):
+        logger.warning("Cannot register father: missing father_id, port, or db_cfg")
+        return
+
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        result = await session.execute(
+            select(FatherRegistry).where(FatherRegistry.father_id == father_id)
+        )
+        row = result.scalar_one_or_none()
+        if row:
+            # Update existing
+            row.schema_name = schema
+            row.port = port
+            row.is_active = True
+            row.status = "active"
+            logger.info("Updated father_registry: %s (schema=%s, port=%s)", father_id, schema, port)
+        else:
+            # Insert new
+            from src.models.godfather import FatherRegistry as FatherRegistryModel
+            row = FatherRegistryModel(
+                father_id=father_id,
+                schema_name=schema,
+                port=port,
+                is_active=True,
+                status="active",
+            )
+            session.add(row)
+            logger.info("Registered father in registry: %s (schema=%s, port=%s)", father_id, schema, port)
+        await session.commit()
+
+
+async def _deregister_father_self(app: web.Application) -> None:
+    """Deregister this father instance from the father_registry on shutdown."""
+    father_id = app.get("father_id")
+    port = app.get("port")
+    db_cfg = app.get("db_cfg")
+    if not all([father_id, port, db_cfg]):
+        return
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        await session.execute(
+            update(FatherRegistry)
+            .where(FatherRegistry.father_id == father_id)
+            .values(is_active=False, status="stopped")
+        )
+        await session.commit()
 
 
 async def _migrate_event_key_unique(conn) -> None:
@@ -343,6 +408,28 @@ async def _stop_background_tasks(app: web.Application) -> None:
                 pass
 
 
+async def _on_shutdown(app: web.Application) -> None:
+    """Handle graceful shutdown: deregister father and cancel all tasks."""
+    await _deregister_father_self(app)
+    # Cancel scheduler tasks FIRST
+    scheduler_tasks: list[asyncio.Task] = app.get("_scheduler_tasks", [])
+    for t in scheduler_tasks:
+        t.cancel()
+        try:
+            await t
+        except asyncio.CancelledError:
+            pass
+    # Then cancel bg_tasks
+    tasks: list[asyncio.Task] | None = app.get("_bg_tasks")
+    if tasks:
+        for t in tasks:
+            t.cancel()
+            try:
+                await t
+            except asyncio.CancelledError:
+                pass
+
+
 def create_app(
     father_id: str = "father1",
     port: int = FATHER_PORT,
@@ -360,6 +447,7 @@ def create_app(
     app.add_routes(routes)
     app.on_startup.append(_init_db)
     app.on_startup.append(_start_background_tasks)
+    app.on_shutdown.append(_on_shutdown)
     app.on_cleanup.append(_close_db)
     app.on_cleanup.append(_stop_background_tasks)
     return app

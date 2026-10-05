@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+
+{% block title %}Kloniranje bota{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+  <h1>Kloniranje bota</h1>
+  
+  <form id="clone-form" method="post" action="/clone-bot/plan">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    
+    <!-- Step 1: Izvor -->
+    <div class="card mb-4">
+      <div class="card-header"><h5>1. Izvor</h5></div>
+      <div class="card-body">
+        <div class="row mb-3">
+          <label class="col-sm-2 col-form-label">Izvorni bot</label>
+          <div class="col-sm-10">
+            <select name="source_bot_id" class="form-select" required>
+              <option value="">-- izaberite --</option>
+              {% for bot in sources %}
+              <option value="{{ bot.bot_id }}">{{ bot.bot_id }} ({{ bot.template }})</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="row mb-3">
+          <label class="col-sm-2 col-form-label">Šta klonirati</label>
+          <div class="col-sm-10">
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="checkbox" name="include_profile" id="include_profile" value="true" checked>
+              <label class="form-check-label" for="include_profile">A: Profil (vlasnici, usluge, zaposleni)</label>
+            </div>
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="checkbox" name="include_operational" id="include_operational" value="true" checked>
+              <label class="form-check-label" for="include_operational">B: Operativni podaci (termini, itd.)</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Plan (ajax) -->
+    <div class="card mb-4" id="plan-section" style="display:none;">
+      <div class="card-header"><h5>2. Plan kloniranja</h5></div>
+      <div class="card-body">
+        <div id="plan-content"></div>
+        <div class="mt-3">
+          <button type="button" id="btn-plan-back" class="btn btn-secondary me-2">Nazad</button>
+          <button type="submit" id="btn-plan-next" class="btn btn-primary">Dalje → Novi bot</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Novi bot -->
+    <div class="card mb-4" id="target-section" style="display:none;">
+      <div class="card-header"><h5>3. Novi bot</h5></div>
+      <div class="card-body">
+        <input type="hidden" name="source_bot_id" id="hidden-source">
+        <input type="hidden" name="plan_token" id="hidden-plan-token">
+        <input type="hidden" name="include_profile" id="hidden-include-profile">
+        <input type="hidden" name="include_operational" id="hidden-include-operational">
+        
+        <div class="row mb-3">
+          <label class="col-sm-2 col-form-label">Bot ID</label>
+          <div class="col-sm-10">
+            <input type="text" name="target_bot_id" id="target_bot_id" class="form-control" required>
+          </div>
+        </div>
+        <div class="row mb-3">
+          <label class="col-sm-2 col-form-label">Bot token</label>
+          <div class="col-sm-10">
+            <input type="text" name="bot_token" id="bot_token" class="form-control" required placeholder="Od BotFather">
+          </div>
+        </div>
+        <div class="row mb-3">
+          <label class="col-sm-2 col-form-label">Arhiviraj stari</label>
+          <div class="col-sm-10">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="archive_source" id="archive_source" value="true">
+              <label class="form-check-label" for="archive_source">Arhiviraj izvorni bot (A3)</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- A5: telegram_map tabela -->
+        <div class="card mb-3" id="telegram-map-section">
+          <div class="card-header"><h6>Mapiranje Telegram ID-ja (A5)</h6></div>
+          <div class="card-body">
+            <p class="text-muted small">Za svaki entitet unesite ciljni Telegram ID. Prazno = generiše se novi.</p>
+            <table class="table table-sm" id="telegram-map-table">
+              <thead>
+                <tr><th>Entitet</th><th>Ime (izvor)</th><th>Izvorni Telegram ID</th><th>Ciljni Telegram ID</th></tr>
+              </thead>
+              <tbody>
+                <!-- popunjava se JS-om nakon plana -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <button type="button" id="btn-target-back" class="btn btn-secondary me-2">Nazad</button>
+          <button type="submit" formaction="/clone-bot" class="btn btn-success">Izvrši kloniranje</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 4/5: Progress + Rezultat -->
+    <div class="card" id="progress-section" style="display:none;">
+      <div class="card-header"><h5>4. Izvršenje</h5></div>
+      <div class="card-body">
+        <div class="progress mb-3" style="height: 24px;">
+          <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%"></div>
+        </div>
+        <div id="progress-log" class="small text-muted"></div>
+      </div>
+    </div>
+    <div class="card mt-3" id="result-section" style="display:none;">
+      <div class="card-header"><h5>5. Rezultat</h5></div>
+      <div class="card-body" id="result-content"></div>
+    </div>
+  </form>
+</div>
+
+<script>
+// Jednostavan state machine: 1->2(plan)->3(target)->4(progress)->5(result)
+let state = 1;
+const sections = {
+  1: document.querySelector('#clone-form > .card:first-of-type'),
+  2: document.getElementById('plan-section'),
+  3: document.getElementById('target-section'),
+  4: document.getElementById('progress-section'),
+  5: document.getElementById('result-section'),
+};
+
+function show(step) {
+  Object.values(sections).forEach(s => s && (s.style.display = 'none'));
+  if (sections[step]) sections[step].style.display = 'block';
+  state = step;
+}
+
+document.getElementById('clone-form').addEventListener('submit', async (e) => {
+  const form = e.target;
+  const action = form.action;
+  
+  if (action.endsWith('/clone-bot/plan')) {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const res = await fetch('/clone-bot/plan', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      renderPlan(data);
+      document.getElementById('hidden-source').value = fd.get('source_bot_id');
+      document.getElementById('hidden-plan-token').value = data.plan_token;
+      document.getElementById('hidden-include-profile').value = fd.get('include_profile') || 'false';
+      document.getElementById('hidden-include-operational').value = fd.get('include_operational') || 'false';
+      show(2);
+    } else {
+      alert('Greška: ' + (data.error || 'plan neuspešan'));
+    }
+  } else if (action.endsWith('/clone-bot')) {
+    e.preventDefault();
+    show(4);
+    await executeClone(new FormData(form));
+  }
+});
+
+function renderPlan(plan) {
+  const html = `
+    <p><strong>Izvor:</strong> ${plan.source_bot_id} → <strong>Cilj:</strong> ${plan.target_bot_id || '(novi)'}</p>
+    <p><strong>Profil:</strong> ${plan.include_profile ? 'da' : 'ne'} | <strong>Operativno:</strong> ${plan.include_operational ? 'da' : 'ne'}</p>
+    <table class="table table-sm">
+      <thead><tr><th>Tabela</th><th>Redova</th></tr></thead>
+      <tbody>
+        ${Object.entries(plan.operational || {}).map(([t, n]) => `<tr><td>${t}</td><td>${n}</td></tr>`).join('')}
+      </tbody>
+    </table>
+    <p class="text-muted">Stari bot ostaje aktivan. Token cilja se unosi u sledećem koraku.</p>
+  `;
+  document.getElementById('plan-content').innerHTML = html;
+  
+  // Dodaj skrivena polja za counts u target formu
+  const countsHtml = Object.entries(plan.operational || {}).map(([t, n]) =>
+    `<input type="hidden" name="counts[${t}]" value="${n}">`
+  ).join('');
+  // Profile table counts from plan.profile_counts (actual DB counts)
+  const profileCountsHtml = Object.entries(plan.profile_counts || {}).map(([t, n]) =>
+    `<input type="hidden" name="counts[${t}]" value="${n}">`
+  ).join('');
+  document.getElementById('target-section').insertAdjacentHTML('afterbegin', countsHtml + profileCountsHtml);
+  
+  // Popuni telegram_map tabelu
+  const tbody = document.querySelector('#telegram-map-table tbody');
+  const entities = plan.entities || { owners: [], services: [], employees: [] };
+  let rows = '';
+  for (const [type, list] of Object.entries(entities)) {
+    list.forEach(e => {
+      rows += `<tr>
+        <td>${type}</td>
+        <td>${e.name || e.id}</td>
+        <td>${e.telegram_id || '—'}</td>
+        <td><input type="text" name="telegram_map[${type}][${e.id}]" class="form-control form-control-sm" placeholder="auto" data-source-tg="${e.telegram_id || ''}"></td>
+      </tr>`;
+    });
+  }
+  if (!rows) rows = '<tr><td colspan="4" class="text-muted">Nema entiteta za mapiranje</td></tr>';
+  tbody.innerHTML = rows;
+  show(3);
+}
+
+document.getElementById('btn-plan-back').addEventListener('click', () => show(1));
+document.getElementById('btn-target-back').addEventListener('click', () => show(2));
+
+async function executeClone(fd) {
+  const log = document.getElementById('progress-log');
+  const bar = document.querySelector('.progress-bar');
+  function add(msg) { log.innerHTML += '<div>' + msg + '</div>'; log.scrollTop = log.scrollHeight; }
+  
+  const steps = ['create_bot', 'ensure_schema', 'backup', 'plan', 'publish_profile', 'copy_operational', 'verify_clone', 'set_cloned_from', 'archive'];
+  let i = 0;
+  
+  // Polling za progress (single request, stream-uje SSE ako postoji, ovde polling fallback)
+  const res = await fetch('/clone-bot', { method: 'POST', body: fd });
+  const data = await res.json();
+  
+  if (res.ok && data.success) {
+    bar.style.width = '100%';
+    add('✅ Kloniranje završeno uspešno');
+    showResult(data);
+  } else {
+    bar.classList.add('bg-danger');
+    add('❌ Greška: ' + (data.error || 'neuspeh'));
+    showResult(data);
+  }
+}
+
+function showResult(data) {
+  const html = data.success ? `
+    <div class="alert alert-success">✅ Uspešno kreiran bot <strong>${data.target_bot_id}</strong></div>
+    <p><a href="/dashboard/outcomes/${data.target_bot_id}" class="btn btn-primary" target="_blank">Otvori dashboard</a></p>
+    <p><a href="/create-telegram-account/${data.target_bot_id}" class="btn btn-outline-primary" target="_blank">Kreiraj Telegram nalog</a></p>
+  ` : `
+    <div class="alert alert-danger">❌ Greška: ${data.error || 'nepoznato'}</div>
+    <pre>${JSON.stringify(data, null, 2)}</pre>
+  `;
+  document.getElementById('result-content').innerHTML = html;
+  show(5);
+}
+
+// Inicijalno
+show(1);
+</script>
+{% endblock %}

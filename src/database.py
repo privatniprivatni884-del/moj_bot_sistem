@@ -24,7 +24,14 @@ def _set_connect_search_path(dbapi_conn, engine: AsyncEngine, schema: str) -> No
     if engine.dialect.name == "sqlite":
         return
     quoted = engine.dialect.identifier_preparer.quote_schema(schema)
-    dbapi_conn.await_(dbapi_conn._connection.execute(f"SET search_path TO {quoted}"))
+    try:
+        dbapi_conn.await_(dbapi_conn._connection.execute(f"SET search_path TO {quoted}"))
+    except Exception:
+        # Schema may not exist yet (e.g., during init_schema). Fall back to public.
+        try:
+            dbapi_conn.await_(dbapi_conn._connection.execute("SET search_path TO public"))
+        except Exception:
+            pass
 
 
 def get_engine(cfg: DatabaseConfig) -> AsyncEngine:

@@ -22,7 +22,7 @@ JSONB_VARIANT = JSONB().with_variant(sa.JSON(), "sqlite")
 
 class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_questions"
-    __table_args__ = {}
+    __table_args__ = {"schema": FATHER_SCHEMA}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     target: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -33,7 +33,7 @@ class BotQuestion(Base, IdentifiedMixin, TimestampMixin):
 
 class BotAnswer(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_answers"
-    __table_args__ = {}
+    __table_args__ = {"schema": FATHER_SCHEMA}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     question_id: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -42,7 +42,7 @@ class BotAnswer(Base, IdentifiedMixin, TimestampMixin):
 
 class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_registry"
-    __table_args__ = {}
+    __table_args__ = {"schema": FATHER_SCHEMA}
 
     bot_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     token_encrypted: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -55,6 +55,7 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     cross_learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     father_id: Mapped[str | None] = mapped_column(String(255), nullable=True, server_default="")
+    cloned_from: Mapped[str | None] = mapped_column(String(255), nullable=True)
     industry_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
     language_preference: Mapped[str | None] = mapped_column(String(10), nullable=True)
     privacy_kb_propagation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -67,7 +68,7 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
 
 class BotDeployment(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "bot_deployments"
-    __table_args__ = {}
+    __table_args__ = {"schema": FATHER_SCHEMA}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     version: Mapped[str] = mapped_column(String(20), nullable=False)

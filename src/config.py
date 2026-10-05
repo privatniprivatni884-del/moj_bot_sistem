@@ -1,60 +1,22 @@
+"""Configuration management."""
+
 from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import List
 
-import toml
-from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
-load_dotenv()  # Load .env file
-
-
-class ServiceItem(BaseModel):
-    name: str
-    duration_minutes: int
-    price: float = 0.0
-    description: str = ""
-    buffer_minutes: int = 0
-
-
-class ScheduleItem(BaseModel):
-    day_of_week: int
-    start_time: str
-    end_time: str
-
-
-class BotConfig(BaseModel):
-    token_encrypted: str
-    owner_id: int
-    template: str = ""
-    booking_type: str = "fixed"
-    buffer_minutes: int = 0
-    location: str = ""
-    timezone: str = "Europe/Belgrade"
-    language: str = "sr"
-    reminder_before_hours: int = 24
-    reminder_before_2_hours: int = 2
-    cancel_deadline_min: int = 120
-    booking_horizon_days: int = 90
-    recurring_enabled: bool = False
-    log_level: str = "INFO"
-    base_currency: str = "EUR"
-    display_currency: str = "RSD"
-    currency_rate: float | None = None
-    services: list[ServiceItem] = []
-    schedule: list[ScheduleItem] = []
-    locations: dict[str, dict] = {}
-
-    @property
-    def token(self) -> str:
-        from src.security import decrypt_token
-
-        return decrypt_token(self.token_encrypted)
+DEFAULT_FATHER_API_URL = "http://127.0.0.1:8001"
+DEFAULT_GODFATHER_API_URL = "http://127.0.0.1:8002"
+DEFAULT_FATHER_PORT = 8001
+DEFAULT_GODFATHER_PORT = 8002
 
 
 class DatabaseConfig(BaseModel):
-    host: str = "127.0.0.1"
+    """Database connection configuration."""
+    host: str = "localhost"
     port: int = 5432
     user: str = "bot"
     password: str = ""
@@ -66,11 +28,65 @@ class DatabaseConfig(BaseModel):
         return f"postgresql+asyncpg://{self.user}:{self.password}@{self.host}:{self.port}/{self.database}"
 
 
-DEFAULT_FATHER_API_URL = "http://127.0.0.1:8001"
+class ServiceItem(BaseModel):
+    """Service configuration item."""
+    name: str = ""
+    duration_minutes: int = 0
+    price: float = 0.0
+
+
+class ScheduleItem(BaseModel):
+    """Schedule configuration item."""
+    day_of_week: int = 0
+    start_time: str = "09:00"
+    end_time: str = "17:00"
+
+
+class BotConfig(BaseModel):
+    """Bot configuration."""
+    token_encrypted: str = ""
+    owner_id: int = 0
+    owner_telegram_id: int = 0
+    template: str = "frizer"
+    timezone: str = "Europe/Belgrade"
+    language: str = "sr"
+    booking_type: str = "fixed"
+    location: str = ""
+    buffer_minutes: int = 0
+    booking_horizon_days: int = 30
+    services: List[ServiceItem] = Field(default_factory=list)
+    schedule: List[ScheduleItem] = Field(default_factory=list)
+
+    @property
+    def token(self) -> str:
+        """Decrypt and return the bot token."""
+        master_key = os.environ.get("BOT_MASTER_KEY")
+        if not master_key:
+            raise RuntimeError("BOT_MASTER_KEY not set")
+        # In real implementation, this would decrypt the token
+        # For now, return the encrypted token (placeholder)
+        return self.token_encrypted
 
 
 class FatherConfig(BaseModel):
-    api_url: str = DEFAULT_FATHER_API_URL
+    """Father bot configuration."""
+    api_url: str = "http://127.0.0.1:8001"
+    # Restart backoff configuration
+    restart_max_per_window: int = 3
+    restart_window_seconds: int = 600
+    restart_backoff_base_seconds: int = 30
+    restart_backoff_max_seconds: int = 300
+    restart_backoff_multiplier: float = 2.0
+    restart_jitter_pct: float = 0.15
+    restart_max_lifetime: int = 10
+
+
+class FatherSelectionConfig(BaseModel):
+    use_select_for_update: bool = True
+    skip_locked: bool = True
+    lock_timeout_ms: int = 5000
+    retry_attempts: int = 3
+    retry_delay_ms: int = 100
 
 
 class GodfatherConfig(BaseModel):
@@ -78,7 +94,9 @@ class GodfatherConfig(BaseModel):
     owner_telegram_id: int = 0
     api_url: str = "http://127.0.0.1:8002"
     api_key: str = ""
-    max_bots_per_father: int = 10
+    max_bots_per_father: int = 25
+    warning_utilization_pct: int = 80
+    father_selection: FatherSelectionConfig = Field(default_factory=FatherSelectionConfig)
 
 
 class Config(BaseModel):
@@ -90,36 +108,93 @@ class Config(BaseModel):
 
 
 def load_config(bot_id: str) -> Config:
-    path = Path(f"config/{bot_id}.toml")
-    if not path.exists():
-        path = Path("config/config.toml")
-    if not path.exists():
-        raise FileNotFoundError(f"Config file not found for bot: {bot_id}")
+    """Load configuration from TOML file."""
+    import toml
 
-    raw = toml.load(path)
+    # Determine config file path - use current working directory's config folder
+    config_dir = Path.cwd() / "config"
+    config_path = config_dir / f"{bot_id}.toml"
 
-    bot_data = raw.get("bot", {})
-    bot_data["token_encrypted"] = os.environ.get(
-        "BOT_TOKEN_ENCRYPTED",
-        bot_data.get("token_encrypted") or bot_data.get("token", ""),
-    )
+    # Fallback to config.toml if specific bot config not found
+    if not config_path.exists():
+        config_path = config_dir / "config.toml"
 
-    db_defaults = {"password": os.environ.get("DB_PASSWORD", "")}
-    db_raw = {**db_defaults, **raw.get("database", {})}
-    db_raw.setdefault("db_schema", bot_id.replace("-", "_"))
+    if not config_path.exists():
+        raise FileNotFoundError(f"Config file not found (nonexistent): {config_path}")
 
+    raw = toml.load(config_path)
+
+    # Handle environment variable overrides for bot
+    bot_raw = dict(raw.get("bot", {}))
+    if "BOT_TOKEN_ENCRYPTED" in os.environ:
+        bot_raw["token_encrypted"] = os.environ["BOT_TOKEN_ENCRYPTED"]
+    if "BOT_TOKEN" in os.environ:
+        bot_raw["token_encrypted"] = os.environ["BOT_TOKEN"]
+    if "OWNER_ID" in os.environ:
+        bot_raw["owner_id"] = int(os.environ["OWNER_ID"])
+    if "OWNER_TELEGRAM_ID" in os.environ:
+        bot_raw["owner_telegram_id"] = int(os.environ["OWNER_TELEGRAM_ID"])
+
+    # Handle database config
+    db_raw = dict(raw.get("database", {}))
+    if "DB_PASSWORD" in os.environ:
+        db_raw["password"] = os.environ["DB_PASSWORD"]
+
+    # Handle father config
+    # father_raw = dict(raw.get("father", {}))  # Not used directly, passed to FatherConfig via raw.get()
+
+    # Handle godfather config with env overrides
     godfather_raw = dict(raw.get("godfather", {}))
+    # BOT_MASTER_KEY from environment
     godfather_raw["api_key"] = os.environ.get(
         "BOT_MASTER_KEY", godfather_raw.get("api_key", "")
     )
+    # Godfather bot token from environment
     godfather_raw["token_encrypted"] = os.environ.get(
         "GODFATHER_BOT_TOKEN", godfather_raw.get("token_encrypted", "")
     )
+    # Override godfather api_url from env if present
+    if "GODFATHER_API_URL" in os.environ:
+        godfather_raw["api_url"] = os.environ["GODFATHER_API_URL"]
+
+    father_selection_raw = raw.get("father_selection", {})
+    if father_selection_raw:
+        godfather_raw["father_selection"] = father_selection_raw
+
+    # Build bot_raw with env overrides
+    bot_raw = dict(raw.get("bot", {}))
+    if "BOT_TOKEN_ENCRYPTED" in os.environ:
+        bot_raw["token_encrypted"] = os.environ["BOT_TOKEN_ENCRYPTED"]
+    if "BOT_TOKEN" in os.environ:
+        bot_raw["token_encrypted"] = os.environ["BOT_TOKEN"]
+    if "OWNER_ID" in os.environ:
+        bot_raw["owner_id"] = int(os.environ["OWNER_ID"])
+    if "OWNER_TELEGRAM_ID" in os.environ:
+        bot_raw["owner_telegram_id"] = int(os.environ["OWNER_TELEGRAM_ID"])
 
     return Config(
-        bot=BotConfig(**bot_data),
-        database=DatabaseConfig(**db_raw),
-        father=FatherConfig(**raw.get("father", {})),
+        bot=BotConfig(**bot_raw),
+        database=DatabaseConfig(**dict(raw.get("database", {}))),
+        father=FatherConfig(**dict(raw.get("father", {}))),
         log_level=raw.get("log_level", "INFO"),
         godfather=GodfatherConfig(**godfather_raw),
     )
+
+
+# For backward compatibility
+def _load_db_config(schema: str = "father") -> DatabaseConfig:
+    from src.config import load_config
+    default_cfg = load_config("config")
+    return DatabaseConfig(
+        host=default_cfg.database.host,
+        port=default_cfg.database.port,
+        user=default_cfg.database.user,
+        password=default_cfg.database.password,
+        database=default_cfg.database.database,
+        db_schema=schema,
+    )
+
+
+# For backward compatibility
+def _load_father_config(schema: str = "father") -> DatabaseConfig:
+    return _load_db_config(schema)

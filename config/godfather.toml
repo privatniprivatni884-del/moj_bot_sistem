@@ -1,0 +1,17 @@
+[bot]
+token_encrypted = "b3d12623d8b7acd5bffc2491bfa32956953c0fe5944d498699dbc9f2c06e6f"
+owner_id = 1
+
+[godfather]
+token_encrypted = "b3d12623d8b7acd5bffc2491bfa32956953c0fe5944d498699dbc9f2c06e6f"
+owner_telegram_id = 1
+api_key = ""
+max_bots_per_father = 25
+warning_utilization_pct = 80
+
+[father_selection]
+use_select_for_update = true
+skip_locked = true
+lock_timeout_ms = 5000
+retry_attempts = 3
+retry_delay_ms = 100

@@ -47,9 +47,13 @@ async def test_spawn_success_sets_active(db_cfg, monkeypatch):
     r_fetch.scalar_one.return_value = row_mock
     session.execute = AsyncMock(side_effect=[r_count, r_exists, r_fetch])
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr(orch, "get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
 
-    got = await orch.spawn_father(db_cfg)
+    async def mock_wait_healthy(url, **kw):
+        return True
+    monkeypatch.setattr(orch, "_wait_healthy", mock_wait_healthy)
+
+    got = await orch.spawn_father(db_cfg, "father1", "father")
     assert got["api_url"] == "http://127.0.0.1:8077"
     assert got["db_schema"].startswith("father")
     proc.terminate.assert_not_called()
@@ -87,10 +91,10 @@ async def test_spawn_failure_cleans_up(db_cfg, monkeypatch):
     r_stale.scalar_one_or_none.return_value = stale_row
     session.execute = AsyncMock(side_effect=[r_count, r_exists, r_stale])
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr(orch, "get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
 
     with pytest.raises(orch.OrchestratorError):
-        await orch.spawn_father(db_cfg)
+        await orch.spawn_father(db_cfg, "father1", "father")
     proc.terminate.assert_called_once()
     assert deleted  # registar red obrisan
 
@@ -113,7 +117,7 @@ async def test_stop_managed_fathers(db_cfg, monkeypatch):
     result.scalars.return_value.all.return_value = rows
     session.execute = AsyncMock(return_value=result)
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr(orch, "get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
 
     app = {"db_cfg": db_cfg, "_father_procs": {"father2": proc}}
     await orch.stop_managed_fathers(app)
@@ -166,8 +170,8 @@ async def test_spawn_failure_dead_process_no_terminate(db_cfg, monkeypatch):
     r_stale.scalar_one_or_none.return_value = MagicMock()
     session.execute = AsyncMock(side_effect=[r_count, r_exists, r_stale])
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr(orch, "get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
 
     with pytest.raises(orch.OrchestratorError):
-        await orch.spawn_father(db_cfg)
+        await orch.spawn_father(db_cfg, "father1", "father")
     proc.terminate.assert_not_called()

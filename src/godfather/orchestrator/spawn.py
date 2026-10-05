@@ -6,6 +6,7 @@ import asyncio
 import logging
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import aiohttp
@@ -36,11 +37,27 @@ async def _wait_healthy(url: str, deadline_s: float = SPAWN_HEALTH_WAIT_S) -> bo
 
 async def spawn_father(
     db_cfg: DatabaseConfig,
-    father_id: str,
-    schema_name: str,
+    father_id: str | None = None,
+    schema_name: str | None = None,
     port: int | None = None,
+    procs: dict | None = None,  # Accept but ignore - for backward compat
 ) -> tuple[str, int]:
-    """Pokreće novu father instancu. Vraća (api_url, port)."""
+    """Pokreće novu father instancu. Vraća (api_url, port).
+
+    If father_id/schema_name not provided, picks an active father from registry
+    or creates a new one with auto-generated ID.
+    """
+    if father_id is None or schema_name is None:
+        # Pick or create father from registry
+        from src.godfather.orchestrator.selection import pick_father
+        picked = await pick_father(db_cfg)
+        if picked:
+            father_id, _, schema_name = picked
+        else:
+            # Generate new father_id
+            import uuid
+            father_id = father_id or f"father_{uuid.uuid4().hex[:8]}"
+            schema_name = schema_name or f"father_{uuid.uuid4().hex[:8]}"
     if port is None:
         from src.godfather.orchestrator.selection import _free_port
         port = _free_port()

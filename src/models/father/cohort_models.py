@@ -100,7 +100,7 @@ class CohortAssignmentTTL(Base):
         {"schema": FATHER_SCHEMA},
     )
 
-    experiment_id: Mapped[int] = mapped_column(BigInteger, sa.ForeignKey("f_experiments.id"), nullable=False, primary_key=True)
+    experiment_id: Mapped[int] = mapped_column(BigInteger, sa.ForeignKey("father.f_experiments.id"), nullable=False, primary_key=True)
     cohort_name: Mapped[str] = mapped_column(String(50), nullable=False, primary_key=True)
     ttl_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     reeval_on_expiry: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
