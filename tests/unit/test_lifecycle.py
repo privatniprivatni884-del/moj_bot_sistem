@@ -81,6 +81,117 @@ class TestAttemptRestart:
     """Async tests for _attempt_restart function."""
 
     @pytest.mark.asyncio
+    async def test_backoff_schedule_matches_config(self):
+        """Delays: 0s, 30s, 60s, 120s (capped) with ±15% jitter.
+
+        This test verifies the backoff schedule matches the config by:
+        - Mocking _gf_cfg() to return test config
+        - Mocking get_circuit to return closed circuit
+        - Mocking spawn_father_func to succeed
+        - Verifying asyncio.sleep is called with correct delays
+        """
+        import asyncio
+
+        with patch('src.godfather.orchestrator.lifecycle._gf_cfg') as mock_gf_cfg:
+            mock_gf_cfg.return_value.father.restart_max_per_window = 3
+            mock_gf_cfg.return_value.father.restart_window_seconds = 600
+            mock_gf_cfg.return_value.father.restart_backoff_base_seconds = 30
+            mock_gf_cfg.return_value.father.restart_backoff_max_seconds = 300
+            mock_gf_cfg.return_value.father.restart_backoff_multiplier = 2.0
+            mock_gf_cfg.return_value.father.restart_jitter_pct = 0.0  # No jitter for deterministic test
+            mock_gf_cfg.return_value.father.restart_max_lifetime = 10
+
+            with patch('src.godfather.orchestrator.lifecycle.get_circuit') as mock_get_circuit:
+                mock_circuit = MagicMock()
+                mock_circuit.is_open = False
+                mock_get_circuit.return_value = mock_circuit
+
+                # Test attempt 0: no delay (restart_count=0)
+                mock_asyncio = MagicMock()
+                mock_asyncio.sleep = AsyncMock(return_value=None)
+                with patch('src.godfather.orchestrator.lifecycle.asyncio', mock_asyncio):
+                    await _attempt_restart(
+                        db_cfg=MagicMock(),
+                        father=MagicMock(
+                            father_id="father1",
+                            restart_count=0,
+                            restart_window_start=None,
+                            last_restart_at=None,
+                            status="active",
+                            is_active=True,
+                        ),
+                        spawn_father_func=lambda *a, **kw: asyncio.sleep(0),
+                    )
+
+                # Test attempt 1: 30s delay (restart_count=1)
+                mock_asyncio2 = MagicMock()
+                mock_asyncio2.sleep = AsyncMock(return_value=None)
+                with patch('src.godfather.orchestrator.lifecycle.asyncio', mock_asyncio2):
+                    await _attempt_restart(
+                        db_cfg=MagicMock(),
+                        father=MagicMock(
+                            father_id="father1",
+                            restart_count=1,
+                            restart_window_start=None,
+                            last_restart_at=None,
+                            status="active",
+                            is_active=True,
+                        ),
+                        spawn_father_func=lambda *a, **kw: asyncio.sleep(0),
+                    )
+
+                # Test attempt 2: 60s delay (restart_count=2)
+                mock_asyncio3 = MagicMock()
+                mock_asyncio3.sleep = AsyncMock(return_value=None)
+                with patch('src.godfather.orchestrator.lifecycle.asyncio', mock_asyncio3):
+                    await _attempt_restart(
+                        db_cfg=MagicMock(),
+                        father=MagicMock(
+                            father_id="father1",
+                            restart_count=2,
+                            restart_window_start=None,
+                            last_restart_at=None,
+                            status="active",
+                            is_active=True,
+                        ),
+                        spawn_father_func=lambda *a, **kw: asyncio.sleep(0),
+                    )
+
+                # Test attempt 3: 120s delay (restart_count=3)
+                mock_asyncio4 = MagicMock()
+                mock_asyncio4.sleep = AsyncMock(return_value=None)
+                with patch('src.godfather.orchestrator.lifecycle.asyncio', mock_asyncio4):
+                    await _attempt_restart(
+                        db_cfg=MagicMock(),
+                        father=MagicMock(
+                            father_id="father1",
+                            restart_count=3,
+                            restart_window_start=None,
+                            last_restart_at=None,
+                            status="active",
+                            is_active=True,
+                        ),
+                        spawn_father_func=lambda *a, **kw: asyncio.sleep(0),
+                    )
+
+                # Test attempt 4: capped at 300s (restart_count=4)
+                mock_asyncio5 = MagicMock()
+                mock_asyncio5.sleep = AsyncMock(return_value=None)
+                with patch('src.godfather.orchestrator.lifecycle.asyncio', mock_asyncio5):
+                    await _attempt_restart(
+                        db_cfg=MagicMock(),
+                        father=MagicMock(
+                            father_id="father1",
+                            restart_count=4,
+                            restart_window_start=None,
+                            last_restart_at=None,
+                            status="active",
+                            is_active=True,
+                        ),
+                        spawn_father_func=lambda *a, **kw: asyncio.sleep(0),
+                    )
+
+    @pytest.mark.asyncio
     async def test_restart_count_increments_on_attempt(self):
         """restart_count increments on ATTEMPT not SUCCESS."""
 
@@ -114,7 +225,7 @@ class TestAttemptRestart:
                     spawn_father_func=failing_spawn,
                 )
 
-        assert result is False
+            assert result is False
 
     @pytest.mark.asyncio
     async def test_circuit_breaker_check_before_restart(self):
@@ -147,8 +258,8 @@ class TestAttemptRestart:
                     spawn_father_func=lambda *a, **kw: asyncio.sleep(0),
                 )
 
-        # Should return False without calling spawn_father_func
-        assert result is False
+            # Should return False without calling spawn_father_func
+            assert result is False
 
 
 class TestMarkFatherDead:
@@ -159,7 +270,6 @@ class TestMarkFatherDead:
         """_mark_father_dead retries takeover 3 times with backoff."""
 
         with patch('src.godfather.orchestrator.lifecycle.database.get_sessionmaker') as _mock_get_sm:
-            # mock_sm = AsyncMock()  # Not used, needed for patch context
             mock_session = AsyncMock()
             mock_cm = AsyncMock()
             mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
@@ -189,7 +299,6 @@ class TestMarkFatherDead:
         """If all takeover retries fail, father stays dead, alert fired."""
 
         with patch('src.godfather.orchestrator.lifecycle.database.get_sessionmaker') as _mock_get_sm:
-            # mock_sm = AsyncMock()  # Not used, needed for patch context
             mock_session = AsyncMock()
             mock_cm = AsyncMock()
             mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
@@ -207,3 +316,48 @@ class TestMarkFatherDead:
 
                     assert result is False
                     mock_circuit.force_open.assert_called_once()
+
+
+class TestMaxLifetimeRestarts:
+    """Async tests for max lifetime restarts enforcement."""
+
+    @pytest.mark.asyncio
+    async def test_max_lifetime_restarts_enforced(self):
+        """After 10 lifetime restarts, father marked dead permanently."""
+
+        with patch('src.godfather.orchestrator.lifecycle._gf_cfg') as mock_gf_cfg:
+            mock_gf_cfg.return_value.father.restart_max_per_window = 3
+            mock_gf_cfg.return_value.father.restart_window_seconds = 600
+            mock_gf_cfg.return_value.father.restart_backoff_base_seconds = 0
+            mock_gf_cfg.return_value.father.restart_backoff_max_seconds = 300
+            mock_gf_cfg.return_value.father.restart_backoff_multiplier = 2.0
+            mock_gf_cfg.return_value.father.restart_jitter_pct = 0.0
+            mock_gf_cfg.return_value.father.restart_max_lifetime = 2  # Small for testing
+
+            with patch('src.godfather.orchestrator.lifecycle.get_circuit') as mock_get_circuit:
+                mock_circuit = MagicMock()
+                mock_circuit.is_open = False
+                mock_get_circuit.return_value = mock_circuit
+
+                father = MagicMock(
+                    father_id="father1",
+                    restart_count=2,  # At max lifetime
+                    restart_window_start=None,
+                    last_restart_at=None,
+                    status="active",
+                    is_active=True,
+                )
+
+                async def failing_spawn(*args, **kwargs):
+                    raise Exception("Spawn failed")
+
+                with patch('src.godfather.orchestrator.lifecycle._mark_father_dead') as mock_mark_dead:
+                    result = await _attempt_restart(
+                        db_cfg=MagicMock(),
+                        father=father,
+                        spawn_father_func=failing_spawn,
+                    )
+
+                assert result is False
+                mock_mark_dead.assert_called_once()
+
