@@ -243,17 +243,15 @@ async def copy_data_between_schemas(
     progress_callback=None,
 ):
     """Copy data between schemas using INSERT SELECT with FK rewrites.
-    
     For tables with > 10000 estimated rows, use COPY command for better performance.
     """
-    from src.database import get_engine
-    
+
     copied = {}
-    
+
     for table in plan.copy_order:
         if progress_callback:
             await progress_callback(table.name, 0)
-        
+
         # Check estimated rows - if > 10000 use COPY
         if getattr(table, 'estimated_rows', 0) > 10000:
             # Use COPY for large tables
@@ -270,12 +268,12 @@ async def copy_data_between_schemas(
             )
             result = await conn.execute(text(sql))
             rows = result.rowcount or 0
-        
+
         copied[table.name] = rows
-        
+
         if progress_callback:
             await progress_callback(table.name, rows)
-    
+
     return type('CopyResult', (), {'tables': list(copied.keys()), 'row_counts': copied})()
 
 
