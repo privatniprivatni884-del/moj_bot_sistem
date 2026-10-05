@@ -1,7 +1,8 @@
 """Contract tests for Godfather-Father version compatibility - simplified."""
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 
 class TestGodfatherFatherV2Contract:
@@ -11,10 +12,10 @@ class TestGodfatherFatherV2Contract:
     async def test_clone_request_v2_format(self):
         """Clone request should accept v2 format with idempotency and progress."""
         from src.services.bot_cloner import clone_request
-        
+
         db_cfg = MagicMock()
         db_cfg.model_copy = MagicMock(return_value=db_cfg)
-        
+
         with patch('src.services.bot_cloner.create_bot', new_callable=AsyncMock) as mock_create, \
              patch('src.services.bot_cloner.clone_plan') as mock_clone_plan, \
              patch('src.services.bot_cloner.publish_profile', new_callable=AsyncMock) as mock_publish, \
@@ -25,7 +26,7 @@ class TestGodfatherFatherV2Contract:
              patch('src.services.bot_cloner._backup_all', new_callable=AsyncMock), \
              patch('src.services.bot_cloner.get_sessionmaker'), \
              patch('src.services.bot_cloner._father_scoped', return_value=db_cfg):
-            
+
             mock_create.return_value = {"success": True}
             mock_clone_plan.ensure_schema = AsyncMock()
             mock_clone_plan.plan_clone = AsyncMock(return_value={
@@ -36,7 +37,7 @@ class TestGodfatherFatherV2Contract:
             mock_copy.return_value = {"success": True}
             mock_verify.return_value = {"success": True}
             mock_set_from.return_value = None
-            
+
             mock_redis_client = AsyncMock()
             mock_redis_client.get = AsyncMock(return_value=None)
             mock_redis_client.setex = AsyncMock()
@@ -57,9 +58,9 @@ class TestGodfatherFatherV2Contract:
                     "idempotency_key": "idem-v2-test",
                     "clone_id": "clone-v2-1",
                 }
-                
+
                 result, status = await clone_request(db_cfg, form)
-                
+
                 assert result["success"] is True
                 assert result.get("clone_id") == "clone-v2-1"
                 assert status == 200
@@ -68,7 +69,7 @@ class TestGodfatherFatherV2Contract:
     async def test_migration_cli_v2_args(self):
         """CLI should accept v2 arguments (--resume, --parallel, --force)."""
         import argparse
-        
+
         parser = argparse.ArgumentParser()
         parser.add_argument("--source", required=True)
         parser.add_argument("--target", required=True)
@@ -79,16 +80,16 @@ class TestGodfatherFatherV2Contract:
         parser.add_argument("--parallel", type=int, default=1)
         parser.add_argument("--resume", action="store_true")
         parser.add_argument("--force", action="store_true")
-        
+
         args = parser.parse_args([
-            "--source", "father1", 
+            "--source", "father1",
             "--target", "father2",
             "--bots", "bot1", "bot2",
             "--parallel", "3",
             "--resume",
             "--force"
         ])
-        
+
         assert args.source == "father1"
         assert args.target == "father2"
         assert args.bots == ["bot1", "bot2"]
@@ -104,10 +105,10 @@ class TestBackwardCompatibility:
     async def test_clone_without_idempotency_works(self):
         """Clone should work without idempotency key (v1 compatibility)."""
         from src.services.bot_cloner import clone_request
-        
+
         db_cfg = MagicMock()
         db_cfg.model_copy = MagicMock(return_value=db_cfg)
-        
+
         with patch('src.services.bot_cloner.create_bot', new_callable=AsyncMock) as mock_create, \
              patch('src.services.bot_cloner.clone_plan') as mock_clone_plan, \
              patch('src.services.bot_cloner.publish_profile', new_callable=AsyncMock) as mock_publish, \
@@ -118,7 +119,7 @@ class TestBackwardCompatibility:
              patch('src.services.bot_cloner._backup_all', new_callable=AsyncMock), \
              patch('src.services.bot_cloner.get_sessionmaker'), \
              patch('src.services.bot_cloner._father_scoped', return_value=db_cfg):
-            
+
             mock_create.return_value = {"success": True}
             mock_clone_plan.ensure_schema = AsyncMock()
             mock_clone_plan.plan_clone = AsyncMock(return_value={
@@ -129,7 +130,7 @@ class TestBackwardCompatibility:
             mock_copy.return_value = {"success": True}
             mock_verify.return_value = {"success": True}
             mock_set_from.return_value = None
-            
+
             mock_redis_client = AsyncMock()
             mock_redis_client.get = AsyncMock(return_value=None)
             mock_redis_client.setex = AsyncMock()
@@ -148,9 +149,9 @@ class TestBackwardCompatibility:
                     "include_profile": "on",
                     "include_operational": "on",
                 }
-                
+
                 result, status = await clone_request(db_cfg, form)
-                
+
                 assert result["success"] is True
                 assert "clone_id" in result
                 assert status == 200
