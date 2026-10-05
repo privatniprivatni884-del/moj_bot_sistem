@@ -30,9 +30,17 @@ class MigrationState:
 
     def load(self):
         if self.state_file.exists():
-            data = json.loads(self.state_file.read_text())
-            self.completed_bots = data.get("completed", [])
-            self.failed_bots = data.get("failed", {})
+            try:
+                data = json.loads(self.state_file.read_text())
+                self.completed_bots = data.get("completed", [])
+                self.failed_bots = data.get("failed", {})
+                self.start_time = data.get("start_time", time.time())
+            except json.JSONDecodeError:
+                # Ignore corrupted state file
+                self.completed_bots = []
+                self.failed_bots = {}
+                self.start_time = time.time()
+                return
             self.start_time = data.get("start_time", time.time())
 
     def save(self):
