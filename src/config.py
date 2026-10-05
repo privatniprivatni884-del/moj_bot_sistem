@@ -42,6 +42,23 @@ class ScheduleItem(BaseModel):
     end_time: str = "17:00"
 
 
+class ProxyConfig(BaseModel):
+    """Proxy configuration for Bot API transport."""
+    type: Literal["socks5", "socks5h", "http", "https"] = "socks5h"
+    host: str = "127.0.0.1"
+    port: int = 1080
+    username: Optional[str] = None
+    password: Optional[str] = None
+
+
+class TransportConfig(BaseModel):
+    """Transport configuration for Bot API."""
+    mode: Literal["botapi"] = "botapi"
+    proxy_enabled: bool = False
+    enabled: bool = False
+    proxy: ProxyConfig = Field(default_factory=ProxyConfig)
+
+
 class BotConfig(BaseModel):
     """Bot configuration."""
     token_encrypted: str = ""
@@ -105,6 +122,7 @@ class Config(BaseModel):
     father: FatherConfig = Field(default_factory=FatherConfig)
     log_level: str = "INFO"
     godfather: GodfatherConfig = Field(default_factory=GodfatherConfig)
+    transport: TransportConfig = Field(default_factory=TransportConfig)
 
 
 def load_config(bot_id: str) -> Config:
@@ -172,12 +190,15 @@ def load_config(bot_id: str) -> Config:
     if "OWNER_TELEGRAM_ID" in os.environ:
         bot_raw["owner_telegram_id"] = int(os.environ["OWNER_TELEGRAM_ID"])
 
+    # Transport config
+    transport_raw = dict(raw.get("transport", {}))
     return Config(
         bot=BotConfig(**bot_raw),
-        database=DatabaseConfig(**dict(raw.get("database", {}))),
+        database=DatabaseConfig(**db_raw),
         father=FatherConfig(**dict(raw.get("father", {}))),
         log_level=raw.get("log_level", "INFO"),
         godfather=GodfatherConfig(**godfather_raw),
+        transport=TransportConfig(**transport_raw),
     )
 
 
@@ -198,3 +219,11 @@ def _load_db_config(schema: str = "father") -> DatabaseConfig:
 # For backward compatibility
 def _load_father_config(schema: str = "father") -> DatabaseConfig:
     return _load_db_config(schema)
+
+# Ensure models are rebuilt for forward refs
+try:
+    TransportConfig.model_rebuild()
+    ProxyConfig.model_rebuild()
+    Config.model_rebuild()
+except Exception:
+    pass

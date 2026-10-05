@@ -419,6 +419,29 @@ async def clone_bot_submit(request: web.Request) -> web.Response:
     return web.json_response(result, status=status)
 
 
+
+async def clone_progress(request: web.Request) -> web.Response:
+    """GET /api/clone-bot/{clone_id}/progress - Get clone progress."""
+    clone_id = request.match_info["clone_id"]
+
+    # Get Redis client
+    try:
+        import redis.asyncio as redis
+        redis_client = redis.from_url("redis://localhost:6379/0", decode_responses=True)
+    except Exception:
+        return web.json_response({"error": "progress tracking unavailable"}, status=503)
+
+    data = await redis_client.hgetall(f"clone:progress:{clone_id}")
+    if not data:
+        return web.json_response({"error": "clone not found"}, status=404)
+
+    import json
+    progress = {k: json.loads(v) if v.startswith('{') or v.startswith('[') else v
+                for k, v in data.items()}
+
+    return web.json_response(progress)
+
+
 def _payload(form: dict) -> tuple[str, str]:
     return (
         str(form.get("source_bot_id") or "").strip(),
@@ -430,4 +453,5 @@ routes.extend([
     web.get("/clone-bot", clone_bot_page),
     web.post("/clone-bot/plan", clone_plan_submit),
     web.post("/clone-bot", clone_bot_submit),
+    web.get("/api/clone-bot/{clone_id}/progress", clone_progress),
 ])

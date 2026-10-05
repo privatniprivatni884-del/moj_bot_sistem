@@ -78,7 +78,53 @@ def build_app(bot_id: str) -> Application:
     import asyncio
     asyncio.run(init_schema(engine, db_cfg.db_schema))
 
-    app = (
+    # --- Proxy setup (BOT API) - samo za child botove, zbog blokade api.telegram.org ---
+    request_obj = None
+    try:
+        transport = getattr(cfg, "transport", None)
+        if transport is not None:
+            proxy_enabled = bool(getattr(transport, "proxy_enabled", False)) or bool(
+                getattr(transport, "enabled", False)
+            )
+            if proxy_enabled:
+                proxy_cfg = getattr(transport, "proxy", None)
+                if proxy_cfg is not None:
+                    ptype = getattr(proxy_cfg, "type", "socks5h").lower()
+                    host = getattr(proxy_cfg, "host", "127.0.0.1")
+                    port = getattr(proxy_cfg, "port", 1080)
+                    user = getattr(proxy_cfg, "username", "") or getattr(proxy_cfg, "user", "")
+                    pwd = getattr(proxy_cfg, "password", "") or getattr(proxy_cfg, "pass", "")
+
+                    if ptype in ("socks5", "socks5h"):
+                        auth = f"{user}:{pwd}@" if user or pwd else ""
+                        proxy_url = (
+                            f"socks5://{auth}{host}:{port}"
+                            if ptype == "socks5"
+                            else f"socks5h://{auth}{host}:{port}"
+                        )
+                    elif ptype in ("http", "https"):
+                        auth = f"{user}:{pwd}@" if user or pwd else ""
+                        proxy_url = f"http://{auth}{host}:{port}"
+                    else:
+                        proxy_url = None
+
+                    if proxy_url:
+                        from telegram.request import HTTPXRequest
+
+                        request_obj = HTTPXRequest(proxy=proxy_url)
+                        _child.logger.info(
+                            "Bot %s using proxy: %s://%s:%s",
+                            bot_id,
+                            ptype,
+                            host,
+                            port,
+                        )
+    except Exception as e:
+        _child.logger.warning("Proxy config parse failed, using direct: %s", e)
+        request_obj = None
+    # --- end proxy ---
+
+    app_builder = (
         Application.builder()
         .token(cfg.bot.token)
         .connect_timeout(10)
@@ -89,8 +135,11 @@ def build_app(bot_id: str) -> Application:
         .post_shutdown(_child._on_shutdown)
         .persistence(DBPersistence(db_cfg=cfg.database))
         .socket_options([(socket.AF_INET, socket.SOCK_STREAM, 0)])
-        .build()
     )
+    if request_obj is not None:
+        app_builder = app_builder.request(request_obj)
+    app = app_builder.build()
+   
     from src.bot.child.error_handler import error_handler
 
     app.add_error_handler(error_handler)
