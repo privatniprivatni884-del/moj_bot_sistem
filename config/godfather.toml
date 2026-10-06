@@ -19,4 +19,4 @@ retry_delay_ms = 100
 # Phase 2 feature flags (default false for safe rollout)
 phase2_pick_father_lock = true
 phase2_experiment_indexes = false
-phase2_clone_idempotency = false
+phase2_clone_idempotency = true

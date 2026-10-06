@@ -10,3 +10,12 @@ location = "Beograd"
 [godfather]
 token_encrypted = ""
 owner_telegram_id = 8834916973
+
+[features]
+# Phase 2 feature flags (default false for safe rollout)
+phase2_pick_father_lock = true
+phase2_experiment_indexes = false
+phase2_clone_idempotency = true
+phase2_exponential_backoff = true
+phase2_child_degradation = true
+phase2_migration = false

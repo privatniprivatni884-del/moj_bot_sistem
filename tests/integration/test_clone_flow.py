@@ -26,6 +26,11 @@ class TestCloneFlow:
 
         db_cfg = MagicMock()
         db_cfg.model_copy = MagicMock(return_value=db_cfg)
+        db_cfg.url = "postgresql+asyncpg://test:test@localhost/test"
+        # Prevent actual database connections by mocking get_engine
+        import src.database as database_module
+        original_get_engine = database_module.get_engine
+        database_module.get_engine = MagicMock(return_value=MagicMock())
 
         mock_session = _make_mock_session()
 
@@ -110,6 +115,11 @@ class TestCloneFlow:
 
         db_cfg = MagicMock()
         db_cfg.model_copy = MagicMock(return_value=db_cfg)
+        db_cfg.url = "postgresql+asyncpg://test:test@localhost/test"
+        # Prevent actual database connections by mocking get_engine
+        import src.database as database_module
+        original_get_engine = database_module.get_engine
+        database_module.get_engine = MagicMock(return_value=MagicMock())
 
         mock_session = _make_mock_session()
 

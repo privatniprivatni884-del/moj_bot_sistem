@@ -195,6 +195,158 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
         return error_result, 500
 
 
+
+async def _legacy_clone(
+    db_cfg: DatabaseConfig,
+    source_bot_id: str,
+    target_bot_id: str,
+    bot_token: str,
+    plan_token: str,
+    owner_id: int,
+    template: str,
+    hosting: str = "client",
+    include_profile: bool = True,
+    include_operational: bool = True,
+    archive_source_flag: bool = False,
+    telegram_map: dict | None = None,
+) -> dict:
+    """Legacy clone without idempotency, progress tracking, DLQ."""
+    from src.services.bot_publisher import create_bot, publish_profile
+    import src.services.clone_plan as clone_plan
+    from src.services.data_clone import copy_operational
+    from src.services.backup import _schema_name, backup_schema
+    from src.models.father import FATHER_SCHEMA, BotRegistry
+    from src.services.father_feature_requests import upsert_feature_request
+    from src.services.godfather_forwarder import forward_pending_feature_requests, forward_system_report
+    from src.services.monthly_report import monthly_report_loop
+    from sqlalchemy import select
+
+    if not is_valid_bot_id(source_bot_id) or not is_valid_bot_id(target_bot_id):
+        return {"success": False, "error": "neispravan bot_id", "code": 400}
+    if source_bot_id == target_bot_id:
+        return {"success": False, "error": "izvor i cilj ne mogu biti isti", "code": 400}
+
+    # Provera da li cilj već postoji u registry
+    sm = get_sessionmaker(_father_scoped(db_cfg))
+    async with sm() as session:
+        result = await session.execute(
+            select(BotRegistry).where(
+                BotRegistry.bot_id == target_bot_id,
+                BotRegistry.status == "active",
+            )
+        )
+        existing = result.scalar_one_or_none()
+        if existing:
+            return {
+                "success": False,
+                "error": f"bot_id {target_bot_id} već postoji u registry",
+                "code": 409,
+            }
+
+    try:
+        # 1. create_bot - kreira config fajl i registry red
+        created = await create_bot(
+            target_bot_id,
+            bot_token,
+            owner_id,
+            template,
+            hosting,
+            db_cfg,
+        )
+        if not created.get("success"):
+            return created
+
+        # 2. ensure_schema - kreira child šemu
+        await clone_plan.ensure_schema(db_cfg, target_bot_id)
+
+        # 3. backup - izvor + father registry
+        await _backup_all(db_cfg, source_bot_id)
+
+        # 4. plan_clone - read-only plan sa gate pariteta
+        plan = await clone_plan.plan_clone(
+            db_cfg,
+            source_bot_id=source_bot_id,
+            target_bot_id=target_bot_id,
+            owner_id=owner_id,
+            template=template,
+            hosting=hosting,
+            include_profile=include_profile,
+            include_operational=include_operational,
+        )
+        if not plan.get("success"):
+            return plan
+        if not plan.get("structure_parity", {}).get("ok"):
+            return {
+                "success": False,
+                "error": f"paritet strukture neuspeo: {plan['structure_parity'].get('mismatch')}",
+                "code": 409,
+                "structure_parity": plan["structure_parity"],
+            }
+
+        # 5. publish_profile - kopira profile podatke, vraća id_map
+        employees_data = plan.get("entities", {}).get("employees", [])
+        published = await publish_profile(
+            bot_id=target_bot_id,
+            owner_telegram_id=owner_id,
+            template=template,
+            employees=employees_data,
+            db_cfg=db_cfg,
+            source=source_bot_id,
+        )
+        if not published.get("success"):
+            return published
+        id_map = published.get("id_map", {})
+
+        # 6. copy_operational - kopira operativne podatke sa id_map
+        if include_operational:
+            columns = plan.get("clone_columns", {})
+            entities = plan.get("entities")
+            copied = await copy_operational(
+                db_cfg,
+                source_bot_id,
+                target_bot_id,
+                columns,
+                id_map,
+                entities=entities,
+                telegram_map=telegram_map,
+            )
+            if not copied.get("success"):
+                return copied
+
+        # 7. verify_clone - read-only provera broj redova po tabeli (DGR-57)
+        verified = await verify_clone(db_cfg, target_bot_id, plan)
+        if not verified.get("success"):
+            await mark_clone_failed(db_cfg, target_bot_id, verified.get("error", "verifikacija neuspešna"))
+            return verified
+
+        # 8. set_cloned_from - provenance
+        await set_cloned_from(db_cfg, target_bot_id, source_bot_id)
+
+        # 9. archive_source (opciono)
+        archived = {"success": False}
+        if archive_source_flag:
+            archived = await archive_source(db_cfg, source_bot_id)
+
+        return {
+            "success": True,
+            "source_bot_id": source_bot_id,
+            "target_bot_id": target_bot_id,
+            "cloned_from": source_bot_id,
+            "archived": archived.get("success", False),
+        }
+
+    except Exception as exc:
+        logger.exception("kloniranje %s -> %s palo", source_bot_id, target_bot_id)
+        await mark_clone_failed(db_cfg, target_bot_id, str(exc))
+        return {
+            "success": False,
+            "error": f"kloniranje nije uspelo: {exc}",
+            "code": 500,
+            "status": "clone_failed",
+        }
+
+
+
 async def clone_bot(
     db_cfg: DatabaseConfig,
     source_bot_id: str,
@@ -212,6 +364,17 @@ async def clone_bot(
     clone_id: str = None,
 ) -> dict:
     """Clone a bot with idempotency, progress tracking, and compensation."""
+
+    # Check feature flag for clone idempotency
+    from src.godfather.orchestrator.helpers import _gf_cfg
+    cfg = _gf_cfg()
+    if not cfg.godfather.features.phase2_clone_idempotency:
+        # Fallback to legacy clone without idempotency, progress, DLQ
+        return await _legacy_clone(
+            db_cfg, source_bot_id, target_bot_id, bot_token, plan_token,
+            owner_id, template, hosting, include_profile, include_operational,
+            archive_source_flag, telegram_map
+        )
 
     redis_client = await _get_redis_client()
     start_time = time.time()
