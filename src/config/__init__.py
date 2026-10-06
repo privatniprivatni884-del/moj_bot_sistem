@@ -194,6 +194,11 @@ def load_config(bot_id: str) -> Config:
     if father_selection_raw:
         godfather_raw["father_selection"] = father_selection_raw
 
+    # Features config
+    features_raw = raw.get("features", {})
+    if features_raw:
+        godfather_raw["features"] = features_raw
+
     # Transport config
     transport_raw = dict(raw.get("transport", {}))
     return Config(
