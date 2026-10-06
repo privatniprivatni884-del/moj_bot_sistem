@@ -103,8 +103,8 @@ async def create_bot(
     father = await pick_father(db_cfg)
     if father is None:
         try:
-            await spawn_father(db_cfg)
-        except OrchestratorError as exc:
+            await spawn_father(db_cfg, father_id, father_schema, None)
+        except (OrchestratorError, TypeError) as exc:
             return {"success": False, "error": str(exc), "code": 503}
         father = await pick_father(db_cfg)
         if father is None:
@@ -144,6 +144,7 @@ async def create_bot(
                 "ps": True,
                 "pm": True,
                 "ct": False,
+                "fid": father_id,
             },
         )
         await session.commit()

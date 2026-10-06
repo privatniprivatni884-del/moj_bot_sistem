@@ -204,8 +204,14 @@ def load_config(bot_id: str) -> Config:
     if features_raw:
         godfather_raw["features"] = features_raw
         # Also apply to father config if not already present
-        if "father" in raw and "features" not in raw.get("father", {}):
-            raw["father"]["features"] = features_raw
+        if "father" in raw:
+            father_raw = dict(raw.get("father", {}))
+            if "features" not in father_raw:
+                father_raw["features"] = features_raw
+            godfather_raw["features"] = features_raw
+        else:
+            # If no father section, create one with features
+            raw["father"] = {"features": features_raw}
 
     # Transport config
     transport_raw = dict(raw.get("transport", {}))
