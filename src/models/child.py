@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     Time,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -78,6 +79,9 @@ class Owner(Base, IdentifiedMixin, TimestampMixin):
 
 class Service(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "services"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "name", name="uq_service_owner_name"),
+    )
 
     owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -179,6 +183,9 @@ class EmployeeSchedule(Base, IdentifiedMixin, TimestampMixin):
 
 class EmployeeService(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "employee_services"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "service_id", name="uq_employee_service"),
+    )
 
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), nullable=False)
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id"), nullable=False)

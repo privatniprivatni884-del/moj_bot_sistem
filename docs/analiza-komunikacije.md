@@ -11,7 +11,7 @@ Sve tvrdnje su **potvrđene** čitanjem koda i proverom pokrenutih procesa
 
 ## 1. Arhitektura — 3 nivoa
 
-- **Child** — Telegram bot jednog biznisa (`python -m src.bot.child <bot_id>`),
+- **Child** — Telegram bot jednog biznisa (`python -m src.bot.child.main <bot_id>`),
   svaka šema u bazi. Vlasnik i klijenti komuniciraju sa ovim botom.
 - **Father** — aiohttp servis na `127.0.0.1:8001` (jedna šema `father`).
   Registruje child botove, skuplja izveštaje, vrti crews, šalje mesečne
