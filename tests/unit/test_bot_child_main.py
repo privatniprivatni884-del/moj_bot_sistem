@@ -1,18 +1,47 @@
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
+from telegram.ext import CallbackQueryHandler, MessageHandler
+from telegram.ext import ApplicationHandlerStop
 
-from src.bot.child.main import build_app
+# Import inside test functions to allow environment variable setup
+# from src.bot.child.main import build_app
 
 
 def _mock_cfg() -> MagicMock:
     cfg = MagicMock()
-    cfg.bot.token = "fake:token"
+    cfg.bot.token_encrypted = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+    cfg.bot.token = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
     cfg.bot.owner_id = 123
+    cfg.bot.owner_telegram_id = 123
     cfg.bot.services = []
     cfg.bot.schedule = []
     cfg.bot.locations = {}
     cfg.database = MagicMock()
+    cfg.database.host = "localhost"
+    cfg.database.port = 5432
+    cfg.database.user = "bot"
+    cfg.database.password = "password"
+    cfg.database.database = "test"
+    cfg.database.db_schema = "public"
+    cfg.father = MagicMock()
+    cfg.father.api_url = "http://127.0.0.1:8001"
+    cfg.father.features = MagicMock()
+    cfg.father.features.phase2_pick_father_lock = True
+    cfg.father.features.phase2_experiment_indexes = False
+    cfg.father.features.phase2_clone_idempotency = True
+    cfg.father.features.phase2_exponential_backoff = True
+    cfg.father.features.phase2_child_degradation = True
+    cfg.father.features.phase2_migration = True
+    cfg.godfather = MagicMock()
+    cfg.godfather.features = MagicMock()
+    cfg.godfather.features.phase2_pick_father_lock = True
+    cfg.godfather.features.phase2_experiment_indexes = False
+    cfg.godfather.features.phase2_clone_idempotency = True
+    cfg.godfather.features.phase2_exponential_backoff = True
+    cfg.godfather.features.phase2_child_degradation = True
+    cfg.godfather.features.phase2_migration = True
+    cfg.godfather.api_url = "http://127.0.0.1:8002"
     return cfg
 
 
@@ -25,7 +54,8 @@ def _handler_names(app) -> set[str]:
 
 
 def test_child_registers_commands_from_registry():
-    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+    from src.bot.child.main import build_app
+    with patch("src.config.load_config", return_value=_mock_cfg()):
         app = build_app("test")
     names = _handler_names(app)
     assert "dodaj_uslugu" in names
@@ -34,9 +64,10 @@ def test_child_registers_commands_from_registry():
 
 
 def test_child_registers_calv_appt_handler_before_generic_calv():
+    from src.bot.child.main import build_app
     from telegram.ext import CallbackQueryHandler
 
-    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+    with patch("src.config.load_config", return_value=_mock_cfg()):
         app = build_app("test")
     callbacks = [h for h in app.handlers[0] if isinstance(h, CallbackQueryHandler)]
     patterns = [h.pattern.pattern for h in callbacks]
@@ -46,9 +77,10 @@ def test_child_registers_calv_appt_handler_before_generic_calv():
 
 
 def test_child_registers_edit_callbacks():
+    from src.bot.child.main import build_app
     from telegram.ext import CallbackQueryHandler
 
-    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+    with patch("src.config.load_config", return_value=_mock_cfg()):
         app = build_app("test")
     patterns = [h.pattern.pattern for h in app.handlers[0] if isinstance(h, CallbackQueryHandler)]
     assert r"^client_edit:\d+$" in patterns
@@ -66,7 +98,8 @@ def test_edit_reason_text_not_shadowed_by_catchall_text_handler():
     """
     from telegram.ext import MessageHandler
 
-    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+    with patch("src.config.load_config", return_value=_mock_cfg()):
+        from src.bot.child.main import build_app
         app = build_app("test")
 
     from src.handlers.edit.review import edit_reason_text_handler
@@ -83,9 +116,16 @@ def test_edit_reason_text_not_shadowed_by_catchall_text_handler():
 
 
 def test_schedule_time_input_guard_in_negative_group():
+    import os
+    os.environ["BOT_MASTER_KEY"] = "test-master-key"
+    os.environ["BOT_TOKEN_ENCRYPTED"] = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+    os.environ["GODFATHER_BOT_TOKEN"] = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+
+    # Must import build_app AFTER setting env vars
+    from src.bot.child.main import build_app
     from telegram.ext import MessageHandler
 
-    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+    with patch("src.database.get_engine", return_value=MagicMock()),          patch("src.database.init_schema", new=AsyncMock()):
         app = build_app("test")
 
     from src.handlers.schedule_override import _schedule_time_guard
@@ -146,6 +186,7 @@ def test_guidance_guard_in_group_zero_and_fallback_in_group_one():
     from telegram.ext import MessageHandler
 
     with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        from src.bot.child.main import build_app
         app = build_app("test")
 
     from src.handlers.fallback import handle_fallback
@@ -221,6 +262,7 @@ def test_menu_label_does_not_reach_fallback_group():
     from telegram.ext import MessageHandler
 
     with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        from src.bot.child.main import build_app
         app = build_app("test")
 
     from src.bot.child.handlers import on_menu_text
@@ -293,6 +335,7 @@ def test_child_registers_help_toggle_command():
     from src.commands.help_toggle import cmd_help_toggle
 
     with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+        from src.bot.child.main import build_app
         app = build_app("test")
     callbacks = [
         h.callback
@@ -301,3 +344,4 @@ def test_child_registers_help_toggle_command():
         if h.callback is cmd_help_toggle
     ]
     assert callbacks, "cmd_help_toggle not registered"
+
