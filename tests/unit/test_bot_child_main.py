@@ -183,9 +183,14 @@ def test_schedule_time_guard_passes_when_not_handled():
 
 
 def test_guidance_guard_in_group_zero_and_fallback_in_group_one():
+    import os
+    os.environ["BOT_MASTER_KEY"] = "test-master-key"
+    os.environ["BOT_TOKEN_ENCRYPTED"] = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+    os.environ["GODFATHER_BOT_TOKEN"] = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
+
     from telegram.ext import MessageHandler
 
-    with patch("src.bot.child.load_config", return_value=_mock_cfg()):
+    with patch("src.config.load_config", return_value=_mock_cfg()),          patch("src.database.get_engine", return_value=MagicMock()),          patch("src.database.init_schema", new=AsyncMock()):
         from src.bot.child.main import build_app
         app = build_app("test")
 

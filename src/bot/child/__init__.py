@@ -27,12 +27,26 @@ from src.config import load_config  # noqa: F401
 from src.database import get_sessionmaker  # noqa: F401
 from src.handlers.booking import show_services_for_booking  # noqa: F401
 from src.handlers.cancel import show_my_appointments  # noqa: F401
-from src.handlers.guidance import (  # noqa: F401
-    show_employee_appointments,
-    show_employee_profile,
-    show_employee_schedule,
-    show_employee_services,
-)
+# Lazy import for guidance functions to avoid circular import
+# These are loaded on first access via __getattr__
+_guidance_exports = {
+    "show_employee_appointments",
+    "show_employee_profile",
+    "show_employee_schedule",
+    "show_employee_services",
+}
+
+def __getattr__(name: str):
+    if name in _guidance_exports:
+        from src.handlers.guidance import (
+            show_employee_appointments,
+            show_employee_profile,
+            show_employee_schedule,
+            show_employee_services,
+        )
+        globals()[name] = locals()[name]
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 from src.services.onboarding import sync_config_to_db  # noqa: F401
 
 logger = logging.getLogger(__name__)
