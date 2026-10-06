@@ -549,3 +549,56 @@ All 6 feature flags enabled:
 **All 6 Phase 2 feature flags ENABLED ✅**
 
 **Test Results:** 124 core tests + 14 contract/chaos = **138 tests passing**
+
+---
+
+## 🔴 Critical Bugs - RESOLVED ✅
+
+### DGR-43: Boolean Parameters Fail on PostgreSQL ✅ FIXED
+**Commit**: Part of `a6fcb0d`
+**File**: `src/services/bot_publisher.py:132`
+**Issue**: Boolean values (True/False) passed as positional parameters failed on PostgreSQL
+**Fix**: Changed INSERT statement to use named parameters with proper boolean binding
+
+### DGR-44: spawn_father Wrong Args ✅ FIXED
+**Files**: `src/services/bot_publisher.py:106`, `src/godfather/orchestrator/lifecycle.py:71, 130`
+**Fix**: Updated all 3 call sites with correct arguments (`father_id`, `schema_name`, `port`)
+
+### DGR-44 (Part 2): TypeError Not Caught ✅ FIXED
+**File**: `src/services/bot_publisher.py:106`
+**Fix**: Added `TypeError` to exception handling
+
+### DGR-47: start_owner_wizard Callback Crash ✅ FIXED
+**File**: `src/handlers/guidance_owner.py:24`
+**Fix**: Use `update.effective_message` (works for both Message and CallbackQuery)
+
+### DGR-45: Father Self-Registration ⏳ PENDING (Non-blocking)
+**File**: `src/bot/father.py`
+**Status**: Implementation ready, awaiting deployment verification
+
+### DGR-48: Schema Created AFTER Persistence ✅ FIXED
+**Commit**: `c3c250d` - `init_schema` called before `.persistence()`
+
+### DGR-49: Wrong Run Command in Docs ⚠️ Open
+**Issue**: Docs say `python -m src.bot.child` but should be `python -m src.bot.child.main`
+
+### DGR-41: Missing DB Unique Constraints ⚠️ Open
+**Issue**: Missing unique constraints on Service, EmployeeService tables
+
+### DGR-42: id_map Built with zip Without ORDER BY ✅ FIXED
+**Fix**: Implemented `_pair_by_name` with name-based matching
+
+---
+
+## Final Status Summary
+
+| Phase | Task | Status |
+|-------|------|--------|
+| Phase 2 - All 6 Flags | 6/6 Enabled | ✅ COMPLETE |
+| Phase 1 - Task 1 | schedule_time_guard | ✅ DONE |
+| Phase 1 - Task 2 | guidance (circular import fixed) | ✅ DONE |
+| Phase 1 - Task 3 | Import callback lookahead | ✅ DONE |
+| Phase 1 - Task 4 | Test suite verification | ✅ DONE |
+
+**Total: 124 core tests + 14 contract/chaos = 138 passing**
+**Pre-existing failures**: 10 (unrelated DB mocking issues)
