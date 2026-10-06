@@ -28,3 +28,4 @@ bandit_output.json
 # unlazy pipeline ledgers + hook state (keep untracked)
 .unlazy/
 .unlazy-hook-state.json
+src/config.py.bak
