@@ -100,7 +100,7 @@ async def _simple_restart(
     father.last_restart_at = now
 
     try:
-        await spawn_father_func(db_cfg, procs=procs)
+        await spawn_father_func(db_cfg, father.father_id, father.schema_name, None, procs)
         return True
     except Exception as e:
         logger.error("Father %s simple restart failed: %s", father.father_id, e)
@@ -182,7 +182,7 @@ async def _attempt_restart(
 
     start_time = time.time()
     try:
-        await spawn_father_func(db_cfg, procs=procs)
+        await spawn_father_func(db_cfg, father.father_id, father.schema_name, None, procs)
         father_restart_attempts.labels(father_id=father.father_id, result="success").inc()
         return True
     except Exception as e:
@@ -274,7 +274,7 @@ async def takeover(
             if target is None:
                 # Spawn new father (use spawn_father which returns father info like baseline)
                 from src.godfather.orchestrator import spawn_father as spawn_father_func
-                spawned = await spawn_father_func(db_cfg)
+                spawned = await spawn_father_func(db_cfg, None, None, None)
                 tgt_id = spawned["father_id"]
                 tgt_url = spawned["api_url"]
                 tgt_schema = spawned["db_schema"]
