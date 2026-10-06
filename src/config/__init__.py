@@ -96,6 +96,9 @@ class FeaturesConfig(BaseModel):
     phase2_child_degradation: bool = False
     phase2_migration: bool = False
 
+    def model_post_init(self, __context):
+        print(f"DEBUG FeaturesConfig __init__: phase2_migration = {self.phase2_migration}")
+
 
 
 
@@ -146,10 +149,12 @@ class Config(BaseModel):
 def load_config(bot_id: str) -> Config:
     """Load configuration from TOML file."""
     import toml
+    print(f"DEBUG load_config: bot_id={bot_id}, cwd={Path.cwd()}")
 
     # Determine config file path - use current working directory's config folder
     config_dir = Path.cwd() / "config"
     config_path = config_dir / f"{bot_id}.toml"
+    print(f"DEBUG load_config: config_path={config_path}, exists={config_path.exists()}")
 
     # Fallback to config.toml if specific bot config not found
     if not config_path.exists():

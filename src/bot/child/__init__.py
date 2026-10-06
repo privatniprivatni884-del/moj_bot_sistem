@@ -21,7 +21,7 @@ from src.bot.child.handlers import (  # noqa: F401
     show_owner_appointments,
     start,
 )
-from src.bot.child.main import build_app, main  # noqa: F401
+# lazy import avoided circular; main/build_app imported on-demand if needed  # noqa: F401
 from src.bot.child.startup import _REMINDER_TASKS, _on_shutdown, _on_startup  # noqa: F401
 from src.config import load_config  # noqa: F401
 from src.database import get_sessionmaker  # noqa: F401
@@ -39,3 +39,14 @@ logger = logging.getLogger(__name__)
 
 if __name__ == "__main__":
     main()
+
+def build_app(*args, **kwargs):
+    from src.bot.child import main as _main
+    # _main might be package main; get module
+    import src.bot.child.main as _mainmod
+    return _mainmod.build_app(*args, **kwargs)
+
+
+def main(*args, **kwargs):
+    import src.bot.child.main as _mainmod
+    return _mainmod.main(*args, **kwargs)

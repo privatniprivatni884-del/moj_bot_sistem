@@ -18,4 +18,4 @@ phase2_experiment_indexes = false
 phase2_clone_idempotency = true
 phase2_exponential_backoff = true
 phase2_child_degradation = true
-phase2_migration = false
+phase2_migration = true
