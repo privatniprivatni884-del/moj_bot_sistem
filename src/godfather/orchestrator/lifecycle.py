@@ -56,6 +56,57 @@ def _resolve_config_dir(db_cfg: DatabaseConfig, config_dir: Path) -> Path:
     return config_dir
 
 
+
+async def _simple_restart(
+    db_cfg: DatabaseConfig,
+    father: "FatherRegistry",
+    spawn_father_func,
+    procs: dict[str, asyncio.subprocess.Process] | None = None,
+) -> bool:
+    """Simple restart without exponential backoff (legacy behavior)."""
+    cfg = _gf_cfg().father
+    now = datetime.now(timezone.utc)
+
+    # Check restart policy: max restarts per window
+    if father.restart_count >= cfg.restart_max_per_window:
+        if father.restart_window_start:
+            window_start = father.restart_window_start
+            if window_start.tzinfo is None:
+                window_start = window_start.replace(tzinfo=timezone.utc)
+            if (now - window_start).total_seconds() < cfg.restart_window_seconds:
+                logger.warning(
+                    "Father %s exceeded restart limit (%d/%ds)",
+                    father.father_id, cfg.restart_max_per_window, cfg.restart_window_seconds
+                )
+                await _mark_father_dead(db_cfg, father.father_id)
+                return False
+        # Window expired or no window_start - reset window
+        father.restart_count = 0
+        father.restart_window_start = now
+
+    # Check max lifetime restarts
+    if father.restart_count >= cfg.restart_max_lifetime:
+        logger.warning(
+            "Father %s exceeded max lifetime restarts (%d)",
+            father.father_id, cfg.restart_max_lifetime
+        )
+        await _mark_father_dead(db_cfg, father.father_id)
+        return False
+
+    # No backoff - immediate restart
+    father.restart_count += 1
+    if father.restart_count == 1:
+        father.restart_window_start = now
+    father.last_restart_at = now
+
+    try:
+        await spawn_father_func(db_cfg, procs=procs)
+        return True
+    except Exception as e:
+        logger.error("Father %s simple restart failed: %s", father.father_id, e)
+        return False
+
+
 async def _attempt_restart(
     db_cfg: DatabaseConfig,
     father: "FatherRegistry",
@@ -64,6 +115,12 @@ async def _attempt_restart(
 ) -> bool:
     """Attempt to restart a managed father. Returns True if restarted."""
     cfg = _gf_cfg().father
+    
+    # Check feature flag for exponential backoff
+    if not cfg.features.phase2_exponential_backoff:
+        # Fallback: simple restart without backoff
+        return await _simple_restart(db_cfg, father, spawn_father_func, procs)
+
     now = datetime.now(timezone.utc)
 
     # Check restart policy: max restarts per window
