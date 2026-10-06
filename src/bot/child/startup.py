@@ -57,6 +57,9 @@ async def _on_startup(app: Application) -> None:
     try:
         cfg = _child.load_config(bot_id)
 
+        # Check feature flag for child degradation
+        child_degradation = cfg.father.features.phase2_child_degradation
+
         sm = await _setup_db(cfg)
 
         async with sm() as session:
@@ -77,9 +80,17 @@ async def _on_startup(app: Application) -> None:
 
         from src.services.registry_client import register_with_father
 
-        await register_with_father(
-            bot_id, cfg.bot, cfg.database, father_api_url=cfg.father.api_url
-        )
+        try:
+            await register_with_father(
+                bot_id, cfg.bot, cfg.database, father_api_url=cfg.father.api_url
+            )
+            _child.logger.info("Registered with father successfully")
+        except Exception as e:
+            _child.logger.error("Failed to register with father: %s", e)
+            if child_degradation:
+                _child.logger.warning("Running in degraded mode - father registration failed")
+            else:
+                raise
 
         from src.services.registry_client import event_flush_loop, init_event_queue
 
@@ -89,6 +100,23 @@ async def _on_startup(app: Application) -> None:
         from src.services.reminders import reminder_loop
         from src.services.reporter import daily_report_loop
 
+        # Start health server if in degraded mode or always for monitoring
+        from src.bot.child.health import start_health_server
+        health_port = getattr(cfg.father.health, "health_port_base", 8100) if hasattr(cfg.father, "health") else 8100
+        try:
+            health_runner = await start_health_server(
+                bot_id=bot_id,
+                port=health_port,
+                sessionmaker=sm,
+                degraded_features=[],
+                father_available=True,
+            )
+            app.bot_data["_health_runner"] = health_runner
+            _child.logger.info("Health server started on port %s", health_port)
+        except Exception as e:
+            _child.logger.error("Failed to start health server: %s", e)
+
+        # Start core tasks (always run)
         task = _child.asyncio.create_task(reminder_loop(app))
         _REMINDER_TASKS.append(task)
         _child.logger.info("Reminder task started")
@@ -101,9 +129,17 @@ async def _on_startup(app: Application) -> None:
         task4 = asyncio.create_task(questions_loop(app))
         _REMINDER_TASKS.append(task4)
         _child.logger.info("Questions loop task started")
-        task5 = asyncio.create_task(event_flush_loop(app))
-        _REMINDER_TASKS.append(task5)
-        _child.logger.info("Event flush loop task started")
+
+        # Conditionally start degraded-mode tasks
+        if child_degradation:
+            task5 = asyncio.create_task(event_flush_loop(app))
+            _REMINDER_TASKS.append(task5)
+            _child.logger.info("Event flush loop task started (degraded mode)")
+        else:
+            task5 = asyncio.create_task(event_flush_loop(app))
+            _REMINDER_TASKS.append(task5)
+            _child.logger.info("Event flush loop task started")
+
     except Exception:
         _child.logger.warning("Database not available — bot running without DB", exc_info=True)
 
