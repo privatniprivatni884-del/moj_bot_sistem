@@ -1,18 +1,31 @@
-"""Shared test utilities for integration tests."""
+"""Pytest configuration and fixtures."""
 
-from src.database import get_sessionmaker as real_get_sessionmaker
-
-REAL_GET_SESSIONMAKER = real_get_sessionmaker
-
-_test_db_ctx = None
+import pytest
+import sys
 
 
-def _mock_get_sessionmaker(_cfg):
-    """Mock get_sessionmaker that returns the test sessionmaker."""
-    # Import here to avoid circular import, get from integration conftest
-    from tests.integration.conftest import _test_db_ctx as integration_test_db_ctx
-    global _test_db_ctx
-    _test_db_ctx = integration_test_db_ctx
-    if _test_db_ctx is None:
-        raise RuntimeError("Test sessionmaker not initialized.")
-    return _test_db_ctx
+@pytest.fixture(autouse=True)
+def clear_module_cache():
+    """Clear module cache before each test to ensure fresh config loading."""
+    # Modules that have prometheus metrics - don't clear these
+    prometheus_modules = {
+        'src.father.observability.circuit_breaker',
+        'src.father.observability.metrics',
+        'src.godfather.orchestrator.selection',
+        'src.godfather.orchestrator.lifecycle',
+        'src.services.bot_cloner',
+    }
+    
+    # Clear src.* modules before test, except prometheus ones
+    modules_to_clear = [
+        mod for mod in list(sys.modules.keys())
+        if mod.startswith('src.') and mod not in prometheus_modules
+    ]
+    for mod in modules_to_clear:
+        if mod in sys.modules:
+            del sys.modules[mod]
+    yield
+    # Clear again after test
+    for mod in list(sys.modules.keys()):
+        if mod.startswith('src.') and mod not in prometheus_modules:
+            del sys.modules[mod]
