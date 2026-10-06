@@ -277,3 +277,51 @@ father_registration_timeout_seconds = 5
 health_port_base = 8100
 degraded_mode_features = ["reminders", "no_show", "daily_report", "questions", "event_flush"]
 ```
+
+### 5. phase2_child_degradation ✅ ENABLED
+**Commit:** `31be439`
+**Files changed:**
+- `config/father.toml` - `phase2_child_degradation = true`
+- `src/bot/child/startup.py` - `_on_startup()` checks feature flag
+
+**Behavior when enabled:**
+- Graceful degradation on father registration failure (logs error but continues)
+- Starts health server on configured port
+- Continues running core tasks (reminders, no-show, daily reports, questions)
+- Health server reports degraded features
+
+**Behavior when disabled (legacy):**
+- Father registration failure crashes the bot
+- No health server
+
+**Config params (in father.toml):**
+```toml
+[father.health]
+db_connection_timeout_seconds = 10
+father_registration_timeout_seconds = 5
+health_port_base = 8100
+degraded_mode_features = ["reminders", "no_show", "daily_report", "questions", "event_flush"]
+```
+
+**Tests passing:** 124 tests (110 core + 14 contract/chaos)
+
+---
+
+### Updated Feature Flags Status
+
+| Flag | Config File | Default | Current | Status |
+|------|-------------|---------|---------|--------|
+| `phase2_experiment_indexes` | godfather.toml | false | false | Ready (awaiting alembic upgrade) |
+| `phase2_pick_father_lock` | godfather.toml | false | **true** | ✅ **ENABLED** |
+| `phase2_exponential_backoff` | father.toml | false | **true** | ✅ **ENABLED** |
+| `phase2_child_degradation` | father.toml | false | **true** | ✅ **ENABLED** |
+| `phase2_clone_idempotency` | godfather.toml | false | false | Next |
+| `phase2_migration` | father.toml | false | false | Pending |
+
+---
+
+## Next: phase2_clone_idempotency
+
+**File to modify:** `godfather.toml` → `phase2_clone_idempotency = true`
+**Code to verify:** `src/services/bot_cloner.py` (clone_request, clone_bot), `src/godfather/routes/web_ui.py` (clone_progress)
+**Config params:** Uses existing Redis for idempotency keys and progress tracking
