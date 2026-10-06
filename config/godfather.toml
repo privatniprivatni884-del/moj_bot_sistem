@@ -15,3 +15,8 @@ skip_locked = true
 lock_timeout_ms = 5000
 retry_attempts = 3
 retry_delay_ms = 100
+[features]
+# Phase 2 feature flags (default false for safe rollout)
+phase2_pick_father_lock = false
+phase2_experiment_indexes = false
+phase2_clone_idempotency = false

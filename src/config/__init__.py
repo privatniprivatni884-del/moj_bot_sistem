@@ -85,6 +85,21 @@ class BotConfig(BaseModel):
         return self.token_encrypted
 
 
+class FeaturesConfig(BaseModel):
+    """Feature flags for Phase 2 (default false for safe rollout)."""
+    # Godfather features
+    phase2_pick_father_lock: bool = False
+    phase2_experiment_indexes: bool = False
+    phase2_clone_idempotency: bool = False
+    # Father features
+    phase2_exponential_backoff: bool = False
+    phase2_child_degradation: bool = False
+    phase2_migration: bool = False
+
+
+
+
+
 class FatherConfig(BaseModel):
     """Father bot configuration."""
     api_url: str = "http://127.0.0.1:8001"
@@ -98,7 +113,7 @@ class FatherConfig(BaseModel):
     restart_max_lifetime: int = 10
     # Health server configuration
     health_port_base: int = 8100
-
+    features: FeaturesConfig = Field(default_factory=FeaturesConfig)
 
 class FatherSelectionConfig(BaseModel):
     use_select_for_update: bool = True
@@ -116,6 +131,7 @@ class GodfatherConfig(BaseModel):
     max_bots_per_father: int = 25
     warning_utilization_pct: int = 80
     father_selection: FatherSelectionConfig = Field(default_factory=FatherSelectionConfig)
+    features: FeaturesConfig = Field(default_factory=FeaturesConfig)
 
 
 class Config(BaseModel):

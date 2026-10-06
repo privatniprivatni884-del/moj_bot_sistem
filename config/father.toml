@@ -13,3 +13,9 @@ restart_jitter_pct = 0.15
 
 # Maximum lifetime restarts before permanent dead
 restart_max_lifetime = 10
+
+[features]
+# Phase 2 feature flags (default false for safe rollout)
+phase2_exponential_backoff = false
+phase2_child_degradation = false
+phase2_migration = false
