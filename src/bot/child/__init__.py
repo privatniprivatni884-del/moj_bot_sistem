@@ -21,14 +21,19 @@ from src.bot.child.handlers import (  # noqa: F401
     show_owner_appointments,
     start,
 )
+
 # lazy import avoided circular; main/build_app imported on-demand if needed  # noqa: F401
 from src.bot.child.startup import _REMINDER_TASKS, _on_shutdown, _on_startup  # noqa: F401
 from src.config import load_config  # noqa: F401
 from src.database import get_sessionmaker  # noqa: F401
 from src.handlers.booking import show_services_for_booking  # noqa: F401
 from src.handlers.cancel import show_my_appointments  # noqa: F401
-# Lazy import for guidance functions to avoid circular import
-# These are loaded on first access via __getattr__
+from src.services.onboarding import sync_config_to_db  # noqa: F401
+
+logger = logging.getLogger(__name__)
+
+# Lenjo učitavanje guidance funkcija da se izbegne kružni import — dostupne su
+# na prvom pristupu preko `__getattr__`.
 _guidance_exports = {
     "show_employee_appointments",
     "show_employee_profile",
@@ -36,31 +41,27 @@ _guidance_exports = {
     "show_employee_services",
 }
 
+
 def __getattr__(name: str):
     if name in _guidance_exports:
-        from src.handlers.guidance import (
-            show_employee_appointments,
-            show_employee_profile,
-            show_employee_schedule,
-            show_employee_services,
-        )
-        globals()[name] = locals()[name]
+        from src.handlers import guidance
+
+        globals()[name] = getattr(guidance, name)
         return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-from src.services.onboarding import sync_config_to_db  # noqa: F401
 
-logger = logging.getLogger(__name__)
-
-if __name__ == "__main__":
-    main()
 
 def build_app(*args, **kwargs):
-    from src.bot.child import main as _main
-    # _main might be package main; get module
     import src.bot.child.main as _mainmod
+
     return _mainmod.build_app(*args, **kwargs)
 
 
 def main(*args, **kwargs):
     import src.bot.child.main as _mainmod
+
     return _mainmod.main(*args, **kwargs)
+
+
+if __name__ == "__main__":
+    main()

@@ -33,7 +33,6 @@ from src.godfather.services import (
 )
 from src.godfather.services_reports import toggle_father_status
 from src.godfather.services_templates import propagate_template
-from src.services.bot_cloner import clone_request, plan_clone_request
 
 logger = logging.getLogger(__name__)
 
@@ -228,22 +227,25 @@ async def create_bot_submit(request: web.Request) -> web.Response:
     from src.services.bot_publisher import create_bot, generate_bot_id
 
     try:
-        owner_id = int(form.get("owner_telegram_id", 0) or 0)
+        owner_id = int(form.get("owner_telegram_id", form.get("owner_id", 0)) or 0)
     except (ValueError, TypeError):
         owner_id = 0
     bot_id = (form.get("bot_id") or "").strip()
     if not bot_id:
         bot_id = generate_bot_id(form.get("template", ""))
+    # Support both 'token' and 'bot_token' field names
+    bot_token = form.get("token") or form.get("bot_token", "")
     try:
         result = await create_bot(
             bot_id,
-            form.get("token", ""),
+            bot_token,
             owner_id,
             form.get("template", ""),
             form.get("hosting", "client"),
             db_cfg=request.app["db_cfg"],
         )
     except Exception as e:
+        logger.exception("create_bot exception")
         raise web.HTTPBadRequest(text=f"Greška pri kreiranju bota: {e}")
     if result.get("success"):
         raise web.HTTPFound(f"/profile?bot_id={result.get('bot_id') or bot_id}")
@@ -348,10 +350,6 @@ routes = [
 ]
 
 
-# =============================================================================
-# CLONE BOT ROUTES (Session-based, per A23b)
-# =============================================================================
-
 def _flag(form: dict, key: str, default: bool = True) -> bool:
     """Parsira checkbox vrednost iz forme."""
     raw = form.get(key)
@@ -364,94 +362,14 @@ def _flag(form: dict, key: str, default: bool = True) -> bool:
     return bool(raw)
 
 
-@require_web_session
-@aiohttp_jinja2.template("bot_clone.html")
-async def clone_bot_page(request: web.Request) -> dict:
-    """Prikazuje formu za kloniranje bota sa izborom izvora."""
-    from src.services.bot_cloner import list_clone_sources
-    sources = await list_clone_sources(request.app["db_cfg"])
-    templates = await get_template_list()
-    return {"sources": sources, "templates": templates}
+# Clone-bot rute (A23b) žive u `web_ui_clone.py`; `clone_progress` se re-eksportuje
+# jer ga koristi tests/contract/test_godfather_father_v2.py.
+from src.godfather.routes.web_ui_clone import (  # noqa: E402, F401
+    clone_bot_page,
+    clone_bot_submit,
+    clone_plan_submit,
+    clone_progress,
+    clone_routes,
+)
 
-
-@require_web_session
-async def clone_plan_submit(request: web.Request) -> web.Response:
-    """POST /clone-bot/plan - Generiše plan kloniranja."""
-    form = await request.post()
-    db_cfg = request.app["db_cfg"]
-
-    source, target = _payload(form)
-    if not source or not target:
-        raise web.HTTPBadRequest(text="Izvorni i ciljni bot_id su obavezni.")
-    if source == target:
-        raise web.HTTPBadRequest(text="Izvorni i ciljni bot_id ne mogu biti isti.")
-
-    data, status = await plan_clone_request(db_cfg, dict(form))
-    return web.json_response(data, status=status)
-
-
-@require_web_session
-async def clone_bot_submit(request: web.Request) -> web.Response:
-    """POST /clone-bot - Izvršava kloniranje."""
-    print("DEBUG: clone_bot_submit CALLED")
-    form = await request.post()
-    print(f"DEBUG clone_bot_submit form keys: {list(form.keys())}")
-    import logging
-    logger = logging.getLogger(__name__)
-    form_dict = dict(form)
-    print(f"DEBUG clone_bot_submit form keys: {list(form_dict.keys())}")
-    for k, v in form_dict.items():
-        print(f"  form[{k!r}] = {v!r}")
-    logger.warning(f"clone_bot_submit form keys: {list(form_dict.keys())}")
-    for k, v in form_dict.items():
-        logger.warning(f"  form[{k!r}] = {v!r}")
-    db_cfg = request.app["db_cfg"]
-
-    source, target = _payload(form)
-    bot_token = str(form.get("bot_token") or "")
-    plan_token = str(form.get("plan_token") or "")
-    if not bot_token:
-        raise web.HTTPBadRequest(text="bot_token je obavezan.")
-    if not plan_token:
-        raise web.HTTPBadRequest(text="plan_token je obavezan.")
-
-    result, status = await clone_request(db_cfg, dict(form))
-    return web.json_response(result, status=status)
-
-
-
-async def clone_progress(request: web.Request) -> web.Response:
-    """GET /api/clone-bot/{clone_id}/progress - Get clone progress."""
-    clone_id = request.match_info["clone_id"]
-
-    # Get Redis client
-    try:
-        import redis.asyncio as redis
-        redis_client = redis.from_url("redis://localhost:6379/0", decode_responses=True)
-    except Exception:
-        return web.json_response({"error": "progress tracking unavailable"}, status=503)
-
-    data = await redis_client.hgetall(f"clone:progress:{clone_id}")
-    if not data:
-        return web.json_response({"error": "clone not found"}, status=404)
-
-    import json
-    progress = {k: json.loads(v) if v.startswith('{') or v.startswith('[') else v
-                for k, v in data.items()}
-
-    return web.json_response(progress)
-
-
-def _payload(form: dict) -> tuple[str, str]:
-    return (
-        str(form.get("source_bot_id") or "").strip(),
-        str(form.get("target_bot_id") or "").strip(),
-    )
-
-
-routes.extend([
-    web.get("/clone-bot", clone_bot_page),
-    web.post("/clone-bot/plan", clone_plan_submit),
-    web.post("/clone-bot", clone_bot_submit),
-    web.get("/api/clone-bot/{clone_id}/progress", clone_progress),
-])
+routes.extend(clone_routes)

@@ -29,12 +29,11 @@ class TestCloneFlow:
         db_cfg.url = "postgresql+asyncpg://test:test@localhost/test"
         # Prevent actual database connections by mocking get_engine
         import src.database as database_module
-        original_get_engine = database_module.get_engine
-        database_module.get_engine = MagicMock(return_value=MagicMock())
 
         mock_session = _make_mock_session()
 
-        with patch('src.services.bot_cloner.create_bot', new_callable=AsyncMock) as mock_create, \
+        with patch.object(database_module, "get_engine", new=MagicMock(return_value=MagicMock())), \
+             patch('src.services.bot_cloner.create_bot', new_callable=AsyncMock) as mock_create, \
              patch('src.services.bot_cloner.clone_plan') as mock_clone_plan, \
              patch('src.services.bot_cloner.publish_profile', new_callable=AsyncMock) as mock_publish, \
              patch('src.services.bot_cloner.copy_operational', new_callable=AsyncMock) as mock_copy, \
@@ -118,12 +117,11 @@ class TestCloneFlow:
         db_cfg.url = "postgresql+asyncpg://test:test@localhost/test"
         # Prevent actual database connections by mocking get_engine
         import src.database as database_module
-        original_get_engine = database_module.get_engine
-        database_module.get_engine = MagicMock(return_value=MagicMock())
 
         mock_session = _make_mock_session()
 
-        with patch('src.services.bot_cloner.create_bot', new_callable=AsyncMock) as mock_create, \
+        with patch.object(database_module, "get_engine", new=MagicMock(return_value=MagicMock())), \
+             patch('src.services.bot_cloner.create_bot', new_callable=AsyncMock) as mock_create, \
              patch('src.services.bot_cloner.clone_plan') as mock_clone_plan, \
              patch('src.services.bot_cloner.publish_profile', new_callable=AsyncMock) as mock_publish, \
              patch('src.services.bot_cloner._get_redis_client', new_callable=AsyncMock) as mock_redis, \

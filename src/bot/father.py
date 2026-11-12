@@ -6,8 +6,13 @@ from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
 from sqlalchemy import or_, select, text, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from src.bot.father_tasks import (  # noqa: F401 — re-export za testove/fasadu
+    FEATURE_REQUEST_PULL_INTERVAL,
+    _collect_feature_requests,
+    _feature_request_pull_loop,
+    _migrate_event_key_unique,
+)
 from src.config import DatabaseConfig
 from src.crews.father.monitor import ai_monitor_loop
 from src.crews.father.supervisor import supervisor_loop
@@ -22,7 +27,6 @@ from src.father.scheduler import setup_scheduler
 from src.father.selfimprove.scheduler import daily_outcome_job
 from src.models.father import FATHER_SCHEMA, Base, BotRegistry
 from src.models.godfather import FatherRegistry
-from src.services.father_feature_requests import upsert_feature_request
 from src.services.godfather_forwarder import (
     forward_pending_feature_requests,
     forward_system_report,
@@ -169,37 +173,6 @@ async def _deregister_father_self(app: web.Application) -> None:
         await session.commit()
 
 
-async def _migrate_event_key_unique(conn) -> None:
-    constraint_name = "uq_bot_events_bot_id_event_key"
-    exists = await conn.scalar(
-        text(
-            "SELECT 1 FROM pg_constraint c"
-            " JOIN pg_namespace n ON n.oid = c.connamespace"
-            " WHERE n.nspname = :schema AND c.conname = :name"
-        ),
-        {"schema": FATHER_SCHEMA, "name": constraint_name},
-    )
-    if exists:
-        return
-    await conn.execute(
-        text(
-            f"DELETE FROM {FATHER_SCHEMA}.bot_events a"
-            f" USING {FATHER_SCHEMA}.bot_events b"
-            " WHERE a.event_key IS NOT NULL"
-            " AND b.event_key IS NOT NULL"
-            " AND a.bot_id = b.bot_id"
-            " AND a.event_key = b.event_key"
-            " AND a.id > b.id"
-        )
-    )
-    await conn.execute(
-        text(
-            f"ALTER TABLE {FATHER_SCHEMA}.bot_events"
-            f" ADD CONSTRAINT {constraint_name} UNIQUE (bot_id, event_key)"
-        )
-    )
-
-
 async def _check_silent_bots(app: web.Application) -> None:
     while True:
         try:
@@ -229,93 +202,6 @@ async def _check_silent_bots(app: web.Application) -> None:
             break
         except Exception:
             logger.exception("Silent bot check failed")
-
-
-FEATURE_REQUEST_PULL_INTERVAL = 3600
-
-
-async def _collect_feature_requests(
-    bot_registrations: list,
-    sm: async_sessionmaker[AsyncSession],
-    preparer=None,
-) -> list[dict]:
-    from src.father.validation import is_valid_bot_id
-
-    collected = []
-    for bot in bot_registrations:
-        if not bot.is_active:
-            continue
-        if not is_valid_bot_id(bot.bot_id):
-            logger.warning("Skipping invalid bot_id during feature pull: %r", bot.bot_id)
-            continue
-        try:
-            schema = bot.bot_id.replace("-", "_")
-            quoted = preparer.quote_schema(schema) if preparer else schema
-            async with sm() as session:
-                await session.execute(text(f"SET search_path TO {quoted}"))
-                result = await session.execute(
-                    text("SELECT * FROM feature_requests WHERE is_sent_to_father = FALSE")
-                )
-                rows = result.mappings().all()
-                for row in rows:
-                    collected.append(
-                        {
-                            "child_bot_id": bot.bot_id,
-                            "request_type": row["request_type"],
-                            "description": row["description"],
-                            "created_at": row.get("created_at"),
-                        }
-                    )
-                    await session.execute(
-                        text("UPDATE feature_requests SET is_sent_to_father = TRUE WHERE id = :id"),
-                        {"id": row["id"]},
-                    )
-                await session.commit()
-        except Exception:
-            logger.exception("Failed to collect feature requests from %s", bot.bot_id)
-    return collected
-
-
-async def _feature_request_pull_loop(app: web.Application) -> None:
-    while True:
-        try:
-            await asyncio.sleep(FEATURE_REQUEST_PULL_INTERVAL)
-            db_cfg = app.get("db_cfg")
-            if not db_cfg:
-                continue
-            sm = get_sessionmaker(db_cfg)
-
-            async with sm() as session:
-                result = await session.execute(
-                    select(BotRegistry).where(BotRegistry.is_active.is_(True))
-                )
-                bots = result.scalars().all()
-
-            requests = await _collect_feature_requests(
-                bots,
-                sm,
-                preparer=get_engine(db_cfg).dialect.identifier_preparer,
-            )
-            async with sm() as session:
-                for req in requests:
-                    await upsert_feature_request(
-                        session=session,
-                        child_bot_id=req["child_bot_id"],
-                        request_type=req["request_type"],
-                        description=req["description"],
-                        created_at=req.get("created_at"),
-                    )
-                await session.commit()
-            if requests:
-                logger.info(
-                    "Feature request pull: %d requests from %d bots",
-                    len(requests),
-                    len(bots),
-                )
-        except asyncio.CancelledError:
-            break
-        except Exception:
-            logger.exception("Feature request pull loop failed")
 
 
 GODFATHER_FORWARD_INTERVAL = 3600

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from typing import Any
+
 from aiohttp import web
 from aiohttp.web import AppRunner, TCPSite
 
@@ -23,7 +24,7 @@ _health_state: dict[str, Any] = {
 async def health_handler(request: web.Request) -> web.Response:
     """Handle /health endpoint requests."""
     global _health_state
-    
+
     # Check database availability
     db_ok = True
     sm = request.app.get("_sessionmaker")
@@ -33,9 +34,9 @@ async def health_handler(request: web.Request) -> web.Response:
                 await session.execute("SELECT 1")
         except Exception:
             db_ok = False
-    
+
     _health_state["db_available"] = db_ok
-    
+
     # Determine overall status
     if not db_ok:
         status = "degraded"
@@ -46,9 +47,9 @@ async def health_handler(request: web.Request) -> web.Response:
     else:
         status = "ok"
         http_status = 200
-    
+
     uptime = time.time() - _health_state["start_time"]
-    
+
     return web.json_response(
         {
             "status": status,
@@ -71,7 +72,7 @@ def create_health_app(
 ) -> web.Application:
     """Create aiohttp application with health endpoint."""
     global _health_state
-    
+
     _health_state.update({
         "bot_id": bot_id,
         "start_time": time.time(),
@@ -79,11 +80,11 @@ def create_health_app(
         "father_available": father_available,
         "db_available": True,
     })
-    
+
     app = web.Application()
     app["_sessionmaker"] = sessionmaker
     app.router.add_get("/health", health_handler)
-    
+
     return app
 
 
@@ -102,13 +103,13 @@ async def start_health_server(
             degraded_features=degraded_features,
             father_available=father_available,
         )
-        
+
         runner = AppRunner(app)
         await runner.setup()
-        
+
         site = TCPSite(runner, "0.0.0.0", port)
         await site.start()
-        
+
         return runner
     except Exception as e:
         raise HealthServerError(f"Failed to start health server on port {port}: {e}", e)

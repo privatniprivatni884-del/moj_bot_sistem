@@ -1,20 +1,35 @@
 from __future__ import annotations
 
-import asyncio
-import json
 import logging
 import time
 import uuid
 
 from prometheus_client import Counter, Histogram
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 import src.services.clone_plan as clone_plan
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.father.validation import is_valid_bot_id
 from src.models.father import FATHER_SCHEMA, BotRegistry
-from src.services.backup import _schema_name, backup_schema
+from src.services.backup import backup_schema  # noqa: F401 — re-export za patch/bot_cloner_helpers
+from src.services.bot_cloner_helpers import (
+    _backup_all,
+    _check_idempotency,
+    _flag,
+    _get_progress,  # noqa: F401 — re-export (koristi ga tests/integration/test_clone_flow.py)
+    _get_redis_client,
+    _parse_telegram_map,
+    _payload,
+    _publish_dlq,
+    _rollback_step,
+    _store_idempotency,
+    _store_progress,
+    list_clone_sources,  # noqa: F401 — re-export (koristi ga web_ui_clone.py)
+    mark_clone_failed,
+    verify_clone,
+)
+from src.services.bot_cloner_legacy import _legacy_clone
 from src.services.bot_publisher import create_bot, publish_profile
 from src.services.data_clone import copy_operational
 
@@ -55,46 +70,6 @@ async def set_cloned_from(
         row.cloned_from = source_bot_id
         await session.commit()
     return {"success": True, "bot_id": target_bot_id, "cloned_from": source_bot_id}
-
-
-def _flag(form: dict, key: str, default: bool = True) -> bool:
-    """Parsira checkbox vrednost iz forme."""
-    raw = form.get(key)
-    if raw is None:
-        return default
-    if isinstance(raw, bool):
-        return raw
-    if isinstance(raw, str):
-        return raw.lower() not in ("0", "false", "off", "no", "")
-    return bool(raw)
-
-
-def _payload(form: dict) -> tuple[str, str]:
-    return (
-        str(form.get("source_bot_id") or "").strip(),
-        str(form.get("target_bot_id") or "").strip(),
-    )
-
-
-def _parse_telegram_map(form: dict) -> dict | None:
-    """
-    Parsira telegram_map iz form data.
-    aiohttp šalje: telegram_map[owners][1]=123 -> {'owners': {'1': '123'}}
-    Vraća dict sa int ključevima i int vrednostima, ili None.
-    """
-    tm = form.get("telegram_map")
-    if not tm:
-        return None
-    out = {}
-    for entity_type, mapping in tm.items():
-        if isinstance(mapping, dict):
-            out[entity_type] = {}
-            for k, v in mapping.items():
-                try:
-                    out[entity_type][int(k)] = int(v)
-                except (ValueError, TypeError):
-                    pass
-    return out if out else None
 
 
 async def plan_clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
@@ -193,157 +168,6 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
             "status": "clone_failed",
         }
         return error_result, 500
-
-
-
-async def _legacy_clone(
-    db_cfg: DatabaseConfig,
-    source_bot_id: str,
-    target_bot_id: str,
-    bot_token: str,
-    plan_token: str,
-    owner_id: int,
-    template: str,
-    hosting: str = "client",
-    include_profile: bool = True,
-    include_operational: bool = True,
-    archive_source_flag: bool = False,
-    telegram_map: dict | None = None,
-) -> dict:
-    """Legacy clone without idempotency, progress tracking, DLQ."""
-    from src.services.bot_publisher import create_bot, publish_profile
-    import src.services.clone_plan as clone_plan
-    from src.services.data_clone import copy_operational
-    from src.services.backup import _schema_name, backup_schema
-    from src.models.father import FATHER_SCHEMA, BotRegistry
-    from src.services.father_feature_requests import upsert_feature_request
-    from src.services.godfather_forwarder import forward_pending_feature_requests, forward_system_report
-    from src.services.monthly_report import monthly_report_loop
-    from sqlalchemy import select
-
-    if not is_valid_bot_id(source_bot_id) or not is_valid_bot_id(target_bot_id):
-        return {"success": False, "error": "neispravan bot_id", "code": 400}
-    if source_bot_id == target_bot_id:
-        return {"success": False, "error": "izvor i cilj ne mogu biti isti", "code": 400}
-
-    # Provera da li cilj već postoji u registry
-    sm = get_sessionmaker(_father_scoped(db_cfg))
-    async with sm() as session:
-        result = await session.execute(
-            select(BotRegistry).where(
-                BotRegistry.bot_id == target_bot_id,
-                BotRegistry.status == "active",
-            )
-        )
-        existing = result.scalar_one_or_none()
-        if existing:
-            return {
-                "success": False,
-                "error": f"bot_id {target_bot_id} već postoji u registry",
-                "code": 409,
-            }
-
-    try:
-        # 1. create_bot - kreira config fajl i registry red
-        created = await create_bot(
-            target_bot_id,
-            bot_token,
-            owner_id,
-            template,
-            hosting,
-            db_cfg,
-        )
-        if not created.get("success"):
-            return created
-
-        # 2. ensure_schema - kreira child šemu
-        await clone_plan.ensure_schema(db_cfg, target_bot_id)
-
-        # 3. backup - izvor + father registry
-        await _backup_all(db_cfg, source_bot_id)
-
-        # 4. plan_clone - read-only plan sa gate pariteta
-        plan = await clone_plan.plan_clone(
-            db_cfg,
-            source_bot_id=source_bot_id,
-            target_bot_id=target_bot_id,
-            owner_id=owner_id,
-            template=template,
-            hosting=hosting,
-            include_profile=include_profile,
-            include_operational=include_operational,
-        )
-        if not plan.get("success"):
-            return plan
-        if not plan.get("structure_parity", {}).get("ok"):
-            return {
-                "success": False,
-                "error": f"paritet strukture neuspeo: {plan['structure_parity'].get('mismatch')}",
-                "code": 409,
-                "structure_parity": plan["structure_parity"],
-            }
-
-        # 5. publish_profile - kopira profile podatke, vraća id_map
-        employees_data = plan.get("entities", {}).get("employees", [])
-        published = await publish_profile(
-            bot_id=target_bot_id,
-            owner_telegram_id=owner_id,
-            template=template,
-            employees=employees_data,
-            db_cfg=db_cfg,
-            source=source_bot_id,
-        )
-        if not published.get("success"):
-            return published
-        id_map = published.get("id_map", {})
-
-        # 6. copy_operational - kopira operativne podatke sa id_map
-        if include_operational:
-            columns = plan.get("clone_columns", {})
-            entities = plan.get("entities")
-            copied = await copy_operational(
-                db_cfg,
-                source_bot_id,
-                target_bot_id,
-                columns,
-                id_map,
-                entities=entities,
-                telegram_map=telegram_map,
-            )
-            if not copied.get("success"):
-                return copied
-
-        # 7. verify_clone - read-only provera broj redova po tabeli (DGR-57)
-        verified = await verify_clone(db_cfg, target_bot_id, plan)
-        if not verified.get("success"):
-            await mark_clone_failed(db_cfg, target_bot_id, verified.get("error", "verifikacija neuspešna"))
-            return verified
-
-        # 8. set_cloned_from - provenance
-        await set_cloned_from(db_cfg, target_bot_id, source_bot_id)
-
-        # 9. archive_source (opciono)
-        archived = {"success": False}
-        if archive_source_flag:
-            archived = await archive_source(db_cfg, source_bot_id)
-
-        return {
-            "success": True,
-            "source_bot_id": source_bot_id,
-            "target_bot_id": target_bot_id,
-            "cloned_from": source_bot_id,
-            "archived": archived.get("success", False),
-        }
-
-    except Exception as exc:
-        logger.exception("kloniranje %s -> %s palo", source_bot_id, target_bot_id)
-        await mark_clone_failed(db_cfg, target_bot_id, str(exc))
-        return {
-            "success": False,
-            "error": f"kloniranje nije uspelo: {exc}",
-            "code": 500,
-            "status": "clone_failed",
-        }
 
 
 
@@ -562,182 +386,6 @@ async def clone_bot(
 
         await update_progress("failed", "error", str(exc))
         return error_result
-
-
-async def _rollback_step(db_cfg: DatabaseConfig, step_name: str, step_data, target_bot_id: str):
-    """Rollback a completed step during compensation."""
-    sm = get_sessionmaker(_father_scoped(db_cfg))
-
-    if step_name == "create_bot":
-        # Delete bot registry entry
-        async with sm() as session:
-            await session.execute(
-                "DELETE FROM father.bot_registry WHERE bot_id = :bid",
-                {"bid": target_bot_id}
-            )
-            await session.commit()
-
-    elif step_name == "ensure_schema":
-        # Drop child schema
-        from src.database import get_engine
-        engine = get_engine(db_cfg)
-        async with engine.begin() as conn:
-            await conn.execute(text(f'DROP SCHEMA IF EXISTS "{target_bot_id}" CASCADE'))
-
-    elif step_name == "publish_profile":
-        # Delete profile tables data
-        tables = ["services", "employees", "categories", "locations"]
-        async with sm() as session:
-            for table in tables:
-                await session.execute(
-                    f'DELETE FROM "{target_bot_id}"."{table}"'
-                )
-            await session.commit()
-
-    elif step_name == "copy_operational":
-        # Delete operational tables data
-        tables = ["appointments", "recurring_rules", "employee_schedules",
-                  "employee_services", "client_history"]
-        async with sm() as session:
-            for table in tables:
-                await session.execute(
-                    f'DELETE FROM "{target_bot_id}"."{table}"'
-                )
-            await session.commit()
-
-
-
-async def list_clone_sources(db_cfg: DatabaseConfig | None) -> list[dict]:
-    """Aktivni botovi koji mogu biti izvor; čita se iz `father` šeme, ne iz ciljne."""
-    if not db_cfg:
-        return []
-    from src.database import get_sessionmaker
-    from src.models.father import BotRegistry
-    from src.services.bot_publisher import _father_scoped
-
-    sm = get_sessionmaker(_father_scoped(db_cfg))
-    async with sm() as session:
-        result = await session.execute(
-            select(BotRegistry.bot_id, BotRegistry.template, BotRegistry.cloned_from)
-            .where(BotRegistry.is_active.is_(True), BotRegistry.status == "active")
-            .order_by(BotRegistry.bot_id)
-        )
-        return [
-            {"bot_id": r[0], "template": r[1], "cloned_from": r[2]}
-            for r in result.all()
-        ]
-
-
-async def verify_clone(
-    db_cfg: DatabaseConfig, target_bot_id: str, plan: dict
-) -> dict:
-    """
-    Read-only verifikacija da ciljna šema ima iste broj redove po tabeli
-    kao što plan navodi u plan['operational'].
-
-    Vraća: {"success": True} | {"success": False, "error": ..., "code": 409, "mismatch": {...}}
-    """
-    expected = plan.get("operational", {})
-    if not expected:
-        return {"success": False, "error": "plan nema operational sekciju", "code": 409}
-
-    actual = await clone_plan.count_rows(db_cfg, target_bot_id)
-    mismatch = {}
-    for table, exp_count in expected.items():
-        act_count = actual.get(table, 0)
-        if act_count != exp_count:
-            mismatch[table] = {"expected": exp_count, "actual": act_count}
-
-    if mismatch:
-        return {
-            "success": False,
-            "error": "verifikacija klona neuspešna: brojevi redova se ne slažu",
-            "code": 409,
-            "mismatch": mismatch,
-        }
-    return {"success": True}
-
-
-async def _backup_all(db_cfg: DatabaseConfig, source_bot_id: str) -> None:
-    await asyncio.to_thread(backup_schema, db_cfg, _schema_name(source_bot_id), "clone_src")
-    await asyncio.to_thread(backup_schema, db_cfg, FATHER_SCHEMA, "clone_registry")
-
-
-async def mark_clone_failed(db_cfg: DatabaseConfig, bot_id: str, error: str) -> dict:
-    logger.warning("klon %s neuspeo: %s", bot_id, error)
-    sm = get_sessionmaker(_father_scoped(db_cfg))
-    async with sm() as session:
-        result = await session.execute(
-            select(BotRegistry).where(
-                BotRegistry.bot_id == bot_id,
-                BotRegistry.status == "active",
-            )
-        )
-        row = result.scalar_one_or_none()
-        if row is None:
-            return {"success": False, "error": "registar ne postoji ili nije aktivan"}
-        row.status = "clone_failed"
-        await session.commit()
-    return {"success": True, "bot_id": bot_id, "status": "clone_failed"}
-
-
-# Idempotency and progress tracking
-
-
-async def _get_redis_client():
-    """Get Redis client for idempotency and progress tracking."""
-    try:
-        import redis.asyncio as redis
-        return redis.from_url("redis://localhost:6379/0", decode_responses=True)
-    except Exception:
-        return None
-
-
-async def _check_idempotency(redis_client, idempotency_key: str):
-    """Check if clone request with idempotency key already processed."""
-    if not redis_client or not idempotency_key:
-        return None
-    cached = await redis_client.get(f"clone:idem:{idempotency_key}")
-    if cached:
-        return json.loads(cached)
-    return None
-
-
-async def _store_idempotency(redis_client, idempotency_key: str, result: dict, ttl: int = 86400):
-    """Store clone result for idempotency."""
-    if redis_client and idempotency_key:
-        await redis_client.setex(f"clone:idem:{idempotency_key}", ttl, json.dumps(result))
-
-
-async def _store_progress(redis_client, clone_id: str, progress: dict, ttl: int = 3600):
-    """Store clone progress."""
-    if redis_client and clone_id:
-        await redis_client.hset(f"clone:progress:{clone_id}", mapping={
-            k: json.dumps(v) if not isinstance(v, str) else v
-            for k, v in progress.items()
-        })
-        await redis_client.expire(f"clone:progress:{clone_id}", ttl)
-
-
-async def _get_progress(redis_client, clone_id: str):
-    """Get clone progress."""
-    if not redis_client or not clone_id:
-        return None
-    data = await redis_client.hgetall(f"clone:progress:{clone_id}")
-    if data:
-        return {k: json.loads(v) if v.startswith('{') or v.startswith('[') else v
-                for k, v in data.items()}
-    return None
-
-
-async def _publish_dlq(redis_client, clone_id: str, error: dict):
-    """Publish failed clone to DLQ."""
-    if redis_client:
-        await redis_client.lpush("clone:dlq", json.dumps({
-            "clone_id": clone_id,
-            "error": error,
-            "timestamp": time.time(),
-        }))
 
 
 # SLO Metrics

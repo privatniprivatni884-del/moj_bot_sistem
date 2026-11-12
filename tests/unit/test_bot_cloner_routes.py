@@ -219,7 +219,6 @@ class TestCloneBotOrder:
 
     async def test_backup_receives_schema_names(self):
         from src.services.bot_cloner import clone_bot
-        order = []
 
         with (
             patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})),

@@ -45,7 +45,7 @@ def test_main_parses_cli_args():
 
 
 def test_rebind_schema_mutates_tables():
-    from src.models import father as fm
+    from src.models.father import utils as fm
 
     try:
         fm.rebind_father_schema("father2")
@@ -59,7 +59,7 @@ def test_rebind_schema_mutates_tables():
 
 
 def test_rebind_idempotent_and_guard():
-    from src.models import father as fm
+    from src.models.father import utils as fm
 
     assert fm.rebind_father_schema("father") == "father"  # no-op na istoj šemi
     try:
@@ -79,7 +79,7 @@ def test_rebind_idempotent_and_guard():
 
 
 def test_rebind_invalid_name():
-    from src.models import father as fm
+    from src.models.father import utils as fm
 
     with pytest.raises(ValueError):
         fm.rebind_father_schema("1bad;")

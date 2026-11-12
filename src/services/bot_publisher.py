@@ -103,7 +103,7 @@ async def create_bot(
     father = await pick_father(db_cfg)
     if father is None:
         try:
-            await spawn_father(db_cfg, father_id, father_schema, None)
+            await spawn_father(db_cfg, None, None, None)
         except (OrchestratorError, TypeError) as exc:
             return {"success": False, "error": str(exc), "code": 503}
         father = await pick_father(db_cfg)
@@ -137,7 +137,6 @@ async def create_bot(
                 "t": encrypted,
                 "o": owner_id,
                 "tp": template,
-                "fid": father_id,
                 "a": True,
                 "cl": True,
                 "pk": True,
@@ -234,6 +233,13 @@ async def publish_profile(
         source_profile = await read_source_profile(db_cfg, source)
         if source_profile is None:
             return {"success": False, "error": "izvorni bot ne postoji ili je nevalidan", "code": 400}
+
+    # Ensure bot schema AND its tables exist. `init_schema` pravi samo šemu;
+    # `child_session` zatim prebacuje `search_path` na nju, pa bi prvi INSERT
+    # u `owners` pao sa UndefinedTable.
+    from src.services.clone_plan import ensure_schema
+
+    await ensure_schema(db_cfg, bot_id)
 
     async with child_session(db_cfg, bot_id) as session:
         owner = await _upsert_owner(session, cfg, owner_telegram_id)

@@ -50,7 +50,7 @@ async def _dispatch_document(update: Update, context: ContextTypes.DEFAULT_TYPE)
     from src.handlers.bulk_import import handle_import_file
     from src.handlers.import_appointments import handle_import_appointment_file
 
-    import_mode = context.user_data.get("_import_type", "employees")
+    import_mode = context.user_data.get("_import_type", "employees") if context.user_data else "employees"
     if import_mode == "appointments":
         await handle_import_appointment_file(update, context)
     else:
@@ -124,22 +124,39 @@ def build_app(bot_id: str) -> Application:
         request_obj = None
     # --- end proxy ---
 
+    # Configure request object for direct connection with IPv4
+    if request_obj is None:
+        try:
+            from httpx import AsyncHTTPTransport
+            from telegram.request import HTTPXRequest
+
+            transport = AsyncHTTPTransport(local_address='0.0.0.0')
+            request_obj = HTTPXRequest(httpx_kwargs={'transport': transport})
+            _child.logger.info("Bot %s using IPv4 direct connection", bot_id)
+        except Exception as e:
+            _child.logger.warning("Failed to configure IPv4 request: %s", e)
+            request_obj = None
+
     app_builder = (
         Application.builder()
         .token(cfg.bot.token)
-        .connect_timeout(10)
-        .read_timeout(15)
-        .write_timeout(15)
-        .pool_timeout(5)
         .post_init(_startup_with_bot_id)
         .post_shutdown(_child._on_shutdown)
         .persistence(DBPersistence(db_cfg=cfg.database))
-        .socket_options([(socket.AF_INET, socket.SOCK_STREAM, 0)])
     )
     if request_obj is not None:
         app_builder = app_builder.request(request_obj)
+    # Timeouts/socket options not set when custom request is used (PTB 22.8)
+    else:
+        app_builder = (
+            app_builder.connect_timeout(10)
+            .read_timeout(15)
+            .write_timeout(15)
+            .pool_timeout(5)
+            .socket_options([(socket.AF_INET, socket.SOCK_STREAM, 0)])
+        )
     app = app_builder.build()
-   
+
     from src.bot.child.error_handler import error_handler
 
     app.add_error_handler(error_handler)

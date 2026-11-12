@@ -73,21 +73,23 @@ async def migrate_bots_between_fathers(
 ) -> dict:
     """Migrate bots from source father to target father."""
     # Load config directly to avoid module caching issues
-    import toml
     from pathlib import Path
+
+    import toml
+
     from src.config import FeaturesConfig
-    
+
     config_path = Path.cwd() / "config" / "config.toml"
     if not config_path.exists():
         config_path = Path.cwd() / "config" / "father.toml"
     if not config_path.exists():
         logger.warning("Config file not found, migration feature flag disabled")
         return {"migrated": 0, "skipped": 0, "failed": 0, "details": []}
-    
+
     raw = toml.load(config_path)
     features_raw = raw.get("features", {})
     features = FeaturesConfig(**features_raw)
-    
+
     # Check feature flag for migration
     if not features.phase2_migration:
         logger.warning("Migration feature flag disabled, returning empty result")

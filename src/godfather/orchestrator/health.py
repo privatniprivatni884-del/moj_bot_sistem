@@ -11,6 +11,7 @@ from sqlalchemy import select, true
 
 import src.database as database
 from src.config import DatabaseConfig
+from src.godfather.orchestrator.errors import OrchestratorError
 from src.godfather.orchestrator.helpers import _api_url
 from src.godfather.orchestrator.lifecycle import _attempt_restart, takeover
 from src.models.godfather import FatherRegistry
@@ -25,14 +26,10 @@ RESTART_MAX_PER_WINDOW = 3
 RESTART_WINDOW_SECONDS = 600  # 10 minutes
 
 
-class OrchestratorError(RuntimeError):
-    """Greška orkestracije father instanci."""
-
-
 async def _ping(url: str) -> bool:
     try:
         async with aiohttp.ClientSession() as http_session:
-            async with session.get(f"{url}/health", timeout=aiohttp.ClientTimeout(total=HEALTH_TIMEOUT_S)) as resp:
+            async with http_session.get(f"{url}/health", timeout=aiohttp.ClientTimeout(total=HEALTH_TIMEOUT_S)) as resp:
                 return resp.status == 200
     except Exception:
         return False

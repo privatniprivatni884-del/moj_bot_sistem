@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from sqlalchemy import select
 
 from src.models.child import PendingEvent
 
@@ -41,11 +39,11 @@ class TestEventQueueRotation:
         # Mock count query to return 0 (queue not full)
         count_result = MagicMock()
         count_result.scalar.return_value = 0
-        
+
         # Mock existing check to return None (no existing)
         existing_result = MagicMock()
         existing_result.scalar_one_or_none.return_value = None
-        
+
         # execute is called twice: first for count, then for existing check
         mock_session.execute.side_effect = [count_result, existing_result]
 
@@ -66,7 +64,7 @@ class TestEventQueueRotation:
         mock_session.commit.assert_awaited_once()
 
     async def test_enqueue_dedupes_by_event_key(self, mock_sm, mock_session):
-        from src.bot.child.event_queue import enqueue_event, _make_event_key
+        from src.bot.child.event_queue import enqueue_event
 
         # First enqueue - count=0, no existing
         count_result = MagicMock()
@@ -75,8 +73,6 @@ class TestEventQueueRotation:
         existing_result.scalar_one_or_none.return_value = None
         mock_session.execute.side_effect = [count_result, existing_result]
 
-        event_key = _make_event_key("test-bot", "appointment_booked", {"service": "Sisanje"})
-        
         await enqueue_event(
             mock_sm,
             bot_id="test-bot",
@@ -108,11 +104,11 @@ class TestEventQueueRotation:
         # Set queue at watermark (80% of 10000 = 8000)
         count_result = MagicMock()
         count_result.scalar.return_value = 8000
-        
+
         # Mock the rotation to delete oldest 10% (1000 events)
         delete_result = MagicMock()
         delete_result.rowcount = 1000
-        
+
         # _rotate_queue does 2 execute calls: count + delete
         mock_session.execute.side_effect = [count_result, delete_result]
 
@@ -129,18 +125,18 @@ class TestEventQueueRotation:
         # Queue at max size
         count_result = MagicMock()
         count_result.scalar.return_value = 10000
-        
+
         # Mock delete to return 1000 rows deleted
         delete_result = MagicMock()
         delete_result.rowcount = 1000
-        
+
         mock_session.execute.side_effect = [count_result, delete_result]
 
         rotated = await maybe_rotate_queue(mock_sm)
 
         assert rotated is True
         # Check that delete was called with subquery containing LIMIT 1000 (10% of 10000)
-        delete_calls = [c for c in mock_session.execute.call_args_list 
+        delete_calls = [c for c in mock_session.execute.call_args_list
                        if "DELETE" in str(c[0][0]).upper()]
         assert len(delete_calls) >= 1
         # Verify subquery with LIMIT 1000 (compile with literal_binds)
@@ -161,7 +157,7 @@ class TestEventQueueRotation:
 
         assert rotated is False
         # Should not have executed any DELETE
-        delete_calls = [c for c in mock_session.execute.call_args_list 
+        delete_calls = [c for c in mock_session.execute.call_args_list
                        if "DELETE" in str(c[0][0]).upper()]
         assert len(delete_calls) == 0
 
@@ -170,16 +166,16 @@ class TestEventQueueRotation:
 
         count_result = MagicMock()
         count_result.scalar.return_value = 9000
-        
+
         delete_result = MagicMock()
         delete_result.rowcount = 1000
-        
+
         mock_session.execute.side_effect = [count_result, delete_result]
 
         await maybe_rotate_queue(mock_sm)
 
         # Check ORDER BY created_at ASC in delete subquery
-        delete_calls = [c for c in mock_session.execute.call_args_list 
+        delete_calls = [c for c in mock_session.execute.call_args_list
                        if "DELETE" in str(c[0][0]).upper()]
         assert len(delete_calls) >= 1
         delete_stmt = delete_calls[0][0][0]

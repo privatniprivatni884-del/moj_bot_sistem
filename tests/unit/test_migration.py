@@ -139,7 +139,7 @@ class TestMigrateBotsBetweenFathers:
         from src.godfather.orchestrator.helpers import _gf_cfg
         cfg = _gf_cfg()
         print(f"DEBUG: phase2_migration = {cfg.father.features.phase2_migration}")
-        
+
         with patch('src.godfather.orchestrator.migration.get_sessionmaker', return_value=mock_sm):
             result = await migrate_bots_between_fathers(
                 db_cfg, "father1", "father2", resume=True, force=False

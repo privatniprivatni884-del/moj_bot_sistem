@@ -3,11 +3,7 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
-
-import pytest
-from aiohttp import web
-from aiohttp.test_utils import AioHTTPTestCase, unittest_run_loop
+from unittest.mock import MagicMock
 
 
 class TestChildHealthEndpoint:
@@ -22,14 +18,14 @@ class TestChildHealthEndpoint:
             degraded_features=[],
             father_available=True,
         )
-        
+
         request = MagicMock()
         request.method = "GET"
         request.app = app
-        
+
         # Call the handler directly
         resp = await health_handler(request)
-        
+
         # Check response
         assert resp.status == 200
         data = json.loads(resp.body)
@@ -45,7 +41,7 @@ class TestChildHealthEndpoint:
         # Create app with failing sessionmaker
         failing_sm = MagicMock()
         failing_sm.side_effect = Exception("DB connection failed")
-        
+
         app = create_health_app(
             bot_id="test-bot",
             sessionmaker=failing_sm,
@@ -58,14 +54,14 @@ class TestChildHealthEndpoint:
         request.app = app
 
         resp = await health_handler(request)
-        
+
         assert resp.status == 503
         data = json.loads(resp.body)
         assert data["status"] == "degraded"
         assert data["db"] is False
 
     async def test_health_shows_degraded_features(self):
-        from src.bot.child.health import create_health_app, health_handler, _health_state
+        from src.bot.child.health import create_health_app, health_handler
 
         app = create_health_app(
             bot_id="test-bot",
@@ -79,7 +75,7 @@ class TestChildHealthEndpoint:
         request.app = app
 
         resp = await health_handler(request)
-        
+
         assert resp.status == 200  # Still 200 if only degraded features
         data = json.loads(resp.body)
         assert "reminders" in data["degraded_features"]
@@ -100,7 +96,7 @@ class TestChildHealthEndpoint:
         request.app = app
 
         resp = await health_handler(request)
-        
+
         assert resp.status == 200
         data = json.loads(resp.body)
         assert data["father"] is False
@@ -120,7 +116,7 @@ class TestChildHealthEndpoint:
         request.app = app
 
         resp = await health_handler(request)
-        
+
         assert resp.status == 200
         data = json.loads(resp.body)
         assert "uptime_s" in data
@@ -142,7 +138,7 @@ class TestChildHealthEndpoint:
         request.app = app
 
         resp = await health_handler(request)
-        
+
         assert resp.status == 200
         data = json.loads(resp.body)
         assert "version" in data
@@ -154,21 +150,22 @@ class TestChildHealthServer:
 
     async def test_health_server_starts_on_port(self):
         from src.bot.child.health import start_health_server
-        
+
         # Just test it can be created without errors
         runner = await start_health_server(
             bot_id="test-bot",
             port=0,  # Random port
             sessionmaker=MagicMock(),
         )
-        
+
         # Should have a runner with a site
         assert runner is not None
         await runner.cleanup()
 
     async def test_health_endpoint_accessible_via_http(self):
-        from src.bot.child.health import create_health_app
         from aiohttp.test_utils import TestClient, TestServer
+
+        from src.bot.child.health import create_health_app
 
         app = create_health_app(
             bot_id="test-bot",
@@ -176,11 +173,11 @@ class TestChildHealthServer:
             degraded_features=[],
             father_available=True,
         )
-        
+
         server = TestServer(app)
         client = TestClient(server)
         await client.start_server()
-        
+
         try:
             resp = await client.get("/health")
             assert resp.status == 200

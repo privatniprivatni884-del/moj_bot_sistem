@@ -96,12 +96,11 @@ async def _on_startup(app: Application) -> None:
 
         init_event_queue(sm)
 
+        # Start health server if in degraded mode or always for monitoring
+        from src.bot.child.health import start_health_server
         from src.services.client_history import no_show_loop
         from src.services.reminders import reminder_loop
         from src.services.reporter import daily_report_loop
-
-        # Start health server if in degraded mode or always for monitoring
-        from src.bot.child.health import start_health_server
         health_port = getattr(cfg.father.health, "health_port_base", 8100) if hasattr(cfg.father, "health") else 8100
         try:
             health_runner = await start_health_server(

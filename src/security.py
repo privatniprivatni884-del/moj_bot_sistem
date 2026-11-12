@@ -8,10 +8,12 @@ def _get_master_key() -> bytes:
     raw = os.environ.get("BOT_MASTER_KEY")
     if not raw:
         raise RuntimeError("BOT_MASTER_KEY environment variable not set")
-    key = bytes.fromhex(raw)
-    if len(key) != 32:
-        raise RuntimeError("BOT_MASTER_KEY must be 32 bytes (64 hex chars)")
-    return key
+    if len(raw) != 64 or any(c not in "0123456789abcdefABCDEF" for c in raw):
+        raise RuntimeError(
+            "BOT_MASTER_KEY must be exactly 64 hex characters (32 bytes); "
+            "generate with: python3 -c \"import secrets; print(secrets.token_hex(32))\""
+        )
+    return bytes.fromhex(raw)
 
 
 def encrypt_token(plaintext: str) -> str:

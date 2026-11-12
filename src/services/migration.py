@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-import toml
 from pathlib import Path
+
+import toml
 
 from src.config import FeaturesConfig
 from src.services.clone_plan import plan_clone as build_clone_plan
@@ -22,11 +23,11 @@ async def migrate_child_schema(db_cfg, source_schema: str, target_schema: str, b
     if not config_path.exists():
         logger.warning("Config file not found, migration feature flag disabled")
         return {"migrated_tables": [], "rows": {}, "progress": {"tables_done": 0, "total": 0, "current": None}, "dry_run": True}
-    
+
     raw = toml.load(config_path)
     features_raw = raw.get("features", {})
     features = FeaturesConfig(**features_raw)
-    
+
     # Check feature flag for migration
     if not features.phase2_migration:
         logger.warning("Migration feature flag disabled, returning empty result")

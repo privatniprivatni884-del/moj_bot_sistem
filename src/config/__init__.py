@@ -6,7 +6,11 @@ import os
 from pathlib import Path
 from typing import List, Literal, Optional
 
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field
+
+# Load .env file
+load_dotenv()
 
 DEFAULT_FATHER_API_URL = "http://127.0.0.1:8001"
 DEFAULT_GODFATHER_API_URL = "http://127.0.0.1:8002"
@@ -76,13 +80,23 @@ class BotConfig(BaseModel):
 
     @property
     def token(self) -> str:
-        """Decrypt and return the bot token."""
-        master_key = os.environ.get("BOT_MASTER_KEY")
-        if not master_key:
+        """Decrypt and return the bot token.
+
+        `token_encrypted` je AES-GCM hex (nonce + ciphertext) koji upisuje
+        `create_config`. Legacy config-i mogu sadržati plaintext token — Telegram
+        tokeni uvek imaju oblik `<bot_id>:<secret>`, pa `:` služi kao siguran
+        diskriminator (hex ciphertext ga nikad ne sadrži).
+        """
+        if not os.environ.get("BOT_MASTER_KEY"):
             raise RuntimeError("BOT_MASTER_KEY not set")
-        # In real implementation, this would decrypt the token
-        # For now, return the encrypted token (placeholder)
-        return self.token_encrypted
+        value = self.token_encrypted
+        if not value:
+            raise RuntimeError("bot token nije podešen (token_encrypted je prazan)")
+        if ":" in value:
+            return value
+        from src.security import decrypt_token
+
+        return decrypt_token(value)
 
 
 class FeaturesConfig(BaseModel):

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
-from telegram.ext import CallbackQueryHandler, MessageHandler
-from telegram.ext import ApplicationHandlerStop
+
+from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, MessageHandler
 
 # Import inside test functions to allow environment variable setup
 # from src.bot.child.main import build_app
@@ -65,7 +65,6 @@ def test_child_registers_commands_from_registry():
 
 def test_child_registers_calv_appt_handler_before_generic_calv():
     from src.bot.child.main import build_app
-    from telegram.ext import CallbackQueryHandler
 
     with patch("src.config.load_config", return_value=_mock_cfg()):
         app = build_app("test")
@@ -78,7 +77,6 @@ def test_child_registers_calv_appt_handler_before_generic_calv():
 
 def test_child_registers_edit_callbacks():
     from src.bot.child.main import build_app
-    from telegram.ext import CallbackQueryHandler
 
     with patch("src.config.load_config", return_value=_mock_cfg()):
         app = build_app("test")
@@ -96,7 +94,6 @@ def test_edit_reason_text_not_shadowed_by_catchall_text_handler():
     cannot swallow the typed reason. Otherwise the review with the submit button
     is     never shown.
     """
-    from telegram.ext import MessageHandler
 
     with patch("src.config.load_config", return_value=_mock_cfg()):
         from src.bot.child.main import build_app
@@ -123,7 +120,6 @@ def test_schedule_time_input_guard_in_negative_group():
 
     # Must import build_app AFTER setting env vars
     from src.bot.child.main import build_app
-    from telegram.ext import MessageHandler
 
     with patch("src.database.get_engine", return_value=MagicMock()),          patch("src.database.init_schema", new=AsyncMock()):
         app = build_app("test")
@@ -142,8 +138,6 @@ def test_schedule_time_input_guard_in_negative_group():
 
 def test_schedule_time_guard_raises_stop_when_handled():
     import asyncio
-
-    from telegram.ext import ApplicationHandlerStop
 
     from src.handlers.schedule_override import _schedule_time_guard
 
@@ -188,7 +182,6 @@ def test_guidance_guard_in_group_zero_and_fallback_in_group_one():
     os.environ["BOT_TOKEN_ENCRYPTED"] = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
     os.environ["GODFATHER_BOT_TOKEN"] = "123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
 
-    from telegram.ext import MessageHandler
 
     with patch("src.config.load_config", return_value=_mock_cfg()),          patch("src.database.get_engine", return_value=MagicMock()),          patch("src.database.init_schema", new=AsyncMock()):
         from src.bot.child.main import build_app
@@ -210,8 +203,6 @@ def test_guidance_guard_in_group_zero_and_fallback_in_group_one():
 
 def test_guidance_guard_raises_stop_when_handled():
     import asyncio
-
-    from telegram.ext import ApplicationHandlerStop
 
     from src.handlers.guidance import _guidance_guard
 
@@ -264,7 +255,6 @@ def test_import_pattern_does_not_match_appointment():
 
 def test_menu_label_does_not_reach_fallback_group():
     """on_menu_text mora da zaustavi update da grupa 1 (fallback) ne odgovori duplo."""
-    from telegram.ext import MessageHandler
 
     with patch("src.bot.child.load_config", return_value=_mock_cfg()):
         from src.bot.child.main import build_app
@@ -285,8 +275,6 @@ def test_menu_label_does_not_reach_fallback_group():
 def test_on_menu_text_raises_stop_for_menu_label():
     """Svaki meni label koji handler obradi mora podići ApplicationHandlerStop."""
     import asyncio
-
-    from telegram.ext import ApplicationHandlerStop
 
     from src.bot.child.handlers import on_menu_text
 
@@ -311,8 +299,6 @@ def test_on_menu_text_raises_stop_for_menu_label():
 def test_guidance_guard_returns_without_stop_on_exception():
     """Kada handle_guidance_text baci izuzetak, guard mora da ga uhvati i ne raise-uje stop."""
     import asyncio
-
-    from telegram.ext import ApplicationHandlerStop
 
     from src.handlers.guidance import _guidance_guard
 

@@ -115,7 +115,7 @@ async def _attempt_restart(
 ) -> bool:
     """Attempt to restart a managed father. Returns True if restarted."""
     cfg = _gf_cfg().father
-    
+
     # Check feature flag for exponential backoff
     if not cfg.features.phase2_exponential_backoff:
         # Fallback: simple restart without backoff
@@ -274,6 +274,7 @@ async def takeover(
             if target is None:
                 # Spawn new father (use spawn_father which returns father info like baseline)
                 from src.godfather.orchestrator import spawn_father as spawn_father_func
+                # Spawn new father with auto-generated ID and schema
                 spawned = await spawn_father_func(db_cfg, None, None, None)
                 tgt_id = spawned["father_id"]
                 tgt_url = spawned["api_url"]

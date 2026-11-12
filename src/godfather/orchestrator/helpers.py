@@ -12,8 +12,21 @@ logger = logging.getLogger(__name__)
 
 
 def _safe_schema(name: str) -> str:
-    if not name or not all(c.isalnum() and c.isascii() for c in name) or name[0].isdigit():
+    """Validira ime šeme pre nego što uđe u DDL/podproces.
+
+    Dozvoljeno: ASCII slova/cifre i `_`, ne sme počinjati cifrom, najviše 63
+    bajta (PostgreSQL limit identifikatora). Isto pravilo kao
+    `src.models.father.utils.rebind_father_schema`.
+    """
+    if (
+        not name
+        or len(name) > 63
+        or name[0].isdigit()
+        or not name.isascii()
+        or not all(c.isalnum() or c == "_" for c in name)
+    ):
         from src.godfather.orchestrator.errors import OrchestratorError
+
         raise OrchestratorError(f"neispravno ime šeme: {name!r}")
     return name
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -11,6 +12,8 @@ from src.config import DatabaseConfig
 from src.database import child_session, get_engine, init_schema
 from src.father.auth import _get_master_key
 from src.father.validation import is_valid_bot_id
+
+logger = logging.getLogger(__name__)
 
 PROFILE_TABLES = ("owners", "services", "employees")
 CLONE_TABLES = (
@@ -114,14 +117,12 @@ def _now_iso() -> str:
 def make_plan_token(
     source_bot_id: str, target_bot_id: str, counts: dict[str, int]
 ) -> str:
-    import logging
-    logger = logging.getLogger(__name__)
-    import logging; logger = logging.getLogger(__name__); logger.warning(f"make_plan_token: source={source_bot_id}, target={target_bot_id}, counts={counts}"); payload = "|".join(
+    payload = "|".join(
         [source_bot_id, target_bot_id] + [f"{k}={counts[k]}" for k in sorted(counts)]
     )
     stamp = _now_iso()
     body = f"{payload}|{stamp}"
-    import logging; logger = logging.getLogger(__name__); logger.warning(f"make_plan_token: master_key={_get_master_key()[:10]}..."); digest = hmac.new(
+    digest = hmac.new(
         _get_master_key().encode(), body.encode(), hashlib.sha256
     ).hexdigest()
     return f"{stamp}|{digest}"
@@ -130,9 +131,6 @@ def make_plan_token(
 def verify_plan_token(
     token: str, source_bot_id: str, target_bot_id: str, counts: dict[str, int]
 ) -> bool:
-    import logging
-    logger = logging.getLogger(__name__)
-    logger.warning(f"verify_plan_token ENTRY v2: token={token[:20]}..., source={source_bot_id}, target={target_bot_id}, counts={counts}")
     try:
         stamp, digest = token.split("|", 1)
         # Handle Z suffix (UTC) - fromisoformat in Python 3.11+ handles Z
@@ -140,22 +138,24 @@ def verify_plan_token(
         if stamp.endswith('Z'):
             stamp_for_parse = stamp[:-1] + '+00:00'
         issued = datetime.fromisoformat(stamp_for_parse)
-    except (AttributeError, TypeError, ValueError) as e:
+    except (AttributeError, TypeError, ValueError):
         return False
     if _now_aware() - issued > timedelta(minutes=15):
         return False
-    import logging; logger = logging.getLogger(__name__); logger.warning(f"make_plan_token: source={source_bot_id}, target={target_bot_id}, counts={counts}"); payload = "|".join(
+    payload = "|".join(
         [source_bot_id, target_bot_id] + [f"{k}={counts[k]}" for k in sorted(counts)]
     )
-    logger.warning(f"verify_plan_token: source={source_bot_id}, target={target_bot_id}, counts={counts}, stamp={stamp}, payload={payload}")
     # Use original stamp (with Z) for HMAC, same as make_plan_token
     expected = hmac.new(
         _get_master_key().encode(), f"{payload}|{stamp}".encode(), hashlib.sha256
     ).hexdigest()
     match = hmac.compare_digest(digest, expected)
     if not match:
-        logger.warning(f"verify_plan_token: HMAC mismatch. source={source_bot_id}, target={target_bot_id}, counts={counts}, stamp={stamp}")
-        logger.warning(f"  expected={expected}, got={digest}")
+        logger.warning(
+            "verify_plan_token: HMAC mismatch (source=%s, target=%s)",
+            source_bot_id,
+            target_bot_id,
+        )
         return False
     return match
 

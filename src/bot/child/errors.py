@@ -10,7 +10,6 @@ class ChildBotError(Exception):
 
 class CriticalError(ChildBotError):
     """Critical errors that should cause the bot to exit (SystemExit(1)).
-    
     These are unrecoverable errors that prevent the bot from functioning at all.
     """
     pass
@@ -18,7 +17,6 @@ class CriticalError(ChildBotError):
 
 class DegradedError(ChildBotError):
     """Errors that should trigger graceful degradation.
-    
     These errors indicate a non-critical feature has failed, but the bot
     can continue running with reduced functionality.
     """

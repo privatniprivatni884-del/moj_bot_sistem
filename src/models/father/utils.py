@@ -38,3 +38,12 @@ def rebind_father_schema(schema: str) -> str:
         table.schema = schema
     _bound_schema = schema
     return schema
+
+
+def ensure_father_tables():
+    global _father_tables, _bound_schema
+    if not _father_tables:
+        _father_tables = [
+            t for t in Base.metadata.tables.values() if t.schema == _bound_schema
+        ]
+    return _father_tables

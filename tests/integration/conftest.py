@@ -5,27 +5,19 @@ PostgreSQL is required for integration tests. Set DATABASE_URL environment varia
 
 import os
 import re
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import event, text
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
-import src
-import src.database as db_mod
 from src.config import (
-    BotConfig,
-    Config,
     DatabaseConfig,
-    GodfatherConfig,
-    ScheduleItem,
-    ServiceItem,
 )
 from src.models.base import Base
-from src.security import encrypt_token
 
 
 def _get_test_db_config() -> DatabaseConfig:

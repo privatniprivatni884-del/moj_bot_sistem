@@ -1,7 +1,8 @@
 """Pytest configuration and fixtures."""
 
-import pytest
 import sys
+
+import pytest
 
 
 @pytest.fixture(autouse=True)
@@ -15,7 +16,7 @@ def clear_module_cache():
         'src.godfather.orchestrator.lifecycle',
         'src.services.bot_cloner',
     }
-    
+
     # Clear src.* modules before test, except prometheus ones
     modules_to_clear = [
         mod for mod in list(sys.modules.keys())

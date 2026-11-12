@@ -152,37 +152,68 @@ async def _telegram_bot_task(app: web.Application) -> None:
     application.add_error_handler(_telegram_error_handler)
     app["_telegram_bot"] = application.bot
 
-    try:
-        await application.initialize()
-        from src.godfather.telegram.kb_review import register_jobs
-        register_jobs(application)
-        from telegram import BotCommand
-
-        from src.commands.registry import registry
-
-        menu = [
-            BotCommand(
-                command=s.names["en"],
-                description=(s.help.get("sr") or s.names["en"])[:256],
-            )
-            for s in registry.for_bot("godfather")
-            if not s.hidden and not s.conversation
-        ]
-        await application.bot.set_my_commands(menu)
-        await application.start()
-        await application.updater.start_polling()
-    except Exception:
-        logger.exception("Failed to start Telegram bot")
-        app["_telegram_token"] = None
-        return
-
-    try:
+    async def run_polling():
+        """Run polling with auto-restart on failure."""
+        nonlocal application
         while True:
-            await asyncio.sleep(3600)
-    except asyncio.CancelledError:
-        await application.updater.stop()
-        await application.stop()
-        await application.shutdown()
+            try:
+                await application.initialize()
+                from src.godfather.telegram.kb_review import register_jobs
+                register_jobs(application)
+                from telegram import BotCommand
+
+                from src.commands.registry import registry
+
+                menu = [
+                    BotCommand(
+                        command=s.names["en"],
+                        description=(s.help.get("sr") or s.names["en"])[:256],
+                    )
+                    for s in registry.for_bot("godfather")
+                    if not s.hidden and not s.conversation
+                ]
+                await application.bot.set_my_commands(menu)
+                await application.start()
+                await application.updater.start_polling()
+                # Polling runs in background, wait for cancellation or error
+                while True:
+                    await asyncio.sleep(60)
+                    # Check if updater is still running
+                    if not application.updater.running:
+                        logger.warning("Updater stopped, restarting...")
+                        break
+            except asyncio.CancelledError:
+                logger.info("Telegram bot task cancelled, stopping gracefully")
+                try:
+                    await application.updater.stop()
+                    await application.stop()
+                    await application.shutdown()
+                except Exception:
+                    logger.exception("Error stopping telegram application")
+                raise
+            except Exception:
+                logger.exception("Telegram bot polling error, restarting in 10s...")
+                try:
+                    await application.updater.stop()
+                    await application.stop()
+                    await application.shutdown()
+                except Exception:
+                    pass
+                await asyncio.sleep(10)
+                # Create new application instance for retry
+                try:
+                    application = TGApplication.builder().token(token).build()
+                    application.bot_data["db_cfg"] = app["db_cfg"]
+                    application.bot_data["owner_id"] = app["_owner_id"]
+                    register_handlers(application)
+                    application.add_error_handler(_telegram_error_handler)
+                    app["_telegram_bot"] = application.bot
+                except Exception:
+                    logger.exception("Failed to recreate telegram application")
+                    await asyncio.sleep(30)
+
+    # Run polling with auto-restart
+    await run_polling()
 
 
 def create_app() -> web.Application:

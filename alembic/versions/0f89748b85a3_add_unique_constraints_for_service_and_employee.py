@@ -6,9 +6,8 @@ Create Date: 2026-10-06
 
 """
 from typing import Sequence, Union
-from alembic import op
-import sqlalchemy as sa
 
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = '0f89748b85a3'
@@ -25,7 +24,7 @@ def upgrade() -> None:
         ['owner_id', 'name'],
         schema='father'
     )
-    
+
     # Add unique constraint on EmployeeService (employee_id, service_id)
     op.create_unique_constraint(
         'uq_employee_service',
