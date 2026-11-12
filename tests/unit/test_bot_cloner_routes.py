@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from src.config import DatabaseConfig
 
@@ -41,20 +42,14 @@ def _get_session_mock():
     return mock_session
 
 
-class _ScalarResult:
-    def __init__(self, value):
-        self._value = value
-
-    def scalar_one_or_none(self):
-        return self._value
-
-
-class _ScalarResult:
-    def __init__(self, value):
-        self._value = value
-
-    def scalar_one_or_none(self):
-        return self._value
+def _get_sessionmaker_mock(existing=None):
+    """Mock za `get_sessionmaker` koji podržava `async with sm() as session`."""
+    session = _get_session_mock()
+    session.execute.return_value.scalar_one_or_none = MagicMock(return_value=existing)
+    cm = MagicMock()
+    cm.__aenter__ = AsyncMock(return_value=session)
+    cm.__aexit__ = AsyncMock(return_value=False)
+    return MagicMock(return_value=cm)
 
 
 class TestArchiveSource:
@@ -147,91 +142,61 @@ class TestCloneBotOrder:
         order: list[str] = []
 
         async def track_create(*a, **k):
+            order.append("create_bot")
             return {"success": True, "bot_id": "novi-bot"}
 
         async def track_ensure(*a, **k):
-            pass
+            order.append("ensure_schema")
 
         async def track_plan(*a, **k):
+            order.append("plan_clone")
             return _plan_ok()
 
         async def track_publish(*a, **k):
+            order.append("publish_profile")
             return {"success": True, "id_map": {"owners": {1: 10}}}
 
         async def track_copy(*a, **k):
+            order.append("copy_operational")
             return {"success": True}
 
-        async def track_verify(*a, **k):
-            return {"success": True}
-
-        with ExitStack() as stack:
-            stack.enter_context(patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})))
-            stack.enter_context(patch("src.services.clone_plan.ensure_schema", new=AsyncMock()))
-            stack.enter_context(patch("src.services.clone_plan.plan_clone", new=AsyncMock(return_value=_plan_ok())))
-            stack.enter_context(patch("src.services.clone_plan.verify_plan_token", new=lambda *a, **k: True))
-            stack.enter_context(patch("src.services.bot_cloner.publish_profile", new=AsyncMock(return_value={"success": True, "id_map": {"owners": {1: 10}}})))
-            stack.enter_context(patch("src.services.bot_cloner.copy_operational", new=AsyncMock(return_value={"success": True})))
-            stack.enter_context(patch("src.services.bot_cloner.verify_clone", new=AsyncMock(return_value={"success": True})))
-            stack.enter_context(patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()))
-            stack.enter_context(patch("src.services.bot_cloner._get_db_cfg", new=AsyncMock()))
-            stack.enter_context(patch("src.services.bot_cloner._father_scoped", return_value=_get_db_cfg_mock()))
-            stack.enter_context(patch("src.services.bot_cloner.get_sessionmaker", return_value=AsyncMock()))
-            stack.enter_context(patch("src.database.get_engine", return_value=AsyncMock()))
-
+        with (
+            patch("src.services.bot_cloner.create_bot", new=AsyncMock(side_effect=track_create)),
+            patch("src.services.bot_cloner.clone_plan.ensure_schema", new=AsyncMock(side_effect=track_ensure)),
+            patch("src.services.bot_cloner.clone_plan.plan_clone", new=AsyncMock(side_effect=track_plan)),
+            patch("src.services.bot_cloner.publish_profile", new=AsyncMock(side_effect=track_publish)),
+            patch("src.services.bot_cloner.copy_operational", new=AsyncMock(side_effect=track_copy)),
+            patch("src.services.bot_cloner._backup_all", new=AsyncMock()),
+            patch("src.services.bot_cloner.verify_clone", new=AsyncMock(return_value={"success": True})),
+            patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()),
+            patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()),
+            patch("src.services.bot_cloner.get_sessionmaker", return_value=_get_sessionmaker_mock()),
+            patch("src.database.get_engine", return_value=AsyncMock()),
+            patch("src.services.bot_cloner._father_scoped", return_value=_get_db_cfg_mock()),
+        ):
             from src.services.bot_cloner import clone_bot
 
-            order = []
+            result = await clone_bot(MagicMock(), "src1", "tgt1", "tok", "pt", 1, "t")
 
-            async def track_create(*a, **k):
-                order.append("create_bot")
-                return {"success": True, "bot_id": "novi-bot"}
-
-            async def track_ensure(*a, **k):
-                pass
-
-            async def track_plan(*a, **k):
-                order.append("plan_clone")
-                return _plan_ok()
-
-            async def track_publish(*a, **k):
-                order.append("publish_profile")
-                return {"success": True, "id_map": {"owners": {1: 10}}}
-
-            async def track_copy(*a, **k):
-                order.append("copy_operational")
-                return {"success": True}
-
-            with (
-                patch("src.services.bot_cloner.create_bot", new=AsyncMock(side_effect=track_create)),
-                patch("src.services.clone_plan.ensure_schema", new=AsyncMock(side_effect=track_ensure)),
-                patch("src.services.clone_plan.plan_clone", new=AsyncMock(side_effect=track_plan)),
-                patch("src.services.bot_cloner.publish_profile", new=AsyncMock(side_effect=track_publish)),
-                patch("src.services.bot_cloner.copy_operational", new=AsyncMock(side_effect=track_copy)),
-                patch("src.services.bot_cloner.verify_clone", new=AsyncMock(side_effect=lambda *a, **k: {"success": True})),
-                patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()),
-                patch("src.services.bot_cloner.get_sessionmaker", return_value=AsyncMock()),
-                patch("src.database.get_engine", return_value=AsyncMock()),
-            ):
-                from src.services.bot_cloner import clone_bot
-                await clone_bot(MagicMock(), "src1", "tgt1", "tok", "pt", 1, "t")
-
-            assert order == ["create_bot", "ensure_schema", "plan_clone", "publish_profile", "copy_operational"]
+        assert result["success"] is True
+        assert order == ["create_bot", "ensure_schema", "plan_clone", "publish_profile", "copy_operational"]
 
     async def test_backup_receives_schema_names(self):
         from src.services.bot_cloner import clone_bot
 
         with (
             patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})),
-            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.plan_clone", new=AsyncMock(return_value=_plan_ok())),
+            patch("src.services.bot_cloner.clone_plan.ensure_schema", new=AsyncMock()),
+            patch("src.services.bot_cloner.clone_plan.plan_clone", new=AsyncMock(return_value=_plan_ok())),
             patch("src.services.bot_cloner.publish_profile", new=AsyncMock(return_value={"success": True, "id_map": {"owners": {1: 10}}})),
             patch("src.services.bot_cloner.copy_operational", new=AsyncMock(return_value={"success": True})),
-            patch("src.services.bot_cloner.backup_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.verify_plan_token", new=lambda *a, **k: True),
+            patch("src.services.bot_cloner.backup_schema", new=MagicMock()) as mock_backup,
+            patch("src.services.bot_cloner.verify_clone", new=AsyncMock(return_value={"success": True})),
+            patch("src.services.bot_cloner.clone_plan.verify_plan_token", new=lambda *a, **k: True),
             patch("src.services.bot_cloner.archive_source", new=AsyncMock()),
             patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()),
             patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()),
-            patch("src.services.bot_cloner.get_sessionmaker", return_value=AsyncMock()),
+            patch("src.services.bot_cloner.get_sessionmaker", return_value=_get_sessionmaker_mock()),
             patch("src.database.get_engine", return_value=AsyncMock()),
             patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
         ):
@@ -241,21 +206,27 @@ class TestCloneBotOrder:
 
             assert result["success"] is True
 
+        # backup ide redom: izvorna šema, pa father registry
+        assert [c.args[1] for c in mock_backup.call_args_list] == ["src1", "father"]
+
     async def test_parity_failure_blocks_before_copy(self):
         from src.services.bot_cloner import clone_bot
 
+        parity_plan = _plan_ok()
+        parity_plan["structure_parity"] = {"ok": False, "mismatch": ["services"]}
+
         with (
             patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})),
-            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.plan_clone", new=AsyncMock(return_value={"success": False, "error": "parity fail"})),
+            patch("src.services.bot_cloner.clone_plan.ensure_schema", new=AsyncMock()),
+            patch("src.services.bot_cloner.clone_plan.plan_clone", new=AsyncMock(return_value=parity_plan)),
             patch("src.services.bot_cloner.publish_profile", new=AsyncMock()),
-            patch("src.services.bot_cloner.copy_operational", new=AsyncMock()),
+            patch("src.services.bot_cloner.copy_operational", new=AsyncMock()) as mock_copy,
             patch("src.services.bot_cloner.backup_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.verify_plan_token", new=lambda *a, **k: True),
+            patch("src.services.bot_cloner.clone_plan.verify_plan_token", new=lambda *a, **k: True),
             patch("src.services.bot_cloner.archive_source", new=AsyncMock()),
             patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()),
             patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()),
-            patch("src.services.bot_cloner.get_sessionmaker", return_value=AsyncMock()),
+            patch("src.services.bot_cloner.get_sessionmaker", return_value=_get_sessionmaker_mock()),
             patch("src.database.get_engine", return_value=AsyncMock()),
             patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
         ):
@@ -265,87 +236,74 @@ class TestCloneBotOrder:
 
             assert result["success"] is False
             assert "paritet" in result["error"].lower()
+            mock_copy.assert_not_awaited()
 
     async def test_plan_token_enforced(self):
-        from src.services.bot_cloner import clone_bot
+        """Neispravan plan_token se odbija pre nego što se clone_bot uopšte pozove."""
+        from src.services.bot_cloner import clone_request
 
+        form = {
+            "source_bot_id": "src1",
+            "target_bot_id": "tgt1",
+            "bot_token": "tok",
+            "plan_token": "pt",
+            "owner_id": "1",
+            "template": "tmp",
+        }
         with (
-            patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})),
-            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.plan_clone", new=AsyncMock(return_value=_plan_ok())),
-            patch("src.services.clone_plan.verify_plan_token", new=lambda *a, **k: False),
-            patch("src.services.bot_cloner.publish_profile", new=AsyncMock()),
-            patch("src.services.bot_cloner.copy_operational", new=AsyncMock()),
-            patch("src.services.bot_cloner.backup_schema", new=AsyncMock()),
-            patch("src.services.bot_cloner.archive_source", new=AsyncMock()),
-            patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()),
-            patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()),
-            patch("src.services.bot_cloner.get_sessionmaker", return_value=AsyncMock()),
-            patch("src.database.get_engine", return_value=AsyncMock()),
-            patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
+            patch("src.services.bot_cloner.clone_plan.verify_plan_token", new=lambda *a, **k: False),
+            patch("src.services.bot_cloner.clone_bot", new=AsyncMock()) as mock_clone,
         ):
-            from src.services.bot_cloner import clone_bot
+            with pytest.raises(RuntimeError, match="plan_token"):
+                await clone_request(MagicMock(), form)
 
-            result, status = await clone_bot(MagicMock(), "src1", "tgt1", "tok", "pt", 1, "tmp")
-
-            assert result["success"] is False
-            assert result["code"] == 409
+            mock_clone.assert_not_awaited()
 
     async def test_invalid_token_blocks(self):
-        from src.services.bot_cloner import clone_bot
+        """Nedostajući plan_token se odbija pre nego što se clone_bot uopšte pozove."""
+        from src.services.bot_cloner import clone_request
 
-        with (
-            patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": True, "bot_id": "novi-bot"})),
-            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.plan_clone", new=AsyncMock(return_value=_plan_ok())),
-            patch("src.services.clone_plan.verify_plan_token", new=lambda *a, **k: False),
-            patch("src.services.bot_cloner.publish_profile", new=AsyncMock()),
-            patch("src.services.bot_cloner.copy_operational", new=AsyncMock()),
-            patch("src.services.bot_cloner.backup_schema", new=AsyncMock()),
-            patch("src.services.bot_cloner.archive_source", new=AsyncMock()),
-            patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()),
-            patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()),
-            patch("src.services.bot_cloner.get_sessionmaker", return_value=AsyncMock()),
-            patch("src.database.get_engine", return_value=AsyncMock()),
-            patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
-        ):
-            from src.services.bot_cloner import clone_bot
+        form = {
+            "source_bot_id": "src1",
+            "target_bot_id": "tgt1",
+            "bot_token": "tok",
+            "plan_token": "",
+            "owner_id": "1",
+            "template": "tmp",
+        }
+        with patch("src.services.bot_cloner.clone_bot", new=AsyncMock()) as mock_clone:
+            with pytest.raises(RuntimeError, match="plan_token je obavezan"):
+                await clone_request(MagicMock(), form)
 
-            result, status = await clone_bot(MagicMock(), "src1", "tgt1", "tok", "pt", 1, "tmp")
-
-            assert result["success"] is False
-            assert result["code"] == 409
+            mock_clone.assert_not_awaited()
 
     async def test_existing_target_rejected(self):
+        """Postojeći aktivan target u registry se odbija pre create_bot."""
         from src.services.bot_cloner import clone_bot
 
         with (
-            patch("src.services.bot_cloner.create_bot", new=AsyncMock(return_value={"success": False, "error": "exists", "code": 409})),
-            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.plan_clone", new=AsyncMock()),
-            patch("src.services.bot_cloner.publish_profile", new=AsyncMock()),
-            patch("src.services.bot_cloner.copy_operational", new=AsyncMock()),
-            patch("src.services.bot_cloner.backup_schema", new=AsyncMock()),
-            patch("src.services.clone_plan.verify_plan_token", new=lambda *a, **k: True),
-            patch("src.services.bot_cloner.archive_source", new=AsyncMock()),
-            patch("src.services.bot_cloner.set_cloned_from", new=AsyncMock()),
-            patch("src.services.bot_cloner.mark_clone_failed", new=AsyncMock()),
-            patch("src.services.bot_cloner.get_sessionmaker", return_value=AsyncMock()),
-            patch("src.database.get_engine", return_value=AsyncMock()),
+            patch("src.services.bot_cloner.create_bot", new=AsyncMock()) as mock_create,
+            patch(
+                "src.services.bot_cloner.get_sessionmaker",
+                return_value=_get_sessionmaker_mock(existing=MagicMock()),
+            ),
             patch("src.services.bot_cloner._father_scoped", return_value=MagicMock()),
         ):
-            from src.services.bot_cloner import clone_bot
+            with pytest.raises(RuntimeError, match="već postoji"):
+                await clone_bot(MagicMock(), "src1", "tgt1", "tok", "pt", 1, "tmp")
 
-            result, status = await clone_bot(MagicMock(), "src1", "tgt1", "tok", "pt", 1, "tmp")
-
-            assert result["success"] is False
-            assert result["code"] == 409
+            mock_create.assert_not_awaited()
 
     async def test_backup_uses_asyncio_to_thread(self):
-        with patch("src.services.backup.backup_schema", new=AsyncMock(return_value=None)) as mock_backup:
-            with patch("asyncio.to_thread", new=AsyncMock(return_value=None)) as mock_to_thread:
-                from src.services.backup import backup_schema
-                await backup_schema(MagicMock(), "bot1", "label")
-                mock_backup.assert_awaited_once()
-                mock_to_thread.assert_awaited_once()
-                mock_to_thread.assert_awaited_once()
+        """`_backup_all` radi backup izvor-šeme i father registry-ja kroz to_thread."""
+        from src.services.bot_cloner_helpers import _backup_all
+
+        with patch("asyncio.to_thread", new=AsyncMock(return_value=None)) as mock_to_thread:
+            await _backup_all(_DUMMY_CFG, "bot1")
+
+        assert mock_to_thread.await_count == 2
+        calls = mock_to_thread.call_args_list
+        assert calls[0].args[2] == "bot1"
+        assert calls[0].args[3] == "clone_src"
+        assert calls[1].args[2] == "father"
+        assert calls[1].args[3] == "clone_registry"

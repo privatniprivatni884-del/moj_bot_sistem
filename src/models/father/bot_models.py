@@ -53,15 +53,25 @@ class BotRegistry(Base, IdentifiedMixin, TimestampMixin):
     last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    cross_learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    cross_learning_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=sa.text("true"), nullable=False
+    )
     father_id: Mapped[str | None] = mapped_column(String(255), nullable=True, server_default="")
     cloned_from: Mapped[str | None] = mapped_column(String(255), nullable=True)
     industry_category: Mapped[str | None] = mapped_column(String(100), nullable=True)
     language_preference: Mapped[str | None] = mapped_column(String(10), nullable=True)
-    privacy_kb_propagation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    privacy_schedule_mining: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    privacy_missing_service: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    cross_template_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    privacy_kb_propagation: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=sa.text("true")
+    )
+    privacy_schedule_mining: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=sa.text("true")
+    )
+    privacy_missing_service: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=sa.text("true")
+    )
+    cross_template_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa.text("false")
+    )
     experiment_bucket: Mapped[str | None] = mapped_column(String(20), nullable=True)
     reviewer_config: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
 
