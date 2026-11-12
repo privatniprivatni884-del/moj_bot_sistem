@@ -12,18 +12,11 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src import database as db_mod
-from src.config import Config, DatabaseConfig
+from src.config import Config
 from src.godfather import orchestrator as orch
 from src.models.base import Base
 from src.models.godfather import FatherRegistry
-
-
-class SqliteDbCfg(DatabaseConfig):
-    url_override: str = ""
-
-    @property
-    def url(self) -> str:
-        return self.url_override or super().url
+from tests.helpers import SqliteDbCfg
 
 
 def _cfg(tmp_path: Path, schema: str) -> SqliteDbCfg:

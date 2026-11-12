@@ -9,14 +9,7 @@ from sqlalchemy.exc import OperationalError
 from src.config import DatabaseConfig
 from src.godfather.orchestrator.selection import pick_father
 from src.models.godfather import FatherRegistry
-
-
-class SqliteDbCfg(DatabaseConfig):
-    url_override: str = ""
-
-    @property
-    def url(self) -> str:
-        return self.url_override or super().url
+from tests.helpers import SqliteDbCfg
 
 
 def _sqlite_cfg(tmp_path, schema: str) -> SqliteDbCfg:
@@ -226,7 +219,7 @@ async def test_pick_father_lock_timeout_applied(monkeypatch):
     """Verify lock_timeout_ms is applied as statement_timeout for PostgreSQL."""
     from sqlalchemy.sql.elements import TextClause
 
-    from src.config import Config, DatabaseConfig, FatherSelectionConfig
+    from src.config import Config, FatherSelectionConfig
     from src.models.godfather import FatherRegistry
 
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})

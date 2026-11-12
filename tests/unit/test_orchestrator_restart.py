@@ -9,17 +9,10 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from src import database as db_mod
-from src.config import Config, DatabaseConfig
+from src.config import Config
 from src.godfather import orchestrator as orch
 from src.models.godfather import FatherRegistry
-
-
-class SqliteDbCfg(DatabaseConfig):
-    url_override: str = ""
-
-    @property
-    def url(self) -> str:
-        return self.url_override or super().url
+from tests.helpers import SqliteDbCfg
 
 
 def _cfg(tmp_path, schema: str) -> SqliteDbCfg:

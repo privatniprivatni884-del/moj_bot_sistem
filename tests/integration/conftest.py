@@ -18,6 +18,7 @@ from src.config import (
     DatabaseConfig,
 )
 from src.models.base import Base
+from tests.helpers import SqliteDbCfg  # noqa: F401 — re-export za integration testove
 
 
 def _get_test_db_config() -> DatabaseConfig:
