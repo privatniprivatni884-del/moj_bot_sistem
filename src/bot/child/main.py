@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 
 from telegram import Update
@@ -57,6 +58,17 @@ async def _dispatch_document(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await handle_import_file(update, context)
 
 
+def _force_ipv4_enabled() -> bool:
+    """`TELEGRAM_FORCE_IPV4` (default `true`); `false/0/no/off` isključuje override."""
+    return os.environ.get("TELEGRAM_FORCE_IPV4", "true").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+        "",
+    )
+
+
 def build_app(bot_id: str) -> Application:
     from src.commands.spec_data import MENU_LABELS
     from src.commands.wiring import register_commands, register_unknown_command
@@ -70,6 +82,8 @@ def build_app(bot_id: str) -> Application:
         await _child._on_startup(app)
 
     import socket
+
+    force_ipv4 = _force_ipv4_enabled()
 
     # DGR-48: Create schema BEFORE building Application with persistence
     # PTB's DBPersistence creates tables at build time, so schema must exist first
@@ -125,7 +139,7 @@ def build_app(bot_id: str) -> Application:
     # --- end proxy ---
 
     # Configure request object for direct connection with IPv4
-    if request_obj is None:
+    if request_obj is None and force_ipv4:
         try:
             from httpx import AsyncHTTPTransport
             from telegram.request import HTTPXRequest
@@ -136,6 +150,10 @@ def build_app(bot_id: str) -> Application:
         except Exception as e:
             _child.logger.warning("Failed to configure IPv4 request: %s", e)
             request_obj = None
+    elif request_obj is None:
+        _child.logger.info(
+            "Bot %s IPv4 override disabled (TELEGRAM_FORCE_IPV4=false)", bot_id
+        )
 
     app_builder = (
         Application.builder()
@@ -153,8 +171,11 @@ def build_app(bot_id: str) -> Application:
             .read_timeout(15)
             .write_timeout(15)
             .pool_timeout(5)
-            .socket_options([(socket.AF_INET, socket.SOCK_STREAM, 0)])
         )
+        if force_ipv4:
+            app_builder = app_builder.socket_options(
+                [(socket.AF_INET, socket.SOCK_STREAM, 0)]
+            )
     app = app_builder.build()
 
     from src.bot.child.error_handler import error_handler

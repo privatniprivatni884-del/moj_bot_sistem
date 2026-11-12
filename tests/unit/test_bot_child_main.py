@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, MessageHandler
 
 # Import inside test functions to allow environment variable setup
@@ -335,4 +336,29 @@ def test_child_registers_help_toggle_command():
         if h.callback is cmd_help_toggle
     ]
     assert callbacks, "cmd_help_toggle not registered"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (None, True),
+        ("true", True),
+        ("1", True),
+        ("yes", True),
+        (" FALSE ", False),
+        ("0", False),
+        ("no", False),
+        ("off", False),
+        ("", False),
+    ],
+)
+def test_force_ipv4_env_flag(monkeypatch, raw, expected):
+    from src.bot.child.main import _force_ipv4_enabled
+
+    if raw is None:
+        monkeypatch.delenv("TELEGRAM_FORCE_IPV4", raising=False)
+    else:
+        monkeypatch.setenv("TELEGRAM_FORCE_IPV4", raw)
+
+    assert _force_ipv4_enabled() is expected
 
