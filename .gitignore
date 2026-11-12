@@ -14,6 +14,7 @@ logs/
 .opencode_backup_*
 TestPlan_za_usluge/
 monitors/*.log
+father.log
 backups/
 reports/
 .worktrees/
