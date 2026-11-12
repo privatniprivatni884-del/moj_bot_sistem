@@ -99,11 +99,6 @@ async def plan_clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, 
 
 
 async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
-    import sys
-    print(f"DEBUG clone_request ENTRY: form_keys={list(form.keys())}", flush=True, file=sys.stderr)
-    import logging
-    logger = logging.getLogger(__name__)
-    logger.warning(f"clone_request ENTRY: form_keys={list(form.keys())}")
     source, target = _payload(form)
     bot_token = str(form.get("bot_token") or "")
     plan_token = str(form.get("plan_token") or "")
@@ -119,8 +114,6 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
 
     # Učitaj counts iz forme (skrivena polja iz plana)
     counts = {}
-    import logging
-    logger = logging.getLogger(__name__)
     for key, val in form.items():
         if key.startswith("counts["):
             table = key[7:-1]  # "counts[table]" -> "table"
@@ -128,9 +121,8 @@ async def clone_request(db_cfg: DatabaseConfig, form: dict) -> tuple[dict, int]:
                 counts[table] = int(val)
             except (ValueError, TypeError):
                 pass
-    logger.warning(f"clone_request counts parsed: {counts}")
 
-# Verify plan_token with ALL counts (both operational and profile), as that's what the token was created with
+    # Verify plan_token with ALL counts (both operational and profile), as that's what the token was created with
     if not bot_token:
         raise RuntimeError("bot_token je obavezan")
     if not plan_token:

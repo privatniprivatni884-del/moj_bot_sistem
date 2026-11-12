@@ -32,11 +32,7 @@ def _safe_schema(name: str) -> str:
 
 
 def _gf_cfg() -> config_mod.Config:
-    import sys
-    print(f"DEBUG _gf_cfg: called from {sys._getframe(1).f_code.co_filename}:{sys._getframe(1).f_lineno}")
-    result = config_mod.load_config("config")
-    print(f"DEBUG _gf_cfg: phase2_migration = {result.godfather.features.phase2_migration}")
-    return result
+    return config_mod.load_config("config")
 
 
 def _api_url(row: FatherRegistry) -> str:
