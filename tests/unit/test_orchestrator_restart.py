@@ -11,6 +11,8 @@ from sqlalchemy import select
 from src import database as db_mod
 from src.config import Config
 from src.godfather import orchestrator as orch
+from src.godfather.orchestrator import health as health_mod
+from src.godfather.orchestrator import lifecycle as lifecycle_mod
 from src.models.godfather import FatherRegistry
 from tests.helpers import SqliteDbCfg
 
@@ -98,8 +100,12 @@ async def add_father(cfg, fid, schema, status="active", fails=0, port=0, restart
 async def test_restart_policy_max_3_restarts_per_10min(restart_db, monkeypatch):
     """Restart policy: max 3 restarts per 10 minutes per managed father."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
-    monkeypatch.setattr(orch, "takeover", AsyncMock(return_value={"moved": 0}))
+    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
+    monkeypatch.setattr(health_mod, "takeover", AsyncMock(return_value={"moved": 0}))
+    # `_simple_restart` na limitu zove `_mark_father_dead` → `takeover`, koji
+    # namerno spawnuje zamenskog fathera; patch-ujemo i taj poziv da merimo
+    # samo restart pokušaje.
+    monkeypatch.setattr(lifecycle_mod, "takeover", AsyncMock(return_value={"moved": 0}))
 
     # Create a managed father that keeps failing
     await add_father(restart_db, "test-father-restart", "father", status="active", fails=3, restart_count=0)
@@ -108,7 +114,7 @@ async def test_restart_policy_max_3_restarts_per_10min(restart_db, monkeypatch):
     async def unreachable(url, **kw):
         raise TimeoutError()
 
-    monkeypatch.setattr(orch, "_ping", unreachable)
+    monkeypatch.setattr(health_mod, "_ping", unreachable)
 
     # Mock spawn_father to always fail
     with patch("src.godfather.orchestrator.spawn_father", AsyncMock()) as mock_spawn:
@@ -153,8 +159,8 @@ async def test_restart_policy_max_3_restarts_per_10min(restart_db, monkeypatch):
 async def test_restart_counter_resets_after_10min(restart_db, monkeypatch):
     """Restart counter resets after 10 minutes of no failures."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
-    monkeypatch.setattr(orch, "takeover", AsyncMock(return_value={"moved": 0}))
+    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
+    monkeypatch.setattr(health_mod, "takeover", AsyncMock(return_value={"moved": 0}))
 
     # Create a father with 3 restarts but window started > 10 min ago
     old_time = datetime.now(timezone.utc) - timedelta(minutes=15)
@@ -167,7 +173,7 @@ async def test_restart_counter_resets_after_10min(restart_db, monkeypatch):
     async def unreachable(url, **kw):
         raise TimeoutError()
 
-    monkeypatch.setattr(orch, "_ping", unreachable)
+    monkeypatch.setattr(health_mod, "_ping", unreachable)
 
     with patch("src.godfather.orchestrator.spawn_father", AsyncMock()) as mock_spawn:
         mock_spawn.side_effect = orch.OrchestratorError("fail")
@@ -194,8 +200,9 @@ async def test_restart_counter_resets_after_10min(restart_db, monkeypatch):
 async def test_managed_father_restart_on_process_death(restart_db, monkeypatch):
     """When managed father process dies, orchestrator restarts it (up to limit)."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
-    monkeypatch.setattr(orch, "takeover", AsyncMock(return_value={"moved": 0}))
+    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
+    monkeypatch.setattr(health_mod, "takeover", AsyncMock(return_value={"moved": 0}))
+    monkeypatch.setattr(lifecycle_mod, "takeover", AsyncMock(return_value={"moved": 0}))
 
     await add_father(restart_db, "test-father-death", "father", status="active", fails=0, restart_count=0)
 
@@ -207,7 +214,7 @@ async def test_managed_father_restart_on_process_death(restart_db, monkeypatch):
         ping_fail_count += 1
         raise TimeoutError()
 
-    monkeypatch.setattr(orch, "_ping", fail_continuously)
+    monkeypatch.setattr(health_mod, "_ping", fail_continuously)
 
     with patch("src.godfather.orchestrator.spawn_father", AsyncMock()) as mock_spawn:
         mock_spawn.return_value = {"father_id": "test-father-death", "api_url": "http://test", "db_schema": "father"}
@@ -266,7 +273,7 @@ async def test_managed_father_restart_on_process_death(restart_db, monkeypatch):
         async def ping_succeeds(url, **kw):
             return True
 
-        monkeypatch.setattr(orch, "_ping", ping_succeeds)
+        monkeypatch.setattr(health_mod, "_ping", ping_succeeds)
 
         # Seventh check: ping succeeds, fail_count resets, status becomes active
         flipped = await orch.check_all_fathers(restart_db)

@@ -4,10 +4,38 @@ import sys
 
 import pytest
 
+# SQLAlchemy drži mapirane klase u slabom registry-ju. Pošto conftest ispod
+# briše `src.*` iz `sys.modules`, klase koje test modul nije eksplicitno
+# importovao ostaju bez ijedne jake reference i GC ih odnese; kasnija
+# konfiguracija mapper-a tada puca (`KeyError: 'EmployeeService'`,
+# `KeyError: 'Promotion'`) u zavisnosti od redosleda testova.
+# Zato na prvom testu pinujemo klase iz inicijalnog (collection-time)
+# registry-ja — do tada su svi model moduli uvezeni i registrovani.
+_MAPPED_CLASSES: list[type] = []
+_MAPPED_CLASSES_PINNED = False
+
+
+def _pin_mapped_classes() -> None:
+    global _MAPPED_CLASSES_PINNED
+
+    if _MAPPED_CLASSES_PINNED:
+        return
+    try:
+        from src.models.base import Base
+    except ImportError:
+        return
+    classes = [mapper.class_ for mapper in Base.registry.mappers]
+    if not classes:
+        return
+    _MAPPED_CLASSES.extend(classes)
+    _MAPPED_CLASSES_PINNED = True
+
 
 @pytest.fixture(autouse=True)
 def clear_module_cache():
     """Clear module cache before each test to ensure fresh config loading."""
+    _pin_mapped_classes()
+
     # Modules that have prometheus metrics - don't clear these
     prometheus_modules = {
         'src.father.observability.circuit_breaker',

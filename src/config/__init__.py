@@ -35,6 +35,7 @@ class DatabaseConfig(BaseModel):
 class ServiceItem(BaseModel):
     """Service configuration item."""
     name: str = ""
+    description: str = ""
     duration_minutes: int = 0
     price: float = 0.0
 
@@ -77,6 +78,7 @@ class BotConfig(BaseModel):
     booking_horizon_days: int = 30
     services: List[ServiceItem] = Field(default_factory=list)
     schedule: List[ScheduleItem] = Field(default_factory=list)
+    locations: dict[str, dict] = Field(default_factory=dict)
 
     @property
     def token(self) -> str:

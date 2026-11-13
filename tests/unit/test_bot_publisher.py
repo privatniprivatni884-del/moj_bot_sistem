@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,8 +11,8 @@ import pytest_asyncio
 import toml
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+import src.services.bot_publisher as bot_publisher
 from src.config import DatabaseConfig
-from src.godfather.orchestrator import OrchestratorError
 from src.models.base import Base
 from src.security import decrypt_token
 from src.services.bot_publisher import create_bot, create_config, get_profile, publish_profile
@@ -102,7 +103,7 @@ class TestCreateBot:
     async def test_returns_409_when_registry_has_bot_id(self, tmp_path: Path):
         _set_key()
         session, sm = self._father_session(existing=MagicMock())
-        with patch("src.services.bot_publisher.get_sessionmaker", return_value=sm):
+        with patch.object(bot_publisher, "get_sessionmaker", return_value=sm):
             result = await create_bot(
                 "dup-bot",
                 "tok",
@@ -121,7 +122,7 @@ class TestCreateBot:
         config_dir = tmp_path / "config"
         config_dir.mkdir(parents=True)
         (config_dir / "existing.toml").write_text("x = 1")
-        with patch("src.services.bot_publisher.get_sessionmaker") as mock_sm:
+        with patch.object(bot_publisher, "get_sessionmaker") as mock_sm:
             result = await create_bot(
                 "existing",
                 "tok",
@@ -139,7 +140,7 @@ class TestCreateBot:
         _set_key()
         config_dir = tmp_path / "config"
         config_dir.mkdir(parents=True)
-        with patch("src.services.bot_publisher.get_sessionmaker") as mock_sm:
+        with patch.object(bot_publisher, "get_sessionmaker") as mock_sm:
             result = await create_bot(
                 "../../etc/passwd",
                 "tok",
@@ -160,13 +161,18 @@ class TestCreateBot:
         _set_key()
         session, sm = self._father_session(existing=None)
         config_dir = tmp_path / "config"
-        # F6-8: create_bot bira fathera preko orkestratora pre upisa
+        # F6-8: create_bot bira fathera preko orkestratora pre upisa.
+        # `tests/conftest.py` briše `src.*` iz sys.modules između testova, pa
+        # string patch putanja pogodi stari modul dok SUT uvozi svež; zato
+        # uvozimo runtime modul i menjamo atribute na njemu.
+        orch_runtime = importlib.import_module("src.godfather.orchestrator")
         monkeypatch.setattr(
-            "src.godfather.orchestrator.pick_father",
+            orch_runtime,
+            "pick_father",
             AsyncMock(return_value=("father1", "http://127.0.0.1:8001", "father")),
         )
-        monkeypatch.setattr("src.godfather.orchestrator.spawn_father", AsyncMock())
-        with patch("src.services.bot_publisher.get_sessionmaker", return_value=sm):
+        monkeypatch.setattr(orch_runtime, "spawn_father", AsyncMock())
+        with patch.object(bot_publisher, "get_sessionmaker", return_value=sm):
             result = await create_bot(
                 "new-bot",
                 "tok123",
@@ -192,15 +198,19 @@ class TestCreateBot:
     async def test_returns_503_when_spawn_father_fails(self, tmp_path: Path, monkeypatch):
         _set_key()
         session, sm = self._father_session(existing=None)
+        orch_runtime = importlib.import_module("src.godfather.orchestrator")
+        monkeypatch.setattr(orch_runtime, "pick_father", AsyncMock(return_value=None))
         monkeypatch.setattr(
-            "src.godfather.orchestrator.pick_father", AsyncMock(return_value=None)
-        )
-        monkeypatch.setattr(
-            "src.godfather.orchestrator.spawn_father",
-            AsyncMock(side_effect=OrchestratorError("father nije mogao da se pokrene")),
+            orch_runtime,
+            "spawn_father",
+            AsyncMock(
+                side_effect=orch_runtime.OrchestratorError(
+                    "father nije mogao da se pokrene"
+                )
+            ),
         )
         config_dir = tmp_path / "config"
-        with patch("src.services.bot_publisher.get_sessionmaker", return_value=sm):
+        with patch.object(bot_publisher, "get_sessionmaker", return_value=sm):
             result = await create_bot(
                 "spawn-fail",
                 "tok123",
@@ -219,7 +229,10 @@ class TestCreateBot:
 
 class TestPublishProfile:
     async def test_upserts_owner_and_services(self, child_cm):
-        with patch("src.services.bot_publisher.child_session", new=child_cm):
+        with (
+            patch.object(bot_publisher, "child_session", new=child_cm),
+            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
+        ):
             result = await publish_profile(
                 "bot-1",
                 123,
@@ -230,7 +243,10 @@ class TestPublishProfile:
         assert result["services_created"] == 3
 
     async def test_upserts_employees(self, child_cm):
-        with patch("src.services.bot_publisher.child_session", new=child_cm):
+        with (
+            patch.object(bot_publisher, "child_session", new=child_cm),
+            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
+        ):
             result = await publish_profile(
                 "bot-2",
                 456,
@@ -241,7 +257,10 @@ class TestPublishProfile:
         assert result["employees"] == ["Marko", "Ana"]
 
     async def test_second_call_is_idempotent(self, child_cm):
-        with patch("src.services.bot_publisher.child_session", new=child_cm):
+        with (
+            patch.object(bot_publisher, "child_session", new=child_cm),
+            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
+        ):
             first = await publish_profile("bot-3", 789, "frizer", db_cfg=_DUMMY_CFG)
             second = await publish_profile("bot-3", 789, "frizer", db_cfg=_DUMMY_CFG)
         assert first["services_created"] == 3
@@ -256,7 +275,10 @@ class TestPublishProfile:
 
 class TestGetProfile:
     async def test_returns_profile(self, child_cm):
-        with patch("src.services.bot_publisher.child_session", new=child_cm):
+        with (
+            patch.object(bot_publisher, "child_session", new=child_cm),
+            patch("src.services.clone_plan.ensure_schema", new=AsyncMock()),
+        ):
             await publish_profile(
                 "bot-4",
                 111,
@@ -295,7 +317,7 @@ class TestRegistrySchemaScoping:
 
         caller_cfg = DatabaseConfig(db_schema="godfather")
 
-        with patch("src.services.bot_publisher.get_sessionmaker", side_effect=_capture):
+        with patch.object(bot_publisher, "get_sessionmaker", side_effect=_capture):
             await create_bot(
                 "dup-schema",
                 "tok",

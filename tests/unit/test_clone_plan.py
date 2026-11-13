@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.config import DatabaseConfig
 from src.models.base import Base
-from src.models.child import Appointment, Employee, Owner, RecurringRule, Service
+from src.models.child import (
+    Appointment,
+    Employee,
+    EmployeeService,  # noqa: F401 - drži jaku referencu za SQLAlchemy registry
+    Owner,
+    RecurringRule,
+    Service,
+)
 
 _DUMMY_CFG = DatabaseConfig(
     host="127.0.0.1",

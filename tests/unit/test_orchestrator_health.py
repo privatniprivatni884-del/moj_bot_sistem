@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from src import database as db_mod
 from src.config import Config
 from src.godfather import orchestrator as orch
+from src.godfather.orchestrator import health as health_mod
+from src.godfather.orchestrator import lifecycle as lifecycle_mod
 from src.models.base import Base
 from src.models.godfather import FatherRegistry
 from tests.helpers import SqliteDbCfg
@@ -113,14 +115,14 @@ async def add_bot_real(cfg_same_file, schema, bot_id):
 @pytest.mark.asyncio
 async def test_fail_count_accumulates_then_dead(db, monkeypatch):
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
+    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
     # takeover se ne testira ovde — spreči pravi spawn kad father padne:
-    monkeypatch.setattr(orch, "takeover", AsyncMock(return_value={"moved": 0}))
+    monkeypatch.setattr(health_mod, "takeover", AsyncMock(return_value={"moved": 0}))
 
     async def unreachable(url, **kw):
         raise TimeoutError()
 
-    monkeypatch.setattr(orch, "_ping", unreachable)
+    monkeypatch.setattr(health_mod, "_ping", unreachable)
     await add_father(db, "father1", "father", fails=2)
 
     flipped = await orch.check_all_fathers(db)
@@ -140,12 +142,12 @@ async def test_fail_count_accumulates_then_dead(db, monkeypatch):
 @pytest.mark.asyncio
 async def test_success_resets_fail_count(db, monkeypatch):
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
+    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
 
     async def healthy(url, **kw):
         return True
 
-    monkeypatch.setattr(orch, "_ping", healthy)
+    monkeypatch.setattr(health_mod, "_ping", healthy)
     await add_father(db, "father1", "father", fails=2)
 
     flipped = await orch.check_all_fathers(db)
@@ -164,7 +166,7 @@ async def test_success_resets_fail_count(db, monkeypatch):
 @pytest.mark.asyncio
 async def test_takeover_moves_rows_and_updates_toml(db, tmp_path, monkeypatch):
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
+    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
 
     await add_father(db, "father1", "father", status="dead")
     await add_father(db, "father2", "father2", port=8020)

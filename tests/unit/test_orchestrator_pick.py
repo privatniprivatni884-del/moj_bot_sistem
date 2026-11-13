@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src import database as db_mod
 from src.godfather.orchestrator import pick_father
+from src.godfather.orchestrator import selection as selection_mod
 from src.models.base import Base
 from src.models.godfather import FatherRegistry
 from tests.helpers import SqliteDbCfg
@@ -107,7 +108,7 @@ async def test_picks_least_loaded_under_limit(db, monkeypatch):
 
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 2
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=2)  # pun
     await seed_father(db, "father2", "father2", bots=0)  # prazan
@@ -122,7 +123,7 @@ async def test_returns_none_when_all_full(db, monkeypatch):
 
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=1)
 
@@ -135,7 +136,7 @@ async def test_skips_dead_and_inactive(db, monkeypatch):
 
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 5
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=0, status="dead")
 

@@ -7,6 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from src.godfather import orchestrator as orch
+from src.godfather.orchestrator import health as health_mod
+from src.godfather.orchestrator import selection as selection_mod
+from src.godfather.orchestrator import spawn as spawn_mod
 
 
 @pytest.fixture
@@ -33,35 +36,25 @@ async def test_spawn_success_sets_active(db_cfg, monkeypatch):
     async def fake_health_ok(url, **kw):
         return True
 
-    monkeypatch.setattr(orch, "_wait_healthy", fake_health_ok)
-    monkeypatch.setattr(orch, "_free_port", lambda start=8001: 8077)
+    monkeypatch.setattr(spawn_mod, "_wait_healthy", fake_health_ok)
+    monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8077)
     sm = MagicMock()
     ctx = AsyncMock()
     sm.return_value = ctx
     session = MagicMock()
     session.commit = AsyncMock()
-    row_mock = MagicMock()
-    r_count, r_exists, r_fetch = MagicMock(), MagicMock(), MagicMock()
-    r_count.scalar_one.return_value = 0
-    r_exists.scalar_one_or_none.return_value = None
-    r_fetch.scalar_one.return_value = row_mock
-    session.execute = AsyncMock(side_effect=[r_count, r_exists, r_fetch])
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
-
-    async def mock_wait_healthy(url, **kw):
-        return True
-    monkeypatch.setattr(orch, "_wait_healthy", mock_wait_healthy)
+    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
 
     got = await orch.spawn_father(db_cfg, "father1", "father")
     assert got["api_url"] == "http://127.0.0.1:8077"
     assert got["db_schema"].startswith("father")
     proc.terminate.assert_not_called()
     added = session.add.call_args[0][0]
-    assert added.father_id.startswith("father")
-    assert added.status == "starting"  # red iz blocka 1; aktivan se postavlja na row_mock-u
-    assert row_mock.status == "active"
+    assert added.father_id == "father1"
+    assert added.status == "active"
     assert added.managed_by == "orchestrator"
+    session.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -74,40 +67,24 @@ async def test_spawn_failure_cleans_up(db_cfg, monkeypatch):
     async def fake_health_no(url, **kw):
         return False
 
-    monkeypatch.setattr(orch, "_wait_healthy", fake_health_no)
-    monkeypatch.setattr(orch, "_free_port", lambda start=8001: 8078)
-    deleted = []
-
+    monkeypatch.setattr(spawn_mod, "_wait_healthy", fake_health_no)
+    monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8078)
     sm = MagicMock()
-    ctx = AsyncMock()
-    sm.return_value = ctx
-    session = MagicMock()
-    session.commit = AsyncMock()
-    session.delete = AsyncMock(side_effect=lambda r: deleted.append(r))
-    stale_row = MagicMock()
-    r_count, r_exists, r_stale = MagicMock(), MagicMock(), MagicMock()
-    r_count.scalar_one.return_value = 0
-    r_exists.scalar_one_or_none.return_value = None
-    r_stale.scalar_one_or_none.return_value = stale_row
-    session.execute = AsyncMock(side_effect=[r_count, r_exists, r_stale])
-    ctx.__aenter__.return_value = session
-    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
 
     with pytest.raises(orch.OrchestratorError):
         await orch.spawn_father(db_cfg, "father1", "father")
+    # Nezdrav proces se prekida pre nego što se uopšte registruje u bazi.
     proc.terminate.assert_called_once()
-    assert deleted  # registar red obrisan
+    sm.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_stop_managed_fathers(db_cfg, monkeypatch):
-    proc = _proc_mock(alive=True)
-
-    async def fake_wait(coro=None, timeout=None):
-        return None
-
-    monkeypatch.setattr(orch.asyncio, "wait_for", fake_wait)
-    rows = [MagicMock(status="active"), MagicMock(status="starting")]
+    rows = [
+        MagicMock(status="active", port=8011),
+        MagicMock(status="starting", port=8012),
+    ]
     sm = MagicMock()
     ctx = AsyncMock()
     sm.return_value = ctx
@@ -117,14 +94,47 @@ async def test_stop_managed_fathers(db_cfg, monkeypatch):
     result.scalars.return_value.all.return_value = rows
     session.execute = AsyncMock(return_value=result)
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr(health_mod.database, "get_sessionmaker", lambda cfg: sm)
 
-    app = {"db_cfg": db_cfg, "_father_procs": {"father2": proc}}
-    await orch.stop_managed_fathers(app)
-    proc.terminate.assert_called_once()
-    assert app["_father_procs"] == {}
-    assert rows[0].status == "stopped"
-    assert rows[1].status == "stopped"  # dead/stopped filtrirani na SQL nivou
+    posted: list[str] = []
+
+    class _Response:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class _Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def post(self, url, timeout=None):
+            posted.append(url)
+            return _Response()
+
+    class _FakeAiohttp:
+        @staticmethod
+        def ClientTimeout(*args, **kwargs):  # noqa: N802 - imitira aiohttp API
+            return None
+
+        @staticmethod
+        def ClientSession():  # noqa: N802 - imitira aiohttp API
+            return _Session()
+
+    monkeypatch.setattr(health_mod, "aiohttp", _FakeAiohttp)
+
+    await orch.stop_managed_fathers({"db_cfg": db_cfg})
+    assert posted == [
+        "http://127.0.0.1:8011/shutdown",
+        "http://127.0.0.1:8012/shutdown",
+    ]
+    assert all(row.status == "stopped" for row in rows)
+    assert all(row.is_active is False for row in rows)
+    session.commit.assert_awaited_once()
 
 
 def test_free_port_skips_busy(monkeypatch):
@@ -156,8 +166,8 @@ async def test_spawn_failure_dead_process_no_terminate(db_cfg, monkeypatch):
     async def fake_health_no(url, **kw):
         return False
 
-    monkeypatch.setattr(orch, "_wait_healthy", fake_health_no)
-    monkeypatch.setattr(orch, "_free_port", lambda start=8001: 8079)
+    monkeypatch.setattr(spawn_mod, "_wait_healthy", fake_health_no)
+    monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8079)
     sm = MagicMock()
     ctx = AsyncMock()
     sm.return_value = ctx
@@ -170,7 +180,7 @@ async def test_spawn_failure_dead_process_no_terminate(db_cfg, monkeypatch):
     r_stale.scalar_one_or_none.return_value = MagicMock()
     session.execute = AsyncMock(side_effect=[r_count, r_exists, r_stale])
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
 
     with pytest.raises(orch.OrchestratorError):
         await orch.spawn_father(db_cfg, "father1", "father")
