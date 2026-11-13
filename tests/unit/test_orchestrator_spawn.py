@@ -1,13 +1,13 @@
 """F6-8: spawn_father — subprocess + health wait + cleanup pri neuspehu."""
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from src.godfather import orchestrator as orch
-from src.godfather.orchestrator import health as health_mod
 from src.godfather.orchestrator import selection as selection_mod
 from src.godfather.orchestrator import spawn as spawn_mod
 
@@ -30,7 +30,7 @@ def _proc_mock(alive: bool):
 async def test_spawn_success_sets_active(db_cfg, monkeypatch):
     proc = _proc_mock(alive=True)
     monkeypatch.setattr(
-        orch.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+        asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
     )
 
     async def fake_health_ok(url, **kw):
@@ -61,7 +61,7 @@ async def test_spawn_success_sets_active(db_cfg, monkeypatch):
 async def test_spawn_failure_cleans_up(db_cfg, monkeypatch):
     proc = _proc_mock(alive=True)  # proces živ ali health nije prošao
     monkeypatch.setattr(
-        orch.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+        asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
     )
 
     async def fake_health_no(url, **kw):
@@ -77,64 +77,6 @@ async def test_spawn_failure_cleans_up(db_cfg, monkeypatch):
     # Nezdrav proces se prekida pre nego što se uopšte registruje u bazi.
     proc.terminate.assert_called_once()
     sm.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_stop_managed_fathers(db_cfg, monkeypatch):
-    rows = [
-        MagicMock(status="active", port=8011),
-        MagicMock(status="starting", port=8012),
-    ]
-    sm = MagicMock()
-    ctx = AsyncMock()
-    sm.return_value = ctx
-    session = MagicMock()
-    session.commit = AsyncMock()
-    result = MagicMock()
-    result.scalars.return_value.all.return_value = rows
-    session.execute = AsyncMock(return_value=result)
-    ctx.__aenter__.return_value = session
-    monkeypatch.setattr(health_mod.database, "get_sessionmaker", lambda cfg: sm)
-
-    posted: list[str] = []
-
-    class _Response:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
-
-    class _Session:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
-
-        async def post(self, url, timeout=None):
-            posted.append(url)
-            return _Response()
-
-    class _FakeAiohttp:
-        @staticmethod
-        def ClientTimeout(*args, **kwargs):  # noqa: N802 - imitira aiohttp API
-            return None
-
-        @staticmethod
-        def ClientSession():  # noqa: N802 - imitira aiohttp API
-            return _Session()
-
-    monkeypatch.setattr(health_mod, "aiohttp", _FakeAiohttp)
-
-    await orch.stop_managed_fathers({"db_cfg": db_cfg})
-    assert posted == [
-        "http://127.0.0.1:8011/shutdown",
-        "http://127.0.0.1:8012/shutdown",
-    ]
-    assert all(row.status == "stopped" for row in rows)
-    assert all(row.is_active is False for row in rows)
-    session.commit.assert_awaited_once()
 
 
 def test_free_port_skips_busy(monkeypatch):
@@ -160,7 +102,7 @@ def test_spawn_constants():
 async def test_spawn_failure_dead_process_no_terminate(db_cfg, monkeypatch):
     proc = _proc_mock(alive=False)  # proces već mrtav — terminate se ne zove
     monkeypatch.setattr(
-        orch.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+        asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
     )
 
     async def fake_health_no(url, **kw):

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-
 import src.database as database
 
 from .errors import OrchestratorError
@@ -54,7 +52,6 @@ __all__ = [
     "SPAWN_HEALTH_WAIT_S",
     "RESTART_MAX_PER_WINDOW",
     "RESTART_WINDOW_SECONDS",
-    "asyncio",
     "get_sessionmaker",
     "get_engine",
     "_free_port",

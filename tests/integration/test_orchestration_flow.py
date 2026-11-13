@@ -523,7 +523,7 @@ async def test_restart_policy_enforced_in_integration(orch_env, tmp_path, monkey
     # Mock spawn_father to always fail (simulate immediate death)
     spawn_attempts = []
 
-    async def failing_spawn(db_cfg, procs=None):
+    async def failing_spawn(db_cfg, father_id=None, schema_name=None, port=None):
         spawn_attempts.append(len(spawn_attempts) + 1)
         raise orch.OrchestratorError("father failed to start")
 
@@ -684,7 +684,7 @@ async def test_restart_counter_resets_after_10min_integration(orch_env, tmp_path
     # Mock spawn_father to succeed this time
     spawn_called = []
 
-    async def succeeding_spawn(db_cfg, procs=None):
+    async def succeeding_spawn(db_cfg, father_id=None, schema_name=None, port=None):
         spawn_called.append(True)
         return {"father_id": "test_father2", "api_url": "http://127.0.0.1:8998", "db_schema": "father"}
 
@@ -1006,7 +1006,7 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
     # Also insert the new father into FatherRegistry
     spawned_father = {"father_id": "new_father", "api_url": "http://127.0.0.1:8995", "db_schema": "new_father"}
 
-    async def mock_spawn_father(db_cfg, procs=None):
+    async def mock_spawn_father(db_cfg, father_id=None, schema_name=None, port=None):
         # Insert the new father into FatherRegistry
         sm = db_mod.get_sessionmaker(db_cfg)
         async with sm() as session:

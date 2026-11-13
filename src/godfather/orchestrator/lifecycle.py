@@ -61,7 +61,6 @@ async def _simple_restart(
     db_cfg: DatabaseConfig,
     father: "FatherRegistry",
     spawn_father_func,
-    procs: dict[str, asyncio.subprocess.Process] | None = None,
 ) -> bool:
     """Simple restart without exponential backoff (legacy behavior)."""
     cfg = _gf_cfg().father
@@ -100,7 +99,7 @@ async def _simple_restart(
     father.last_restart_at = now
 
     try:
-        await spawn_father_func(db_cfg, father.father_id, father.schema_name, None, procs)
+        await spawn_father_func(db_cfg, father.father_id, father.schema_name, None)
         return True
     except Exception as e:
         logger.error("Father %s simple restart failed: %s", father.father_id, e)
@@ -111,7 +110,6 @@ async def _attempt_restart(
     db_cfg: DatabaseConfig,
     father: "FatherRegistry",
     spawn_father_func,
-    procs: dict[str, asyncio.subprocess.Process] | None = None,
 ) -> bool:
     """Attempt to restart a managed father. Returns True if restarted."""
     cfg = _gf_cfg().father
@@ -119,7 +117,7 @@ async def _attempt_restart(
     # Check feature flag for exponential backoff
     if not cfg.features.phase2_exponential_backoff:
         # Fallback: simple restart without backoff
-        return await _simple_restart(db_cfg, father, spawn_father_func, procs)
+        return await _simple_restart(db_cfg, father, spawn_father_func)
 
     now = datetime.now(timezone.utc)
 
@@ -182,7 +180,7 @@ async def _attempt_restart(
 
     start_time = time.time()
     try:
-        await spawn_father_func(db_cfg, father.father_id, father.schema_name, None, procs)
+        await spawn_father_func(db_cfg, father.father_id, father.schema_name, None)
         father_restart_attempts.labels(father_id=father.father_id, result="success").inc()
         return True
     except Exception as e:

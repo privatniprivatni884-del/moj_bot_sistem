@@ -1,6 +1,7 @@
 """F6-8: Edge case tests for orchestrator functions."""
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -18,6 +19,8 @@ from src.godfather.orchestrator import (
     pick_father,
     takeover,
 )
+from src.godfather.orchestrator import selection as selection_mod
+from src.godfather.orchestrator import spawn as spawn_mod
 from src.models.base import Base
 from src.models.godfather import FatherRegistry
 from tests.helpers import SqliteDbCfg
@@ -145,7 +148,9 @@ async def test_pick_father_excludes_dead_fathers(db, monkeypatch):
     """pick_father excludes dead/failed fathers."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 5
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    # `_gf_cfg` se patcha na modulu koji ga stvarno zove (`selection`), ne na
+    # paketu — paket je samo re-export i patch na njemu je tihi no-op.
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=0, status="dead")
     await seed_father(db, "father2", "father2", bots=0, status="active")
@@ -160,7 +165,9 @@ async def test_pick_father_excludes_failed_fathers(db, monkeypatch):
     """pick_father excludes failed fathers (status='failed')."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 5
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    # `_gf_cfg` se patcha na modulu koji ga stvarno zove (`selection`), ne na
+    # paketu — paket je samo re-export i patch na njemu je tihi no-op.
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=0, status="failed")
     await seed_father(db, "father2", "father2", bots=0, status="active")
@@ -175,7 +182,9 @@ async def test_pick_father_respects_max_bots_limit(db, monkeypatch):
     """pick_father respects max_bots_per_father limit."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 2
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    # `_gf_cfg` se patcha na modulu koji ga stvarno zove (`selection`), ne na
+    # paketu — paket je samo re-export i patch na njemu je tihi no-op.
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=2)  # at limit
     await seed_father(db, "father2", "father2", bots=1)  # under limit
@@ -190,7 +199,9 @@ async def test_pick_father_excludes_starting_at_limit(db, monkeypatch):
     """pick_father excludes starting fathers at limit."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    # `_gf_cfg` se patcha na modulu koji ga stvarno zove (`selection`), ne na
+    # paketu — paket je samo re-export i patch na njemu je tihi no-op.
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "father1", "father", bots=1, status="starting")
 
@@ -199,9 +210,7 @@ async def test_pick_father_excludes_starting_at_limit(db, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_spawn_father_cleans_up_on_health_timeout(db, monkeypatch):
-    """spawn_father cleans up registry entry if health check times out."""
-    from src.godfather import orchestrator as orch
-
+    """spawn_father does NOT register father in DB if health check fails."""
     db_cfg = MagicMock()
     db_cfg.db_schema = "godfather"
 
@@ -212,37 +221,32 @@ async def test_spawn_father_cleans_up_on_health_timeout(db, monkeypatch):
     proc.wait = AsyncMock(return_value=0)
 
     monkeypatch.setattr(
-        orch.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
+        asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
     )
 
     async def fake_health_timeout(url, **kw):
         return False
 
-    monkeypatch.setattr(orch, "_wait_healthy", fake_health_timeout)
-    monkeypatch.setattr(orch, "_free_port", lambda start=8001: 8077)
-    deleted = []
+    # Patch na vlasnički modul: `spawn.py` zove svoj `_wait_healthy`, a
+    # `_free_port` uvozi iz `selection` unutar poziva.
+    monkeypatch.setattr(spawn_mod, "_wait_healthy", fake_health_timeout)
+    monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8077)
 
     sm = MagicMock()
     ctx = AsyncMock()
     sm.return_value = ctx
     session = MagicMock()
     session.commit = AsyncMock()
-    session.delete = AsyncMock(side_effect=lambda r: deleted.append(r))
-    stale_row = MagicMock()
-    r_count, r_exists, r_stale = MagicMock(), MagicMock(), MagicMock()
-    r_count.scalar_one.return_value = 0
-    r_exists.scalar_one_or_none.return_value = None
-    r_stale.scalar_one_or_none.return_value = stale_row
-    session.execute = AsyncMock(side_effect=[r_count, r_exists, r_stale])
+    session.add = MagicMock()
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr(orch, "get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
 
     with pytest.raises(OrchestratorError):
-        await orch.spawn_father(db_cfg)
+        await spawn_mod.spawn_father(db_cfg)
 
     proc.terminate.assert_called_once()
-    assert deleted  # registry row deleted
-    assert stale_row in deleted
+    # Registry row should NOT be added (add called only on success)
+    session.add.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -250,7 +254,9 @@ async def test_takeover_when_target_at_limit(db, tmp_path, monkeypatch):
     """Takeover picks different target if chosen one is at limit."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    # `_gf_cfg` se patcha na modulu koji ga stvarno zove (`selection`), ne na
+    # paketu — paket je samo re-export i patch na njemu je tihi no-op.
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "dead_father", "father", bots=0, status="dead")
     await seed_father(db, "father_full", "father2", bots=1, port=8020)  # at limit
@@ -287,7 +293,9 @@ async def test_takeover_idempotent_on_existing_bots(db, tmp_path, monkeypatch):
     """Takeover skips bots that already exist in target schema."""
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 5
-    monkeypatch.setattr("src.godfather.orchestrator._gf_cfg", lambda: fake)
+    # `_gf_cfg` se patcha na modulu koji ga stvarno zove (`selection`), ne na
+    # paketu — paket je samo re-export i patch na njemu je tihi no-op.
+    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
 
     await seed_father(db, "dead_father", "father", bots=0, status="dead")
     await seed_father(db, "target_father", "father2", bots=0, port=8020)

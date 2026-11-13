@@ -71,7 +71,6 @@ async def spawn_father(
     father_id: str | None = None,
     schema_name: str | None = None,
     port: int | None = None,
-    procs: dict | None = None,  # prima se radi kompatibilnosti; shutdown je HTTP-based
 ) -> dict:
     """Pokreće novu father instancu i vraća dict sa njenim podacima.
 
@@ -145,9 +144,6 @@ async def spawn_father(
         )
         session.add(row)
         await session.commit()
-
-    if procs is not None:
-        procs[father_id] = proc
 
     logger.info("Spawned father %s on port %d", father_id, port)
     return {

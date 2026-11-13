@@ -38,7 +38,6 @@ async def _ping(url: str) -> bool:
 async def check_all_fathers(
     db_cfg: DatabaseConfig,
     config_dir: Path = Path("config"),
-    procs: dict[str, asyncio.subprocess.Process] | None = None,
 ) -> list[str]:
     """Jedna health iteracija. Vraća ID-eve koji su OVOM proverom pali u dead."""
     sm = database.get_sessionmaker(db_cfg)
@@ -95,7 +94,7 @@ async def check_all_fathers(
                 )
             ).scalar_one()
             if row.managed_by == "orchestrator":
-                restarted = await _attempt_restart(db_cfg, row, spawn_father_func, procs=procs)
+                restarted = await _attempt_restart(db_cfg, row, spawn_father_func)
                 # Always commit restart_count increment (policy counts attempts, not just successes)
                 await db_session.commit()
                 if restarted:
@@ -123,7 +122,7 @@ async def check_all_fathers(
                     select(FatherRegistry).where(FatherRegistry.father_id == row.father_id)
                 )
             ).scalar_one()
-            restarted = await _attempt_restart(db_cfg, row, spawn_father_func, procs=procs)
+            restarted = await _attempt_restart(db_cfg, row, spawn_father_func)
             await db_session.commit()
             if restarted:
                 logger.info("Restarted dead managed father %s (restart #%d)", row.father_id, row.restart_count)
