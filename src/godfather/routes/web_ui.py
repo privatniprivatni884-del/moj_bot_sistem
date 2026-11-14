@@ -25,6 +25,14 @@ from src.godfather.feature_requests import (
     mark_all_features_implemented,
     mark_feature_implemented,
 )
+from src.godfather.routes.api_bots import api_bot_routes
+from src.godfather.routes.web_ui_clone import (  # noqa: E402, F401
+    clone_bot_page,
+    clone_bot_submit,
+    clone_plan_submit,
+    clone_progress,
+    clone_routes,
+)
 from src.godfather.services import (
     get_all_fathers,
     get_dashboard_data,
@@ -362,14 +370,5 @@ def _flag(form: dict, key: str, default: bool = True) -> bool:
     return bool(raw)
 
 
-# Clone-bot rute (A23b) žive u `web_ui_clone.py`; `clone_progress` se re-eksportuje
-# jer ga koristi tests/contract/test_godfather_father_v2.py.
-from src.godfather.routes.web_ui_clone import (  # noqa: E402, F401
-    clone_bot_page,
-    clone_bot_submit,
-    clone_plan_submit,
-    clone_progress,
-    clone_routes,
-)
-
 routes.extend(clone_routes)
+routes.extend(api_bot_routes)
