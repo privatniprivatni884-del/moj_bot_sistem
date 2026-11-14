@@ -45,11 +45,23 @@ else
     check ".env nije u gitu" "yes"
 fi
 
-# 3. Secreti u src/ (striktni pattern)
-if grep -rE "(api[_-]?key|secret|passwd|password|token)\s*=\s*[\"'][^\"']+[\"']|sk-[A-Za-z0-9]{20,}" src --include="*.py" 2>/dev/null | grep -v "config\|load_config\|def \|test_\|# " | head -5 | grep -q .; then
-    check "Secreti u src/" "no"
+# 3. Secreti (striktni pattern) — src, scripts i shell skripte u rootu.
+#    Shell skripte su ranije bile van opsega: `BOT_MASTER_KEY="${VAR:-placeholder}"`
+#    je prošao neprimećeno jer `src/` grep ne gleda *.sh.
+#    Heuristika: ime promenljive sadrži key/secret/token/password itd. i vrednost je
+#    literal sa bar jednom cifrom (placeholders i tokeni je uvek imaju), ili je
+#    Telegram token / sk- ključ. Namerno ne hvata kratke čisto slovne vrednosti.
+PII_PATTERN="(^|[^A-Za-z0-9_])([A-Za-z0-9_]*(api[_-]?key|secret|passwd|password|token|_key)[A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*[\"'][^\"']*[0-9][^\"']*[\"']|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}|sk-[A-Za-z0-9]{20,}"
+PII_HITS=$(
+    {
+        grep -riE "$PII_PATTERN" src scripts --include="*.py" --include="*.sh" 2>/dev/null
+        grep -niE "$PII_PATTERN" ./*.sh 2>/dev/null
+    } | grep -iv "config\|load_config\|def \|test_\|# " | head -5
+)
+if [ -n "$PII_HITS" ]; then
+    check "Secreti (src, scripts, *.sh)" "no"
 else
-    check "Secreti u src/" "yes"
+    check "Secreti (src, scripts, *.sh)" "yes"
 fi
 
 # 4. Health-score ledger (merge: poslednji skor >= 80; quick: ledger postoji)
