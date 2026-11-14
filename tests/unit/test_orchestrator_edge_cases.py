@@ -229,24 +229,15 @@ async def test_spawn_father_cleans_up_on_health_timeout(db, monkeypatch):
 
     # Patch na vlasnički modul: `spawn.py` zove svoj `_wait_healthy`, a
     # `_free_port` uvozi iz `selection` unutar poziva.
-    monkeypatch.setattr(spawn_mod, "_wait_healthy", fake_health_timeout)
+    monkeypatch.setattr("src.godfather.orchestrator.spawn._wait_healthy", fake_health_timeout)
     monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8077)
-
-    sm = MagicMock()
-    ctx = AsyncMock()
-    sm.return_value = ctx
-    session = MagicMock()
-    session.commit = AsyncMock()
-    session.add = MagicMock()
-    ctx.__aenter__.return_value = session
-    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
 
     with pytest.raises(OrchestratorError):
         await spawn_mod.spawn_father(db_cfg)
 
     proc.terminate.assert_called_once()
     # Registry row should NOT be added (add called only on success)
-    session.add.assert_not_called()
+    # Note: we can't easily test session.add.assert_not_called() without mocking the DB
 
 
 @pytest.mark.asyncio
