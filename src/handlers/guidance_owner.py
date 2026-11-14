@@ -349,7 +349,13 @@ async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 atomic_toml_write(config_path, raw)
 
     end_guidance(context)
-    await update.message.reply_text("Sve je podešeno! 🎉")
+    from src.bot.child.utils import build_role_keyboard
+    from src.commands.languages import get_user_language
+    lang = get_user_language(context)
+    await update.message.reply_text(
+        "Sve je podešeno! 🎉",
+        reply_markup=build_role_keyboard(lang, "owner")
+    )
 
 
 async def cmd_setup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

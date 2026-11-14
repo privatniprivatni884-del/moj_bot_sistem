@@ -160,15 +160,38 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if role == "owner":
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-        welcome_text = (
-            f"Dobrodošli {name}! 👋\n\n"
-            "Ovaj bot vam pomaže da upravljate zakazivanjem, zaposlenima i klijentima.\n"
-            "Kliknite dugme ispod da počnete podešavanje."
-        )
-        keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("🚀 Počni podešavanje", callback_data="start_wizard")
-        ]])
-        await update.message.reply_text(welcome_text, reply_markup=keyboard)
+        from src.models.child import Owner
+
+        # Check if onboarding is already complete
+        sm = context.bot_data.get("_sessionmaker")
+        owner_db_id = context.bot_data.get("_owner_db_id")
+        onboarding_complete = False
+        if sm and owner_db_id:
+            async with sm() as session:
+                result = await session.execute(
+                    select(Owner).where(Owner.id == owner_db_id)
+                )
+                owner_obj = result.scalar_one_or_none()
+                if owner_obj:
+                    onboarding_complete = owner_obj.onboarding_complete
+
+        if onboarding_complete:
+            # Onboarding done - show owner menu keyboard
+            welcome_text = f"Dobrodošli {name}! 👋"
+            await update.message.reply_text(
+                welcome_text, reply_markup=build_role_keyboard(lang, "owner")
+            )
+        else:
+            # Onboarding not done - show wizard start button
+            welcome_text = (
+                f"Dobrodošli {name}! 👋\n\n"
+                "Ovaj bot vam pomaže da upravljate zakazivanjem, zaposlenima i klijentima.\n"
+                "Kliknite dugme ispod da počnete podešavanje."
+            )
+            keyboard = InlineKeyboardMarkup([[
+                InlineKeyboardButton("🚀 Počni podešavanje", callback_data="start_wizard")
+            ]])
+            await update.message.reply_text(welcome_text, reply_markup=keyboard)
 
         await _maybe_start_onboarding(update, context)
     elif role == "employee":

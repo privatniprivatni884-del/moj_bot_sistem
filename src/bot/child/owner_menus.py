@@ -58,6 +58,67 @@ def _owner_glavni_keyboard() -> InlineKeyboardMarkup:
 
 _LABEL_KEY_BY_COMMAND_ID = {
     "toggle_owner_worker": "owner_is_worker",
+    # Business commands
+    "add_service": "add_service",
+    "list_services": "list_services",
+    "remove_service": "remove_service",
+    "add_employee": "add_employee",
+    "list_employees": "list_employees",
+    "remove_employee": "remove_employee",
+    "add_employee_service": "add_employee_service",
+    "link_services": "link_services",
+    "employee_schedule": "employee_schedule",
+    "add_location": "add_location",
+    "list_locations": "list_locations",
+    "remove_location": "remove_location",
+    # Promo commands
+    "notify_clients": "notify_clients",
+    "promotion": "promotion",
+    "add_promotion": "add_promotion",
+    "list_promotions": "list_promotions",
+    "remove_promotion": "remove_promotion",
+    # Reports commands
+    "daily_report": "daily_report",
+    "statistics": "statistics",
+    "weekly_report": "weekly_report",
+    "monthly_report": "monthly_report",
+    "izvestaj_usluge": "services_report",
+    "izvestaj_raspored": "schedule_report",
+    "izvestaj_zaposleni": "employees_report",
+    # Schedule commands
+    "add_appointment": "add_appointment",
+    "change_appointment": "change_appointment",
+    "working_day": "working_day",
+    "non_working_day": "non_working_day",
+    "non_working_period": "non_working_period",
+    "modify_day": "modify_day",
+    "schedule_override": "schedule_override",
+    "delete_override": "delete_override",
+    # Import commands
+    "import": "import",
+    "export": "export",
+    "import_log": "import_log",
+    "cancel_import": "cancel_import",
+    "template_csv": "template_csv",
+    "template_json": "template_json",
+    "import_appointments": "import_appointments",
+    "import_appointments_log": "import_appointments_log",
+    "cancel_appointments_import": "cancel_appointments_import",
+    # Profile commands
+    "profile": "profile",
+    "profile_completeness": "profile_completeness",
+    # System commands
+    "online_placanje": "online_placanje",
+    "setup": "podesavanje",
+    # Client commands
+    "client": "client",
+    "my_clients": "my_clients",
+    "mark_arrival": "mark_arrival",
+    "client_search": "client_search",
+    "unmet_requests": "unmet_requests",
+    # Business commands (Serbian IDs)
+    "dodaj_uslugu_zaposlenom": "add_employee_service",
+    "povezi_usluge": "link_services",
 }
 
 

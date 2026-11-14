@@ -72,7 +72,6 @@ def _force_ipv4_enabled() -> bool:
 def build_app(bot_id: str) -> Application:
     from src.commands.spec_data import MENU_LABELS
     from src.commands.wiring import register_commands, register_unknown_command
-    from src.database import get_engine, init_schema
     from src.persistence import DBPersistence
 
     cfg = _child.load_config(bot_id)
@@ -85,12 +84,10 @@ def build_app(bot_id: str) -> Application:
 
     force_ipv4 = _force_ipv4_enabled()
 
-    # DGR-48: Create schema BEFORE building Application with persistence
-    # PTB's DBPersistence creates tables at build time, so schema must exist first
-    db_cfg = cfg.database
-    engine = get_engine(db_cfg)
-    import asyncio
-    asyncio.run(init_schema(engine, db_cfg.db_schema))
+    # DGR-48: Schema is created in _on_startup (via _setup_db) BEFORE
+    # PTB's DBPersistence creates tables at build time, so schema must exist first.
+    # Do NOT use asyncio.run() here — it creates a separate event loop that conflicts
+    # with run_polling()'s loop, causing "Future attached to a different loop" errors.
 
     # --- Proxy setup (BOT API) - samo za child botove, zbog blokade api.telegram.org ---
     request_obj = None

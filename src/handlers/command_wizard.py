@@ -176,6 +176,8 @@ async def handle_wizard_callback(update, context) -> None:
         state = context.user_data.get(STATE_KEY)
         if not state:
             return
+        # Remove inline keyboard from confirmation message before executing
+        await query.edit_message_reply_markup(reply_markup=None)
         await _run_command(_message_update(update), context, state)
         return
     if query.data == "cmdw:backstep":
