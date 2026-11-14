@@ -79,6 +79,10 @@ class BotConfig(BaseModel):
     services: List[ServiceItem] = Field(default_factory=list)
     schedule: List[ScheduleItem] = Field(default_factory=list)
     locations: dict[str, dict] = Field(default_factory=dict)
+    # Currency configuration
+    base_currency: str = "RSD"
+    display_currency: str = "RSD"
+    currency_rate: float = 1.0
 
     @property
     def token(self) -> str:

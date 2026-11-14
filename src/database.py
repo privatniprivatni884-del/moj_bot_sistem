@@ -86,8 +86,16 @@ async def child_session(db_cfg: DatabaseConfig, bot_id: str):
         await session.execute(text(f"SET search_path TO {quoted_schema}"))
         try:
             yield session
+        except Exception:
+            # Transaction is aborted, rollback before resetting search_path
+            await session.rollback()
+            raise
         finally:
-            await session.execute(text(f"SET search_path TO {quoted_father}"))
+            try:
+                await session.execute(text(f"SET search_path TO {quoted_father}"))
+            except Exception:
+                # Ignore errors resetting search_path (e.g. transaction aborted)
+                await session.rollback()
 
 
 async def init_schema(engine: AsyncEngine, schema: str) -> None:
