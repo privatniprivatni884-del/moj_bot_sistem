@@ -186,3 +186,32 @@ class TestChildHealthServer:
             assert data["bot_id"] == "test-bot"
         finally:
             await client.close()
+
+    async def test_health_db_true_with_real_session(self):
+        """Stvarna SQLAlchemy sesija mora dati db=True (ne sme `execute("SELECT 1")`)."""
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        from src.bot.child.health import create_health_app, health_handler
+
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        sessionmaker = async_sessionmaker(engine)
+
+        app = create_health_app(
+            bot_id="test-bot",
+            sessionmaker=sessionmaker,
+            degraded_features=[],
+            father_available=True,
+        )
+
+        request = MagicMock()
+        request.method = "GET"
+        request.app = app
+
+        resp = await health_handler(request)
+
+        assert resp.status == 200
+        data = json.loads(resp.body)
+        assert data["status"] == "ok"
+        assert data["db"] is True
+
+        await engine.dispose()

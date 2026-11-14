@@ -6,9 +6,12 @@ import asyncio
 import logging
 import os
 import sys
+import uuid
 from pathlib import Path
 
 import aiohttp
+from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
@@ -22,7 +25,7 @@ SPAWN_HEALTH_WAIT_S = 15
 TERMINATE_TIMEOUT_S = 5.0
 
 
-async def _terminate_and_collect_stderr(proc, timeout_s: float = TERMINATE_TIMEOUT_S) -> str:
+async def _terminate_and_collect_stderr(proc, timeout_s: float = 5.0) -> str:
     """Prekini proces pa tek onda pročitaj izlaz.
 
     Redosled je bitan: `await proc.communicate()` na procesu koji je živ ali
@@ -35,25 +38,25 @@ async def _terminate_and_collect_stderr(proc, timeout_s: float = TERMINATE_TIMEO
         except ProcessLookupError:
             pass
         try:
-            await asyncio.wait_for(proc.wait(), timeout=timeout_s)
+            await asyncio.wait_for(proc.wait(), timeout=5.0)
         except asyncio.TimeoutError:
             try:
                 proc.kill()
             except ProcessLookupError:
                 pass
             try:
-                await asyncio.wait_for(proc.wait(), timeout=timeout_s)
+                await asyncio.wait_for(proc.wait(), timeout=5.0)
             except asyncio.TimeoutError:
                 pass
     try:
-        _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_s)
+        _stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=5.0)
     except Exception:
         return ""
     return (stderr or b"").decode(errors="replace")
 
 
-async def _wait_healthy(url: str, deadline_s: float = SPAWN_HEALTH_WAIT_S) -> bool:
-    deadline = asyncio.get_event_loop().time() + deadline_s
+async def _wait_healthy(url: str, deadline_s: float = 15) -> bool:
+    deadline = asyncio.get_event_loop().time() + 15
     async with aiohttp.ClientSession() as session:
         while asyncio.get_event_loop().time() < deadline:
             try:
@@ -64,6 +67,57 @@ async def _wait_healthy(url: str, deadline_s: float = SPAWN_HEALTH_WAIT_S) -> bo
                 pass
             await asyncio.sleep(1)
     return False
+
+
+async def _reserve_father_id(db_cfg: DatabaseConfig, prefix: str = "father") -> tuple[str, str]:
+    """Generate and reserve unique father_id and schema_name using atomic checks.
+
+    Checks uniqueness of both IDs atomically before inserting.
+    Returns (father_id, schema_name).
+    """
+    max_attempts = 10
+
+    sm = get_sessionmaker(db_cfg)
+    for _ in range(max_attempts):
+        father_id = f"father_{uuid.uuid4().hex[:12]}"
+        schema_name = f"father_{uuid.uuid4().hex[:12]}"
+
+        try:
+            async with sm() as session:
+                # Provera i rezervacija su u ISTOJ transakciji: red se commit-uje
+                # samo ako je provera prošla. UNIQUE(father_id) je backstop za race.
+                async with session.begin():
+                    conflict = await session.execute(
+                        select(FatherRegistry.father_id).where(
+                            or_(
+                                FatherRegistry.father_id == father_id,
+                                FatherRegistry.schema_name == schema_name,
+                            )
+                        )
+                    )
+                    if conflict.first():
+                        continue  # Try another pair
+
+                    session.add(
+                        FatherRegistry(
+                            father_id=father_id,
+                            schema_name=schema_name,
+                            name="",
+                            port=0,
+                            is_active=False,
+                            status="starting",
+                            managed_by="orchestrator",
+                        )
+                    )
+            return father_id, schema_name
+        except IntegrityError:
+            # Race: neko je u međuvremenu zauzeo ID — probaj drugi par.
+            logger.warning("Reservation conflict for %s/%s, retrying", father_id, schema_name)
+            continue
+
+    raise OrchestratorError(
+        f"Failed to reserve unique father ID after {max_attempts} attempts"
+    )
 
 
 async def spawn_father(
@@ -78,15 +132,40 @@ async def spawn_father(
     `lifecycle.takeover()`. Ako `father_id`/`schema_name` nisu dati, generiše ih.
     Ne bira postojeće fathere — pozivač prvo treba da pozove `pick_father()`.
     """
-    if father_id is None:
-        import uuid
-        father_id = f"father_{uuid.uuid4().hex[:8]}"
-    if schema_name is None:
-        import uuid
-        schema_name = f"father_{uuid.uuid4().hex[:8]}"
-    if port is None:
-        from src.godfather.orchestrator.selection import _free_port
-        port = _free_port()
+    logger.info(f"spawn_father called with father_id={father_id}, schema_name={schema_name}, port={port}")
+
+    # If father_id and schema_name are provided, use them (for takeover)
+    if father_id is not None and schema_name is not None:
+        # Dozvoli restart istog father-a (red u registry-ju je njegov), ali odbij
+        # slučaj da NEKI DRUGI father već drži isti father_id ili schema_name.
+        sm = get_sessionmaker(db_cfg)
+        async with sm.begin() as session:
+            conflict = await session.execute(
+                select(FatherRegistry.father_id).where(
+                    or_(
+                        FatherRegistry.father_id == father_id,
+                        FatherRegistry.schema_name == schema_name,
+                    ),
+                    ~and_(
+                        FatherRegistry.father_id == father_id,
+                        FatherRegistry.schema_name == schema_name,
+                    ),
+                )
+            )
+            if conflict.first():
+                raise OrchestratorError(
+                    f"father_id={father_id} or schema_name={schema_name} already exists"
+                )
+
+        if port is None:
+            from src.godfather.orchestrator.selection import _free_port
+            port = _free_port()
+    else:
+        # Generate and reserve unique IDs
+        father_id, schema_name = await _reserve_father_id(db_cfg)
+        if port is None:
+            from src.godfather.orchestrator.selection import _free_port
+            port = _free_port()
 
     cfg = _gf_cfg()
     python_exe = sys.executable
@@ -126,29 +205,37 @@ async def spawn_father(
             port,
             stderr_text[:500] or "empty",
         )
+        # Clean up the reserved entry
+        sm = get_sessionmaker(db_cfg)
+        async with sm() as session:
+            async with session.begin():
+                await session.execute(
+                    delete(FatherRegistry).where(FatherRegistry.father_id == father_id)
+                )
         raise OrchestratorError(
             f"Father {father_id} failed to become healthy on port {port}. "
             f"stderr: {stderr_text[:200] or 'empty'}"
         )
 
-    # Register in DB
+    # Update the reserved entry with actual values
     sm = get_sessionmaker(db_cfg)
     async with sm() as session:
-        row = FatherRegistry(
-            father_id=father_id,
-            schema_name=schema_name,
-            port=port,
-            is_active=True,
-            status="active",
-            managed_by="orchestrator",
-        )
-        session.add(row)
-        await session.commit()
+        async with session.begin():
+            await session.execute(
+                update(FatherRegistry)
+                .where(FatherRegistry.father_id == father_id)
+                .values(
+                    port=port,
+                    is_active=True,
+                    status="active",
+                    managed_by="orchestrator",
+                )
+            )
 
     logger.info("Spawned father %s on port %d", father_id, port)
     return {
         "father_id": father_id,
-        "api_url": api_url,
+        "api_url": f"http://127.0.0.1:{port}",
         "db_schema": schema_name,
         "port": port,
     }

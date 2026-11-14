@@ -7,6 +7,7 @@ from typing import Any
 
 from aiohttp import web
 from aiohttp.web import AppRunner, TCPSite
+from sqlalchemy import text
 
 from src.bot.child.errors import HealthServerError
 
@@ -31,7 +32,7 @@ async def health_handler(request: web.Request) -> web.Response:
     if sm:
         try:
             async with sm() as session:
-                await session.execute("SELECT 1")
+                await session.execute(text("SELECT 1"))
         except Exception:
             db_ok = False
 

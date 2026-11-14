@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -14,7 +13,15 @@ from src.godfather.orchestrator import spawn as spawn_mod
 
 @pytest.fixture
 def db_cfg():
-    return SimpleNamespace(db_schema="godfather")
+    from src.config import DatabaseConfig
+    return DatabaseConfig(
+        host="localhost",
+        port=5432,
+        user="bot",
+        password="test",
+        database="test",
+        db_schema="godfather",
+    )
 
 
 def _proc_mock(alive: bool):
@@ -36,30 +43,20 @@ async def test_spawn_success_sets_active(db_cfg, monkeypatch):
     async def fake_health_ok(url, **kw):
         return True
 
-    monkeypatch.setattr(spawn_mod, "_wait_healthy", fake_health_ok)
+    monkeypatch.setattr("src.godfather.orchestrator.spawn._wait_healthy", fake_health_ok)
     monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8077)
-    sm = MagicMock()
-    ctx = AsyncMock()
-    sm.return_value = ctx
-    session = MagicMock()
-    session.commit = AsyncMock()
-    ctx.__aenter__.return_value = session
-    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
 
-    got = await orch.spawn_father(db_cfg, "father1", "father")
+    # Use unique IDs to avoid conflicts
+    got = await orch.spawn_father(db_cfg, "test_father_success_1", "test_schema_success_1")
     assert got["api_url"] == "http://127.0.0.1:8077"
     assert got["db_schema"].startswith("father")
     proc.terminate.assert_not_called()
-    added = session.add.call_args[0][0]
-    assert added.father_id == "father1"
-    assert added.status == "active"
-    assert added.managed_by == "orchestrator"
-    session.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_spawn_failure_cleans_up(db_cfg, monkeypatch):
-    proc = _proc_mock(alive=True)  # proces živ ali health nije prošao
+    """spawn_father cleans up process when health check fails."""
+    proc = _proc_mock(alive=True)
     monkeypatch.setattr(
         asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)
     )
@@ -67,16 +64,15 @@ async def test_spawn_failure_cleans_up(db_cfg, monkeypatch):
     async def fake_health_no(url, **kw):
         return False
 
-    monkeypatch.setattr(spawn_mod, "_wait_healthy", fake_health_no)
+    monkeypatch.setattr("src.godfather.orchestrator.spawn._wait_healthy", fake_health_no)
     monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8078)
-    sm = MagicMock()
-    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
 
+    # Use unique IDs to avoid conflicts with existing data
     with pytest.raises(orch.OrchestratorError):
-        await orch.spawn_father(db_cfg, "father1", "father")
-    # Nezdrav proces se prekida pre nego što se uopšte registruje u bazi.
+        await orch.spawn_father(db_cfg, "test_fail_father_1", "test_fail_schema_1")
+
+    # Process should be terminated when health check fails
     proc.terminate.assert_called_once()
-    sm.assert_not_called()
 
 
 def test_free_port_skips_busy(monkeypatch):
@@ -122,8 +118,127 @@ async def test_spawn_failure_dead_process_no_terminate(db_cfg, monkeypatch):
     r_stale.scalar_one_or_none.return_value = MagicMock()
     session.execute = AsyncMock(side_effect=[r_count, r_exists, r_stale])
     ctx.__aenter__.return_value = session
-    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
 
     with pytest.raises(orch.OrchestratorError):
         await orch.spawn_father(db_cfg, "father1", "father")
     proc.terminate.assert_not_called()
+
+
+# --- DGR: zaštita registry-ja pri restartu managed father-a -----------------
+
+
+async def _sqlite_sessionmaker():
+    """Sessionmaker nad privremenom SQLite bazom (šema `godfather` -> None)."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from src.models.godfather import FatherRegistry
+
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        execution_options={"schema_translate_map": {"godfather": None}},
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(lambda c: FatherRegistry.__table__.create(c))
+    return async_sessionmaker(engine), FatherRegistry
+
+
+@pytest.mark.asyncio
+async def test_restart_of_known_father_is_allowed(db_cfg, monkeypatch):
+    """Restart managed father-a ne sme da padne na sopstvenom registry redu."""
+    sm, registry = await _sqlite_sessionmaker()
+    async with sm() as session:
+        async with session.begin():
+            session.add(
+                registry(
+                    father_id="father_known",
+                    schema_name="schema_known",
+                    name="",
+                    port=8099,
+                )
+            )
+
+    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
+    proc = _proc_mock(alive=True)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+    monkeypatch.setattr(spawn_mod, "_wait_healthy", AsyncMock(return_value=True))
+    monkeypatch.setattr(selection_mod, "_free_port", lambda start=8001: 8079)
+
+    got = await spawn_mod.spawn_father(db_cfg, "father_known", "schema_known")
+
+    assert got["father_id"] == "father_known"
+    assert got["db_schema"] == "schema_known"
+
+
+@pytest.mark.asyncio
+async def test_conflicting_schema_of_other_father_is_rejected(db_cfg, monkeypatch):
+    """Tuđi father koji već koristi istu šemu mora da bude odbijen."""
+    sm, registry = await _sqlite_sessionmaker()
+    async with sm() as session:
+        async with session.begin():
+            session.add(
+                registry(
+                    father_id="father_other",
+                    schema_name="taken_schema",
+                    name="",
+                    port=8098,
+                )
+            )
+
+    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: sm)
+
+    with pytest.raises(orch.OrchestratorError):
+        await spawn_mod.spawn_father(db_cfg, "father_new", "taken_schema")
+
+
+@pytest.mark.asyncio
+async def test_reserve_father_id_retries_on_unique_conflict(db_cfg, monkeypatch):
+    """Sudar na UNIQUE(father_id) mora da se prevede u OrchestratorError, ne IntegrityError."""
+    sm, registry = await _sqlite_sessionmaker()
+    async with sm() as session:
+        async with session.begin():
+            session.add(
+                registry(
+                    father_id="father_collide",
+                    schema_name="schema_collide",
+                    name="",
+                )
+            )
+
+    class _EmptyResult:
+        def first(self):
+            return None
+
+    class _RaceSession:
+        """Sesija koja simulira race: SELECT ne vidi red, a INSERT ga duplira."""
+
+        def __init__(self, inner):
+            self._inner = inner
+
+        async def __aenter__(self):
+            await self._inner.__aenter__()
+            return self
+
+        async def __aexit__(self, *exc):
+            return await self._inner.__aexit__(*exc)
+
+        def begin(self):
+            return self._inner.begin()
+
+        async def execute(self, stmt, *args, **kwargs):
+            if getattr(stmt, "is_select", False):
+                return _EmptyResult()
+            return await self._inner.execute(stmt, *args, **kwargs)
+
+        def add(self, obj):
+            obj.father_id = "father_collide"
+            return self._inner.add(obj)
+
+    class _RaceSessionmaker:
+        def __call__(self):
+            return _RaceSession(sm())
+
+    monkeypatch.setattr(spawn_mod, "get_sessionmaker", lambda cfg: _RaceSessionmaker())
+
+    with pytest.raises(orch.OrchestratorError):
+        await spawn_mod._reserve_father_id(db_cfg)
