@@ -33,6 +33,7 @@ from src.godfather.routes.web_ui_clone import (  # noqa: E402, F401
     clone_progress,
     clone_routes,
 )
+from src.godfather.routes.web_ui_father import father_ui_routes
 from src.godfather.services import (
     get_all_fathers,
     get_dashboard_data,
@@ -356,6 +357,8 @@ routes = [
     web.post("/publish-profile", publish_profile_submit),
     web.get("/profile", profile_view),
 ]
+
+routes.extend(father_ui_routes)
 
 
 def _flag(form: dict, key: str, default: bool = True) -> bool:

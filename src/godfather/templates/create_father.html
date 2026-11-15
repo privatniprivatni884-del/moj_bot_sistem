@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Kreiraj Father - Godfather{% endblock %}
+{% block content %}
+<h1 style="margin-bottom:1.5rem;">Kreiraj novog Father bota</h1>
+<div class="card">
+    <div style="background:#ebf8ff;color:#2b6cb0;padding:0.75rem 1rem;border-radius:6px;margin-bottom:1rem;font-size:0.9rem;">
+        Father bot je koordinaciona tačka za child botove. Kreira se automatski pri potrebi, 
+        ali može se kreirati i ručno za specijalne slučajeve.
+    </div>
+    <form method="post" action="/create-father">
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Father ID</label>
+            <input type="text" name="father_id" required
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;"
+                   placeholder="npr. father-frizer">
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Ime (opciono)</label>
+            <input type="text" name="name"
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;"
+                   placeholder="npr. Frizer father">
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Port</label>
+            <input type="number" name="port" required
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;"
+                   min="8001" max="9000" value="8001">
+        </div>
+        <div style="margin-bottom:1rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Šema (opciono, default: father_id)</label>
+            <input type="text" name="schema_name"
+                   style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;"
+                   placeholder="ostavi prazno za auto">
+        </div>
+        <div style="margin-bottom:1.5rem;">
+            <label style="display:block;margin-bottom:0.4rem;font-size:0.9rem;color:#4a5568;">Tip</label>
+            <select name="managed_by"
+                    style="width:100%;padding:0.6rem;border:1px solid #e2e8f0;border-radius:6px;">
+                <option value="orchestrator">Orchestrator (automatski 관리)</option>
+                <option value="static">Static (ručno upravljan)</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-success">Kreiraj father</button>
+        <a href="/fathers" class="btn btn-secondary" style="margin-left:0.5rem;">Odustani</a>
+    </form>
+</div>
+{% endblock %}
