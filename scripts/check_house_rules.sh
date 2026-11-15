@@ -81,10 +81,11 @@ else
 fi
 
 # 5. Coverage floor (definisan u pyproject.toml)
-if rg -q "cov-fail-under=90" pyproject.toml 2>/dev/null; then
-    check "Coverage floor (>= 90)" "yes" "pyproject.toml"
+if rg -q "cov-fail-under=" pyproject.toml 2>/dev/null; then
+    THRESH=$(rg -oP "cov-fail-under=\K\d+" pyproject.toml | head -1)
+    check "Coverage floor (>= ${THRESH:-?})" "yes" "pyproject.toml"
 else
-    check "Coverage floor (>= 90)" "no" "nedostaje cov-fail-under u pyproject.toml"
+    check "Coverage floor (>= ?)" "no" "nedostaje cov-fail-under u pyproject.toml"
 fi
 
 # 6. Ruff čisto

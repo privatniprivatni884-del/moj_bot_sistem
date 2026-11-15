@@ -79,6 +79,7 @@ def test_fresh_install_full_schema():
         os.unlink(db) if os.path.exists(db) else None
 
 
+@pytest.mark.postgres
 def test_fresh_install_pg(monkeypatch):
     """PG fresh-install: samo ako je DATABASE_URL postavljen (CI container).
 
