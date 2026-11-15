@@ -121,11 +121,19 @@ async def _register_father_self(app: web.Application) -> None:
     """Register this father instance in the father_registry."""
     father_id = app.get("father_id")
     port = app.get("port")
-    schema = app.get("schema", FATHER_SCHEMA)
+    # `app["schema"]` moze biti eksplicitno None -> `.get(..., default)` tada vraca
+    # None i u registry bi otisao NULL (API posle ne ume da nadje semu).
+    schema = app.get("schema") or FATHER_SCHEMA
     db_cfg = app.get("db_cfg")
 
     if not all([father_id, port, db_cfg]):
         logger.warning("Cannot register father: missing father_id, port, or db_cfg")
+        return
+
+    if not isinstance(schema, str) or not schema.replace("_", "").isalnum():
+        logger.error(
+            "Cannot register father %s: invalid schema name %r", father_id, schema
+        )
         return
 
     sm = get_sessionmaker(db_cfg)

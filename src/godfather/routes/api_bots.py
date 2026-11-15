@@ -8,9 +8,15 @@ from functools import wraps
 
 from aiohttp import web
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.database import get_sessionmaker
 from src.godfather.auth import _get_master_key
+from src.godfather.routes.api_bots_registry import (
+    BotNotFoundError,
+    RegistryUnavailableError,
+    _find_bot_father,
+)
 from src.services.bot_publisher import create_bot
 
 logger = logging.getLogger(__name__)
@@ -90,19 +96,16 @@ async def api_list_bots(request: web.Request) -> web.Response:
 
     try:
         async with sm() as session:
-            fathers_result = await session.execute(text(
-                'SELECT father_id, schema_name, port, status, child_bot_count '
-                'FROM godfather.father_registry WHERE is_active = true'
-            ))
-            fathers = {row.father_id: row for row in fathers_result}
+            fathers = await _find_bot_father.__globals__["_active_fathers"](session)
 
             all_bots = []
-            for father_id, father in fathers.items():
+            failures = 0
+            for father in fathers:
                 try:
                     bots_result = await session.execute(text(
-                        f'SELECT bot_id, token_encrypted, owner_telegram_id, template, '
+                        f'SELECT bot_id, owner_telegram_id, template, '
                         f'status, is_active, created_at, updated_at, father_id '
-                        f'FROM "{father.schema_name}".bot_registry'
+                        f'FROM "{father.schema}".bot_registry'
                     ))
                     for row in bots_result:
                         all_bots.append({
@@ -112,13 +115,23 @@ async def api_list_bots(request: web.Request) -> web.Response:
                             "status": row.status,
                             "is_active": row.is_active,
                             "father_id": father.father_id,
-                            "father_schema": father.schema_name,
+                            "father_schema": father.schema,
                             "father_port": father.port,
                             "created_at": row.created_at.isoformat() if row.created_at else None,
                             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
                         })
-                except Exception as e:
-                    logger.warning("Failed to query bots from %s: %s", father.schema_name, e)
+                except SQLAlchemyError as e:
+                    failures += 1
+                    logger.warning(
+                        "Ne mogu da citam %s.bot_registry (father_id=%s): %s",
+                        father.schema, father.father_id, e,
+                    )
+
+            if fathers and failures == len(fathers):
+                return web.json_response({
+                    "success": False,
+                    "error": "Registry nekonzistentan: nijedna aktivna father sema nije citljiva",
+                }, status=503)
 
             return web.json_response({
                 "success": True,
@@ -139,40 +152,37 @@ async def api_get_bot(request: web.Request) -> web.Response:
 
     try:
         async with sm() as session:
-            fathers_result = await session.execute(text(
-                'SELECT father_id, schema_name, port FROM godfather.father_registry WHERE is_active = true'
-            ))
-            fathers = {row.father_id: row for row in fathers_result}
-
-            bot_data = None
-            for father_id, father in fathers.items():
-                try:
-                    result = await session.execute(text(
-                        f'SELECT bot_id, token_encrypted, owner_telegram_id, template, '
-                        f'status, is_active, created_at, updated_at, father_id '
-                        f'FROM "{father.schema_name}".bot_registry '
-                        f'WHERE bot_id = :bid'
-                    ), {"bid": bot_id})
-                    row = result.first()
-                    if row:
-                        bot_data = {
-                            "bot_id": row.bot_id,
-                            "template": row.template,
-                            "owner_telegram_id": row.owner_telegram_id,
-                            "status": row.status,
-                            "is_active": row.is_active,
-                            "father_id": father.father_id,
-                            "father_schema": father.schema_name,
-                            "father_port": father.port,
-                            "created_at": row.created_at.isoformat() if row.created_at else None,
-                            "updated_at": row.updated_at.isoformat() if row.updated_at else None,
-                        }
-                        break
-                except Exception as e:
-                    logger.warning("Failed to query bot %s from %s: %s", bot_id, father.schema_name, e)
-
-            if not bot_data:
+            try:
+                father = await _find_bot_father(session, bot_id)
+            except BotNotFoundError:
                 return web.json_response({"success": False, "error": "Bot not found"}, status=404)
+            except RegistryUnavailableError as exc:
+                return web.json_response(
+                    {"success": False, "error": f"Registry nekonzistentan: {exc}"}, status=503
+                )
+
+            result = await session.execute(text(
+                f'SELECT bot_id, owner_telegram_id, template, '
+                f'status, is_active, created_at, updated_at, father_id '
+                f'FROM "{father.schema}".bot_registry '
+                f'WHERE bot_id = :bid'
+            ), {"bid": bot_id})
+            row = result.first()
+            if row is None:
+                return web.json_response({"success": False, "error": "Bot not found"}, status=404)
+
+            bot_data = {
+                "bot_id": row.bot_id,
+                "template": row.template,
+                "owner_telegram_id": row.owner_telegram_id,
+                "status": row.status,
+                "is_active": row.is_active,
+                "father_id": father.father_id,
+                "father_schema": father.schema,
+                "father_port": father.port,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+            }
 
             try:
                 from src.services.bot_publisher import get_profile
@@ -197,26 +207,24 @@ async def api_bot_health(request: web.Request) -> web.Response:
 
     try:
         async with sm() as session:
-            fathers_result = await session.execute(text(
-                'SELECT father_id, schema_name, port FROM godfather.father_registry WHERE is_active = true'
-            ))
-            fathers = {row.father_id: row for row in fathers_result}
-
-            father_url = None
-            for father_id, father in fathers.items():
-                try:
-                    result = await session.execute(text(
-                        f'SELECT 1 FROM "{father.schema_name}".bot_registry WHERE bot_id = :bid'
-                    ), {"bid": bot_id})
-                    if result.first():
-                        father_url = f"http://127.0.0.1:{father.port}"
-                        break
-                except Exception:
-                    continue
-
-            if not father_url:
+            try:
+                father = await _find_bot_father(session, bot_id)
+            except BotNotFoundError:
                 return web.json_response({"success": False, "error": "Bot not found"}, status=404)
+            except RegistryUnavailableError as exc:
+                return web.json_response(
+                    {"success": False, "error": f"Registry nekonzistentan: {exc}"}, status=503
+                )
 
+            if father.port is None:
+                return web.json_response({
+                    "success": True,
+                    "bot_id": bot_id,
+                    "healthy": False,
+                    "error": "father port nije poznat u registry-ju",
+                })
+
+            father_url = f"http://127.0.0.1:{father.port}"
             import aiohttp
             async with aiohttp.ClientSession() as http_session:
                 try:
@@ -249,26 +257,22 @@ async def api_restart_bot(request: web.Request) -> web.Response:
 
     try:
         async with sm() as session:
-            fathers_result = await session.execute(text(
-                'SELECT father_id, schema_name, port FROM godfather.father_registry WHERE is_active = true'
-            ))
-            fathers = {row.father_id: row for row in fathers_result}
-
-            father_url = None
-            for father_id, father in fathers.items():
-                try:
-                    result = await session.execute(text(
-                        f'SELECT 1 FROM "{father.schema_name}".bot_registry WHERE bot_id = :bid'
-                    ), {"bid": bot_id})
-                    if result.first():
-                        father_url = f"http://127.0.0.1:{father.port}"
-                        break
-                except Exception:
-                    continue
-
-            if not father_url:
+            try:
+                father = await _find_bot_father(session, bot_id)
+            except BotNotFoundError:
                 return web.json_response({"success": False, "error": "Bot not found"}, status=404)
+            except RegistryUnavailableError as exc:
+                return web.json_response(
+                    {"success": False, "error": f"Registry nekonzistentan: {exc}"}, status=503
+                )
 
+            if father.port is None:
+                return web.json_response({
+                    "success": False,
+                    "error": "father port nije poznat u registry-ju",
+                }, status=503)
+
+            father_url = f"http://127.0.0.1:{father.port}"
             import aiohttp
             async with aiohttp.ClientSession() as http_session:
                 try:
@@ -283,6 +287,11 @@ async def api_restart_bot(request: web.Request) -> web.Response:
                                 "bot_id": bot_id,
                                 "message": "Shutdown signal sent",
                             })
+                        if resp.status == 404:
+                            return web.json_response({
+                                "success": False,
+                                "error": "Father ne podrzava /shutdown rutu — restart nije implementiran",
+                            }, status=501)
                         return web.json_response({
                             "success": False,
                             "error": f"Father returned {resp.status}",
@@ -306,28 +315,29 @@ async def api_deactivate_bot(request: web.Request) -> web.Response:
 
     try:
         async with sm() as session:
-            fathers_result = await session.execute(text(
-                'SELECT father_id, schema_name FROM godfather.father_registry WHERE is_active = true'
-            ))
-            fathers = {row.father_id: row for row in fathers_result}
+            try:
+                father = await _find_bot_father(session, bot_id)
+            except BotNotFoundError:
+                return web.json_response(
+                    {"success": False, "error": "Bot not found or already deactivated"},
+                    status=404,
+                )
+            except RegistryUnavailableError as exc:
+                return web.json_response(
+                    {"success": False, "error": f"Registry nekonzistentan: {exc}"}, status=503
+                )
 
-            updated = False
-            for father_id, father in fathers.items():
-                try:
-                    result = await session.execute(text(
-                        f'UPDATE "{father.schema_name}".bot_registry '
-                        f'SET status = \'deactivated\', is_active = false, updated_at = NOW() '
-                        f'WHERE bot_id = :bid AND status != \'deactivated\''
-                    ), {"bid": bot_id})
-                    if result.rowcount > 0:
-                        updated = True
-                        await session.commit()
-                        break
-                except Exception:
-                    continue
-
-            if not updated:
-                return web.json_response({"success": False, "error": "Bot not found or already deactivated"}, status=404)
+            result = await session.execute(text(
+                f'UPDATE "{father.schema}".bot_registry '
+                f'SET status = \'deactivated\', is_active = false, updated_at = NOW() '
+                f'WHERE bot_id = :bid AND status != \'deactivated\''
+            ), {"bid": bot_id})
+            if result.rowcount == 0:
+                return web.json_response(
+                    {"success": False, "error": "Bot not found or already deactivated"},
+                    status=404,
+                )
+            await session.commit()
 
             return web.json_response({
                 "success": True,
