@@ -1,0 +1,55 @@
+# config/botops.toml
+[model_router]
+model_chain = [
+    "groq-llama-3.1-8b",
+    "openrouter-gemma-2-9b",
+    "together-qwen-2.5-7b",
+    "ollama-phi35-mini",
+    "openrouter-gpt4o-mini",
+    "openrouter-claude-3.5-haiku",
+]
+
+enable_local_fallback = false
+prefer_speed = true
+require_tools_for_agent = true
+require_json_for_structured = true
+
+health_check_interval_seconds = 300
+health_check_timeout_seconds = 5
+
+free_fast_daily_limit = 16400
+cheap_paid_daily_limit = 5000
+premium_manual_only = true
+
+parse_rate_limit_headers = true
+rate_limit_buffer_pct = 10
+
+[model_router.groq]
+api_key_env = "GROQ_API_KEY"
+models = [
+    { name = "llama-3.1-8b-instant", daily_limit = 14400, rpm = 30, priority = 1, free = true },
+    { name = "llama-3.1-70b-versatile", daily_limit = 1000, rpm = 10, priority = 2, free = true },
+]
+
+[model_router.openrouter]
+api_key_env = "OPENROUTER_API_KEY"
+models = [
+    { name = "google/gemma-2-9b-it:free", daily_limit = 1000, rpm = 20, priority = 1, free = true },
+    { name = "mistralai/mistral-7b-instruct:free", daily_limit = 1000, rpm = 20, priority = 2, free = true },
+    { name = "openai/gpt-4o-mini", daily_limit = 10000, rpm = 100, priority = 1, free = false },
+    { name = "anthropic/claude-3.5-haiku", daily_limit = 10000, rpm = 50, priority = 2, free = false },
+]
+
+[model_router.together]
+api_key_env = "TOGETHER_API_KEY"
+models = [
+    { name = "Qwen/Qwen2.5-7B-Instruct-Turbo", daily_limit = 1000, rpm = 20, priority = 1, free = true },
+]
+
+[model_router.ollama]
+api_base = "http://localhost:11434/v1"
+enabled = false
+models = [
+    { name = "phi3.5:mini", daily_limit = 999999, rpm = 60, priority = 1, free = true },
+    { name = "llama3.2:3b", daily_limit = 999999, rpm = 60, priority = 2, free = true },
+]

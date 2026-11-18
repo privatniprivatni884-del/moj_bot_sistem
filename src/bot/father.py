@@ -22,6 +22,7 @@ from src.database import (
     get_sessionmaker,
     init_schema,
 )
+from src.father.botops.startup import cleanup_botops, setup_botops
 from src.father.routes import routes
 from src.father.scheduler import setup_scheduler
 from src.father.selfimprove.scheduler import daily_outcome_job
@@ -76,9 +77,7 @@ async def _init_db(app: web.Application) -> None:
         # NOT Alembic: this is schema bootstrap, not migration.
         # Alembic is for schema EVOLUTION (v1->v2 with rollback).
         # Here we just need tables to exist. checkfirst=True is idempotent.
-        await conn.run_sync(
-            Base.metadata.create_all, tables=father_tables, checkfirst=True
-        )
+        await conn.run_sync(Base.metadata.create_all, tables=father_tables, checkfirst=True)
         await drop_recurring_rule_appointment_id(conn, FATHER_SCHEMA)
 
     async with engine.begin() as conn:
@@ -104,9 +103,7 @@ async def _init_db(app: web.Application) -> None:
             )
             if not column_exists:
                 await conn.execute(
-                    text(
-                        f"ALTER TABLE {FATHER_SCHEMA}.{table} ADD COLUMN {col} {coltype}"
-                    )
+                    text(f"ALTER TABLE {FATHER_SCHEMA}.{table} ADD COLUMN {col} {coltype}")
                 )
 
         await _migrate_event_key_unique(conn)
@@ -131,9 +128,7 @@ async def _register_father_self(app: web.Application) -> None:
         return
 
     if not isinstance(schema, str) or not schema.replace("_", "").isalnum():
-        logger.error(
-            "Cannot register father %s: invalid schema name %r", father_id, schema
-        )
+        logger.error("Cannot register father %s: invalid schema name %r", father_id, schema)
         return
 
     sm = get_sessionmaker(db_cfg)
@@ -152,6 +147,7 @@ async def _register_father_self(app: web.Application) -> None:
         else:
             # Insert new
             from src.models.godfather import FatherRegistry as FatherRegistryModel
+
             row = FatherRegistryModel(
                 father_id=father_id,
                 schema_name=schema,
@@ -160,7 +156,9 @@ async def _register_father_self(app: web.Application) -> None:
                 status="active",
             )
             session.add(row)
-            logger.info("Registered father in registry: %s (schema=%s, port=%s)", father_id, schema, port)
+            logger.info(
+                "Registered father in registry: %s (schema=%s, port=%s)", father_id, schema, port
+            )
         await session.commit()
 
 
@@ -195,7 +193,10 @@ async def _check_silent_bots(app: web.Application) -> None:
                     select(BotRegistry).where(
                         BotRegistry.status == "active",
                         BotRegistry.is_active.is_(True),
-                        or_(BotRegistry.last_report_at.is_(None), BotRegistry.last_report_at < cutoff),
+                        or_(
+                            BotRegistry.last_report_at.is_(None),
+                            BotRegistry.last_report_at < cutoff,
+                        ),
                     )
                 )
                 silent = result.scalars().all()
@@ -276,8 +277,12 @@ async def _start_background_tasks(app: web.Application) -> None:
 
     # Register provider-level circuit breakers so gauges exist before traffic (A25)
     from src.father.observability.circuit_breaker import get_circuit
+
     get_circuit("groq")
     get_circuit("openrouter")
+
+    # Initialize BotOps
+    await setup_botops(app)
 
 
 async def _stop_background_tasks(app: web.Application) -> None:
@@ -344,6 +349,7 @@ def create_app(
     app.on_shutdown.append(_on_shutdown)
     app.on_cleanup.append(_close_db)
     app.on_cleanup.append(_stop_background_tasks)
+    app.on_cleanup.append(cleanup_botops)
     return app
 
 

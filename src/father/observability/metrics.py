@@ -138,6 +138,28 @@ cron_job_duration = Gauge(
     "cron_job_duration_seconds", "Last cron job duration", ["job"], registry=REGISTRY,
 )
 
+# BotOps Agent metrics (Phase 1)
+
+# Tier escalation
+llm_tier_escalation = Counter(
+    "llm_tier_escalation_total", "LLM tier escalations",
+    ["from_tier", "to_tier", "model"], registry=REGISTRY,
+)
+
+# Health checks
+llm_health_check = Counter(
+    "llm_health_check_total", "LLM health check results",
+    ["model", "provider", "status"], registry=REGISTRY,
+)
+
+# Rate limit events
+llm_rate_limit_hit = Counter(
+    "llm_rate_limit_hit_total", "Rate limit hits",
+    ["model", "provider"], registry=REGISTRY,
+)
+
+# Cost tracking (reuse existing llm_daily_cost)
+
 
 def metric_enabled() -> bool:
     return os.environ.get("METRICS_ENABLED", "true").lower() not in ("0", "false", "off", "no")

@@ -1,0 +1,31 @@
+# src/father/botops/__init__.py
+"""BotOps Agent - Multi-tier LLM model routing with health monitoring and cost tracking."""
+
+from src.father.botops.config import (
+    get_model_router_config,
+    get_provider_config,
+    load_botops_config,
+)
+from src.father.botops.health_check import HealthChecker
+from src.father.botops.model_router import (
+    ModelEndpoint,
+    ModelRouter,
+    ModelTier,
+    NoModelAvailableError,
+    UsageTracker,
+)
+
+__all__ = [
+    # Config
+    "load_botops_config",
+    "get_model_router_config",
+    "get_provider_config",
+    # Model Router
+    "ModelRouter",
+    "ModelEndpoint",
+    "ModelTier",
+    "UsageTracker",
+    "NoModelAvailableError",
+    # Health Check
+    "HealthChecker",
+]
