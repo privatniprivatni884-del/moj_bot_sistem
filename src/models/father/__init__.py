@@ -58,6 +58,11 @@ from src.models.father.experiment_models import (
 )
 from src.models.father.feature_request_models import FeatureRequest
 from src.models.father.golden_set_metadata import GoldenSetMetadata
+from src.models.father.human_queue_models import (
+    HumanTask,
+    TaskPriority,
+    TaskStatus,
+)
 from src.models.father.model_discovery_models import (
     ModelCatalogRow,
     ModelDiscoveryRunRow,
@@ -170,4 +175,8 @@ __all__ = [
     "OutcomeMeasurement",
     # Evaluation history
     "EvaluationHistory",
+    # Human Queue models (BotOps Phase 2)
+    "HumanTask",
+    "TaskPriority",
+    "TaskStatus",
 ]

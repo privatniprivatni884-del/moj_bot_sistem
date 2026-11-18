@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import re
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -15,9 +13,14 @@ from sqlalchemy import text as sa_text
 
 from src.database import child_session, get_sessionmaker
 from src.father.auth import require_auth
-from src.father.groq_client import DEFAULT_GROQ_MODEL, chat_completion
+from src.father.botops.guidance import GuidanceEngine, GuidanceResponse
+from src.father.botops.model_router import ModelRouter
 from src.father.rate_limit import FixedWindowLimiter, PerBotCircuitBreaker
 from src.father.routes import routes
+from src.father.routes.fallback_helpers import (
+    _maybe_append_suggestion,
+    _strip_suggestion,
+)
 from src.father.selfimprove.hooks import run_fallback_detection
 from src.father.validation import is_valid_bot_id
 from src.models.child import (
@@ -33,7 +36,7 @@ from src.models.father import AiCostLog
 
 logger = logging.getLogger(__name__)
 
-FALLBACK_MODEL = DEFAULT_GROQ_MODEL
+FALLBACK_MODEL = "llama-3.1-8b-instant"
 FALLBACK_RATE_PER_MIN = 60
 FALLBACK_BUDGET_CALLS_PER_DAY = 50
 FALLBACK_CLIENT_CALLS_PER_DAY = 10
@@ -49,6 +52,22 @@ _client_limiter = FixedWindowLimiter(limit=FALLBACK_CLIENT_CALLS_PER_DAY, window
 # Reference to background self-improve detection tasks so the event loop
 # doesn't garbage-collect them mid-run.
 _detection_tasks: set[asyncio.Task] = set()
+
+# Guidance Engine instance (initialized on first use)
+_guidance_engine: GuidanceEngine | None = None
+
+
+def _get_guidance_engine(app: web.Application) -> GuidanceEngine:
+    """Get or create GuidanceEngine instance from app context."""
+    global _guidance_engine
+    if _guidance_engine is None:
+        model_router: ModelRouter = app.get("botops_model_router")
+        if model_router is None:
+            raise RuntimeError("ModelRouter not initialized in app context. Check BotOps startup.")
+        botops_config = app.get("botops_config", {})
+        guidance_config = botops_config.get("guidance_engine", {})
+        _guidance_engine = GuidanceEngine(model_router, guidance_config)
+    return _guidance_engine
 
 
 def _is_circuit_open(bot_id: str) -> bool:
@@ -153,86 +172,6 @@ async def _log_cost(
     session.add(cl)
 
 
-_ROLE_PROMPTS = {
-    "owner": (
-        "Ti si asistent za VLASNIKA malog biznisa koji koristi Telegram bot.\n"
-        "Odgovori kratko i konkretno o podesavanjima, rasporedu, izvestajima, uslugama.\n"
-        "Ako korisnik zeli da nesto podesi ili promeni, objasni kako (komanda ili korak)."
-    ),
-    "employee": (
-        "Ti si asistent za RADNIKA (zaposlenog) koji koristi Telegram bot za svoj raspored i usluge.\n"
-        "Odgovori o rasporedu, uslugama i terminima zaposlenog.\n"
-        "Ako korisnik zeli da nesto uradi, objasni kako (komanda ili korak)."
-    ),
-    "client": (
-        "Ti si asistent za KLIJENTA koji zeli da zakaze termin kod malog biznisa.\n"
-        "Odgovori o cenama, uslugama, radnom vremenu i lokaciji koristeci tacne podatke.\n"
-        "Ako klijent zeli da zakaze, objasni kako (meni ili komanda)."
-    ),
-}
-
-
-def _suggestion_instructions(help_enabled: bool) -> str:
-    if not help_enabled:
-        return ""
-    return (
-        "5. SVAKI odgovor mora da zavrsi SUGESTIJOM sledece akcije "
-        "(npr. '/help', '/setup', 'zakazi preko menija', ili konkretan korak).\n"
-    )
-
-
-async def _ask_llm(
-    bot_id: str, text: str, context: str, role: str = "client", help_enabled: bool = True
-) -> dict:
-    role_section = _ROLE_PROMPTS.get(role, _ROLE_PROMPTS["client"])
-    instructions = _suggestion_instructions(help_enabled)
-    system_prompt = (
-        "Ti si asistent za biznis chat bot. Odgovaras na SRPSKOM.\n"
-        f"{role_section}\n"
-        "Instrukcije:\n"
-        "1. Ako je pitanje vezano za poslovanje (cene, usluge, radno vreme, lokacija) i podaci postoje -> odgovori tacnim podacima\n"
-        "2. Ako je pitanje opste (datum, vreme, pozdrav) -> odgovori prirodno\n"
-        "3. Ako ne znas odgovor -> vrati: 'Nemam te informacije, potrudicu se da ih za vas dobavim!'\n"
-        "4. Ako je pitanje van domena -> 'To pitanje je van mog domena. Mozda vam mogu pomoci oko zakazivanja termina?'\n"
-        f"{instructions}"
-        f"\nKontekst bota (bot_id: {bot_id}):\n{context}"
-    )
-    answer_label = "odgovor sa sugestijom" if help_enabled else "odgovor"
-    user_msg = (
-        f'Korisnik pita: "{text}"\n\n'
-        f'Odgovori u JSON formatu: {{"type": "answer"|"unknown"|"out_of_domain", "text": "{answer_label}"}}'
-    )
-
-    raw = await chat_completion(system_prompt, user_msg, temperature=0.3)
-    try:
-        result = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        result = {
-            "type": "unknown",
-            "text": "Nemam te informacije, potrudicu se da ih za vas dobavim!",
-        }
-
-    return result
-
-
-def _maybe_append_suggestion(text: str, role: str, help_enabled: bool) -> str:
-    if not help_enabled:
-        return text
-    if re.search(r"\n?\s*(slede[cć]a akcija:|sugestij)", text, re.IGNORECASE):
-        return text
-    suggestion = {
-        "owner": "\n\nSlede\u0107a akcija: /setup ili /help",
-        "employee": "\n\nSlede\u0107a akcija: proverite svoj raspored preko menija",
-        "client": "\n\nSlede\u0107a akcija: /help ili zakazivanje preko menija",
-    }.get(role, "\n\nSlede\u0107a akcija: /help")
-    return f"{text}{suggestion}"
-
-
-def _strip_suggestion(text: str) -> str:
-    # Remove trailing "Sledeća akcija: ..." (or "...sugestija...") block
-    return re.sub(r"\n\s*Slede[cć]a akcija:[^\n]*$", "", text).rstrip()
-
-
 @asynccontextmanager
 async def _child_session(request: web.Request, bot_id: str):
     father_cfg = request.app["db_cfg"]
@@ -309,6 +248,9 @@ async def fallback_handler(request: web.Request) -> web.Response:
                 {
                     "type": "answer",
                     "text": _maybe_append_suggestion(kb_answer, role, help_enabled),
+                    "actions": [],
+                    "kb_update": None,
+                    "escalate": False,
                 }
             )
 
@@ -323,9 +265,18 @@ async def fallback_handler(request: web.Request) -> web.Response:
                 }
             )
 
+        # Use Guidance Engine for structured response
+        guidance_engine = _get_guidance_engine(request.app)
+
         t0 = time.time()
         try:
-            llm_result = await _ask_llm(bot_id, text, context, role=role, help_enabled=help_enabled)
+            guidance_response: GuidanceResponse = await guidance_engine.generate_guidance(
+                bot_id=bot_id,
+                question=text,
+                context=context,
+                role=role,
+                kb_match=kb_match,
+            )
             duration_ms = int((time.time() - t0) * 1000)
             _daily_budget.allow(bot_id)
             _record_success(bot_id)
@@ -344,10 +295,25 @@ async def fallback_handler(request: web.Request) -> web.Response:
                     "context": context,
                 }
             )
+        except Exception as exc:
+            duration_ms = int((time.time() - t0) * 1000)
+            _record_failure(bot_id)
+            logger.exception("Guidance engine error for %s: %s", bot_id, exc)
+            async with father_sm() as fs:
+                await _log_cost(fs, FALLBACK_MODEL, duration_ms, False, str(exc), bot_id=bot_id)
+                await fs.commit()
+            return web.json_response(
+                {
+                    "type": "unknown",
+                    "text": "Trenutno ne mogu da odgovorim na pitanje. Molim vas pokusajte kasnije.",
+                    "escalate": True,
+                    "context": context,
+                }
+            )
 
-        answer_type = llm_result.get("type", "unknown")
-        answer_text = llm_result.get("text", "Nemam te informacije...")
-        escalate = answer_type in ("unknown", "out_of_domain")
+        answer_type = guidance_response.answer_type
+        answer_text = guidance_response.answer
+        escalate = guidance_response.escalate
 
         # Log to child_bot_questions (answered only — child logs pending escalations)
         if owner and answer_type == "answer":
@@ -383,5 +349,15 @@ async def fallback_handler(request: web.Request) -> web.Response:
             "text": answer_text,
             "escalate": escalate,
             "context": context if escalate else "",
+            "actions": [
+                {
+                    "type": action.type.value,
+                    "label": action.label,
+                    "payload": action.payload,
+                    "auto_execute": action.auto_execute,
+                }
+                for action in guidance_response.actions
+            ],
+            "kb_update": guidance_response.kb_update,
         }
     )

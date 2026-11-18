@@ -6,6 +6,12 @@ from src.father.botops.config import (
     get_provider_config,
     load_botops_config,
 )
+from src.father.botops.guidance import (
+    ActionType,
+    GuidanceAction,
+    GuidanceEngine,
+    GuidanceResponse,
+)
 from src.father.botops.health_check import HealthChecker
 from src.father.botops.model_router import (
     ModelEndpoint,
@@ -28,4 +34,9 @@ __all__ = [
     "NoModelAvailableError",
     # Health Check
     "HealthChecker",
+    # Guidance Engine
+    "GuidanceEngine",
+    "GuidanceResponse",
+    "GuidanceAction",
+    "ActionType",
 ]
