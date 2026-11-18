@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "BotOps Agent - Model Router",
+    "subtitle": "Tier-based routing: FREE_FAST → FREE_LOCAL → CHEAP_PAID → PREMIUM",
+    "output": "botops-model-router.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "botops", "type": "backend", "label": "BotOps Agent", "sublabel": "Requests model", "icon": "briefcase", "pos": [80, 150], "size": [200, 70] },
+    { "id": "router", "type": "backend", "label": "Model Router", "sublabel": "Smart routing + health", "icon": "flag", "pos": [350, 150], "size": [220, 70], "tag": "Entry Point" },
+    { "id": "tier1", "type": "backend", "label": "TIER 1: FREE_FAST", "sublabel": "Primary", "icon": "flag", "pos": [650, 50], "size": [220, 70] },
+    { "id": "groq", "type": "cloud", "label": "Groq", "sublabel": "llama-3.1-8b (14.4k/day)", "icon": "cloud", "pos": [950, 50], "size": [200, 70] },
+    { "id": "gemma", "type": "cloud", "label": "OpenRouter", "sublabel": "gemma-2-9b (1k/day)", "icon": "cloud", "pos": [950, 150], "size": [200, 70] },
+    { "id": "qwen", "type": "cloud", "label": "Together AI", "sublabel": "Qwen 2.5 7B (1k/day)", "icon": "cloud", "pos": [950, 250], "size": [200, 70] },
+    { "id": "tier2", "type": "backend", "label": "TIER 2: FREE_LOCAL", "sublabel": "Optional", "icon": "flag", "pos": [650, 350], "size": [220, 70] },
+    { "id": "ollama", "type": "cloud", "label": "Ollama", "sublabel": "phi3.5:mini (unlimited)", "icon": "cloud", "pos": [950, 350], "size": [200, 70] },
+    { "id": "tier3", "type": "backend", "label": "TIER 3: CHEAP_PAID", "sublabel": "Auto-fallback", "icon": "flag", "pos": [650, 450], "size": [220, 70] },
+    { "id": "gpt4omini", "type": "cloud", "label": "OpenRouter", "sublabel": "GPT-4o-mini ($0.15/M)", "icon": "cloud", "pos": [950, 450], "size": [200, 70] },
+    { "id": "haiku", "type": "cloud", "label": "OpenRouter", "sublabel": "Claude 3.5 Haiku ($0.25/M)", "icon": "cloud", "pos": [950, 550], "size": [200, 70] },
+    { "id": "premium", "type": "backend", "label": "PREMIUM (Manual)", "sublabel": "GPT-4o, Sonnet", "icon": "flag", "pos": [650, 650], "size": [220, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "BotOps Agent", "wraps": ["botops", "router"] },
+    { "kind": "region", "label": "TIER 1: FREE_FAST", "wraps": ["tier1", "groq", "gemma", "qwen"] },
+    { "kind": "region", "label": "TIER 2: FREE_LOCAL (opt)", "wraps": ["tier2", "ollama"] },
+    { "kind": "region", "label": "TIER 3: CHEAP_PAID", "wraps": ["tier3", "gpt4omini", "haiku"] },
+    { "kind": "region", "label": "PREMIUM (Manual Only)", "wraps": ["premium"] }
+  ],
+  "connections": [
+    { "id": "c1", "from": "botops", "to": "router", "label": "Request model" },
+    { "id": "c2", "from": "router", "to": "tier1", "label": "Check FREE_FAST" },
+    { "id": "c3", "from": "tier1", "to": "groq", "label": "1st: llama-3.1-8b", "variant": "emphasis" },
+    { "id": "c4", "from": "tier1", "to": "gemma", "label": "2nd: gemma-2-9b", "variant": "dashed" },
+    { "id": "c5", "from": "tier1", "to": "qwen", "label": "3rd: Qwen 2.5", "variant": "dashed" },
+    { "id": "c6", "from": "router", "to": "tier2", "label": "If exhausted → LOCAL", "variant": "dashed" },
+    { "id": "c7", "from": "tier2", "to": "ollama", "label": "phi3.5:mini", "variant": "dashed" },
+    { "id": "c8", "from": "router", "to": "tier3", "label": "If exhausted → PAID", "variant": "dashed" },
+    { "id": "c9", "from": "tier3", "to": "gpt4omini", "label": "GPT-4o-mini", "variant": "dashed" },
+    { "id": "c10", "from": "tier3", "to": "haiku", "label": "Claude Haiku", "variant": "dashed" },
+    { "id": "c11", "from": "router", "to": "premium", "label": "Manual only", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Routing Logic", "items": [
+      "1. Check manual override (forced tier)",
+      "2. Filter by required tier, features (tools, JSON)",
+      "3. Check health status (_healthy flag)",
+      "4. Check rate limit headers (x-ratelimit-*)",
+      "5. Check daily limit per API key",
+      "6. Check circuit breaker",
+      "7. Pick highest priority available",
+      "8. Escalate tier if needed"
+    ]},
+    { "dot": "emerald", "title": "Multi-Key Rotation", "items": [
+      "GROQ_API_KEY=key1,key2,key3",
+      "OPENROUTER_API_KEY=key1,key2",
+      "TOGETHER_API_KEY=key1,key2",
+      "Auto-rotates when key hits daily limit"
+    ]},
+    { "dot": "rose", "title": "Health & Rate Limits", "items": [
+      "Health check every 5 min (ping)",
+      "Parse x-ratelimit-remaining/reset",
+      "Circuit breaker per provider",
+      "Auto-escalate tier on exhaustion"
+    ]},
+    { "dot": "violet", "title": "Cost Tracking", "items": [
+      "Per model/key/day in AiCostLog",
+      "Dashboard: $0 (free) vs paid",
+      "Alert at $1/day, $20/month"
+    ]}
+  ]
+}

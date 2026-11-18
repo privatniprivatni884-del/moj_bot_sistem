@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "BotOps Agent - Minimal",
+    "output": "botops-minimal.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "clients", "type": "external", "label": "Clients", "icon": "person", "pos": [40, 150], "size": [120, 60] },
+    { "id": "groq", "type": "cloud", "label": "Groq", "icon": "cloud", "pos": [40, 250], "size": [120, 60] },
+    { "id": "child", "type": "backend", "label": "Child Bots", "icon": "backend", "pos": [250, 150], "size": [150, 60] },
+    { "id": "father", "type": "backend", "label": "Father Bot", "icon": "backend", "pos": [460, 150], "size": [150, 60] },
+    { "id": "botops", "type": "backend", "label": "BotOps Agent", "icon": "briefcase", "pos": [670, 150], "size": [150, 60] },
+    { "id": "router", "type": "backend", "label": "Model Router", "icon": "flag", "pos": [880, 150], "size": [150, 60] },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "icon": "database", "pos": [460, 300], "size": [150, 60] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "External", "wraps": ["clients", "groq"] },
+    { "kind": "region", "label": "Bot Layer", "wraps": ["child", "father", "botops", "router"] },
+    { "kind": "region", "label": "Data", "wraps": ["db"] }
+  ],
+  "connections": [
+    { "id": "c1", "from": "clients", "to": "child", "label": "Booking" },
+    { "id": "c2", "from": "child", "to": "father", "label": "Events" },
+    { "id": "c3", "from": "father", "to": "botops", "label": "Delegates" },
+    { "id": "c4", "from": "botops", "to": "router", "label": "Requests" },
+    { "id": "c5", "from": "router", "to": "groq", "label": "FREE" },
+    { "id": "c6", "from": "father", "to": "db", "label": "Events" },
+    { "id": "c7", "from": "botops", "to": "db", "label": "Tasks" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Model Router", "items": ["FREE: Groq 8B (14.4k/day)", "PAID: GPT-4o-mini ($0.15/M)"] },
+    { "dot": "emerald", "title": "BotOps", "items": ["Guidance: Fallback → answer + actions", "Anomaly: 7 rules/10min", "Queue: CRUD + SLA + Telegram"] }
+  ]
+}

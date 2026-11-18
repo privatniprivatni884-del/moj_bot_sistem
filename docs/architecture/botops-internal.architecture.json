@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "BotOps Agent - Internal Modules",
+    "subtitle": "Inside Father Bot: Guidance, Anomaly, Assist, Queue",
+    "output": "botops-internal.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "father", "type": "backend", "label": "Father Bot", "sublabel": "Host", "icon": "backend", "pos": [100, 100], "size": [200, 80] },
+    { "id": "botops", "type": "backend", "label": "BotOps", "sublabel": "Core", "icon": "briefcase", "pos": [350, 100], "size": [200, 80] },
+    { "id": "model-router", "type": "backend", "label": "Model Router", "sublabel": "Tier routing", "icon": "flag", "pos": [620, 50], "size": [200, 80] },
+    { "id": "guidance", "type": "backend", "label": "Guidance", "sublabel": "Fallback→actions", "icon": "briefcase", "pos": [620, 170], "size": [200, 80] },
+    { "id": "anomaly", "type": "backend", "label": "Anomaly", "sublabel": "7 rules/10min", "icon": "flag", "pos": [620, 290], "size": [200, 80] },
+    { "id": "assist", "type": "backend", "label": "Assist", "sublabel": "Q&A+actions", "icon": "briefcase", "pos": [620, 410], "size": [200, 80] },
+    { "id": "queue", "type": "backend", "label": "Queue", "sublabel": "CRUD+SLA", "icon": "briefcase", "pos": [620, 530], "size": [200, 80] },
+    { "id": "router-out", "type": "external", "label": "LLM Providers", "sublabel": "Groq, OR, Together, Ollama", "icon": "cloud", "pos": [890, 50], "size": [220, 80] },
+    { "id": "child", "type": "backend", "label": "Child Bots", "sublabel": "×25", "icon": "backend", "pos": [100, 750], "size": [200, 70] },
+    { "id": "portal", "type": "external", "label": "Client Portal", "sublabel": "Owners", "icon": "frontend", "pos": [350, 750], "size": [200, 70] },
+    { "id": "admin", "type": "external", "label": "Admin", "sublabel": "Telegram", "icon": "messagebus", "pos": [620, 900], "size": [200, 70] },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "Tasks, Costs", "icon": "database", "pos": [350, 900], "size": [200, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Father Bot Process", "wraps": ["father", "botops", "model-router", "guidance", "anomaly", "assist", "queue"] },
+    { "kind": "region", "label": "External Consumers", "wraps": ["child", "portal"] },
+    { "kind": "region", "label": "External LLM", "wraps": ["router-out"] },
+    { "kind": "region", "label": "Admin & Data", "wraps": ["admin", "db"] }
+  ],
+  "connections": [
+    { "id": "c1", "from": "father", "to": "botops", "label": "Hosts" },
+    { "id": "c2", "from": "botops", "to": "model-router", "label": "Requests" },
+    { "id": "c3", "from": "model-router", "to": "router-out", "label": "Routes", "variant": "dashed" },
+    { "id": "c4", "from": "botops", "to": "guidance", "label": "Generates" },
+    { "id": "c5", "from": "botops", "to": "anomaly", "label": "Schedules" },
+    { "id": "c6", "from": "botops", "to": "assist", "label": "Handles" },
+    { "id": "c7", "from": "botops", "to": "queue", "label": "Creates" },
+    { "id": "c8", "from": "guidance", "to": "child", "label": "Response", "variant": "dashed" },
+    { "id": "c9", "from": "anomaly", "to": "queue", "label": "Tasks", "variant": "dashed" },
+    { "id": "c10", "from": "assist", "to": "portal", "label": "Q&A", "variant": "dashed" },
+    { "id": "c11", "from": "assist", "to": "queue", "label": "Escalates", "variant": "dashed" },
+    { "id": "c12", "from": "queue", "to": "admin", "label": "Alerts", "variant": "dashed" },
+    { "id": "c13", "from": "botops", "to": "db", "label": "Persists" },
+    { "id": "c14", "from": "queue", "to": "db", "label": "Persists" },
+    { "id": "c15", "from": "anomaly", "to": "db", "label": "Logs" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "BotOps Modules", "items": [
+      "Model Router: Tier routing + health + rate limits",
+      "Guidance: Fallback → answer + actions + KB",
+      "Anomaly: 7 rules, every 10 min",
+      "Assist: NL Q&A → steps + buttons",
+      "Queue: CRUD + SLA + Telegram/SSE"
+    ]},
+    { "dot": "emerald", "title": "Interactions", "items": [
+      "Father → BotOps: Entry for LLM tasks",
+      "BotOps → Router: Smart tier routing",
+      "BotOps → Guidance: Child fallback",
+      "BotOps → Anomaly: Proactive checks",
+      "BotOps → Assist: Owner self-service",
+      "BotOps → Queue: Human escalation",
+      "All → PostgreSQL: Persistence"
+    ]}
+  ]
+}

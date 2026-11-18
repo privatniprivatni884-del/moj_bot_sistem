@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "command": "deliver",
+  "status": "pending",
+  "receiptId": "97c29dec-ec03-4906-9214-2e21883c4f97",
+  "input": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.json",
+  "output": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.html"
+}

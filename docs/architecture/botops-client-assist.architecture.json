@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "BotOps Agent - Client Assist Flow",
+    "subtitle": "Salon owner self-service: Natural language → Guided steps + Action buttons",
+    "output": "botops-client-assist.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "owner", "type": "external", "label": "Salon Owner", "sublabel": "Client Portal", "icon": "frontend", "pos": [80, 150], "size": [200, 70] },
+    { "id": "assist-api", "type": "backend", "label": "Client Assist API", "sublabel": "POST /assist", "icon": "briefcase", "pos": [350, 150], "size": [200, 70], "tag": "Entry Point" },
+    { "id": "llm", "type": "backend", "label": "LLM (Free Tier)", "sublabel": "Groq/Gemma", "icon": "flag", "pos": [620, 50], "size": [200, 70] },
+    { "id": "assist-engine", "type": "backend", "label": "Assist Engine", "sublabel": "NLU + Action Gen", "icon": "briefcase", "pos": [620, 150], "size": [200, 70] },
+    { "id": "action-executor", "type": "backend", "label": "Action Executor", "sublabel": "Config changes", "icon": "briefcase", "pos": [620, 270], "size": [200, 70] },
+    { "id": "queue", "type": "backend", "label": "Human Queue", "sublabel": "Escalation", "icon": "briefcase", "pos": [620, 390], "size": [200, 70] },
+    { "id": "portal", "type": "external", "label": "Client Portal UI", "sublabel": "Shows answer + buttons", "icon": "frontend", "pos": [80, 350], "size": [200, 70] },
+    { "id": "admin", "type": "external", "label": "Admin", "sublabel": "Telegram", "icon": "messagebus", "pos": [620, 510], "size": [200, 70] },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "Config, KB, Tasks", "icon": "database", "pos": [350, 510], "size": [200, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Client Portal", "wraps": ["owner", "portal"] },
+    { "kind": "region", "label": "Assist Pipeline", "wraps": ["assist-api", "llm", "assist-engine", "action-executor", "queue"] },
+    { "kind": "region", "label": "External LLM", "wraps": ["llm"] },
+    { "kind": "region", "label": "Data & Admin", "wraps": ["db", "admin"] }
+  ],
+  "connections": [
+    { "id": "c1", "from": "owner", "to": "assist-api", "label": "Question", "variant": "emphasis" },
+    { "id": "c2", "from": "assist-api", "to": "llm", "label": "Routes via Model Router" },
+    { "id": "c3", "from": "llm", "to": "assist-engine", "label": "Structured JSON" },
+    { "id": "c4", "from": "assist-engine", "to": "portal", "label": "Answer + Actions", "variant": "emphasis" },
+    { "id": "c5", "from": "portal", "to": "owner", "label": "Shows buttons", "variant": "emphasis" },
+    { "id": "c6", "from": "owner", "to": "portal", "label": "Clicks Action", "variant": "dashed" },
+    { "id": "c7", "from": "portal", "to": "assist-api", "label": "Execute Action" },
+    { "id": "c8", "from": "assist-api", "to": "action-executor", "label": "Executes" },
+    { "id": "c9", "from": "action-executor", "to": "db", "label": "Updates Config/KB" },
+    { "id": "c10", "from": "assist-engine", "to": "queue", "label": "If complex → Human", "variant": "dashed" },
+    { "id": "c11", "from": "queue", "to": "admin", "label": "Telegram", "variant": "dashed" },
+    { "id": "c12", "from": "queue", "to": "db", "label": "Logs Task" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Supported Actions", "items": [
+      "show_config: View TOML config",
+      "edit_config: Open config editor",
+      "restart_bot: Restart child bot (confirm)",
+      "update_kb: Add Q&A to KB",
+      "change_schedule: Modify hours",
+      "change_services: Modify services",
+      "generate_report: Custom reports",
+      "contact_support: Create human task"
+    ]},
+    { "dot": "emerald", "title": "Flow", "items": [
+      "1. Owner asks in natural language",
+      "2. Assist API → Model Router → Free LLM",
+      "3. LLM returns: answer + action buttons",
+      "4. Portal renders answer + clickable buttons",
+      "5. Owner clicks → API executes action",
+      "6. If complex → Human Queue + Telegram"
+    ]},
+    { "dot": "rose", "title": "Safety", "items": [
+      "Ownership verification (bot_id + client_id)",
+      "Confirmation required for mutations",
+      "Audit log for all actions",
+      "SLA tracking for human tasks"
+    ]},
+    { "dot": "violet", "title": "Example", "items": [
+      "Owner: 'Kako da podesim radno vreme za subotu?'",
+      "Bot: 'Evo gde je problem' + [Prikaži config] [Podesi za mene]",
+      "Click 'Podesi za mene' → subota 09-14 → potvrda → gotovo"
+    ]}
+  ]
+}

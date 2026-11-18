@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "BotOps Agent Architecture",
+    "subtitle": "LLM-powered monitoring, guidance & self-service inside Father Bot",
+    "output": "botops-full.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "clients", "type": "external", "label": "Salon Clients", "sublabel": "Telegram", "icon": "person", "pos": [40, 100], "size": [140, 70] },
+    { "id": "owners", "type": "external", "label": "Salon Owners", "sublabel": "Client Portal", "icon": "frontend", "pos": [40, 200], "size": [140, 70] },
+    { "id": "admin", "type": "external", "label": "Admin Team", "sublabel": "Telegram Alerts", "icon": "messagebus", "pos": [40, 300], "size": [140, 70] },
+    { "id": "child-bots", "type": "backend", "label": "Child Bots", "sublabel": "×25 per Father", "icon": "backend", "pos": [250, 100], "size": [160, 70], "tag": "Booking, Services" },
+    { "id": "father-bot", "type": "backend", "label": "Father Bot", "sublabel": "Health, KB, Schedule", "icon": "backend", "pos": [470, 100], "size": [160, 70] },
+    { "id": "botops", "type": "backend", "label": "BotOps Agent", "sublabel": "Inside Father Bot", "icon": "briefcase", "pos": [690, 100], "size": [160, 70], "tag": "Guidance, Anomaly" },
+    { "id": "model-router", "type": "backend", "label": "Model Router", "sublabel": "Tier routing + health", "icon": "flag", "pos": [910, 100], "size": [160, 70] },
+    { "id": "guidance", "type": "backend", "label": "Guidance Engine", "sublabel": "Fallback → actions", "icon": "briefcase", "pos": [250, 200], "size": [160, 70] },
+    { "id": "anomaly", "type": "backend", "label": "Anomaly Detector", "sublabel": "7 rules / 10 min", "icon": "flag", "pos": [470, 200], "size": [160, 70] },
+    { "id": "assist", "type": "backend", "label": "Client Assist", "sublabel": "Q&A + actions", "icon": "briefcase", "pos": [690, 200], "size": [160, 70] },
+    { "id": "queue", "type": "backend", "label": "Human Queue", "sublabel": "CRUD + SLA + notify", "icon": "briefcase", "pos": [910, 200], "size": [160, 70] },
+    { "id": "godfather", "type": "backend", "label": "Godfather Bot", "sublabel": "Global dashboard", "icon": "briefcase", "pos": [1130, 100], "size": [160, 70] },
+    { "id": "sse", "type": "backend", "label": "Dashboard SSE", "sublabel": "Real-time updates", "icon": "messagebus", "pos": [1130, 200], "size": [160, 70] },
+    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "Godfather + Father", "icon": "database", "pos": [470, 350], "size": [180, 70] },
+    { "id": "groq", "type": "cloud", "label": "Groq", "sublabel": "llama-3.1-8b (14.4k)", "icon": "cloud", "pos": [250, 450], "size": [160, 70] },
+    { "id": "openrouter", "type": "cloud", "label": "OpenRouter", "sublabel": "Free + Paid", "icon": "cloud", "pos": [470, 450], "size": [160, 70] },
+    { "id": "together", "type": "cloud", "label": "Together AI", "sublabel": "Qwen 2.5 7B (1k)", "icon": "cloud", "pos": [690, 450], "size": [160, 70] },
+    { "id": "ollama", "type": "cloud", "label": "Ollama", "sublabel": "phi3.5:mini (opt)", "icon": "cloud", "pos": [910, 450], "size": [160, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "External Users & Services", "wraps": ["clients", "owners", "admin", "groq", "openrouter", "together", "ollama"] },
+    { "kind": "region", "label": "Child Bot Layer", "wraps": ["child-bots"] },
+    { "kind": "region", "label": "Father Bot Process", "wraps": ["father-bot", "botops", "model-router", "guidance", "anomaly", "assist", "queue"] },
+    { "kind": "region", "label": "Godfather Bot Process", "wraps": ["godfather", "sse"] },
+    { "kind": "region", "label": "Data Layer", "wraps": ["postgres"] },
+    { "kind": "region", "label": "LLM Providers", "wraps": ["groq", "openrouter", "together", "ollama"] }
+  ],
+  "connections": [
+    { "id": "c1", "from": "clients", "to": "child-bots", "label": "Booking", "variant": "emphasis" },
+    { "id": "c2", "from": "owners", "to": "assist", "label": "Q&A", "variant": "emphasis" },
+    { "id": "c3", "from": "child-bots", "to": "father-bot", "label": "Events", "variant": "dashed" },
+    { "id": "c4", "from": "father-bot", "to": "botops", "label": "Delegates" },
+    { "id": "c5", "from": "botops", "to": "model-router", "label": "Requests" },
+    { "id": "c6", "from": "model-router", "to": "groq", "label": "FREE", "variant": "dashed" },
+    { "id": "c7", "from": "model-router", "to": "openrouter", "label": "FREE+PAID", "variant": "dashed" },
+    { "id": "c8", "from": "model-router", "to": "together", "label": "FREE", "variant": "dashed" },
+    { "id": "c9", "from": "model-router", "to": "ollama", "label": "LOCAL", "variant": "dashed" },
+    { "id": "c10", "from": "botops", "to": "guidance", "label": "Guidance" },
+    { "id": "c11", "from": "guidance", "to": "child-bots", "label": "Response", "variant": "dashed" },
+    { "id": "c12", "from": "botops", "to": "anomaly", "label": "Analysis", "variant": "dashed" },
+    { "id": "c13", "from": "anomaly", "to": "queue", "label": "Tasks", "variant": "dashed" },
+    { "id": "c14", "from": "botops", "to": "assist", "label": "Portal" },
+    { "id": "c15", "from": "assist", "to": "queue", "label": "Escalate", "variant": "dashed" },
+    { "id": "c16", "from": "queue", "to": "admin", "label": "Alerts", "variant": "dashed" },
+    { "id": "c17", "from": "queue", "to": "sse", "label": "Updates" },
+    { "id": "c18", "from": "godfather", "to": "father-bot", "label": "Spawns", "variant": "dashed" },
+    { "id": "c19", "from": "godfather", "to": "sse", "label": "Data" },
+    { "id": "c20", "from": "father-bot", "to": "postgres", "label": "Events" },
+    { "id": "c21", "from": "botops", "to": "postgres", "label": "Tasks" },
+    { "id": "c22", "from": "godfather", "to": "postgres", "label": "State" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Model Router Tiers", "items": [
+      "FREE: Groq 8B, Gemma 9B, Qwen 7B (16.4k/day, $0)",
+      "LOCAL: Ollama phi3.5/llama3.2 (unlimited, opt)",
+      "PAID: GPT-4o-mini, Haiku (20k/day, $0.15-0.25/M)",
+      "PREMIUM: GPT-4o, Sonnet (manual, $2-3/M)"
+    ]},
+    { "dot": "emerald", "title": "BotOps Modules", "items": [
+      "Guidance: Fallback → answer + actions + KB",
+      "Anomaly: 7 rules/10min (rate, drop, stuck)",
+      "Assist: NL Q&A → steps + buttons",
+      "Queue: CRUD + SLA + Telegram/SSE"
+    ]},
+    { "dot": "rose", "title": "Anomaly Rules", "items": [
+      "Fallback >30% → Warning + KB task",
+      "Booking -20% → Critical + Alert",
+      "Repeated Qs <10% → Warning + KB",
+      "Stuck >300s → Restart",
+      "Payments >3 → Critical",
+      "Knowledge gap >10 → KB task",
+      "Father >22/25 → Spawn"
+    ]},
+    { "dot": "amber", "title": "Client Actions", "items": [
+      "Config: show/edit/restart",
+      "KB: add Q&A",
+      "Schedule/Services: modify",
+      "Reports: generate",
+      "Support: creates task"
+    ]},
+    { "dot": "violet", "title": "Key Metrics", "items": [
+      "Cost: $0/mo (free tier)",
+      "Fallback >80% no escalation",
+      "Anomaly <10min latency",
+      "Task <30min critical",
+      "Self-service >60%",
+      "Paid tier <5%"
+    ]}
+  ]
+}

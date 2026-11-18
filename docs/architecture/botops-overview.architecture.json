@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "BotOps Agent - System Overview",
+    "subtitle": "High-level architecture: Client → Child → Father → Godfather",
+    "output": "botops-overview.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "clients", "type": "external", "label": "Clients", "sublabel": "Telegram", "icon": "person", "pos": [40, 150], "size": [140, 70] },
+    { "id": "owners", "type": "external", "label": "Owners", "sublabel": "Portal", "icon": "frontend", "pos": [40, 270], "size": [140, 70] },
+    { "id": "admin", "type": "external", "label": "Admins", "sublabel": "Telegram", "icon": "messagebus", "pos": [40, 390], "size": [140, 70] },
+    { "id": "child", "type": "backend", "label": "Child Bots", "sublabel": "×25/Father", "icon": "backend", "pos": [300, 150], "size": [200, 70] },
+    { "id": "father", "type": "backend", "label": "Father Bot", "sublabel": "Health, KB, Schedule", "icon": "backend", "pos": [580, 150], "size": [200, 70] },
+    { "id": "botops", "type": "backend", "label": "BotOps", "sublabel": "In Father", "icon": "briefcase", "pos": [860, 150], "size": [200, 70] },
+    { "id": "godfather", "type": "backend", "label": "Godfather", "sublabel": "Dashboard", "icon": "briefcase", "pos": [1140, 150], "size": [200, 70] },
+    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "All schemas", "icon": "database", "pos": [580, 380], "size": [200, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "External", "wraps": ["clients", "owners", "admin"] },
+    { "kind": "region", "label": "Bot Runtime", "wraps": ["child", "father", "botops", "godfather"] },
+    { "kind": "region", "label": "Data", "wraps": ["postgres"] }
+  ],
+  "connections": [
+    { "id": "c1", "from": "clients", "to": "child", "label": "Booking", "variant": "emphasis" },
+    { "id": "c2", "from": "owners", "to": "botops", "label": "Q&A", "variant": "emphasis" },
+    { "id": "c3", "from": "child", "to": "father", "label": "Events", "variant": "dashed" },
+    { "id": "c4", "from": "father", "to": "botops", "label": "Delegates" },
+    { "id": "c5", "from": "botops", "to": "godfather", "label": "SSE" },
+    { "id": "c6", "from": "botops", "to": "admin", "label": "Alerts", "variant": "dashed" },
+    { "id": "c7", "from": "child", "to": "postgres", "label": "Events", "variant": "dashed" },
+    { "id": "c8", "from": "father", "to": "postgres", "label": "KB, Costs" },
+    { "id": "c9", "from": "botops", "to": "postgres", "label": "Tasks" },
+    { "id": "c10", "from": "godfather", "to": "postgres", "label": "State" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Layers", "items": [
+      "External: Clients, Owners, Admins",
+      "Child: ×25/Father, bookings & services",
+      "Father: Health, KB, scheduling",
+      "BotOps: In Father - Guidance, Anomaly, Assist"
+    ]},
+    { "dot": "emerald", "title": "Data Flows", "items": [
+      "Client → Child: Bookings, Qs",
+      "Child → Father: Events, fallback",
+      "Father → BotOps: LLM tasks",
+      "BotOps → PostgreSQL: Tasks, costs",
+      "BotOps → Admins: Telegram alerts",
+      "Godfather: Global view, spawns Fathers"
+    ]}
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "standard",
+  "startedAt": "2026-11-14T21:35:42.645Z",
+  "specification": {
+    "path": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.json",
+    "sha256": "b599c74b8db10013bc6fa84abfcdbbc42911fbcfcae3adef96f935655d02e994",
+    "bytes": 7867
+  },
+  "artifact": {
+    "path": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.html"
+  },
+  "stages": {
+    "validate": {
+      "status": "fail",
+      "exitCode": 1,
+      "durationMs": null,
+      "command": [
+        "/usr/bin/node-22",
+        "/home/dju/.config/opencode/skills/archify/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.json",
+        "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.html",
+        "--quality",
+        "standard",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "deliver",
+        "receiptId": "97c29dec-ec03-4906-9214-2e21883c4f97",
+        "stage": "render",
+        "type": "architecture",
+        "input": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.json",
+        "output": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.html",
+        "error": "Cannot read properties of undefined (reading '0')",
+        "diagnostics": [
+          {
+            "code": "internal/unclassified",
+            "severity": "error",
+            "message": "Cannot read properties of undefined (reading '0')",
+            "subject": {
+              "input": "/home/dju/.config/opencode/skills/archify/archify/.archify-delivery-P67Kls/specification.snapshot.json"
+            },
+            "evidence": {
+              "errorName": "TypeError"
+            },
+            "supportedFixes": []
+          }
+        ],
+        "provenance": "absent",
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      },
+      "execution": "embedded-in-deliver"
+    },
+    "deliver": {
+      "status": "not-run",
+      "execution": "blocked-by-validate"
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "internal/unclassified",
+      "severity": "error",
+      "message": "Cannot read properties of undefined (reading '0')",
+      "subject": {
+        "input": "/home/dju/.config/opencode/skills/archify/archify/.archify-delivery-P67Kls/specification.snapshot.json"
+      },
+      "evidence": {
+        "errorName": "TypeError"
+      },
+      "supportedFixes": []
+    }
+  ],
+  "evidence": {
+    "receipt": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.finalize.json",
+    "summaryReceipt": "/home/dju/.config/opencode/skills/archify/archify/botops-agent.architecture.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "validate",
+  "finishedAt": "2026-11-14T21:35:43.722Z",
+  "durationMs": 1077,
+  "update": {
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
+    "releaseNotes": null,
+    "checkedAt": null,
+    "source": null,
+    "noticeRequired": false,
+    "noticeText": null,
+    "reason": "cache-valid"
+  }
+}
