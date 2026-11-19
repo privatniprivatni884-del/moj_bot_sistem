@@ -1,6 +1,10 @@
 # src/father/botops/__init__.py
 """BotOps Agent - Multi-tier LLM model routing with health monitoring and cost tracking."""
 
+from src.father.botops.anomaly import (
+    AnomalyDetector,
+    AnomalyType,
+)
 from src.father.botops.config import (
     get_model_router_config,
     get_provider_config,
@@ -39,4 +43,7 @@ __all__ = [
     "GuidanceResponse",
     "GuidanceAction",
     "ActionType",
+    # Anomaly Detector
+    "AnomalyDetector",
+    "AnomalyType",
 ]
