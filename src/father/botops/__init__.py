@@ -5,6 +5,11 @@ from src.father.botops.anomaly import (
     AnomalyDetector,
     AnomalyType,
 )
+from src.father.botops.client_assist import (
+    ClientAssist,
+    ClientAssistResponse,
+    ClientStep,
+)
 from src.father.botops.config import (
     get_model_router_config,
     get_provider_config,
@@ -49,4 +54,8 @@ __all__ = [
     "AnomalyType",
     # Human Queue
     "HumanQueue",
+    # Client Assist
+    "ClientAssist",
+    "ClientAssistResponse",
+    "ClientStep",
 ]
