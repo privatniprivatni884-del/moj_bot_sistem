@@ -22,6 +22,7 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     feature_requests,  # noqa: F401
     forwarder,  # noqa: F401
     health,  # noqa: F401
+    human_tasks,  # noqa: F401
     kb_review,  # noqa: F401
     optimizer,  # noqa: F401
     outcomes,  # noqa: F401

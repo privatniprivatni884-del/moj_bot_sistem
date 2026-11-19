@@ -17,6 +17,7 @@ from src.father.botops.guidance import (
     GuidanceResponse,
 )
 from src.father.botops.health_check import HealthChecker
+from src.father.botops.human_queue import HumanQueue
 from src.father.botops.model_router import (
     ModelEndpoint,
     ModelRouter,
@@ -46,4 +47,6 @@ __all__ = [
     # Anomaly Detector
     "AnomalyDetector",
     "AnomalyType",
+    # Human Queue
+    "HumanQueue",
 ]
