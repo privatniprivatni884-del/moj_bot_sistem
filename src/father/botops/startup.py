@@ -8,7 +8,11 @@ from pathlib import Path
 import toml
 from aiohttp import web
 
+from src.father.botops.anomaly import AnomalyDetector
+from src.father.botops.client_assist import ClientAssist
+from src.father.botops.guidance import GuidanceEngine
 from src.father.botops.health_check import HealthChecker
+from src.father.botops.human_queue import HumanQueue
 from src.father.botops.model_router import ModelRouter
 
 logger = logging.getLogger(__name__)
@@ -33,13 +37,34 @@ async def setup_botops(app: web.Application) -> None:
     health_checker = HealthChecker(model_router, interval_seconds=300)
     app["botops_health_checker"] = health_checker
 
-    # 3. Config
+    # 3. Human Queue (needed by Anomaly Detector)
+    human_queue_config = botops_config.get("human_queue", {})
+    telegram_bot = app.get("telegram_bot")  # Optional, for notifications
+    human_queue = HumanQueue(db_cfg, telegram_bot, human_queue_config)
+    app["botops_human_queue"] = human_queue
+
+    # 4. Guidance Engine
+    guidance_config = botops_config.get("guidance_engine", {})
+    guidance_engine = GuidanceEngine(model_router, guidance_config)
+    app["botops_guidance_engine"] = guidance_engine
+
+    # 5. Anomaly Detector
+    anomaly_config = botops_config.get("anomaly_detector", {})
+    anomaly_detector = AnomalyDetector(db_cfg, human_queue, anomaly_config)
+    app["botops_anomaly_detector"] = anomaly_detector
+
+    # 6. Client Assist
+    client_assist_config = botops_config.get("client_assist", {})
+    client_assist = ClientAssist(model_router, client_assist_config)
+    app["botops_client_assist"] = client_assist
+
+    # 7. Config
     app["botops_config"] = botops_config
 
     # Start health checker
     await health_checker.start()
 
-    logger.info("BotOps Agent initialized")
+    logger.info("BotOps Agent initialized (Phase 2: Guidance, Anomaly, HumanQueue, ClientAssist)")
 
 
 async def cleanup_botops(app: web.Application) -> None:

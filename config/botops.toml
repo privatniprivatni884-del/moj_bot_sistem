@@ -53,3 +53,35 @@ models = [
     { name = "phi3.5:mini", daily_limit = 999999, rpm = 60, priority = 1, free = true },
     { name = "llama3.2:3b", daily_limit = 999999, rpm = 60, priority = 2, free = true },
 ]
+
+# Phase 2: Guidance Engine
+[guidance_engine]
+enabled = true
+max_steps = 3
+require_kb_match_score = 0.7
+include_actions = true
+include_kb_update = true
+
+# Phase 2: Anomaly Detector
+[anomaly_detector]
+enabled = true
+interval_seconds = 600
+error_rate_threshold = 0.15
+cost_spike_threshold_pct = 50
+stale_kb_days = 30
+booking_conflict_window_hours = 24
+
+# Phase 2: Client Assist
+[client_assist]
+enabled = true
+max_steps_per_question = 5
+auto_fix_actions = ["update_schedule", "add_service", "modify_employee", "update_location"]
+require_client_auth = true
+
+# Phase 2: Human Queue
+[human_queue]
+enabled = true
+telegram_alert_chat_ids = []
+dashboard_sse_enabled = true
+task_ttl_days = 30
+max_tasks_per_bot = 100

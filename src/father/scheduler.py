@@ -278,4 +278,12 @@ def setup_scheduler(app) -> list[asyncio.Task]:
         # Schedule async registration as a background task
         pass  # TODO: implement when model_catalog_service is ready
 
+    # BotOps Anomaly Detector cron - every 10 minutes (Phase 2)
+    if app.get("botops_anomaly_detector"):
+        from src.father.botops.anomaly import AnomalyDetector
+        detector: AnomalyDetector = app["botops_anomaly_detector"]
+        tasks.append(asyncio.create_task(
+            run_every_minutes(10, lambda: detector.run_analysis())
+        ))
+
     return tasks
