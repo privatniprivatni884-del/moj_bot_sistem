@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }}</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f7fa;
+            color: #1a1a2e;
+            line-height: 1.6;
+        }
+        
+        .botops-dashboard {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+        
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 32px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid #e1e5eb;
+        }
+        
+        header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            color: #1a1a2e;
+        }
+        
+        .status-indicators {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+        
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        
+        .status-badge.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status-badge.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .cost-total {
+            background: #1a1a2e;
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 16px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+        
+        section {
+            margin-bottom: 32px;
+        }
+        
+        section h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .widgets-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 16px;
+        }
+        
+        .widget {
+            background: #fff;
+            border: 1px solid #e1e5eb;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            transition: box-shadow 0.2s, transform 0.2s;
+        }
+        
+        .widget:hover {
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            transform: translateY(-2px);
+        }
+        
+        .widget h3 {
+            font-size: 14px;
+            font-weight: 600;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+        
+        .widget-content {
+            font-size: 15px;
+        }
+        
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f2f5;
+        }
+        
+        .metric-row:last-child {
+            border-bottom: none;
+        }
+        
+        .metric-label {
+            color: #666;
+        }
+        
+        .metric-value {
+            font-weight: 600;
+            color: #1a1a2e;
+            font-variant-numeric: tabular-nums;
+        }
+        
+        .metric-value.positive {
+            color: #155724;
+        }
+        
+        .metric-value.negative {
+            color: #721c24;
+        }
+        
+        .metric-value.warning {
+            color: #856404;
+        }
+        
+        .empty-widget {
+            color: #999;
+            font-style: italic;
+            text-align: center;
+            padding: 24px 0;
+        }
+        
+        .alert-banner {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            display: none;
+        }
+        
+        .alert-banner.visible {
+            display: block;
+        }
+        
+        .alert-banner.error {
+            background: #f8d7da;
+            border-color: #f5c6cb;
+        }
+        
+        .alert-banner.success {
+            background: #d4edda;
+            border-color: #c3e6cb;
+        }
+        
+        .chart-placeholder {
+            height: 200px;
+            background: linear-gradient(135deg, #f5f7fa 0%, #eef1f5 100%);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #999;
+            font-size: 14px;
+        }
+        
+        .loading-skeleton {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+            border-radius: 4px;
+            height: 20px;
+            margin: 8px 0;
+        }
+        
+        @keyframes loading {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .botops-dashboard {
+                padding: 16px;
+            }
+            
+            .widgets-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            header {
+                flex-direction: column;
+                gap: 16px;
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="botops-dashboard">
+        <header>
+            <h1>BotOps Dashboard</h1>
+            <div class="status-indicators">
+                <span id="sse-status" class="status-badge connected">🟢 Live</span>
+                <span id="total-cost" class="cost-total">$0.00/24h</span>
+            </div>
+        </header>
+        
+        <div id="alert-container"></div>
+        
+        <section class="cost-widgets">
+            <h2>💰 Cost Overview (24h)</h2>
+            <div class="widgets-grid">
+                <div class="widget" id="cost-by-model">
+                    <h3>By Model</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+                
+                <div class="widget" id="cost-by-tier">
+                    <h3>By Tier</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+                
+                <div class="widget" id="cost-by-bot">
+                    <h3>By Bot</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+                
+                <div class="widget" id="cost-trend">
+                    <h3>Trend (Last Hour)</h3>
+                    <div class="widget-content">
+                        <div class="chart-placeholder">Chart: Cost trend over time</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <section class="health-widgets">
+            <h2>🏥 Model Health</h2>
+            <div class="widgets-grid">
+                <div class="widget" id="model-health">
+                    <h3>Model Status</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+                
+                <div class="widget" id="circuit-breakers">
+                    <h3>Circuit Breakers</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <section class="operations-widgets">
+            <h2>⚙️ Operations</h2>
+            <div class="widgets-grid">
+                <div class="widget" id="anomaly-status">
+                    <h3>Anomaly Detector</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+                
+                <div class="widget" id="human-tasks">
+                    <h3>Human Task Queue</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+                
+                <div class="widget" id="guidance-stats">
+                    <h3>Guidance Engine</h3>
+                    <div class="widget-content">
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                        <div class="loading-skeleton"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+            
+            const SSE_ENDPOINT = '{{ sse_endpoint }}';
+            const AUTH_TOKEN = 'Bearer {{ auth_token }}';
+            
+            let evtSource = null;
+            let reconnectAttempts = 0;
+            const MAX_RECONNECT_ATTEMPTS = 10;
+            const RECONNECT_DELAY_BASE = 1000;
+            
+            // DOM Elements
+            const sseStatus = document.getElementById('sse-status');
+            const totalCostEl = document.getElementById('total-cost');
+            const alertContainer = document.getElementById('alert-container');
+            
+            // Widget containers
+            const widgets = {
+                costByModel: document.getElementById('cost-by-model').querySelector('.widget-content'),
+                costByTier: document.getElementById('cost-by-tier').querySelector('.widget-content'),
+                costByBot: document.getElementById('cost-by-bot').querySelector('.widget-content'),
+                costTrend: document.getElementById('cost-trend').querySelector('.widget-content'),
+                modelHealth: document.getElementById('model-health').querySelector('.widget-content'),
+                circuitBreakers: document.getElementById('circuit-breakers').querySelector('.widget-content'),
+                anomalyStatus: document.getElementById('anomaly-status').querySelector('.widget-content'),
+                humanTasks: document.getElementById('human-tasks').querySelector('.widget-content'),
+                guidanceStats: document.getElementById('guidance-stats').querySelector('.widget-content'),
+            };
+            
+            function formatCurrency(value) {
+                return '$' + value.toFixed(4);
+            }
+            
+            function formatNumber(value) {
+                return new Intl.NumberFormat('sr-RS').format(value);
+            }
+            
+            function createMetricRow(label, value, className = '') {
+                return '<div class="metric-row">' +
+                    '<span class="metric-label">' + escapeHtml(label) + '</span>' +
+                    '<span class="metric-value ' + className + '">' + escapeHtml(value) + '</span>' +
+                    '</div>';
+            }
+            
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+            
+            function showAlert(message, type = 'warning') {
+                const alert = document.createElement('div');
+                alert.className = 'alert-banner visible ' + type;
+                alert.textContent = message;
+                alertContainer.appendChild(alert);
+                
+                // Auto-remove after 10 seconds
+                setTimeout(() => {
+                    alert.remove();
+                }, 10000);
+            }
+            
+            function updateCostWidgets(data) {
+                if (!data || data.type !== 'cost_update') return;
+                
+                const aggregated = data.aggregated;
+                if (!aggregated) return;
+                
+                // Update total cost
+                const total = aggregated.total_usd || 0;
+                totalCostEl.textContent = formatCurrency(total) + '/24h';
+                
+                // Update by model
+                if (widgets.costByModel && aggregated.by_model) {
+                    let html = '';
+                    const models = Object.entries(aggregated.by_model).sort((a, b) => b[1] - a[1]);
+                    if (models.length === 0) {
+                        html = '<div class="empty-widget">No model data</div>';
+                    } else {
+                        models.forEach(([model, cost]) => {
+                            html += createMetricRow(model, formatCurrency(cost));
+                        });
+                    }
+                    widgets.costByModel.innerHTML = html;
+                }
+                
+                // Update by tier
+                if (widgets.costByTier && aggregated.by_tier) {
+                    let html = '';
+                    const tiers = Object.entries(aggregated.by_tier).sort((a, b) => b[1] - a[1]);
+                    if (tiers.length === 0) {
+                        html = '<div class="empty-widget">No tier data</div>';
+                    } else {
+                        tiers.forEach(([tier, cost]) => {
+                            html += createMetricRow(tier, formatCurrency(cost));
+                        });
+                    }
+                    widgets.costByTier.innerHTML = html;
+                }
+                
+                // Update by bot
+                if (widgets.costByBot && aggregated.by_bot) {
+                    let html = '';
+                    const bots = Object.entries(aggregated.by_bot).sort((a, b) => b[1] - a[1]);
+                    if (bots.length === 0) {
+                        html = '<div class="empty-widget">No bot data</div>';
+                    } else {
+                        bots.forEach(([bot, cost]) => {
+                            html += createMetricRow(bot, formatCurrency(cost));
+                        });
+                    }
+                    widgets.costByBot.innerHTML = html;
+                }
+                
+                // Update trend chart placeholder
+                if (widgets.costTrend && data.snapshots) {
+                    const recentSnapshots = data.snapshots.slice(-20);
+                    if (recentSnapshots.length > 1) {
+                        widgets.costTrend.innerHTML = '<div class="chart-placeholder">Chart: ' + recentSnapshots.length + ' data points (last hour)</div>';
+                    }
+                }
+                
+                // Check alerts
+                if (data.alerts && data.alerts.length > 0) {
+                    data.alerts.forEach(alert => {
+                        showAlert(alert.message, 'error');
+                    });
+                }
+            }
+            
+            function updateHealthWidgets(data) {
+                // Could be extended to show model health, circuit breakers, etc.
+            }
+            
+            function updateOperationsWidgets(data) {
+                // Could be extended to show anomaly status, human tasks, guidance stats
+            }
+            
+            function connectSSE() {
+                if (evtSource) {
+                    evtSource.close();
+                }
+                
+                evtSource = new EventSource(SSE_ENDPOINT, {
+                    withCredentials: false
+                });
+                
+                evtSource.onopen = function() {
+                    console.log('SSE connected');
+                    sseStatus.textContent = '🟢 Live';
+                    sseStatus.className = 'status-badge connected';
+                    reconnectAttempts = 0;
+                };
+                
+                evtSource.onmessage = function(event) {
+                    try {
+                        const data = JSON.parse(event.data);
+                        updateCostWidgets(data);
+                        updateHealthWidgets(data);
+                        updateOperationsWidgets(data);
+                    } catch (e) {
+                        console.error('Failed to parse SSE message:', e);
+                    }
+                };
+                
+                evtSource.onerror = function(err) {
+                    console.warn('SSE error, reconnecting...');
+                    sseStatus.textContent = '🔴 Reconnecting...';
+                    sseStatus.className = 'status-badge disconnected';
+                    
+                    evtSource.close();
+                    
+                    if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+                        const delay = RECONNECT_DELAY_BASE * Math.pow(2, reconnectAttempts) + Math.random() * 1000;
+                        reconnectAttempts++;
+                        setTimeout(connectSSE, delay);
+                    } else {
+                        sseStatus.textContent = '🔴 Disconnected';
+                        showAlert('Lost connection to cost dashboard. Please refresh the page.', 'error');
+                    }
+                };
+            }
+            
+            // Initialize
+            document.addEventListener('DOMContentLoaded', function() {
+                connectSSE();
+            });
+            
+            // Cleanup on page unload
+            window.addEventListener('beforeunload', function() {
+                if (evtSource) {
+                    evtSource.close();
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

@@ -9,6 +9,7 @@ routes = web.RouteTableDef()
 from . import (  # noqa: E402 — needed after routes for analytics circular import
     abtest_api,  # noqa: F401
     analytics,  # noqa: F401
+    botops_dashboard,  # noqa: F401
     bots,  # noqa: F401
     client_assist,  # noqa: F401
     client_metrics,  # noqa: F401

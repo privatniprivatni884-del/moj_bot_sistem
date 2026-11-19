@@ -1,0 +1,237 @@
+{# src/godfather/templates/cost_dashboard_partial.html #}
+{# Reusable cost dashboard widget partials for embedding in other pages #}
+
+{% macro cost_summary_card(title, value, subtitle='', trend=0) %}
+<div class="cost-summary-card">
+    <div class="card-header">
+        <h4>{{ title }}</h4>
+        {% if trend %}
+        <span class="trend {{ 'positive' if trend > 0 else 'negative' }}">
+            {% if trend > 0 %}▲{% else %}▼{% endif %} {{ trend|abs }}%
+        </span>
+        {% endif %}
+    </div>
+    <div class="card-value">{{ value }}</div>
+    {% if subtitle %}
+    <div class="card-subtitle">{{ subtitle }}</div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% macro cost_breakdown_table(data, label_key='label', value_key='value', currency=true) %}
+<table class="cost-breakdown-table">
+    <thead>
+        <tr>
+            <th>{{ label_key|capitalize }}</th>
+            <th class="text-right">{{ value_key|capitalize }}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in data %}
+        <tr>
+            <td>{{ item[label_key] }}</td>
+            <td class="text-right {% if item[value_key] < 0 %}negative{% elif item[value_key] > 0 %}positive{% endif %}">
+                {% if currency %}${% endif %}{{ item[value_key]|format_currency }}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endmacro %}
+
+{% macro cost_sparkline(data_points, width=200, height=60) %}
+{# Simple SVG sparkline chart #}
+{% set max_val = data_points|max %}
+{% set min_val = data_points|min %}
+{% set range_val = max_val - min_val if max_val != min_val else 1 %}
+{% set step_x = width / (data_points|length - 1) %}
+<svg width="{{ width }}" height="{{ height }}" class="sparkline">
+    <polyline fill="none" stroke="#007bff" stroke-width="2" points="
+        {% for point in data_points %}
+        {{ loop.index0 * step_x }},{{ height - ((point - min_val) / range_val * height) }}
+        {% endfor %}
+    "/>
+</svg>
+{% endmacro %}
+
+{% macro alert_banner(alerts) %}
+{% if alerts %}
+<div class="alert-banner-container">
+    {% for alert in alerts %}
+    <div class="alert-banner alert-{{ alert.type }} visible">
+        <span class="alert-message">{{ alert.message }}</span>
+        {% if alert.bot_id %}
+        <span class="alert-meta">Bot: {{ alert.bot_id }}</span>
+        {% endif %}
+        {% if alert.model %}
+        <span class="alert-meta">Model: {{ alert.model }}</span>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro status_indicator(status, label='') %}
+<span class="status-indicator status-{{ status }}">
+    <span class="status-dot"></span>
+    <span class="status-label">{{ label or status|capitalize }}</span>
+</span>
+{% endmacro %}
+
+<style>
+.cost-summary-card {
+    background: #fff;
+    border: 1px solid #e1e5eb;
+    border-radius: 12px;
+    padding: 20px;
+    min-width: 180px;
+}
+
+.cost-summary-card .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.cost-summary-card h4 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin: 0;
+}
+
+.trend {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+}
+
+.trend.positive {
+    background: #d4edda;
+    color: #155724;
+}
+
+.trend.negative {
+    background: #f8d7da;
+    color: #721c24;
+}
+
+.card-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #1a1a2e;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.card-subtitle {
+    font-size: 12px;
+    color: #999;
+    margin-top: 4px;
+}
+
+.cost-breakdown-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.cost-breakdown-table th,
+.cost-breakdown-table td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid #f0f2f5;
+}
+
+.cost-breakdown-table th {
+    font-weight: 600;
+    color: #666;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.cost-breakdown-table td:last-child,
+.cost-breakdown-table th:last-child {
+    text-align: right;
+}
+
+.cost-breakdown-table .positive {
+    color: #155724;
+}
+
+.cost-breakdown-table .negative {
+    color: #721c24;
+}
+
+.sparkline {
+    display: block;
+}
+
+.alert-banner-container {
+    margin-bottom: 16px;
+}
+
+.alert-banner {
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.alert-banner.visible {
+    display: flex;
+}
+
+.alert-banner.error {
+    background: #f8d7da;
+    border: 1px solid #f5c6cb;
+    color: #721c24;
+}
+
+.alert-banner.warning {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    color: #856404;
+}
+
+.alert-banner.success {
+    background: #d4edda;
+    border: 1px solid #c3e6cb;
+    color: #155724;
+}
+
+.alert-meta {
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.status-healthy .status-dot { background: #28a745; }
+.status-warning .status-dot { background: #ffc107; }
+.status-critical .status-dot { background: #dc3545; }
+.status-unknown .status-dot { background: #6c757d; }
+
+.text-right { text-align: right; }
+</style>
