@@ -1107,8 +1107,10 @@ jobs:
 | Phase 2 Task 2: Fallback Integration | `80561b3` | ✅ Modified `/api/fallback` |
 | Phase 2 Task 3: Anomaly Detector | `7c0a850` | ✅ 6 anomaly types, HumanTask creation |
 | Phase 2 Task 4: Human Task Queue API + Telegram + SSE | `6f10d12` | ✅ CRUD, SSE, Telegram notifications |
-| Phase 2 Task 5: Client Assist API | — | 🔄 **Next** (🔄 In Progress) |
-| Phase 2 Task 6: Cost Dashboard SSE | — | ⏳ **Pending** |
+| Phase 2 Task 5: Client Assist API | `5717317` | ✅ POST /api/client-assist/ask, action buttons, auto-fix |
+| Phase 2 Task 6: Integration Tests | `0464400` | ✅ Full fallback flow, anomaly→Telegram, Client Assist, Human Queue |
+| Phase 2 Task 7: Config & Startup Update | `01e1dee` | ✅ botops.toml, startup.py, scheduler (anomaly every 10min) |
+| Phase 2 Task 8: Cost Dashboard SSE | — | ⏳ **Pending** |
 
 ### BotOps Modul - Detaljna Analiza
 
@@ -1119,6 +1121,7 @@ jobs:
 | `anomaly.py` | 353 | 8 (B) | 38.20 | **12+** | 🔴 C0415/E1121/W0611/R0401 |
 | `human_queue.py` | 193 | - | - | 0 | ✅ 5/5 tests PASSED |
 | `guidance.py` | 718 | - | 55.93 | 0 | ✅ 5/5 tests PASSED |
+| `client_assist.py` | 138 | - | - | 0 | ✅ 5/5 tests PASSED |
 
 ### Test Infrastructure - Status
 

@@ -32,16 +32,19 @@
 | **Phase 2 Task 2: Fallback Integration** | `80561b3` | ✅ Završeno | Modified `/api/fallback` |
 | **Phase 2 Task 3: Anomaly Detector** | `7c0a850` | ✅ Završeno | 6 anomaly types, HumanTask creation |
 | **Phase 2 Task 4: Human Task Queue API + Telegram + SSE** | `6f10d12` | ✅ Završeno | CRUD, SSE, Telegram notifications |
-| **Phase 2 Task 5: Client Assist API** | — | 🔄 **Next** (In Progress) |
-| **Phase 2 Task 6: Cost Dashboard SSE** | — | ⏳ **Pending** |
+| **Phase 2 Task 5: Client Assist API** | `5717317` | ✅ Završeno | POST /api/client-assist/ask, action buttons, auto-fix |
+| **Phase 2 Task 6: Integration Tests** | `0464400` | ✅ Završeno | Full fallback flow, anomaly→Telegram, Client Assist, Human Queue |
+| **Phase 2 Task 7: Config & Startup Update** | `01e1dee` | ✅ Završeno | botops.toml, startup.py, scheduler (anomaly every 10min) |
+| **Phase 2 Task 8: Cost Dashboard SSE** | — | ⏳ **Pending** |
 
-### 📁 BotOps Modul Struktura (12 fajlova)
+### 📁 BotOps Modul Struktura (14 fajlova)
 
 ```
 src/father/botops/
 ├── __init__.py              # Exports
 ├── anomaly.py               # 353 lines - Anomaly Detector
 ├── cli.py                   # 469 lines - CLI demo
+├── client_assist.py         # 138 lines - Client Assist API
 ├── config.py                # Config loader
 ├── dataclasses.py           # Data structures
 ├── db_check.py              # DB health check
@@ -169,7 +172,15 @@ src/father/botops/
 | **Testovi** | **5/5 PASSED** ✅ |
 | **API Endpoints** | GET/POST /api/human-tasks, PATCH, SSE stream |
 
-### 4.5 Guidance Engine (`guidance.py` - 718 lines)
+### 4.5 Client Assist API (`client_assist.py` - 138 lines) ✅ NOVO
+
+| Metrika | Vrednost |
+|---------|----------|
+| **Testovi** | **5/5 PASSED** ✅ |
+| **API Endpoint** | POST /api/client-assist/ask |
+| **Features** | Action buttons, auto-fix, client auth |
+
+### 4.6 Guidance Engine (`guidance.py` - 718 lines)
 
 | Metrika | Vrednost |
 |---------|----------|
@@ -192,7 +203,7 @@ src/father/botops/
 
 | Test Suite | Passed | Failed | Errors | Status |
 |------------|--------|--------|--------|--------|
-| **BotOps (svi)** | **31** | 0 | 0 | ✅ **PASSED** |
+| **BotOps (svi)** | **52** | 0 | 0 | ✅ **PASSED** |
 | **Guardrails** | 12 | 0 | 0 | ✅ **PASSED** |
 | **Cross-Template API/Analysis/Scheduler** | 8 | 0 | 0 | ✅ **PASSED** |
 | **Experiment** | 0 | 6 | 0 | ❌ **FAILED** |

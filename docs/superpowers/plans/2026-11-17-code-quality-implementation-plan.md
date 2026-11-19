@@ -325,7 +325,7 @@ pylint src/ --enable=R0801 --disable=all
 
 ---
 
-## Rezumat Vremena (Ažurirano Commit 7c0a850)
+## Rezumat Vremena (Ažurirano Commit 01e1dee)
 
 | Sprint | Prioritet | Vreme | Cilj |
 |--------|-----------|-------|------|
@@ -334,7 +334,8 @@ pylint src/ --enable=R0801 --disable=all
 | **Sprint 3** | P3 Complex Functions (+ BotOps model_router) | 12h | CC ≤ 10 (6 funkcija) |
 | **Sprint 4** | P4 Dead Code/Imports + BotOps Cleanup | 11h | Vulture=0, C0415<100, W0212<20, W0611<20 |
 | **Sprint 5** | CI/CD Gates | 4h | Gates u CI |
-| **TOTAL** | | **~69h (8-9 dana)** | |
+| **Sprint 6** | BotOps Task 8: Cost Dashboard SSE | 8h | Real-time cost monitoring UI |
+| **TOTAL** | | **~77h (9-10 dana)** | |
 
 ---
 
@@ -365,6 +366,12 @@ pylint src/ --enable=R0801 --disable=all
 - [ ] `scripts/ci.sh` pokreće sve quality gates
 - [ ] GitHub Actions workflow sa quality gates
 - [ ] Push na test branch prolazi CI
+
+### Sprint 6 DoD
+- [ ] Cost Dashboard SSE endpoint implementiran
+- [ ] Real-time cost monitoring UI (SSE stream)
+- [ ] Config integra u botops.toml
+- [ ] Testovi za cost streaming
 
 ---
 
