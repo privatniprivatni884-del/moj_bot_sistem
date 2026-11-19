@@ -31,7 +31,9 @@
 | **Phase 2 Task 1: Guidance Engine** | `80561b3` | ✅ Završeno | Structured fallback + KB update |
 | **Phase 2 Task 2: Fallback Integration** | `80561b3` | ✅ Završeno | Modified `/api/fallback` |
 | **Phase 2 Task 3: Anomaly Detector** | `7c0a850` | ✅ Završeno | 6 anomaly types, HumanTask creation |
-| **Phase 2 Task 3: Human Task Queue** | `6f10d12` | ✅ Završeno | CRUD, SSE, Telegram notifications |
+| **Phase 2 Task 4: Human Task Queue API + Telegram + SSE** | `6f10d12` | ✅ Završeno | CRUD, SSE, Telegram notifications |
+| **Phase 2 Task 5: Client Assist API** | — | 🔄 **Next** (In Progress) |
+| **Phase 2 Task 6: Cost Dashboard SSE** | — | ⏳ **Pending** |
 
 ### 📁 BotOps Modul Struktura (12 fajlova)
 

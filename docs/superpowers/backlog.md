@@ -1098,7 +1098,7 @@ jobs:
 | **Unit Tests** | 2710 passed / 626 failed | 🔴 Kritično |
 | **Ciklični uvozi** | 79 (R0401) | 🔴 Visok |
 
-### BotOps Phase 1&2 - ZAVRŠENO ✅
+### BotOps Phase 1&2 - PROGRESS
 
 | Task | Commit | Status |
 |------|--------|--------|
@@ -1106,7 +1106,9 @@ jobs:
 | Phase 2 Task 1: Guidance Engine | `80561b3` | ✅ Structured fallback + KB update |
 | Phase 2 Task 2: Fallback Integration | `80561b3` | ✅ Modified `/api/fallback` |
 | Phase 2 Task 3: Anomaly Detector | `7c0a850` | ✅ 6 anomaly types, HumanTask creation |
-| Phase 2 Task 4: Human Task Queue | `6f10d12` | ✅ CRUD, SSE, Telegram notifications |
+| Phase 2 Task 4: Human Task Queue API + Telegram + SSE | `6f10d12` | ✅ CRUD, SSE, Telegram notifications |
+| Phase 2 Task 5: Client Assist API | — | 🔄 **Next** (🔄 In Progress) |
+| Phase 2 Task 6: Cost Dashboard SSE | — | ⏳ **Pending** |
 
 ### BotOps Modul - Detaljna Analiza
 
