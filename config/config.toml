@@ -6,13 +6,54 @@ owner_id = 5718409587
 timezone = "Europe/Belgrade"
 language = "sr"
 location = "Beograd"
+cancel_deadline_min = 120
+booking_horizon_days = 14
+template = "frizer"
+[[bot.services]]
+name = "Šišanje"
+duration_minutes = 30
+price = 15.0
+
+[[bot.services]]
+name = "Brada"
+duration_minutes = 15
+price = 10.0
+
+[[bot.services]]
+name = "Šišanje + Brada"
+duration_minutes = 45
+price = 22.0
+
+[[bot.schedule]]
+day_of_week = 1
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 2
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 3
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 4
+start_time = "09:00"
+end_time = "17:00"
+
+[[bot.schedule]]
+day_of_week = 5
+start_time = "09:00"
+end_time = "17:00"
 
 [godfather]
 token_encrypted = ""
 owner_telegram_id = 8834916973
 
 [features]
-# Phase 2 feature flags (default false for safe rollout)
 phase2_pick_father_lock = true
 phase2_experiment_indexes = false
 phase2_clone_idempotency = true

@@ -634,6 +634,129 @@ Verifikovano 2026-08-20: `git commit` prolazi bez ručnog PATH setup-a.
 
 ---
 
+---
+
+## [2026-11-17] Code Quality Improvements — Next Iteration Priority
+
+**Izvor:** `reports/2026-11-17-code-quality-analysis.md` + `reports/2026-11-17-code-quality-comparison.md`  
+**Status:** 📋 Planirano  
+**Prioritet:** **Visok** (sledeća iteracija)  
+**Cilj:** Eliminisati tehnički dugov identifikovan u baseline analizi
+
+### Baseline Metrike (Referentne Vrednosti)
+
+| Metrika | Trenutna Vrednost | Cilj (Next Iteration) | Delta |
+|---------|-------------------|----------------------|-------|
+| Cyclomatic Complexity (avg) | 4.08 (A) | ≤ 4.0 (A) | Maintain |
+| Max Cyclomatic Complexity | 35 (E) | ≤ 20 (C) | -15 |
+| Maintainability Index | All A | All A | Maintain |
+| Dead Code (Vulture) | 16 issues | 0 issues | -16 |
+| Pylint Score | 9.35/10 | ≥ 9.5/10 | +0.15 |
+| Ciklični Uvozi (R0401) | 70 | 0 | -70 |
+| Duplicate Code (R0801) | 207 | < 50 | -157 |
+| Import Outside Toplevel (C0415) | 452 | < 100 | -352 |
+| Protected Access (W0212) | 80 | < 20 | -60 |
+
+---
+
+### P1 - Critical: Ciklični Uvozi (70 occurrences)
+
+**Najkritičniji Klasteri:**
+
+| Klaster | Moduli | Akcija |
+|---------|--------|--------|
+| **src.bot.child** | `src.bot.child`, `src.bot.child.main`, `src.bot.child.handlers`, `src.bot.child.startup`, `src.bot.child.utils`, `src.commands.*`, `src.handlers.*` | Uvesti `src.commands.types` / `src.shared` za zajedničke tipove; eliminisati `import src.commands.languages` iz `src.handlers` |
+| **src.handlers** | `calendar` ↔ `schedule_override`, `booking` core/utils, `edit` select/submit/change, `bulk_import` core/export/log | Zajednički modul `scheduling_types` za kalendar; flatten booking core/utils; DI za edit |
+| **src.godfather.orchestrator** | `orchestrator` ↔ `lifecycle`, `health` → `lifecycle` | Prepraviti zavisnosti (DI ili event bus) |
+| **src.father.routes** | `routes` → `fallback`, `outcomes`, `publisher`, `kb_review`, `events` | Centralizovati route registraciju; ukloniti cross-imports |
+
+**Definicija Završenosti (DoD):**
+- [ ] `pylint src/ --enable=R0401 --disable=all` vraća 0 grešaka
+- [ ] Nema `import src.commands.languages` u `src.handlers.*`
+- [ ] `src.handlers.calendar` i `schedule_override` ne uvoze jedan drugog
+- [ ] CI gate: `pylint --fail-under=9.0 --enable=R0401`
+
+---
+
+### P2 - High: Duplicate Code (207 occurrences)
+
+| Lokacija | Pattern | Rešenje |
+|----------|---------|---------|
+| `src.commands.child_specs_*.py` (6 fajlova) | Slične validacije, CRUD operacije | Baza klasa `BaseChildSpec` + helper funkcije u `src.commands.spec_base` |
+| `src.handlers.*` | Boilerplate za async session management | Decorator `@with_session` ili context manager |
+| `src.crews.father.*` | Slični LLM prompt pattern-i | Template metoda u `BaseCrew` |
+
+**DoD:**
+- [ ] `pylint src/ --enable=R0801 --disable=all` vraća < 50 grešaka
+- [ ] `child_specs_*.py` refaktorisani na bazi klase
+
+---
+
+### P3 - Medium: Refactor Top 5 Kompleksnih Funkcija
+
+| Funkcija | Fajl | CC | Plan |
+|----------|------|----|------|
+| `interpret_experiment_result` | `power_agent_interpret.py:16` | 35 (E) | Extract helper funkcije za svaki step evaluacije |
+| `apply_proposal` | `selfimprove/apply.py:63` | 27 (D) | Split na `validate_proposal`, `execute_changes`, `verify_result` |
+| `ai_monitor_loop` | `crews/father/monitor.py:62` | 26 (D) | Extract `analyze_owner`, `analyze_clients`, `generate_recommendations` |
+| `compute_daily_analytics` | `selfimprove/crossbot_analytics.py:24` | 21 (D) | Decompose na agregacije po metrici |
+| `build_context_vector` | `selfimprove/bandit_allocator.py:247` | 18 (C) | Extract feature engineering helpers |
+
+**DoD za svaku:**
+- [ ] CC ≤ 10 (B ocena)
+- [ ] Prolaze svi postojeći testovi
+- [ ] Dodati docstring + type hints
+
+---
+
+### P4 - Medium: Dead Code & Import Issues
+
+| Issue | Count | Akcija |
+|-------|-------|--------|
+| Dead Code (Vulture) | 16 | Ukloniti unused varijable/importove (prefix `_` za exception handler varijable) |
+| Import Outside Toplevel (C0415) | 452 | Premestiti lazy imports na toplevel gde je moguće; ostaviti samo za circular dependency breaking |
+| Protected Access (W0212) | 80 | Javne metode/properties umesto `_private` pristupa; `@property` gde je potrebno |
+
+**DoD:**
+- [ ] `vulture src/ --min-confidence 80` → 0
+- [ ] `pylint --enable=C0415,W0212` → < 100 ukupno
+
+---
+
+### CI/CD Quality Gates (Nova)
+
+Dodati u `scripts/ci.sh` i GitHub Actions:
+
+```bash
+# Cyclomatic complexity gate (fail if > C)
+radon cc src/ --min C --total-average
+
+# Maintainability gate (fail if < B)
+radon mi src/ --min B
+
+# Dead code check
+vulture src/ --min-confidence 80
+
+# Pylint quality gate (fail if < 9.0)
+pylint src/ --fail-under=9.0
+
+# Security scan
+bandit -r src/ -ll
+
+# Duplication check
+pylint src/ --enable=R0801 --disable=all
+```
+
+---
+
+### Napomene
+- Ova sekcija se zasniva na: `reports/2026-11-17-code-quality-analysis.md` (puna analiza)
+- Komparativni baseline: `reports/2026-11-17-code-quality-comparison.md`
+- Test analiza: `reports/2026-11-17-test-analysis-cross-template.md`
+
+---
+
+
 ## Produkcijska spremnost — analiza i priprema za dizajn (2026-08-06)
 
 > Zabeleženo nakon provere stvarnog stanja sistema (ne nagađanja). Sve stavke ispod su
@@ -876,6 +999,235 @@ Srednji (blocks reliable CI/CD)
 
 ### Status
 📋 Planirano
+
+---
+
+## [2026-11-19] Test Infrastructure Overhaul — Mock-to-Real Migration & Dual-DB Strategy
+
+**Izvor:** `reports/2026-11-19-test-infrastructure-analysis.md`  
+**Status:** 📋 Planirano  
+**Prioritet:** **Visok** (blokira pouzdane regresije)  
+**Težina:** ~22h ukupno
+
+### Problem
+- **45% testova (160/352 unit)** koristi **samo mockove** — ne hvataju FK greške, migracije, schema mismatch, transakcione greške
+- **PostgreSQL vs SQLite** — testovi prolaze na SQLite, puca na PG (JSONB contains, advisory locks, native enums, partitioning)
+- **Flakiness** — SQLite fixture pollution, schema stripping, FK resolution greške
+
+### Stavke za Backlog
+
+| ID | Stavka | Prioritet | Težina | Opis |
+|----|--------|-----------|--------|------|
+| **TEST-INFRA-001** | Convert Mock Tests to Real SQLite | **Visok** | ~8h | Konvertovati 6 kritičnih mock-only test fajlova na real SQLite: `test_botops_anomaly.py`, `test_botops_guidance.py`, `test_cross_template_api.py`, `test_botops_human_queue.py`, `test_botops_client_assist.py`, `test_assignment_cross_template_integration.py` |
+| **TEST-INFRA-002** | Fix SQLite Fixture Flakiness | **Visok** | ~4h | Centralizovati fixture u `tests/conftest.py`: schema stripping, FK resolution, JSONB compilation, PG-specific skipovi |
+| **TEST-INFRA-003** | Add PostgreSQL-Only Test Suite | **Srednji** | ~6h | Dodati testove za PG-specific features: JSONB `@>` contains, advisory locks, partitioning, native enums |
+| **TEST-INFRA-004** | Dual-DB CI Pipeline | **Visok** | ~4h | CI sa dva joba: `test-sqlite` (brzo, svi) + `test-postgres` (PG-only, PG container) |
+
+### Konkretni Test Fajlovi za Konverziju (TEST-INFRA-001)
+
+| Test Fajl | Modul | Mockuje | Ne Testira (pravi DB) |
+|-----------|-------|---------|----------------------|
+| `test_botops_anomaly.py` | Anomaly Detector | `human_queue`, `db_cfg`, `_get_session`, `BotEvent`, `AiCostLog`, `KnowledgeBase` | Pravi cost spike query, stale KB FK, error rate transakcije |
+| `test_botops_guidance.py` | Guidance Engine | `model_router`, `KnowledgeBase` | KB lookup, LLM flow |
+| `test_cross_template_api.py` | Cross-Template API | `aggregate_results_cross_template`, `retract_propagated_variant` | Pravi DB upiti, FK cascade |
+| `test_botops_human_queue.py` | Human Task Queue | `human_queue` CRUD | Pravi FK, transakcije, Telegram |
+| `test_botops_client_assist.py` | Client Assist | `client_assist` flow | Pravi auth, steps, actions |
+| `test_assignment_cross_template_integration.py` | Assignment | `get_variant_for_request_cross_template` | Pravi assignment persistence, FK |
+
+### PG-Specific Testovi (TEST-INFRA-003)
+
+| Feature | SQLite | PostgreSQL | Test Tip |
+|---------|--------|------------|-----------|
+| JSONB `@>` contains | ❌ | ✅ | `@pytest.mark.postgres_only` |
+| Advisory locks (`pg_advisory_lock`) | ❌ | ✅ | Concurrency test |
+| Native ENUM types | TEXT+CHECK | Native ENUM | Enum comparison test |
+| Partitioned tables | ❌ | ✅ | `AiCostLog`, `BotEvent` partitioning |
+| JSONB GIN index | ❌ | ✅ | Performance test |
+| Native UUID | TEXT | uuid type | ID generisanje |
+
+### CI Pipeline (TEST-INFRA-004)
+
+```yaml
+jobs:
+  test-sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - run: scripts/ci.sh sqlite  # svi testovi, ~2-3 min
+
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_DB: test, POSTGRES_USER: test, POSTGRES_PASSWORD: test }
+    steps:
+      - run: scripts/ci.sh postgres  # samo @pytest.mark.postgres_only
+
+  quality-gates:
+    needs: [test-sqlite, test-postgres]
+    runs-on: ubuntu-latest
+    steps:
+      - run: radon cc src/ --min C
+      - run: vulture src/ --min-confidence 60
+      - run: pylint src/ --fail-under=9.0
+```
+
+### Reference
+- Full Analysis: `reports/2026-11-19-test-infrastructure-analysis.md`
+- Code Quality Analysis: `reports/2026-11-17-code-quality-analysis.md`
+- Code Quality Plan: `docs/superpowers/plans/2026-11-17-code-quality-implementation-plan.md`
+
+---
+---
+
+## [2026-11-20] Complete Project Analysis & Implementation Plan
+
+**Commit:** `6f10d12` (feat(botops): Phase 2 Task 4 - Human Task Queue API + Telegram + SSE)  
+**Datum:** 2026-11-20
+
+### Executive Summary
+
+| Metrika | Vrednost | Status |
+|---------|----------|--------|
+| **Ukupno LOC** | ~55,500 | ✅ |
+| **Cyclomatic Complexity (avg)** | 4.07 (A) | ✅ Odlično |
+| **Max CC** | 35 (E) - `interpret_experiment_result` | ⚠️ Treba refactor |
+| **Pylint Score** | 9.34/10 | ✅ Odlično |
+| **Dead Code (Vulture 80%+)** | 16 issues | ✅ Minimalno |
+| **Test Coverage** | ~13-17% (unit) | ⚠️ Nisko |
+| **Unit Tests** | 2710 passed / 626 failed | 🔴 Kritično |
+| **Ciklični uvozi** | 79 (R0401) | 🔴 Visok |
+
+### BotOps Phase 1&2 - ZAVRŠENO ✅
+
+| Task | Commit | Status |
+|------|--------|--------|
+| Phase 1: Model Router | `eef29e9` | ✅ 4-tier fallback, health, cost tracking |
+| Phase 2 Task 1: Guidance Engine | `80561b3` | ✅ Structured fallback + KB update |
+| Phase 2 Task 2: Fallback Integration | `80561b3` | ✅ Modified `/api/fallback` |
+| Phase 2 Task 3: Anomaly Detector | `7c0a850` | ✅ 6 anomaly types, HumanTask creation |
+| Phase 2 Task 4: Human Task Queue | `6f10d12` | ✅ CRUD, SSE, Telegram notifications |
+
+### BotOps Modul - Detaljna Analiza
+
+| Modul | Lines | CC Max | MI | Pylint Issues | Status |
+|-------|-------|--------|-----|---------------|--------|
+| `model_router.py` | 898 | **28 (D)** | 35.49 | 3 | ⚠️ CC=28 |
+| `providers.py` | 13,955 | 15 (C) | 25.92 | **25+** | 🔴 R0917/W0212 |
+| `anomaly.py` | 353 | 8 (B) | 38.20 | **12+** | 🔴 C0415/E1121/W0611/R0401 |
+| `human_queue.py` | 193 | - | - | 0 | ✅ 5/5 tests PASSED |
+| `guidance.py` | 718 | - | 55.93 | 0 | ✅ 5/5 tests PASSED |
+
+### Test Infrastructure - Status
+
+| Kategorija | Fajlova | Status |
+|------------|---------|--------|
+| **BotOps (svi)** | 31 | ✅ **PASSED** |
+| **Guardrails** | 12 | ✅ **PASSED** |
+| **Cross-Template API/Analysis/Scheduler** | 8 | ✅ **PASSED** |
+| **Experiment** | 6 failed | ❌ **FAILED** |
+| **Assignment** | 6 failed | ❌ **FAILED** |
+| **Cross-Template Experiment** | 9 errors | ❌ **FAILED** |
+
+### Global Test Suite
+
+| Metrika | Vrednost |
+|---------|----------|
+| Ukupno testova | 3,345 |
+| Passed | 2,710 |
+| Failed | 626 |
+| Errors | 163 |
+
+### Tehnički Dugo - Prioriteti
+
+| Prioritet | Issue | Težina |
+|-----------|-------|--------|
+| **P1** | Ciklični uvozi (79 R0401) | 18h |
+| **P1** | Failed testovi (Experiment, Assignment, Cross-Template) | 16h |
+| **P1** | Providers.py R0917/W0212 (25+ issues) | 12h |
+| **P2** | Anomaly.py C0415/E1121/W0611/R0401 | 8h |
+| **P2** | Model Router CC=28 | 4h |
+| **P3** | Duplicate code (207 R0801) | 12h |
+| **P3** | Lazy imports (471 C0415) | 8h |
+
+---
+
+## [2026-11-20] Complete Implementation Plan - 5 Sprintova
+
+### Sprint 1: P1 - Ciklični Uvozi + BotOps Fixes (18h)
+
+| Task | Opis | Vreme |
+|------|------|-------|
+| S1-T1 | Raskid `botops.cli` → `botops.model_router` | 2h |
+| S1-T2 | Fix `botops.anomaly` 12 C0415 lazy imports | 4h |
+| S1-T3 | Fix `botops.anomaly` 2 E1121, 6 W0611, R0401 | 3h |
+| S1-T4 | Raskid `src.bot.child` klaster (shared types) | 4h |
+| S1-T5 | Raskid `src.handlers` kalendar/booking | 3h |
+| S1-T6 | Verifikacija: `pylint --enable=R0401` = 0 | 2h |
+
+**Ukupno Sprint 1: ~18h**
+
+### Sprint 2: P1 - Failed Testovi + Providers Refactor (22h)
+
+| Task | Opis | Vreme |
+|------|------|-------|
+| S2-T1 | Fix Experiment testovi (6 failed) | 6h |
+| S2-T2 | Fix Assignment testovi (6 failed) | 4h |
+| S2-T3 | Fix Cross-Template Experiment (9 errors) | 6h |
+| S2-T4 | Refactor `providers.py` - ProviderConfig dataclass (R0917) | 4h |
+| S2-T5 | Fix Providers W0212 - public API na providerima | 2h |
+
+**Ukupno Sprint 2: ~22h**
+
+### Sprint 3: P2 - Kompleksne Funkcije + Model Router (14h)
+
+| Task | Opis | Vreme |
+|------|------|-------|
+| S3-T1 | Refactor `ModelRouter.get_available_model` (CC=28→≤10) | 4h |
+| S3-T2 | Refactor `interpret_experiment_result` (CC=35→≤10) | 3h |
+| S3-T2 | Refactor `apply_proposal` (CC=27→≤10) | 2h |
+| S3-T3 | Refactor `ai_monitor_loop` (CC=26→≤10) | 2h |
+| S3-T4 | Refactor `compute_daily_analytics` (CC=21→≤10) | 2h |
+| S3-T5 | Verifikacija: `radon cc --min B` prolazi | 2h |
+
+**Ukupno Sprint 3: ~14h**
+
+### Sprint 4: P3 - Dead Code, Imports, Cleanup (11h)
+
+| Task | Opis | Vreme |
+|------|------|-------|
+| S4-T1 | Vulture fix: 16 (80%+) + 30+ (60% BotOps) | 2h |
+| S4-T2 | C0415: Premesti lazy imports (471→<100) | 4h |
+| S4-T3 | W0212: Zameni `_private` pristup (80→<20) | 3h |
+| S4-T4 | Verifikacija: `vulture=0`, `pylint C0415/W0212<20` | 2h |
+
+**Ukupno Sprint 4: ~11h**
+
+### Sprint 5: CI/CD Quality Gates (4h)
+
+| Task | Opis | Vreme |
+|------|------|-------|
+| S5-T1 | Dodaj quality gates u `scripts/ci.sh` | 1h |
+| S5-T2 | GitHub Actions workflow (SQLite + PG) | 2h |
+| S5-T3 | BotOps-specific checkovi u CI | 1h |
+
+**Ukupno Sprint 5: ~4h**
+
+### Ukupno: ~69h (8-9 radnih dana)
+
+### DoD po Sprintovima
+
+| Sprint | DoD |
+|--------|-----|
+| Sprint 1 | `pylint --enable=R0401` = 0, nema `botops.cli` → `model_router` import, `anomaly.py` clean |
+| Sprint 2 | Svi Experiment/Assignment/Cross-Template testovi prolaze, `providers.py` clean |
+| Sprint 3 | `radon cc --min B` prolazi, Top 6 funkcija CC ≤ 10 |
+| Sprint 4 | `vulture=0`, `pylint C0415/W0212` < 20 |
+| Sprint 5 | CI pipeline sa 2 joba (SQLite + PG), quality gates u `scripts/ci.sh` |
+
+ENDOFSECTION
+
+
 
 ## [2026-09-14] SI-6/7 Future Enhancements (Post-MVP) — dodato iz Design Gap Review
 
