@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Callable, List, Optional
 
+from sqlalchemy import select
+
 from src.models.father.human_queue_models import HumanTask, TaskPriority, TaskStatus
 
 
@@ -83,9 +85,6 @@ class HumanQueue:
             return None
 
         async with session as session:
-            from sqlalchemy import select
-
-            from src.models.father.human_queue_models import HumanTask
             result = await session.execute(
                 select(HumanTask).where(HumanTask.id == task_id)
             )
@@ -108,9 +107,6 @@ class HumanQueue:
             return None
 
         async with session as session:
-            from sqlalchemy import select
-
-            from src.models.father.human_queue_models import HumanTask
             result = await session.execute(
                 select(HumanTask).where(HumanTask.id == task_id)
             )
@@ -137,9 +133,6 @@ class HumanQueue:
             return []
 
         async with session as session:
-            from sqlalchemy import select
-
-            from src.models.father.human_queue_models import HumanTask
             query = select(HumanTask).order_by(HumanTask.created_at.desc()).limit(limit)
 
             if bot_id:

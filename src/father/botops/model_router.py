@@ -230,7 +230,4 @@ class ModelRouter:
         self.current_tier = ModelTier.FREE_FAST
 
 
-# Minimal CLI entry point
-if __name__ == "__main__":
-    from src.father.botops.cli import main
-    main()
+

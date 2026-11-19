@@ -5,9 +5,13 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Callable, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
+from src.database import child_session
 from src.father.observability.circuit_breaker import get_circuit
+from src.models.child import Appointment as ChildAppointment
+from src.models.child import KnowledgeBase as ChildKnowledgeBase
+from src.models.father import AiCostLog, BotEvent, BotRegistry
 from src.models.father.human_queue_models import TaskPriority
 
 
@@ -59,9 +63,6 @@ class AnomalyDetector:
         if session is None:
             return ["test-bot"]  # Default for testing
         async with session as session:
-            from sqlalchemy import select
-
-            from src.models.father import BotRegistry
             result = await session.execute(
                 select(BotRegistry.bot_id).where(BotRegistry.is_active)
             )
@@ -73,7 +74,6 @@ class AnomalyDetector:
         if session is None:
             # Return mock data for testing
             cutoff = datetime.now(timezone.utc) - timedelta(minutes=minutes)
-            from src.models.father import BotEvent
             return [
                 BotEvent(bot_id=bot_id, event_type="fallback", processed=False, created_at=datetime.now(timezone.utc))
                 for _ in range(20)
@@ -82,9 +82,6 @@ class AnomalyDetector:
                 for _ in range(80)
             ]
         async with session as session:
-            from sqlalchemy import select
-
-            from src.models.father import BotEvent
             cutoff = datetime.now(timezone.utc) - timedelta(minutes=minutes)
             result = await session.execute(
                 select(BotEvent).where(
@@ -106,9 +103,6 @@ class AnomalyDetector:
                 }
             }
         async with session as session:
-            from sqlalchemy import func, select
-
-            from src.models.father import AiCostLog
             now = datetime.now(timezone.utc)
             today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
             week_ago = today_start - timedelta(days=7)
@@ -230,17 +224,12 @@ class AnomalyDetector:
         bot_ids = await self._get_active_bots()
 
         for bot_id in bot_ids:
-            from src.database import get_sessionmaker as get_child_sessionmaker
-            child_sm = get_child_sessionmaker(self.db_cfg, bot_id)
-            async with child_sm() as session:
-                from sqlalchemy import func, select
-
-                from src.models.child import KnowledgeBase
+            async with child_session(self.db_cfg, bot_id) as session:
                 result = await session.execute(
-                    select(func.count(KnowledgeBase.id)).where(
-                        KnowledgeBase.answered,
-                        KnowledgeBase.last_verified_at.is_not(None),
-                        KnowledgeBase.last_verified_at < cutoff,
+                    select(func.count(ChildKnowledgeBase.id)).where(
+                        ChildKnowledgeBase.answered,
+                        ChildKnowledgeBase.last_verified_at.is_not(None),
+                        ChildKnowledgeBase.last_verified_at < cutoff,
                     )
                 )
                 stale_count = result.scalar() or 0
@@ -271,22 +260,18 @@ class AnomalyDetector:
         """Check for overlapping appointments."""
         tasks = []
 
-        from src.database import get_sessionmaker as get_child_sessionmaker
-        from src.models.child import Appointment
-
         bot_ids = await self._get_active_bots()
 
         for bot_id in bot_ids:
-            child_sm = get_child_sessionmaker(self.db_cfg, bot_id)
-            async with child_sm() as session:
+            async with child_session(self.db_cfg, bot_id) as session:
                 now = datetime.now(timezone.utc)
                 tomorrow = now + timedelta(hours=24)
 
                 result = await session.execute(
-                    select(Appointment).where(
-                        Appointment.start_time >= now,
-                        Appointment.start_time < tomorrow,
-                        Appointment.status.in_(["confirmed", "pending"]),
+                    select(ChildAppointment).where(
+                        ChildAppointment.start_time >= now,
+                        ChildAppointment.start_time < tomorrow,
+                        ChildAppointment.status.in_(["confirmed", "pending"]),
                     )
                 )
                 appointments = result.scalars().all()
