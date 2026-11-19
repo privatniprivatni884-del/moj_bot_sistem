@@ -350,7 +350,7 @@ async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     end_guidance(context)
     from src.bot.child.utils import build_role_keyboard
-    from src.commands.languages import get_user_language
+    from src.commands.types import get_user_language
     lang = get_user_language(context)
     await update.message.reply_text(
         "Sve je podešeno! 🎉",

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, Any
+from typing import Any, Callable
 
 # ============================================================================
 # Language types
@@ -145,7 +145,6 @@ def get_menu_labels(lang: str) -> dict[str, str]:
 
 def get_menu_layout(role: str) -> list[list[str]]:
     """Get menu layout for role."""
-    from typing import cast
     return MENU_LAYOUT.get(role, MENU_LAYOUT["owner"])
 
 

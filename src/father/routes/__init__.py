@@ -13,6 +13,7 @@ from . import (  # noqa: E402 — needed after routes for analytics circular imp
     client_assist,  # noqa: F401
     client_metrics,  # noqa: F401
     cohort_api,  # noqa: F401
+    cost_dashboard,  # noqa: F401
     cron_cross_bot,  # noqa: F401
     cron_proactive_kb,  # noqa: F401
     cross_template_api,  # noqa: F401
