@@ -12,6 +12,20 @@ from telegram.ext import ContextTypes
 if TYPE_CHECKING:
     pass
 
+from src.shared.scheduling import (
+    CalendarMode,
+    CalendarState,
+    _MONTHS_SR,
+    _month_title,
+    _expanded_selected,
+    CalendarCallbacks,
+)
+from src.shared.calendar_handlers import (
+    _handle_calendar_pick,
+    _handle_period_pick,
+    _handle_working_day_pick,
+)
+
 logger = logging.getLogger(__name__)
 
 _MONTHS_SR = [
