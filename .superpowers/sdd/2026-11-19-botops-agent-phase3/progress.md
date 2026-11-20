@@ -4,3 +4,4 @@ Task 1: complete (Cost Dashboard core - CostDashboard class with snapshots, aggr
 Task 2: complete (Cost Dashboard SSE + REST API - 4 endpoints: /stream, /snapshot, /aggregated, /alerts; 8/8 tests pass; all house rules pass)
 Task 3: complete (Admin BotOps Dashboard UI - /dashboard/botops page with SSE client, cost/health/operations widgets; 7/7 tests pass; all house rules pass)
 Task 4: complete (Cross-Bot Learning Propagation - CrossBotLearning class with KB update propagation, anomaly pattern sharing, similarity-based bot matching; 10/10 tests pass; all house rules pass)
+Task 5: complete (Advanced Anomaly ML Models - MLAnomalyDetector with IsolationForest, predictive anomaly detection, model persistence; 16/16 tests pass; all house rules pass)

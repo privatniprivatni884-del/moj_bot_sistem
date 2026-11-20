@@ -1,6 +1,7 @@
 # src/father/botops/anomaly.py
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Callable, List, Optional
@@ -8,11 +9,14 @@ from typing import Any, Callable, List, Optional
 from sqlalchemy import func, select
 
 from src.database import child_session
+from src.father.botops.anomaly_ml import MLAnomalyDetector
 from src.father.observability.circuit_breaker import get_circuit
 from src.models.child import Appointment as ChildAppointment
 from src.models.child import KnowledgeBase as ChildKnowledgeBase
 from src.models.father import AiCostLog, BotEvent, BotRegistry
 from src.models.father.human_queue_models import TaskPriority
+
+logger = logging.getLogger(__name__)
 
 
 class AnomalyType(str, Enum):
@@ -42,6 +46,13 @@ class AnomalyDetector:
         self.stale_kb_days = config.get("stale_kb_days", 30)
         self._session_factory = session_factory or (lambda: None)
 
+        # ML Anomaly Detector (optional)
+        self.ml_enabled = config.get("ml_enabled", False)
+        self.ml_detector: Optional[MLAnomalyDetector] = None
+        if self.ml_enabled:
+            ml_config = config.get("ml_config", {})
+            self.ml_detector = MLAnomalyDetector(db_cfg, ml_config, session_factory)
+
     async def run_analysis(self) -> List[Any]:
         """Run all anomaly checks, return created tasks."""
         tasks = []
@@ -50,6 +61,31 @@ class AnomalyDetector:
         tasks.extend(await self._check_stale_kb())
         tasks.extend(await self._check_booking_conflicts())
         tasks.extend(await self._check_circuit_breakers())
+
+        # ML-based predictive anomaly detection
+        if self.ml_enabled and self.ml_detector:
+            try:
+                ml_alerts = await self.ml_detector.detect_predictive()
+                # Convert ML alerts to human tasks
+                for alert in ml_alerts:
+                    task = await self.human_queue.create_task(
+                        bot_id=alert.bot_id or "unknown",
+                        title=f"ML Predviđena anomaliija: {alert.type}",
+                        description=alert.message,
+                        priority=TaskPriority.HIGH,
+                        source="anomaly",
+                        source_ref=f"ml_predictive_{int(datetime.now(timezone.utc).timestamp())}",
+                        payload={
+                            "anomaly_type": "ml_predictive",
+                            "ml_score": alert.current_value,
+                            "threshold": alert.threshold,
+                            "alert_type": alert.type,
+                        },
+                    )
+                    tasks.append(task)
+            except Exception as e:
+                logger.warning("ML anomaly detection failed: %s", e)
+
         return tasks
 
     async def _get_session(self):
