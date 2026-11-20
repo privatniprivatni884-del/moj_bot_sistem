@@ -15,6 +15,7 @@ from src.father.botops.config import (
     get_provider_config,
     load_botops_config,
 )
+from src.father.botops.cross_bot_learning import CrossBotLearning
 from src.father.botops.guidance import (
     ActionType,
     GuidanceAction,
@@ -58,4 +59,6 @@ __all__ = [
     "ClientAssist",
     "ClientAssistResponse",
     "ClientStep",
+    # Cross-Bot Learning
+    "CrossBotLearning",
 ]
