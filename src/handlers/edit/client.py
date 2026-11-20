@@ -11,7 +11,7 @@ from telegram.ext import ContextTypes
 from src.models.child import Appointment, EmployeeService
 from src.services.notifications import record_undelivered
 
-from .select import BOT_DATA_PROPOSALS_KEY
+from .shared import BOT_DATA_PROPOSALS_KEY
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker

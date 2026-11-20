@@ -9,7 +9,7 @@ from telegram.ext import ContextTypes
 
 from src.models.child import Appointment, Employee
 
-from .select import _show_what_menu
+from .shared import show_what_menu
 
 logger = logging.getLogger(__name__)
 

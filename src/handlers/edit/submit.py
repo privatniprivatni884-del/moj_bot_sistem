@@ -8,7 +8,7 @@ from telegram.ext import ContextTypes
 
 from src.models.child import Appointment, Employee, Service
 
-from .select import BOT_DATA_PROPOSALS_KEY
+from .shared import BOT_DATA_PROPOSALS_KEY
 
 logger = logging.getLogger(__name__)
 

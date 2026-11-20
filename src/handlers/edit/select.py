@@ -9,6 +9,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from src.models.child import Appointment
+from src.handlers.edit.shared import BOT_DATA_PROPOSALS_KEY, show_what_menu
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -16,17 +17,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _label(key: str) -> str:
-    from src.bot.child.ui_labels import BUTTON_LABELS
-
-    return BUTTON_LABELS[key]["sr"]
-
-
-BOT_DATA_PROPOSALS_KEY = "_edit_proposals"
-
-
 def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
-    from src.handlers.edit import load_config
+    from src.config import load_config
 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     return cfg.bot.owner_id
@@ -90,40 +82,6 @@ async def edit_what_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if not apt:
         return
     await _show_what_menu(query, context, apt)
-
-
-async def _show_what_menu(query, context, apt) -> None:
-    changes = context.user_data.get("edit_changes", {})
-    date_label = "\u2705 " if changes.get("date") else ""
-    svc_label = "\u2705 " if changes.get("service") else ""
-    emp_label = "\u2705 " if changes.get("employee") else ""
-    lines = [
-        "Izmena termina",
-        "",
-        "\u0160ta \u017eelite da izmenite?",
-        "",
-        f"Trenutno: {apt.appointment_date.strftime('%d.%m.%Y')} {apt.start_time.strftime('%H:%M')}",
-    ]
-    kb = [
-        [
-            InlineKeyboardButton(
-                f"{date_label}\U0001f4c5 Datum/Vreme", callback_data=f"edit_date:{apt.id}"
-            )
-        ],
-        [InlineKeyboardButton(f"{svc_label}\U0001f6e0 Usluga", callback_data=f"edit_svc:{apt.id}")],
-        [
-            InlineKeyboardButton(
-                f"{emp_label}\U0001f464 Zaposleni", callback_data=f"edit_emp:{apt.id}"
-            )
-        ],
-        [InlineKeyboardButton(_label("done"), callback_data=f"edit_done:{apt.id}")],
-        [
-            InlineKeyboardButton(
-                _label("cancel_action"), callback_data=f"edit_cancel:{apt.id}"
-            )
-        ],
-    ]
-    await query.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(kb))
 
 
 async def handle_client_edit_request(update, context) -> None:
