@@ -94,7 +94,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     title = menu["title"]
     if role == "client":
         title = await _append_promotions_text(context, title, role)
-    from src.commands.languages import get_user_language
+    from src.commands.types import get_user_language
 
     lang = get_user_language(context)
     buttons = []
@@ -119,8 +119,8 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     if data == "help_all":
-        from src.commands.languages import get_user_language
         from src.commands.spec_data import registry
+        from src.commands.types import get_user_language
 
         role = await resolve_role(update, context)
         text = registry.help_text(get_user_language(context), is_owner=role == "owner")

@@ -19,6 +19,7 @@ from src.shared.types import (
     get_language_name,
     get_menu_labels,
     get_menu_layout,
+    get_user_language,
 )
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "DEFAULT_LANGUAGE",
     "Language",
     "get_language_name",
+    "get_user_language",
     # Command
     "CommandType",
     "CommandSpecBase",

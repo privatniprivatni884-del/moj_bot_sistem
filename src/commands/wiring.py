@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from telegram.ext import CommandHandler, MessageHandler, filters
 
-from src.commands.languages import SUPPORTED_LANGUAGES
 from src.commands.spec_data import registry
 from src.decorators.owner_check import require_owner
+from src.shared.types import SUPPORTED_LANGUAGES
 
 
 def _wizard_handler(spec):
@@ -34,7 +34,7 @@ def register_commands(application, bot: str) -> None:
 
 
 async def cmd_unknown(update, context):
-    from src.commands.languages import get_user_language
+    from src.commands.types import get_user_language
 
     lang = get_user_language(context)
     text = {"sr": "Nepoznata komanda. Ukoliko vam je poruka nepoznata, za više informacija pogledajte /pomoc.",

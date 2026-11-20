@@ -151,7 +151,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await _activate_employee_invite(update, context, code)
 
     role = await resolve_role(update, context)
-    from src.commands.languages import get_user_language
+    from src.commands.types import get_user_language
 
     lang = get_user_language(context)
     user = update.effective_user
@@ -226,7 +226,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def send_language_keyboard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    from src.commands.languages import get_user_language
+    from src.commands.types import get_user_language
 
     role = await resolve_role(update, context)
     lang = get_user_language(context)
@@ -348,7 +348,7 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if action in ("book", "usluge"):
         role = await resolve_role(update, context)
         if role == "employee":
-            from src.commands.languages import get_user_language
+            from src.commands.types import get_user_language
 
             await update.message.reply_text(
                 "Prijavljeni ste kao zaposleni — ovde vidite svoj raspored i termine.\n"

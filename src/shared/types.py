@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable
 
+from telegram.ext import ContextTypes
+
 # ============================================================================
 # Language types
 # ============================================================================
@@ -18,6 +20,12 @@ SUPPORTED_LANGUAGES: list[str] = ["sr", "en"]
 DEFAULT_LANGUAGE = "sr"
 
 _LANG_NAMES = {"sr": "srpski", "en": "engleski"}
+
+
+def get_user_language(context: ContextTypes.DEFAULT_TYPE) -> str:
+    ud = context.user_data or {}
+    lang = ud.get("lang")
+    return lang if lang in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
 
 
 class Language(str, Enum):
