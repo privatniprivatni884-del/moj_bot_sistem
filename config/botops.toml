@@ -85,3 +85,32 @@ telegram_alert_chat_ids = []
 dashboard_sse_enabled = true
 task_ttl_days = 30
 max_tasks_per_bot = 100
+
+# Phase 3: Cost Dashboard
+[cost_dashboard]
+enabled = true
+sse_interval_seconds = 5
+history_retention_hours = 24
+alert_thresholds = { daily_budget_usd = 10.0, model_budget_usd = 5.0 }
+
+# Phase 3: BotOps Dashboard
+[botops_dashboard]
+enabled = true
+require_admin_auth = true
+refresh_interval_seconds = 30
+
+# Phase 3: Cross-Bot Learning
+[cross_bot_learning]
+enabled = true
+similarity_threshold = 0.8
+min_confidence = 0.9
+
+# Phase 3: Advanced Anomaly ML
+[anomaly_ml]
+enabled = true
+model_type = "isolation_forest"
+contamination = 0.1
+n_estimators = 100
+retrain_interval_hours = 24
+min_training_samples = 50
+anomaly_threshold = 0.7

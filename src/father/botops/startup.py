@@ -10,6 +10,8 @@ from aiohttp import web
 
 from src.father.botops.anomaly import AnomalyDetector
 from src.father.botops.client_assist import ClientAssist
+from src.father.botops.cost_dashboard import CostDashboard
+from src.father.botops.cross_bot_learning import CrossBotLearning
 from src.father.botops.guidance import GuidanceEngine
 from src.father.botops.health_check import HealthChecker
 from src.father.botops.human_queue import HumanQueue
@@ -58,13 +60,23 @@ async def setup_botops(app: web.Application) -> None:
     client_assist = ClientAssist(model_router, client_assist_config)
     app["botops_client_assist"] = client_assist
 
-    # 7. Config
+    # 7. Cost Dashboard (Phase 3)
+    cost_dashboard_config = botops_config.get("cost_dashboard", {})
+    cost_dashboard = CostDashboard(db_cfg, model_router, cost_dashboard_config)
+    app["botops_cost_dashboard"] = cost_dashboard
+
+    # 8. Cross-Bot Learning (Phase 3)
+    cross_bot_config = botops_config.get("cross_bot_learning", {})
+    cross_bot = CrossBotLearning(db_cfg, model_router, cross_bot_config)
+    app["botops_cross_bot"] = cross_bot
+
+    # 9. Config
     app["botops_config"] = botops_config
 
     # Start health checker
     await health_checker.start()
 
-    logger.info("BotOps Agent initialized (Phase 2: Guidance, Anomaly, HumanQueue, ClientAssist)")
+    logger.info("BotOps Agent initialized (Phase 3: Cost Dashboard, Cross-Bot Learning, ML Anomaly)")
 
 
 async def cleanup_botops(app: web.Application) -> None:
