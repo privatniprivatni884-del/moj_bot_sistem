@@ -117,10 +117,11 @@ routes → fallback, outcomes, publisher, kb_review, events
 
 | Task ID | Opis | Fajlovi | Vreme | Status |
 |---------|------|---------|-------|--------|
-| S1-T1 | Kreiraj `src/shared/types.py` + `src/commands/types.py` | shared/types.py, commands/types.py | 2h | 📋 |
-| S1-T2 | Raskid `handlers` ↔ `commands.languages` | handlers/guidance*.py, commands/types.py | 2h | 📋 |
-| S1-T3 | Raskid `bot.child.utils` ↔ `commands.registry` | bot/child/utils.py, commands/registry.py | 2h | 📋 |
-| S1-T4 | Kreiraj `src/shared/scheduling.py` | shared/scheduling.py | 1h | 📋 |
+| S1-T1 | Kreiraj `src/shared/types.py` + `src/commands/types.py` | shared/types.py, commands/types.py | 2h | ✅ ZAVRŠENO |
+| S1-T2 | Raskid `handlers` ↔ `commands.languages` | handlers/guidance*.py, commands/types.py | 2h | ✅ ZAVRŠENO |
+| S1-T3 | Raskid `bot.child.utils` ↔ `commands.registry` | bot/child/utils.py, commands/registry.py | 2h | ✅ ZAVRŠENO |
+| S1-T4 | Kreiraj `src/shared/scheduling.py` + `calendar_handlers.py` | shared/scheduling.py, calendar_handlers.py | 2h | ✅ ZAVRŠENO |
+| S1-T5 | Raskid `calendar` ↔ `schedule_override` | handlers/calendar.py, schedule_override.py | 2h | ✅ ZAVRŠENO |
 | S1-T5 | Flat booking core/utils | handlers/booking/service.py | 2h | 📋 |
 | S1-T6 | Raskid calendar ↔ schedule_override | handlers/calendar.py, handlers/schedule_override.py | 2h | 📋 |
 | S1-T7 | DI za edit select/submit/change | handlers/edit/*.py | 2h | 📋 |

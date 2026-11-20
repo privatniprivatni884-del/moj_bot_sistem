@@ -1096,7 +1096,7 @@ jobs:
 | **Dead Code (Vulture 80%+)** | 16 issues | ✅ Minimalno |
 | **Test Coverage** | ~13-17% (unit) | ⚠️ Nisko |
 | **Unit Tests** | 2710 passed / 626 failed | 🔴 Kritično |
-| **Ciklični uvozi** | 79 (R0401) | 🔴 Visok |
+| **Ciklični uvozi** | 77 (R0401) | 🔴 Visok |
 
 ### BotOps Phase 1&2 - PROGRESS
 
@@ -1128,6 +1128,7 @@ jobs:
 | Kategorija | Fajlova | Status |
 |------------|---------|--------|
 | **BotOps (svi)** | 31 | ✅ **PASSED** |
+| **Calendar / Schedule Override** | 2 | ✅ **Circular import fixed** |
 | **Guardrails** | 12 | ✅ **PASSED** |
 | **Cross-Template API/Analysis/Scheduler** | 8 | ✅ **PASSED** |
 | **Experiment** | 6 failed | ❌ **FAILED** |
