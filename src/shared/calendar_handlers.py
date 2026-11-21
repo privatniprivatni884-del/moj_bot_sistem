@@ -17,7 +17,6 @@ logger = logging.getLogger(__name__)
 
 async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle calendar date selection."""
-    query = update.callback_query
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")
@@ -59,7 +58,6 @@ async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TY
             return
         context.user_data["calendar_action"] = "working_day"
         context.user_data["working_day_date"] = d
-        from src.handlers.schedule_period import start_schedule_time_input
         await update.callback_query.edit_message_text(
             f"Izabran dan: {d.strftime('%d.%m.%Y')}\nUnesite vreme početka i kraja (HH:MM-HH:MM):"
         )
@@ -74,7 +72,6 @@ async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TY
 
 async def _handle_period_pick(update, context):
     """Handle period date selection."""
-    query = update.callback_query
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")
@@ -104,7 +101,6 @@ async def _handle_period_pick(update, context):
 
 async def _handle_working_day_pick(update, context):
     """Handle working day date selection."""
-    query = update.callback_query
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")
@@ -118,7 +114,6 @@ async def _handle_working_day_pick(update, context):
         return
     context.user_data["working_day_date"] = d
     context.user_data["calendar_action"] = "working_day"
-    from src.handlers.schedule_period import start_schedule_time_input
     await update.callback_query.edit_message_text(
         f"Izabran dan: {d.strftime('%d.%m.%Y')}\nUnesite vreme početka i kraja (HH:MM-HH:MM):"
     )
@@ -128,7 +123,6 @@ async def _handle_working_day_pick(update, context):
 
 async def _handle_period_pick(update, context):
     """Handle period date pick (start and end)."""
-    query = update.callback_query
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")

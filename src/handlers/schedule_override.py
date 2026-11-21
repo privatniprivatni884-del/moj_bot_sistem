@@ -27,13 +27,6 @@ if TYPE_CHECKING:
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from src.shared.scheduling import CalendarMode, ScheduleOverrideType
-from src.shared.calendar_handlers import (
-    _handle_calendar_pick,
-    _handle_period_pick,
-    _handle_working_day_pick,
-)
-
 logger = logging.getLogger(__name__)
 
 
@@ -92,51 +85,6 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
     await update.message.reply_text(
         f"📅 {d.strftime('%d.%m.%Y')} označen kao neradni dan{reason_text}."
     )
-
-
-async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    query = update.callback_query
-    if "calendar_result" not in context.user_data:
-        return
-    result = context.user_data.pop("calendar_result")
-    context.user_data.pop("calendar_action", None)
-    if result is None:
-        await query.edit_message_text("Otkazano.")
-        return
-    d = result[0]
-    sm = context.bot_data.get("_sessionmaker")
-    owner_id = context.bot_data.get("_owner_db_id")
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
-    if not sm:
-        await query.edit_message_text("Greška: baza nije dostupna.")
-        return
-    if not owner_id:
-        owner_id = await _get_owner_db_id(sm, cfg.bot.owner_id)
-        if not owner_id:
-            await query.edit_message_text("Greška: vlasnik nije pronađen.")
-            return
-    reason = ""
-    async with sm() as session:
-        existing = await session.execute(
-            select(ScheduleOverride).where(
-                ScheduleOverride.owner_id == owner_id,
-                ScheduleOverride.override_date == d,
-            )
-        )
-        existing_ov = existing.scalar_one_or_none()
-        if existing_ov:
-            existing_ov.is_closed = True
-            existing_ov.start_time = None
-            existing_ov.end_time = None
-            existing_ov.reason = reason
-        else:
-            session.add(
-                ScheduleOverride(
-                    owner_id=owner_id, override_date=d, is_closed=True, reason=reason
-                )
-            )
-        await session.commit()
-    await query.edit_message_text(f"📅 {d.strftime('%d.%m.%Y')} označen kao neradni dan.")
 
 
 async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -199,24 +147,6 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
     await update.message.reply_text(msg)
 
 
-async def _handle_period_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    query = update.callback_query
-    if "calendar_result" not in context.user_data:
-        return
-    result = context.user_data.pop("calendar_result")
-    context.user_data.pop("calendar_action", None)
-    if not result or len(result) < 2:
-        await query.edit_message_text("Otkazano.")
-        return
-    start_date, end_date = result[0], result[-1]
-    context.user_data["_np_pending"] = {"start": start_date, "end": end_date}
-    context.user_data["_await_schedule_input"] = "non_working_period_reason"
-    await query.edit_message_text(
-        f"📅 Period: {start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}\n\n"
-        "Unesite razlog (npr. kolektivni odmor) ili '-' za bez razloga."
-    )
-
-
 async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
         context.user_data["calendar_action"] = "working_day"
@@ -262,23 +192,6 @@ async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     await _set_working_day(sm, owner_id, d, start_t, end_t)
     await update.message.reply_text(
         f"📅 {d.strftime('%d.%m.%Y')} označen kao radni dan ({start_t.strftime('%H:%M')} — {end_t.strftime('%H:%M')})."
-    )
-
-
-async def _handle_working_day_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    query = update.callback_query
-    if "calendar_result" not in context.user_data:
-        return
-    result = context.user_data.pop("calendar_result")
-    context.user_data.pop("calendar_action", None)
-    if not result:
-        await query.edit_message_text("Otkazano.")
-        return
-    context.user_data["_wd_pending_date"] = result[0]
-    context.user_data["_await_schedule_input"] = "working_day_time"
-    await query.edit_message_text(
-        f"📅 Datum: {result[0].strftime('%d.%m.%Y')}\n\n"
-        "Pošaljite vreme od i do (npr. 10:00 15:00)."
     )
 
 

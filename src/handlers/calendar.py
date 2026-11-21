@@ -3,7 +3,7 @@ from __future__ import annotations
 import calendar
 import logging
 import secrets
-from datetime import date, timedelta
+from datetime import date
 from typing import TYPE_CHECKING
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -13,37 +13,11 @@ if TYPE_CHECKING:
     pass
 
 from src.shared.scheduling import (
-    CalendarMode,
-    CalendarState,
-    _MONTHS_SR,
-    _month_title,
     _expanded_selected,
-    CalendarCallbacks,
-)
-from src.shared.calendar_handlers import (
-    _handle_calendar_pick,
-    _handle_period_pick,
-    _handle_working_day_pick,
+    _month_title,
 )
 
 logger = logging.getLogger(__name__)
-
-_MONTHS_SR = [
-    "Januar", "Februar", "Mart", "April", "Maj", "Jun",
-    "Jul", "Avgust", "Septembar", "Oktobar", "Novembar", "Decembar",
-]
-
-
-def _month_title(year: int, month: int) -> str:
-    return f"{_MONTHS_SR[month - 1]} {year}"
-
-
-def _expanded_selected(cal_state: dict) -> set[date]:
-    selected = sorted(cal_state["selected"])
-    if cal_state.get("mode") == "range" and len(selected) >= 2:
-        start, end = selected[0], selected[-1]
-        return {start + timedelta(days=i) for i in range((end - start).days + 1)}
-    return set(selected)
 
 
 def _build_month_view(

@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time
 from enum import Enum
-from typing import Any, Optional
 
 
 class CalendarMode(str, Enum):
@@ -58,13 +57,12 @@ _MONTHS_SR = [
 
 def _month_title(year: int, month: int) -> str:
     """Format month title for display."""
-    from calendar import month_name
     return f"{_MONTHS_SR[month - 1]} {year}"
 
 
 def _expanded_selected(cal_state: dict) -> set:
     """Get expanded selected dates from calendar state."""
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     selected = sorted(cal_state.get("selected", []))
     if cal_state.get("mode") == "range" and len(selected) >= 2:
