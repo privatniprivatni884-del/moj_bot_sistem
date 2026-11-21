@@ -72,12 +72,12 @@ class MockAsyncSession:
         pass
 
 
-def create_bot_mock(bot_id, template="frizer", industry="frizer", is_active=True):
+def create_bot_mock(bot_id, template="frizer", industry_category="frizer", is_active=True):
     """Create a mock bot registry object."""
     mock = MagicMock()
     mock.bot_id = bot_id
     mock.template = template
-    mock.industry = industry
+    mock.industry_category = industry_category
     mock.is_active = is_active
     return mock
 
@@ -98,9 +98,9 @@ class TestCrossBotLearning:
         session = MockAsyncSession()
 
         # Mock bots with same template
-        bot1 = create_bot_mock("bot1", template="frizer", industry="wellness")
-        bot2 = create_bot_mock("bot2", template="frizer", industry="wellness")
-        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry="sport")
+        bot1 = create_bot_mock("bot1", template="frizer", industry_category="wellness")
+        bot2 = create_bot_mock("bot2", template="frizer", industry_category="wellness")
+        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry_category="sport")
 
         mock_result = MagicMock()
         mock_result.scalars.return_value.all.return_value = [bot1, bot2, bot3]
@@ -123,9 +123,9 @@ class TestCrossBotLearning:
         """Test finding similar bots by industry when template differs."""
         session = MockAsyncSession()
 
-        bot1 = create_bot_mock("bot1", template="frizer", industry="wellness")
-        bot2 = create_bot_mock("bot2", template="kozmeticki", industry="wellness")
-        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry="sport")
+        bot1 = create_bot_mock("bot1", template="frizer", industry_category="wellness")
+        bot2 = create_bot_mock("bot2", template="kozmeticki", industry_category="wellness")
+        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry_category="sport")
 
         mock_result = MagicMock()
         mock_result.scalars.return_value.all.return_value = [bot1, bot2, bot3]
@@ -148,9 +148,9 @@ class TestCrossBotLearning:
         session = MockAsyncSession()
 
         # Mock similar bots
-        bot1 = create_bot_mock("bot1", template="frizer", industry="wellness")
-        bot2 = create_bot_mock("bot2", template="frizer", industry="wellness")
-        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry="sport")
+        bot1 = create_bot_mock("bot1", template="frizer", industry_category="wellness")
+        bot2 = create_bot_mock("bot2", template="frizer", industry_category="wellness")
+        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry_category="sport")
 
         mock_result = MagicMock()
         mock_result.scalars.return_value.all.return_value = [bot1, bot2, bot3]
@@ -203,9 +203,9 @@ class TestCrossBotLearning:
         """Test sharing anomaly pattern across bots."""
         session = MockAsyncSession()
 
-        bot1 = create_bot_mock("bot1", template="frizer", industry="wellness")
-        bot2 = create_bot_mock("bot2", template="frizer", industry="wellness")
-        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry="sport")
+        bot1 = create_bot_mock("bot1", template="frizer", industry_category="wellness")
+        bot2 = create_bot_mock("bot2", template="frizer", industry_category="wellness")
+        bot3 = create_bot_mock("bot3", template="kozmeticki_salon", industry_category="sport")
 
         mock_result = MagicMock()
         mock_result.scalars.return_value.all.return_value = [bot1, bot2, bot3]

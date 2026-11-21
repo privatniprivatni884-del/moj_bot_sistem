@@ -54,15 +54,17 @@ class CrossBotLearning:
         try:
             async with session as session:
                 from src.models.father import BotRegistry
-                result = await session.execute(
-                    select(BotRegistry).where(BotRegistry.is_active)
+                # Use schema_translate_map on the statement to handle father schema in SQLite
+                stmt = select(BotRegistry).where(BotRegistry.is_active).execution_options(
+                    schema_translate_map={"father": None}
                 )
+                result = await session.execute(stmt)
                 bots = result.scalars().all()
                 return [
                     {
                         "bot_id": bot.bot_id,
                         "template": getattr(bot, "template", None),
-                        "industry": getattr(bot, "industry", None),
+                        "industry": getattr(bot, "industry_category", None),
                     }
                     for bot in bots
                 ]
@@ -137,9 +139,9 @@ class CrossBotLearning:
                 try:
                     from src.models.child import KnowledgeBase
 
-                    # Build query safely
+                    # Build query safely - use source_bot_id field
                     query = select(KnowledgeBase).where(
-                        KnowledgeBase.bot_id == target_bot_id,
+                        KnowledgeBase.source_bot_id == target_bot_id,
                         KnowledgeBase.question == kb_update.get("question")
                     )
                     result = await session.execute(query)
@@ -164,13 +166,13 @@ class CrossBotLearning:
                 else:
                     # Create new KB entry
                     kb_entry = KnowledgeBase(
-                        bot_id=target_bot_id,
+                        source_bot_id=target_bot_id,
                         question=kb_update.get("question"),
                         answer=kb_update.get("answer"),
                         confidence=kb_update.get("confidence", 1.0),
-                        category=kb_update.get("category", "cross_bot"),
-                        source="cross_bot_propagation",
-                        usage_count=0,
+                        keywords=kb_update.get("category", "cross_bot"),
+                        owner_id=1,  # Required field
+                        cross_bot_source=True,
                     )
                     session.add(kb_entry)
                     logger.info("Created KB entry for bot %s: %s", target_bot_id, kb_update.get("question"))
