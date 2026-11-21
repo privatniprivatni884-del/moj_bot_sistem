@@ -5,11 +5,11 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import Update
 from telegram.ext import ContextTypes
 
+from src.handlers.edit.shared import BOT_DATA_PROPOSALS_KEY, _show_what_menu
 from src.models.child import Appointment
-from src.handlers.edit.shared import BOT_DATA_PROPOSALS_KEY, show_what_menu
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker

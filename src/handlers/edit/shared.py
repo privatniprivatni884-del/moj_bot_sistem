@@ -8,19 +8,14 @@ from __future__ import annotations
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from src.models.child import Appointment
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-
 BOT_DATA_PROPOSALS_KEY = "_edit_proposals"
 
-__all__ = ["BOT_DATA_PROPOSALS_KEY", "show_what_menu", "_label"]
+__all__ = ["BOT_DATA_PROPOSALS_KEY", "_show_what_menu", "_label"]
 
 
-async def show_what_menu(query, context, apt) -> None:
+async def _show_what_menu(query, context, apt) -> None:
     """Show the edit menu for an appointment."""
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-    changes = context.user_data.get("edit_changes", {})
     date_label = "\u2705 " if apt.edit_changes.get("date") else ""
     svc_label = "\u2705 " if apt.edit_changes.get("service") else ""
     emp_label = "\u2705 " if apt.edit_changes.get("employee") else ""
