@@ -138,3 +138,17 @@ ruff check src/father/selfimprove/cross_template.py src/father/selfimprove/cross
 **STAJI I PITAJ** — nikada ne improvizuj, ne donosi odluke umesto korisnika, ne kloniraj/kreiraj/menjaš/obrišu ništa bez eksplicitnog odobrenja. Svaka akcija van eksplicitnog zadatka = STOP i pitaj korisnika.
 
 *Ovo pravilo je primarno u globalnom `/home/dju/.config/opencode/AGENTS.md` (pravilo #1), ponavljeno ovde za vidljivost u projektu.*
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked as GitHub issues in this repo. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical triage labels are used: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
