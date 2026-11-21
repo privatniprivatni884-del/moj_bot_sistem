@@ -50,21 +50,24 @@ async def orch_env(tmp_path, monkeypatch, request):
     db_mod._sessionmakers.clear()
 
     if not use_postgres:
-        # Create THREE separate database files for complete isolation (SQLite only)
+        # Create FOUR separate database files for complete isolation (SQLite only)
         # 1. Main database (for godfather schema - FatherRegistry)
         # 2. Father database (for father schema - bot_registry)
         # 3. Father2 database (for father2 schema - bot_registry)
+        # 4. Godfather database (for godfather schema - FatherRegistry)
         test_name = request.node.name.replace('[', '_').replace(']', '_')
         unique_path = tmp_path / f"integration_{test_name}.db"
         father_db = tmp_path / f"father_{test_name}.db"
         father2_db = tmp_path / f"father2_{test_name}.db"
+        godfather_db = tmp_path / f"godfather_{test_name}.db"
         father_db_path = str(father_db)
         father2_db_path = str(father2_db)
-        main_db_path = str(unique_path)
+        godfather_db_path = str(godfather_db)
+        _ = str(unique_path)
 
         # Pre-create attached database files with correct journal mode using URI
         import sqlite3
-        for db_path in [father_db_path, father2_db_path]:
+        for db_path in [father_db_path, father2_db_path, godfather_db_path]:
             conn = sqlite3.connect(f'file:{db_path}?mode=rwc&journal_mode=delete', uri=True)
             conn.execute('PRAGMA locking_mode = NORMAL')
             conn.close()
@@ -104,7 +107,7 @@ async def orch_env(tmp_path, monkeypatch, request):
                 cur.execute('PRAGMA father2.journal_mode = DELETE')
                 cur.execute('PRAGMA father2.locking_mode = NORMAL')
             if "godfather" not in dbs:
-                cur.execute(f"ATTACH DATABASE '{main_db_path}' AS godfather")
+                cur.execute(f"ATTACH DATABASE '{godfather_db_path}' AS godfather")
                 cur.execute('PRAGMA godfather.journal_mode = DELETE')
                 cur.execute('PRAGMA godfather.locking_mode = NORMAL')
             cur.close()
@@ -212,12 +215,35 @@ async def orch_env(tmp_path, monkeypatch, request):
                 )
             """))
 
+            # Create tables in godfather schema (attached database)
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS "godfather".father_registry (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    father_id VARCHAR(255) UNIQUE NOT NULL,
+                    name VARCHAR(255) DEFAULT '',
+                    api_key_hash VARCHAR(255) NOT NULL,
+                    status VARCHAR(50) DEFAULT 'active',
+                    is_active BOOLEAN DEFAULT 1,
+                    last_report_at DATETIME,
+                    child_bot_count INTEGER DEFAULT 0,
+                    port INTEGER,
+                    schema_name VARCHAR(255),
+                    managed_by VARCHAR(50),
+                    restart_count INTEGER DEFAULT 0,
+                    restart_window_start DATETIME,
+                    last_restart_at DATETIME,
+                    fail_count INTEGER DEFAULT 0
+                )
+            """))
+
             await conn.commit()
-            # Set schema on model classes for rebind_father_schema to work
+            # Set schema on model classes for SQLite tests
             from src.models.father import BotRegistry, rebind_father_schema
             from src.models.godfather import FatherRegistry
             BotRegistry.__table__.schema = "father"
-            FatherRegistry.__table__.schema = "father"
+            FatherRegistry.__table__.schema = "godfather"
             rebind_father_schema("father")
             rebind_father_schema("father2")
             # Also set father2 schema for father2 tables
@@ -233,6 +259,11 @@ async def orch_env(tmp_path, monkeypatch, request):
             table = result.fetchone()
             print(f"bot_registry table in father2 schema: {table}")
 
+            # Verify main schema tables (godfather tables)
+            result = await conn.execute(text('SELECT name FROM sqlite_master WHERE type="table" AND name="father_registry"'))
+            table = result.fetchone()
+            print(f"father_registry table in main schema: {table}")
+
         fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
         fake.godfather.max_bots_per_father = 1
         monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
@@ -240,6 +271,10 @@ async def orch_env(tmp_path, monkeypatch, request):
         try:
             yield cfg
         finally:
+            # Restore original GODFATHER_SCHEMA
+            if hasattr(cfg, '_original_godfather_schema'):
+                import src.models.godfather as godfather_module
+                godfather_module.GODFATHER_SCHEMA = cfg._original_godfather_schema
             await engine.dispose()
             # Clear database module caches to prevent test pollution
             db_mod._engines.clear()

@@ -39,11 +39,20 @@ def _undo_integration_conftest_pollution():
     `if t.schema:` silently record nothing once the schemas are already gone,
     so no later fixture can put them back. The declarations in each model's
     __table_args__ are the surviving source of truth, so rebuild from those.
+
+    However, we skip ALL father tables because the `sm` fixture manages their
+    schemas (strips for SQLite, restores after). Restoring them here breaks
+    tests that use the `sm` fixture.
     """
     import src.database as db_mod
 
     db_mod.get_sessionmaker = db_mod._REAL_GET_SESSIONMAKER
+    father_prefixes = ("father.", "f_", "bot_", "cross_")
+    father_tables = {"bot_registry", "bot_questions", "bot_answers", "bot_deployments", "bot_events"}
     for name, schema in _canonical_schemas().items():
+        # Skip father tables - the sm fixture manages their schemas
+        if name.startswith(father_prefixes) or name in father_tables:
+            continue
         table = Base.metadata.tables.get(name)
         if table is not None:
             table.schema = schema
@@ -58,6 +67,11 @@ async def sm():
         if t.schema:
             original_schemas[t.name] = t.schema
             t.schema = None
+    tbl = Base.metadata.tables.get('father.bot_registry')
+    if tbl is None:
+        tbl = Base.metadata.tables.get('bot_registry')
+    schema_val = tbl.schema if tbl is not None else 'NOT FOUND'
+    print(f"[SM FIXTURE] After stripping: bot_registry schema = {schema_val}")
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
