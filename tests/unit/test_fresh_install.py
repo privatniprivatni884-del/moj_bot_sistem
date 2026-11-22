@@ -128,6 +128,15 @@ def test_fresh_install_pg(monkeypatch):
             await conn.execute(text("CREATE SCHEMA father"))
             await conn.execute(text("SET search_path TO father"))
             await conn.run_sync(child_md.create_all, checkfirst=True)
+
+            # Also create MonthlyReport and SupervisorReport tables (they're in father schema)
+            # These are not in ChildBase.metadata but are required by the test
+            from src.models.father.reporting_models import MonthlyReport, SupervisorReport
+            from src.models.base import Base
+            # Create the tables for MonthlyReport and SupervisorReport
+            for model in [MonthlyReport, SupervisorReport]:
+                if model.__table__ is not None:
+                    await conn.run_sync(model.__table__.create, checkfirst=True)
         await engine.dispose()
 
     # Svaka async faza koristi sopstveni engine: alembic (upgrade head) i ove
