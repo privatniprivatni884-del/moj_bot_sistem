@@ -20,6 +20,8 @@ from src.config import (
 from src.models.base import Base
 from tests.helpers import SqliteDbCfg  # noqa: F401 — re-export za integration testove
 
+# No schema patching - we'll handle schema in the test fixture by creating tables in the correct schema
+
 
 def _get_test_db_config() -> DatabaseConfig:
     """Get test database config - PostgreSQL required via DATABASE_URL."""

@@ -20,6 +20,11 @@ from src.services.schedule_override_core import (
     _parse_time,
     _set_working_day,
 )
+from src.shared.calendar_handlers import (
+    _handle_calendar_pick,
+    _handle_period_pick,
+    _handle_working_day_pick,
+)
 
 if TYPE_CHECKING:
     pass
@@ -253,3 +258,15 @@ async def _schedule_time_guard(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if await handle_schedule_time_input(update, context):
         raise ApplicationHandlerStop
+
+
+# Re-export calendar handlers for backward compatibility
+__all__ = [
+    "cmd_non_working_day",
+    "cmd_non_working_period",
+    "cmd_working_day",
+    "handle_schedule_time_input",
+    "_handle_calendar_pick",
+    "_handle_period_pick",
+    "_handle_working_day_pick",
+]

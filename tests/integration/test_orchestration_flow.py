@@ -25,7 +25,7 @@ async def orch_env(tmp_path, monkeypatch, request):
     """Create a completely isolated database per test with father and father2 schemas.
 
     Uses a single database file with ATTACH for multiple schemas (like app_db fixture).
-"""
+    """
     import os
 
     import src.database as db_mod
@@ -50,24 +50,21 @@ async def orch_env(tmp_path, monkeypatch, request):
     db_mod._sessionmakers.clear()
 
     if not use_postgres:
-        # Create FOUR separate database files for complete isolation (SQLite only)
-        # 1. Main database (for godfather schema - FatherRegistry)
+        # Create THREE separate database files for complete isolation (SQLite only)
+        # 1. Main database (for godfather schema - FatherRegistry, and main schema)
         # 2. Father database (for father schema - bot_registry)
         # 3. Father2 database (for father2 schema - bot_registry)
-        # 4. Godfather database (for godfather schema - FatherRegistry)
         test_name = request.node.name.replace('[', '_').replace(']', '_')
         unique_path = tmp_path / f"integration_{test_name}.db"
         father_db = tmp_path / f"father_{test_name}.db"
         father2_db = tmp_path / f"father2_{test_name}.db"
-        godfather_db = tmp_path / f"godfather_{test_name}.db"
         father_db_path = str(father_db)
         father2_db_path = str(father2_db)
-        godfather_db_path = str(godfather_db)
-        _ = str(unique_path)
+        main_db_path = str(unique_path)
 
         # Pre-create attached database files with correct journal mode using URI
         import sqlite3
-        for db_path in [father_db_path, father2_db_path, godfather_db_path]:
+        for db_path in [father_db_path, father2_db_path]:
             conn = sqlite3.connect(f'file:{db_path}?mode=rwc&journal_mode=delete', uri=True)
             conn.execute('PRAGMA locking_mode = NORMAL')
             conn.close()
@@ -88,12 +85,26 @@ async def orch_env(tmp_path, monkeypatch, request):
         async with engine.connect() as conn:
             await conn.execute(text('PRAGMA journal_mode = DELETE'))
             await conn.execute(text('PRAGMA locking_mode = NORMAL'))
+            # Attach father and father2 databases BEFORE creating tables
+            await conn.execute(text(f"ATTACH DATABASE '{father_db_path}' AS father"))
+            await conn.execute(text("PRAGMA father.journal_mode = DELETE"))
+            await conn.execute(text("PRAGMA father.locking_mode = NORMAL"))
+            await conn.execute(text(f"ATTACH DATABASE '{father2_db_path}' AS father2"))
+            await conn.execute(text("PRAGMA father2.journal_mode = DELETE"))
+            await conn.execute(text("PRAGMA father2.locking_mode = NORMAL"))
+            # Attach main database as godfather schema for FatherRegistry model
+            await conn.execute(text(f"ATTACH DATABASE '{main_db_path}' AS godfather"))
+            await conn.execute(text("PRAGMA godfather.journal_mode = DELETE"))
+            await conn.execute(text("PRAGMA godfather.locking_mode = NORMAL"))
+            # Debug: verify databases are attached
+            cur = await conn.execute(text("PRAGMA database_list"))
+            dbs = [row[1] for row in cur.fetchall()]
+            print(f"[FIXTURE] Attached databases: {dbs}")
 
         # Add checkout event listener to re-attach databases on each new connection
         @event.listens_for(engine.sync_engine, "checkout")
         def _attach_databases(dbapi_conn, _rec, _proxy):
             cur = dbapi_conn.cursor()
-            # Disable WAL on main database first
             cur.execute('PRAGMA journal_mode = DELETE')
             cur.execute('PRAGMA locking_mode = NORMAL')
             cur.execute("PRAGMA database_list")
@@ -107,15 +118,13 @@ async def orch_env(tmp_path, monkeypatch, request):
                 cur.execute('PRAGMA father2.journal_mode = DELETE')
                 cur.execute('PRAGMA father2.locking_mode = NORMAL')
             if "godfather" not in dbs:
-                cur.execute(f"ATTACH DATABASE '{godfather_db_path}' AS godfather")
+                cur.execute(f"ATTACH DATABASE '{main_db_path}' AS godfather")
                 cur.execute('PRAGMA godfather.journal_mode = DELETE')
                 cur.execute('PRAGMA godfather.locking_mode = NORMAL')
             cur.close()
 
-        # Tables will be created by checkout event listener on first connection
-        # (no initial ATTACH here - checkout event handles it)
-
         # Create tables in attached databases using a fresh connection
+            # Create tables in attached databases using a fresh connection
         async with engine.connect() as conn:
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS "father".bot_registry (
@@ -215,7 +224,7 @@ async def orch_env(tmp_path, monkeypatch, request):
                 )
             """))
 
-            # Create tables in godfather schema (attached database)
+            # Create father_registry in GODFATHER schema (attached main database)
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS "godfather".father_registry (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -237,44 +246,33 @@ async def orch_env(tmp_path, monkeypatch, request):
                     fail_count INTEGER DEFAULT 0
                 )
             """))
+            # Debug: verify table exists in godfather schema
+            cur = await conn.execute(text('SELECT name FROM "godfather".sqlite_master WHERE type="table" AND name="father_registry"'))
+            table = cur.fetchone()
+            print(f"[FIXTURE] father_registry in godfather schema: {table is not None}")
 
             await conn.commit()
+
             # Set schema on model classes for SQLite tests
             from src.models.father import BotRegistry, rebind_father_schema
-            from src.models.godfather import FatherRegistry
             BotRegistry.__table__.schema = "father"
-            FatherRegistry.__table__.schema = "godfather"
             rebind_father_schema("father")
             rebind_father_schema("father2")
-            # Also set father2 schema for father2 tables
-            from src.models.godfather import FatherRegistry as FatherRegistry2
-            FatherRegistry2.__table__.schema = "father2"
-
-            # Verify tables exist
-            result = await conn.execute(text('SELECT name FROM "father".sqlite_master WHERE type="table" AND name="bot_registry"'))
-            table = result.fetchone()
-            print(f"bot_registry table in father schema: {table}")
-
-            result = await conn.execute(text('SELECT name FROM "father2".sqlite_master WHERE type="table" AND name="bot_registry"'))
-            table = result.fetchone()
-            print(f"bot_registry table in father2 schema: {table}")
-
-            # Verify main schema tables (godfather tables)
-            result = await conn.execute(text('SELECT name FROM sqlite_master WHERE type="table" AND name="father_registry"'))
-            table = result.fetchone()
-            print(f"father_registry table in main schema: {table}")
 
         fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
         fake.godfather.max_bots_per_father = 1
         monkeypatch.setattr(orch, "_gf_cfg", lambda: fake)
 
+        # Store original FatherRegistry for restoration
+        import src.models.godfather as gm
+        original_father_registry = gm.FatherRegistry
+
         try:
             yield cfg
         finally:
-            # Restore original GODFATHER_SCHEMA
-            if hasattr(cfg, '_original_godfather_schema'):
-                import src.models.godfather as godfather_module
-                godfather_module.GODFATHER_SCHEMA = cfg._original_godfather_schema
+            # Restore original FatherRegistry
+            gm.FatherRegistry = original_father_registry
+
             await engine.dispose()
             # Clear database module caches to prevent test pollution
             db_mod._engines.clear()
@@ -1121,4 +1119,3 @@ async def test_takeover_when_no_target_father_spawns_new(orch_env, tmp_path, mon
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
-
