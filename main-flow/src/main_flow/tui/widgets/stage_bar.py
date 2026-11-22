@@ -1,4 +1,5 @@
 # src/main_flow/tui/widgets/stage_bar.py
+from textual.app import ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Static
 
@@ -12,7 +13,7 @@ class StageBar(Static):
         super().__init__(**kwargs)
         self.current_stage = current_stage
 
-    def compose(self):
+    def compose(self) -> ComposeResult:
         with Horizontal():
             for i, stage in enumerate(self.STAGES):
                 marker = "▸" if i == self.current_stage else ("✓" if i < self.current_stage else "○")
@@ -20,6 +21,6 @@ class StageBar(Static):
                 yield Static(f"[{style}]{marker} {stage}[/]", classes="stage-item")
             yield Static("↑ ↓", classes="nav-hint")
 
-    def set_stage(self, stage: int):
+    def set_stage(self, stage: int) -> None:
         self.current_stage = stage
         self.refresh()

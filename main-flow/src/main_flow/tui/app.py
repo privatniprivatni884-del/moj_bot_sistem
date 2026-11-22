@@ -36,15 +36,15 @@ class MainFlowApp(App):
                 yield LogTail(id="log-tail")
         yield Footer()
 
-    def on_mount(self):
+    def on_mount(self) -> None:
         self.title = "main-flow"
         self.sub_title = "Grill → Spec → Tickets → Implement"
 
-    def action_focus_left(self):
+    def action_focus_left(self) -> None:
         self.query_one("#left-panel").focus()
 
-    def action_focus_right(self):
+    def action_focus_right(self) -> None:
         self.query_one("#right-panel").focus()
 
-    def action_pause(self):
+    def action_pause(self) -> None:
         self.notify("Paused. Press 'p' to resume.", severity="warning")
