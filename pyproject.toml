@@ -28,6 +28,7 @@ dev = [
     "pytest-asyncio==1.4.0",
     "pytest-cov==7.1.0",
     "pytest-aiohttp==1.1.1",
+    "pytest-xdist==3.8.0",
     "ruff==0.15.22",
     "mypy==1.14.0",
     "radon==6.0.1",
@@ -67,6 +68,16 @@ markers = [
     "e2e: E2E smoke test koji zahteva pravu bazu (Postgres)",
     "postgres: Integration varijanta na pravom Postgresu (TEST_DATABASE_URL)",
 ]
+
+# pytest-xdist configuration for integration tests with --forked mode
+# Run with: pytest tests/integration -n auto --forked
+[xdist]
+# Use forked mode for integration tests to avoid SQLite ATTACH per-connection schema issues
+forked = true
+# Distribute tests across workers using load scheduling
+dist = "load"
+# Show worker output for debugging
+verbose = true
 filterwarnings = [
     # aiosqlite thread cleanup warnings
     "ignore::pytest.PytestUnhandledThreadExceptionWarning:_pytest.threadexception",
