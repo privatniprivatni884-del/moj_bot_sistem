@@ -1,9 +1,12 @@
 """Git worktree management for parallel task execution."""
 
+import logging
 import shutil
 from pathlib import Path
 
 import git
+
+logger = logging.getLogger(__name__)
 
 
 class WorktreeManager:
@@ -16,8 +19,22 @@ class WorktreeManager:
         self.worktree_base.mkdir(parents=True, exist_ok=True)
 
     def create(self, branch_name: str, base_branch: str = "main") -> Path:
-        """Create worktree for branch. Creates branch if needed."""
+        """Create worktree for branch. Creates branch if needed. Idempotent."""
         wt_path = self.worktree_base / branch_name.replace("/", "-")
+
+        # Check if worktree already exists and is valid
+        if wt_path.exists():
+            try:
+                wt_repo = git.Repo(wt_path)
+                if wt_repo.active_branch.name == branch_name:
+                    logger.info("Worktree already exists and is valid: %s", wt_path)
+                    return wt_path
+                else:
+                    logger.warning("Worktree exists but on wrong branch, recreating: %s", wt_path)
+                    self.remove(wt_path)
+            except (git.InvalidGitRepositoryError, git.NoSuchPathError) as e:
+                logger.warning("Worktree exists but is invalid (%s), recreating: %s", e, wt_path)
+                self.remove(wt_path)
 
         # Ensure branch exists
         if branch_name not in self.repo.heads:
@@ -27,11 +44,22 @@ class WorktreeManager:
         self.repo.git.worktree("add", str(wt_path), branch_name)
         return wt_path
 
-    def remove(self, wt_path: Path):
-        """Remove worktree and cleanup."""
-        if wt_path.exists():
+    def remove(self, wt_path: Path) -> bool:
+        """Remove worktree and cleanup. Returns True on success."""
+        if not wt_path.exists():
+            logger.debug("Worktree does not exist: %s", wt_path)
+            return True
+        try:
             self.repo.git.worktree("remove", "--force", str(wt_path))
-            shutil.rmtree(wt_path, ignore_errors=True)
+            # git worktree remove --force already deletes the directory,
+            # but if it didn't (e.g., on older git), clean up
+            if wt_path.exists():
+                shutil.rmtree(wt_path)
+            logger.info("Removed worktree: %s", wt_path)
+            return True
+        except Exception as e:
+            logger.warning("Failed to remove worktree %s: %s", wt_path, e)
+            return False
 
     def get_branch(self, wt_path: Path) -> str:
         """Get current branch of worktree."""

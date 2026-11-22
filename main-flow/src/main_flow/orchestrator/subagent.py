@@ -1,8 +1,12 @@
 """Opencode subagent spawning for parallel task execution."""
 
 import json
+import logging
 import subprocess
+from collections import deque
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 class SubagentSpawner:
@@ -54,27 +58,46 @@ Output format (JSON to completion file):
             "--cwd", str(worktree_path),
         ]
 
-        with open(log_file, "w") as log:
+        # Open log file and spawn process; clean up log file on Popen failure
+        log_handle = open(log_file, "w")
+        try:
             proc = subprocess.Popen(
                 cmd,
-                stdout=log,
+                stdout=log_handle,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,  # Detach from parent
             )
+        except Exception:
+            log_handle.close()
+            # Remove the empty log file on spawn failure
+            try:
+                log_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
 
         return proc
 
     def check_completion(self, ticket_id: str) -> dict | None:
         """Check if subagent completed. Returns completion data or None."""
         done_file = self.done_dir / f"{ticket_id}.json"
-        if done_file.exists():
+        if not done_file.exists():
+            return None
+        try:
             return json.loads(done_file.read_text())
-        return None
+        except json.JSONDecodeError as e:
+            logger.warning("Failed to parse completion file for %s: %s", ticket_id, e)
+            return None
 
     def tail_log(self, ticket_id: str, lines: int = 50) -> str:
-        """Get last N lines of subagent log."""
+        """Get last N lines of subagent log. Uses O(lines) memory."""
         log_file = self.log_dir / f"{ticket_id}.log"
         if not log_file.exists():
             return ""
-        with open(log_file) as f:
-            return "".join(f.readlines()[-lines:])
+        try:
+            with open(log_file) as f:
+                # Use deque for O(lines) memory instead of reading entire file
+                return "".join(deque(f, maxlen=lines))
+        except OSError as e:
+            logger.warning("Failed to read log file for %s: %s", ticket_id, e)
+            return ""

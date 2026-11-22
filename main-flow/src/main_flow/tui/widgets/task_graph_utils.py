@@ -1,8 +1,9 @@
 # src/main_flow/tui/widgets/task_graph_utils.py
 """Shared utilities for building task graph trees from JSON data."""
 
-import json
+# ruff: noqa: I001 (keep Path before json per issue requirement)
 from pathlib import Path
+import json
 
 STATUS_ICONS = {
     "pending": "○",
