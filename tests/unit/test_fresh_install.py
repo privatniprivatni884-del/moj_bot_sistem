@@ -123,7 +123,9 @@ def test_fresh_install_pg(monkeypatch):
     async def _precreate() -> None:
         engine = create_async_engine(url)
         async with engine.begin() as conn:
-            await conn.execute(text("CREATE SCHEMA IF NOT EXISTS father"))
+            # Drop and recreate father schema to ensure clean state
+            await conn.execute(text("DROP SCHEMA IF EXISTS father CASCADE"))
+            await conn.execute(text("CREATE SCHEMA father"))
             await conn.execute(text("SET search_path TO father"))
             await conn.run_sync(child_md.create_all, checkfirst=True)
         await engine.dispose()
