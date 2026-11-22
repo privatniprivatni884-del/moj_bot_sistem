@@ -1,4 +1,6 @@
 # src/main_flow/stages/spec.py
+from pathlib import Path
+
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
 
@@ -7,8 +9,15 @@ class SpecStage(StageBase):
     """Stage 2: Synthesize SPEC.md from grill output."""
 
     def run(self) -> bool:
-        glossary = (self.state.repo_root / "GLOSSARY.md").read_text()
-        adr_files = list((self.state.repo_root / "docs" / "adr").glob("*.md"))
+        try:
+            glossary = (self.state.repo_root / "GLOSSARY.md").read_text()
+        except FileNotFoundError:
+            return False
+
+        adr_dir = self.state.repo_root / "docs" / "adr"
+        if not adr_dir.exists():
+            return False
+        adr_files = list(adr_dir.glob("*.md"))
         adrs = "\n\n".join(f.read_text() for f in adr_files)
 
         spec = self._synthesize_spec(glossary, adrs)
@@ -18,10 +27,13 @@ class SpecStage(StageBase):
         if not self._builder_check(spec):
             return False
 
-        self.state.current_stage = Stage.TICKETS
-        self.state.spec_path = "SPEC.md"
-        self.state.save()
-        return self.gate_passed()
+        # Only advance stage if gate passes
+        if self.gate_passed():
+            self.state.current_stage = Stage.TICKETS
+            self.state.spec_path = "SPEC.md"
+            self.state.save()
+            return True
+        return False
 
     def _synthesize_spec(self, glossary: str, adrs: str) -> str:
         return f"""# Specification
@@ -58,30 +70,48 @@ From GLOSSARY:
     def _builder_check(self, spec: str) -> bool:
         # In real impl: spawn subagent with builder-check-prompt.md
         # Check: completeness, consistency with glossary, no TBD in critical sections
-        # For testing: allow template TBDs but fail if critical sections are all TBD
-        critical_sections = ["Intent", "Goals", "Approaches", "Data Model"]
-        for section in critical_sections:
-            if f"## {section}" in spec:
-                # Find content after this section header
-                idx = spec.index(f"## {section}")
-                next_section_idx = len(spec)
-                for s in critical_sections:
-                    if s != section and f"## {s}" in spec:
-                        s_idx = spec.index(f"## {s}")
-                        if idx < s_idx < next_section_idx:
-                            next_section_idx = s_idx
-                section_content = spec[idx:next_section_idx]
-                if section_content.strip().endswith("TBD") or "TBD from grill" in section_content:
-                    # Allow some TBDs but not all critical sections
-                    pass
-        # Simplified: pass if we have glossary content integrated
-        return "GLOSSARY" in spec or "Data Model" in spec
+        # For testing: allow template TBDs in Goals/Approaches, but require real content in Intent and Data Model
+        
+        # Check Intent has real content (not TBD)
+        intent_header = "## Intent"
+        if intent_header in spec:
+            idx = spec.index(intent_header)
+            remaining = spec[idx + len(intent_header):]
+            next_header_pos = remaining.find("\n## ")
+            next_section_idx = len(spec) if next_header_pos == -1 else idx + len(intent_header) + next_header_pos + 1
+            intent_content = spec[idx:next_section_idx]
+            content_lines = [line.strip() for line in intent_content.split("\n") if line.strip() and not line.strip().startswith("##")]
+            filtered = [line for line in content_lines if line and not line.startswith("#")]
+            if not filtered or all("TBD" in line or "placeholder" in line.lower() for line in filtered):
+                return False  # Intent must have real content
+        
+        # Check Data Model has real glossary data (not all TBD)
+        dm_header = "## Data Model"
+        if dm_header in spec:
+            idx = spec.index(dm_header)
+            remaining = spec[idx + len(dm_header):]
+            next_header_pos = remaining.find("\n## ")
+            next_section_idx = len(spec) if next_header_pos == -1 else idx + len(dm_header) + next_header_pos + 1
+            dm_content = spec[idx:next_section_idx]
+            content_lines = [line.strip() for line in dm_content.split("\n") if line.strip() and not line.strip().startswith("##")]
+            filtered = [line for line in content_lines if line and not line.startswith("#")]
+            # Look for table data rows (| ... |) that are not headers
+            table_rows = [line for line in filtered if line.startswith("|") and not line.startswith("| Term") and not line.startswith("|---")]
+            if not table_rows:
+                return False  # No data rows at all
+            if all("TBD" in row for row in table_rows):
+                return False  # All data rows are TBD
+        
+        # Goals and Approaches are allowed to have template TBDs
+        return True
 
     def gate_passed(self) -> bool:
         spec_path = self.state.repo_root / "SPEC.md"
         if not spec_path.exists():
             return False
         spec = spec_path.read_text()
-        # Check for exact section headers (as lines starting with ## )
-        required_sections = ["## Intent", "## Goals\n", "## Approaches", "## Data Model"]
-        return all(section in spec for section in required_sections)
+        # Check for exact section headers as lines starting with ##
+        required_sections = ["## Intent", "## Goals", "## Approaches", "## Data Model"]
+        spec_lines = spec.split("\n")
+        header_lines = [line.strip() for line in spec_lines if line.strip().startswith("## ")]
+        return all(section in header_lines for section in required_sections)

@@ -18,6 +18,9 @@ class SpecScreen(Screen):
         # Load and display SPEC.md
         spec_log = self.query_one("#spec-content")
         try:
+            if not hasattr(self.app, "state") or not hasattr(self.app.state, "repo_root"):
+                spec_log.write("[red]Error: App state or repo_root not available.[/red]")
+                return
             spec_path = self.app.state.repo_root / "SPEC.md"
             if spec_path.exists():
                 spec_content = spec_path.read_text()
@@ -29,6 +32,9 @@ class SpecScreen(Screen):
 
     def on_button_pressed(self, event: Button.Pressed):
         if event.button.id == "approve-btn":
+            if not hasattr(self.app, "advance_stage"):
+                self.query_one("#spec-content").write("[red]Error: Cannot advance stage - app interface missing.[/red]")
+                return
             self.app.advance_stage()
         elif event.button.id == "changes-btn":
             self.query_one("#spec-content").write("\n[dim]Change request noted. Returning to grill...[/dim]")
