@@ -56,6 +56,9 @@ TBD
         transcript_path.write_text(self.state.grill_transcript)
 
     def gate_passed(self) -> bool:
-        # Check glossary has at least one term defined
+        # Check glossary has at least one non-TBD term row
         glossary = (self.state.repo_root / "GLOSSARY.md").read_text()
-        return "|" in glossary and "TBD" not in glossary  # Simplified check
+        # Find all table rows (lines with | that are not header/separator)
+        rows = [line for line in glossary.splitlines() if line.strip().startswith("|") and not line.strip().startswith("|---")]
+        # At least one row that doesn't contain "TBD"
+        return any("TBD" not in row for row in rows)

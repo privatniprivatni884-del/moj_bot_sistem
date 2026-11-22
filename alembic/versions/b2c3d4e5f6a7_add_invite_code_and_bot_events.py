@@ -41,8 +41,9 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
+        **({"schema": "father"} if op.get_bind().dialect.name != "sqlite" else {}),
     )
-    op.create_index("ix_bot_events_bot_id", "bot_events", ["bot_id"])
+    op.create_index("ix_bot_events_bot_id", "bot_events", ["bot_id"], **({"schema": "father"} if op.get_bind().dialect.name != "sqlite" else {}))
 
 
 def downgrade() -> None:

@@ -35,7 +35,7 @@ class AnalyticsAggregate(Base, IdentifiedMixin, TimestampMixin):
 
 class MonthlyReport(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "monthly_reports"
-    __table_args__ = {}
+    __table_args__ = {"schema": FATHER_SCHEMA}
 
     bot_id: Mapped[str] = mapped_column(String(255), nullable=False)
     month: Mapped[str] = mapped_column(String(7), nullable=False)
