@@ -135,6 +135,13 @@ def test_fresh_install_pg(monkeypatch):
             for model in (BotEvent, BotRegistry, MonthlyReport, SupervisorReport):
                 if model.__table__ is not None:
                     await conn.run_sync(model.__table__.create, checkfirst=True)
+
+            # Also create godfather schema and its tables
+            await conn.execute(text("CREATE SCHEMA IF NOT EXISTS godfather"))
+            from src.models.godfather import FatherRegistry, FeatureRequestLog, SystemReport
+            for model in (FatherRegistry, SystemReport, FeatureRequestLog):
+                if model.__table__ is not None:
+                    await conn.run_sync(model.__table__.create, checkfirst=True)
         await engine.dispose()
 
     # Svaka async faza koristi sopstveni engine: alembic (upgrade head) i ove
