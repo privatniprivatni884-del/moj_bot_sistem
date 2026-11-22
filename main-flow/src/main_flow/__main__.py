@@ -1,4 +1,5 @@
 # src/main_flow/__main__.py
+import shutil
 from pathlib import Path
 
 import git
@@ -12,6 +13,12 @@ from main_flow.stages.implement import ImplementStage
 from main_flow.stages.spec import SpecStage
 from main_flow.stages.tickets import TicketsStage
 from main_flow.state import Stage, State
+from main_flow.utils import (
+    NotGitRepoError,
+    OpencodeNotFoundError,
+    StateCorruptedError,
+    handle_error,
+)
 
 app = typer.Typer(
     name="main-flow",
@@ -20,19 +27,30 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
+
 def _get_repo_state() -> tuple[git.Repo, State, load_config]:
     """Get repo, state, config for current directory."""
     cwd = Path.cwd()
     try:
         repo = git.Repo(cwd, search_parent_directories=True)
     except git.InvalidGitRepositoryError:
-        typer.echo("Error: Not a git repository. Run `git init` first.")
-        raise typer.Exit(1)
+        raise typer.Exit(handle_error(NotGitRepoError(cwd)))
 
     repo_root = Path(repo.working_tree_dir)
     detected = detect_config(repo_root)
     config = load_config(repo_root, detected)
-    state = State.load(repo_root)
+
+    # Check for opencode availability
+    if detected.opencode_path == "opencode" and shutil.which("opencode") is None:
+        raise typer.Exit(handle_error(OpencodeNotFoundError()))
+
+    try:
+        state = State.load(repo_root)
+    except Exception:
+        state_path = repo_root / ".main-flow" / "state.json"
+        if state_path.exists():
+            raise typer.Exit(handle_error(StateCorruptedError(state_path)))
+        raise
 
     return repo, state, config
 
