@@ -3,6 +3,16 @@ import pytest
 from main_flow.tui.app import MainFlowApp
 
 
+def _get_stage_text(stage_bar) -> str:
+    """Extract the current stage text from StageBar's child widgets."""
+    # StageBar yields multiple Static children with class "stage-item"
+    # Find the one with the current stage marker (▸)
+    for child in stage_bar.query(".stage-item"):
+        if child.content and "▸" in child.content:
+            return child.content
+    return ""
+
+
 @pytest.mark.asyncio
 async def test_tui_stage_navigation():
     app = MainFlowApp()
@@ -10,39 +20,49 @@ async def test_tui_stage_navigation():
         # Start at GRILL stage
         stage_bar = app.query_one("#stage-bar")
         assert stage_bar.current_stage == 0
+        # Verify UI renders stage name
+        assert "GRILL" in _get_stage_text(stage_bar)
 
         # Press right arrow to advance
         await pilot.press("right")
         # Should advance to SPEC stage
         assert stage_bar.current_stage == 1
+        assert "SPEC" in _get_stage_text(stage_bar)
 
         # Press right again
         await pilot.press("right")
         # Should advance to TICKETS stage
         assert stage_bar.current_stage == 2
+        assert "TICKETS" in _get_stage_text(stage_bar)
 
         # Press right again
         await pilot.press("right")
         # Should advance to IMPLEMENT stage
         assert stage_bar.current_stage == 3
+        assert "IMPLEMENT" in _get_stage_text(stage_bar)
 
         # Press right at last stage - should stay at IMPLEMENT
         await pilot.press("right")
         assert stage_bar.current_stage == 3
+        assert "IMPLEMENT" in _get_stage_text(stage_bar)
 
         # Press left to go back
         await pilot.press("left")
         assert stage_bar.current_stage == 2
+        assert "TICKETS" in _get_stage_text(stage_bar)
 
         await pilot.press("left")
         assert stage_bar.current_stage == 1
+        assert "SPEC" in _get_stage_text(stage_bar)
 
         await pilot.press("left")
         assert stage_bar.current_stage == 0
+        assert "GRILL" in _get_stage_text(stage_bar)
 
         # Press left at first stage - should stay at GRILL
         await pilot.press("left")
         assert stage_bar.current_stage == 0
+        assert "GRILL" in _get_stage_text(stage_bar)
 
 
 @pytest.mark.asyncio

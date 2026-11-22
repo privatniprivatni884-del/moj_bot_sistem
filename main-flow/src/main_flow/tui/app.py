@@ -45,8 +45,16 @@ class MainFlowApp(App):
         self.sub_title = "Grill → Spec → Tickets → Implement"
 
     def on_key(self, event: events.Key) -> None:
-        """Handle keyboard navigation between stages."""
-        if event.key == "right" and self.current_stage < len(self.STAGE_NAMES) - 1:
+        """Handle keyboard navigation between stages and focus cycling."""
+        # Focus cycling with Tab / Shift+Tab
+        if event.key == "tab":
+            self.screen.focus_next()
+            event.stop()
+        elif event.key == "shift+tab":
+            self.screen.focus_previous()
+            event.stop()
+        # Stage navigation with left/right arrows
+        elif event.key == "right" and self.current_stage < len(self.STAGE_NAMES) - 1:
             self.advance_stage()
             event.stop()
         elif event.key == "left" and self.current_stage > 0:

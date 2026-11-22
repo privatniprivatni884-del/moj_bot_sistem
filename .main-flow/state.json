@@ -1,0 +1,11 @@
+{
+  "repo_root": "/home/dju/ai-workspace/development/moj_bot_sistem",
+  "current_stage": 1,
+  "completed_tickets": [],
+  "frontier": [],
+  "grill_transcript": "IDEA: Build a todo app\n\n",
+  "spec_path": "SPEC.md",
+  "task_graph_path": "",
+  "integration_branch": "",
+  "checkpoints": {}
+}
