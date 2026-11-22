@@ -124,7 +124,6 @@ async def orch_env(tmp_path, monkeypatch, request):
             cur.close()
 
         # Create tables in attached databases using a fresh connection
-            # Create tables in attached databases using a fresh connection
         async with engine.connect() as conn:
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS "father".bot_registry (
