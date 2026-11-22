@@ -1,4 +1,6 @@
 # src/main_flow/tui/app.py
+from pathlib import Path
+
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Footer, Header, Static
@@ -18,9 +20,10 @@ class MainFlowApp(App):
         ("right", "focus_right", "Focus Right"),
     ]
 
-    def __init__(self, **kwargs):
+    def __init__(self, repo_root: Path = None, **kwargs):
         super().__init__(**kwargs)
         self.current_stage = 0  # 0=GRILL, 1=SPEC, 2=TICKETS, 3=IMPLEMENT
+        self.repo_root = repo_root
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
@@ -31,7 +34,7 @@ class MainFlowApp(App):
                 yield StageBar(id="stage-list", current_stage=self.current_stage)
             with Vertical(id="right-panel"):
                 yield Static("TASK GRAPH", classes="panel-title")
-                yield TaskGraph(id="task-graph")
+                yield TaskGraph(id="task-graph", state_path=self.repo_root)
                 yield Static("SUBAGENT LOGS", classes="panel-title")
                 yield LogTail(id="log-tail")
         yield Footer()

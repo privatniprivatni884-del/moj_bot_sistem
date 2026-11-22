@@ -1,5 +1,4 @@
 # src/main_flow/stages/spec.py
-from pathlib import Path
 
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
@@ -71,7 +70,7 @@ From GLOSSARY:
         # In real impl: spawn subagent with builder-check-prompt.md
         # Check: completeness, consistency with glossary, no TBD in critical sections
         # For testing: allow template TBDs in Goals/Approaches, but require real content in Intent and Data Model
-        
+
         # Check Intent has real content (not TBD)
         intent_header = "## Intent"
         if intent_header in spec:
@@ -84,7 +83,7 @@ From GLOSSARY:
             filtered = [line for line in content_lines if line and not line.startswith("#")]
             if not filtered or all("TBD" in line or "placeholder" in line.lower() for line in filtered):
                 return False  # Intent must have real content
-        
+
         # Check Data Model has real glossary data (not all TBD)
         dm_header = "## Data Model"
         if dm_header in spec:
@@ -101,7 +100,7 @@ From GLOSSARY:
                 return False  # No data rows at all
             if all("TBD" in row for row in table_rows):
                 return False  # All data rows are TBD
-        
+
         # Goals and Approaches are allowed to have template TBDs
         return True
 
