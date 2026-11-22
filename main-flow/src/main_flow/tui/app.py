@@ -1,6 +1,7 @@
 # src/main_flow/tui/app.py
 from pathlib import Path
 
+from textual import events
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Footer, Header, Static
@@ -16,8 +17,6 @@ class MainFlowApp(App):
         ("q", "action_quit", "Quit"),
         ("p", "action_pause", "Pause"),
         ("?", "action_help", "Help"),
-        ("left", "action_focus_left", "Focus Left"),
-        ("right", "action_focus_right", "Focus Right"),
     ]
 
     STAGE_NAMES = ["GRILL", "SPEC", "TICKETS", "IMPLEMENT"]
@@ -45,11 +44,14 @@ class MainFlowApp(App):
         self.title = "main-flow"
         self.sub_title = "Grill → Spec → Tickets → Implement"
 
-    def action_focus_left(self) -> None:
-        self.query_one("#left-panel").focus()
-
-    def action_focus_right(self) -> None:
-        self.query_one("#right-panel").focus()
+    def on_key(self, event: events.Key) -> None:
+        """Handle keyboard navigation between stages."""
+        if event.key == "right" and self.current_stage < len(self.STAGE_NAMES) - 1:
+            self.advance_stage()
+            event.stop()
+        elif event.key == "left" and self.current_stage > 0:
+            self.go_back_stage()
+            event.stop()
 
     def action_pause(self) -> None:
         self.notify("Paused. Press 'p' to resume.", severity="warning")
