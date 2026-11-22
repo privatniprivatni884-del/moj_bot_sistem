@@ -26,6 +26,7 @@ app = typer.Typer(
     help="Orchestrates Grill → Spec → Tickets → Implement pipeline",
     add_completion=False,
     no_args_is_help=True,
+    invoke_without_command=True,
 )
 
 

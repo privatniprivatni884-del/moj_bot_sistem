@@ -1,0 +1,43 @@
+# .github/workflows/test.yml
+name: Test
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          pip install -e ".[dev]"
+          pipx install opencode  # or however opencode is installed
+      - name: Run tests
+        run: pytest -v
+      - name: Type check
+        run: mypy src/
+      - name: Lint
+        run: ruff check src/
+  cross-repo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install package
+        run: pipx install --force .
+      - name: Test in Python repo
+        run: |
+          cd /tmp && mkdir test-python && cd test-python
+          git init && echo "# Test" > README.md
+          git add . && git commit -m "init"
+          echo '[project]\nname="test"' > pyproject.toml
+          main-flow grill "Test idea" --no-tui
+          main-flow spec --no-tui
+          main-flow tickets --no-tui
+          main-flow status

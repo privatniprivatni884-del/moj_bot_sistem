@@ -4,8 +4,6 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 from main_flow.__main__ import app
 from typer.testing import CliRunner
 
