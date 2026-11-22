@@ -129,13 +129,10 @@ def test_fresh_install_pg(monkeypatch):
             await conn.execute(text("SET search_path TO father"))
             await conn.run_sync(child_md.create_all, checkfirst=True)
 
-            # Also create MonthlyReport and SupervisorReport tables (they're in father schema)
-            # These are not in ChildBase.metadata but are required by the test
+            # Also create tables for models not in ChildBase.metadata (in father schema)
+            from src.models.father.bot_models import BotEvent, BotRegistry
             from src.models.father.reporting_models import MonthlyReport, SupervisorReport
-            # Also create BotRegistry and BotEvent tables (in father schema)
-            from src.models.father.bot_models import BotRegistry, BotEvent
-            # Create the tables for all models not in ChildBase.metadata
-            for model in (MonthlyReport, SupervisorReport, BotRegistry, BotEvent):
+            for model in (BotEvent, BotRegistry, MonthlyReport, SupervisorReport):
                 if model.__table__ is not None:
                     await conn.run_sync(model.__table__.create, checkfirst=True)
         await engine.dispose()
