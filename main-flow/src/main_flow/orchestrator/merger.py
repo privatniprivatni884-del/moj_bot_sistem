@@ -1,26 +1,30 @@
 # src/main_flow/orchestrator/merger.py
 """Merger for integrating completed ticket worktrees into the integration branch."""
 
+import logging
 from pathlib import Path
 
 import git
+
+logger = logging.getLogger(__name__)
 
 
 class Merger:
     """Merges completed ticket worktrees into the integration branch."""
 
-    def __init__(self, repo_root: Path, integration_branch: str, merge_strategy: str = "no-ff"):
+    def __init__(self, repo_root: Path, integration_branch: str, merge_strategy: str = "no-ff", base_branch: str = "main"):
         self.repo_root = repo_root
         self.repo = git.Repo(repo_root)
         self.integration_branch = integration_branch
         self.merge_strategy = merge_strategy
+        self.base_branch = base_branch
 
     def merge_ticket(self, ticket_id: str, worktree_path: Path, commit_sha: str) -> bool:
         """Merge completed ticket worktree into integration branch."""
         try:
             # Ensure integration branch exists
             if self.integration_branch not in self.repo.heads:
-                self.repo.git.branch(self.integration_branch, "main")
+                self.repo.git.branch(self.integration_branch, self.base_branch)
 
             # Checkout integration branch
             self.repo.git.checkout(self.integration_branch)
@@ -37,11 +41,12 @@ class Merger:
             return True
         except git.GitCommandError as e:
             # Merge conflict - leave for manual resolution
-            print(f"Merge conflict for {ticket_id}: {e}")
+            logger.warning("Merge conflict for %s: %s", ticket_id, e)
             return False
 
-    def create_integration_branch(self, base: str = "main") -> str:
+    def create_integration_branch(self, base: str | None = None) -> str:
         branch_name = self.integration_branch
         if branch_name not in self.repo.heads:
-            self.repo.git.branch(branch_name, base)
+            base_branch = base or self.base_branch
+            self.repo.git.branch(branch_name, base_branch)
         return branch_name

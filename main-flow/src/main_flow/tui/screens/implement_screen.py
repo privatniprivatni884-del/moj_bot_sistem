@@ -18,6 +18,9 @@ class ImplementScreen(Screen):
         self.task_graph = TaskGraph(id="task-graph")
         self.subagent_table = DataTable(id="subagent-table")
         self.log_tail = RichLog(id="subagent-logs", markup=True, auto_scroll=True)
+        # Pause/Resume functionality requires orchestrator integration (not yet implemented)
+        # Buttons are disabled until orchestrator supports pause/resume signaling
+        self._pause_resume_enabled = False
 
     def compose(self) -> ComposeResult:
         yield Vertical(
@@ -41,8 +44,8 @@ class ImplementScreen(Screen):
                 classes="implement-container"
             ),
             Horizontal(
-                Button("Pause", id="pause-btn", variant="warning"),
-                Button("Resume", id="resume-btn", variant="success"),
+                Button("Pause", id="pause-btn", variant="warning", disabled=not self._pause_resume_enabled),
+                Button("Resume", id="resume-btn", variant="success", disabled=not self._pause_resume_enabled),
                 Button("Back to Tickets", id="back-btn", variant="default"),
                 classes="button-bar"
             ),
@@ -83,6 +86,7 @@ class ImplementScreen(Screen):
 
         done_dir = self.app.repo_root / ".main-flow" / "done"
         log_dir = self.app.repo_root / ".main-flow" / "subagent-logs"
+        worktree_base = self.app.repo_root / ".main-flow" / "worktrees"
 
         if not done_dir.exists() and not log_dir.exists():
             return
@@ -111,8 +115,12 @@ class ImplementScreen(Screen):
             else:
                 status_display = "[dim]pending[/dim]"
 
-            worktree = f".main-flow/worktrees/ticket-{ticket_id.lower()}"
-            pid = "N/A"  # Would need process tracking for real PID
+            # Worktree path derived from base directory (not hardcoded)
+            worktree_path = worktree_base / f"ticket-{ticket_id.lower()}"
+            worktree = str(worktree_path.relative_to(self.app.repo_root)) if worktree_path.exists() else "[dim]N/A[/dim]"
+
+            # PID placeholder - requires process tracker integration (not yet implemented)
+            pid = "N/A"
             log_preview = ""
             if log_file.exists():
                 try:
@@ -150,8 +158,6 @@ class ImplementScreen(Screen):
             else:
                 self.log_tail.write("[dim]Returning to Tickets stage...[/dim]")
         elif event.button.id == "pause-btn":
-            self.log_tail.write("[yellow]Pause requested - will pause after current completions[/yellow]")
-            # In real impl: signal orchestrator to pause
+            self.log_tail.write("[yellow]Pause requested - orchestrator integration not yet implemented[/yellow]")
         elif event.button.id == "resume-btn":
-            self.log_tail.write("[green]Resuming subagent execution[/green]")
-            # In real impl: signal orchestrator to resume
+            self.log_tail.write("[green]Resume requested - orchestrator integration not yet implemented[/green]")

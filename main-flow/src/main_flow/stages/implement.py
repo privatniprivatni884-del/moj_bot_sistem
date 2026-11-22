@@ -2,6 +2,7 @@
 """Stage 4: Run implementer subagents on frontier tickets in parallel."""
 
 import json
+import logging
 import time
 from pathlib import Path
 
@@ -10,13 +11,20 @@ from main_flow.orchestrator.subagent import SubagentSpawner
 from main_flow.orchestrator.worktree import WorktreeManager
 from main_flow.stages.base import StageBase
 
+logger = logging.getLogger(__name__)
+
 
 class ImplementStage(StageBase):
     """Stage 4: Run implementer subagents on frontier tickets in parallel."""
 
     def run(self) -> bool:
         # Create integration branch
-        merger = Merger(self.state.repo_root, self.state.integration_branch, self.config.merge_strategy)
+        merger = Merger(
+            self.state.repo_root,
+            self.state.integration_branch,
+            getattr(self.config, "merge_strategy", "no-ff"),
+            getattr(self.config, "base_branch", "main"),
+        )
         merger.create_integration_branch()
 
         worktree_mgr = WorktreeManager(self.state.repo_root)
@@ -24,7 +32,15 @@ class ImplementStage(StageBase):
 
         # Load task graph
         graph_path = Path(self.state.task_graph_path)
-        graph = json.loads(graph_path.read_text())
+        try:
+            graph = json.loads(graph_path.read_text())
+        except FileNotFoundError:
+            logger.error("Task graph not found at %s", graph_path)
+            return False
+        except json.JSONDecodeError as e:
+            logger.error("Invalid JSON in task graph at %s: %s", graph_path, e)
+            return False
+
         node_map = {n["id"]: n for n in graph["nodes"]}
 
         # Build adjacency for dependency tracking
@@ -34,6 +50,7 @@ class ImplementStage(StageBase):
 
         running = {}  # ticket_id -> (proc, worktree_path, commit_sha)
         max_parallel = self.config.parallel_subagents
+        poll_interval = getattr(self.config, "poll_interval_seconds", 2)
 
         while self.state.frontier or running:
             # Start new subagents up to parallel limit
@@ -54,7 +71,7 @@ class ImplementStage(StageBase):
                 self._handle_completion(ticket_id, completion, wt_path, merger, graph, node_map, children)
 
             if running:
-                time.sleep(2)  # Poll interval
+                time.sleep(poll_interval)  # Poll interval from config
 
         # Final code review on integration branch
         self._final_review()
@@ -64,12 +81,17 @@ class ImplementStage(StageBase):
     def _start_subagent(self, ticket_id, worktree_mgr, spawner, running, node_map):
         wt_path = worktree_mgr.create(f"ticket-{ticket_id.lower()}", self.state.integration_branch)
 
+        # Use state paths for spec, tickets, glossary
+        spec_path = getattr(self.state, "spec_path", self.state.repo_root / "SPEC.md")
+        tickets_dir = getattr(self.state, "tickets_dir", self.state.repo_root / "tickets")
+        glossary_path = getattr(self.state, "glossary_path", self.state.repo_root / "GLOSSARY.md")
+
         proc = spawner.spawn(
             ticket_id=ticket_id,
             worktree_path=wt_path,
-            spec_path=self.state.repo_root / "SPEC.md",
-            ticket_path=self.state.repo_root / "tickets" / f"{ticket_id}.md",
-            glossary_path=self.state.repo_root / "GLOSSARY.md",
+            spec_path=spec_path,
+            ticket_path=tickets_dir / f"{ticket_id}.md",
+            glossary_path=glossary_path,
         )
 
         # Update node status in graph
@@ -109,13 +131,17 @@ class ImplementStage(StageBase):
 
     def _save_graph(self, node_map):
         graph_path = Path(self.state.task_graph_path)
-        graph = json.loads(graph_path.read_text())
+        try:
+            graph = json.loads(graph_path.read_text())
+        except (FileNotFoundError, json.JSONDecodeError) as e:
+            logger.error("Failed to read task graph for saving: %s", e)
+            return
         graph["nodes"] = list(node_map.values())
         graph_path.write_text(json.dumps(graph, indent=2))
 
     def _final_review(self):
         # Spawn final code-review subagent on integration branch
-        pass  # Simplified
+        logger.info("Final review step skipped (not implemented)")
 
     def gate_passed(self) -> bool:
         return len(self.state.completed_tickets) > 0 and len(self.state.frontier) == 0

@@ -18,6 +18,8 @@ class Config:
     theme: str = "dark"  # "dark" | "light" | "auto"
     test_timeout: int = 300  # seconds
     merge_strategy: str = "no-ff"  # "no-ff" | "ff" | "squash"
+    poll_interval_seconds: int = 2  # Poll interval for subagent completion checks
+    base_branch: str = "main"  # Default base branch for integration branch creation
 
 
 def load_config(repo_root: Path, detected: DetectedConfig) -> Config:
@@ -37,4 +39,6 @@ def load_config(repo_root: Path, detected: DetectedConfig) -> Config:
         theme=overrides.get("theme", "dark"),
         test_timeout=overrides.get("test_timeout", 300),
         merge_strategy=overrides.get("merge_strategy", "no-ff"),
+        poll_interval_seconds=overrides.get("poll_interval_seconds", 2),
+        base_branch=overrides.get("base_branch", "main"),
     )
