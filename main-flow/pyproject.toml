@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "main-flow"
+version = "0.1.0"
+description = "Orchestrates Grill→Spec→Tickets→Implement flow with validation gates"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "textual>=0.50",
+    "typer>=0.12",
+    "rich>=13",
+    "pyyaml>=6.0",
+    "gitpython>=3.1",
+]
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.8"]
+
+[project.scripts]
+main-flow = "main_flow.__main__:app"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
