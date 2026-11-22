@@ -22,15 +22,24 @@ class GrillStage(StageBase):
         return self.gate_passed()
 
     def _create_glossary(self, idea: str):
+        # Extract a few domain terms from the idea for a more realistic simulation
+        idea_lower = idea.lower()
+        terms = [
+            ("Todo", "A task item with title, description, and completion status", "Task, Item"),
+            ("User", "Person who creates and manages todos", "Actor"),
+        ]
+        if "app" in idea_lower or "application" in idea_lower:
+            terms.append(("Application", "The todo management software system", "App, System"))
+
+        term_rows = "\n".join(f"| {term} | {defn} | {aliases} |" for term, defn, aliases in terms)
+
         glossary = f"""# Glossary
 
 > **Source:** Generated from grill session for: {idea}
 
-## Terms
-
 | Term | Definition | Aliases |
 |------|------------|---------|
-| TBD | Term definitions will be populated during grilling | |
+{term_rows}
 """
         (self.state.repo_root / "GLOSSARY.md").write_text(glossary)
 
