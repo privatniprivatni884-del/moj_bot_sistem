@@ -76,7 +76,6 @@ class TicketsStage(StageBase):
         graph_path = self.state.repo_root / ".main-flow" / "task-graph.json"
         if not graph_path.exists():
             return False
-        import json
         graph = json.loads(graph_path.read_text())
 
         # Check acyclic (simplified - real impl uses topological sort)

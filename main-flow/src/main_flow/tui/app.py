@@ -13,12 +13,14 @@ from main_flow.tui.widgets.task_graph import TaskGraph
 class MainFlowApp(App):
     CSS_PATH = "styles.tcss"
     BINDINGS = [
-        ("q", "quit", "Quit"),
-        ("p", "pause", "Pause"),
-        ("?", "help", "Help"),
-        ("left", "focus_left", "Focus Left"),
-        ("right", "focus_right", "Focus Right"),
+        ("q", "action_quit", "Quit"),
+        ("p", "action_pause", "Pause"),
+        ("?", "action_help", "Help"),
+        ("left", "action_focus_left", "Focus Left"),
+        ("right", "action_focus_right", "Focus Right"),
     ]
+
+    STAGE_NAMES = ["GRILL", "SPEC", "TICKETS", "IMPLEMENT"]
 
     def __init__(self, repo_root: Path = None, **kwargs):
         super().__init__(**kwargs)
@@ -51,3 +53,30 @@ class MainFlowApp(App):
 
     def action_pause(self) -> None:
         self.notify("Paused. Press 'p' to resume.", severity="warning")
+
+    def advance_stage(self) -> None:
+        """Advance to the next stage, update stage bars, and refresh."""
+        if self.current_stage < len(self.STAGE_NAMES) - 1:
+            self.current_stage += 1
+            self._update_stage_bars()
+            self._refresh_for_stage()
+
+    def go_back_stage(self) -> None:
+        """Go back to the previous stage, update stage bars, and refresh."""
+        if self.current_stage > 0:
+            self.current_stage -= 1
+            self._update_stage_bars()
+            self._refresh_for_stage()
+
+    def _update_stage_bars(self) -> None:
+        """Update all StageBar widgets with the current stage."""
+        for stage_bar in self.query(StageBar):
+            stage_bar.current_stage = self.current_stage
+            stage_bar.refresh()
+
+    def _refresh_for_stage(self) -> None:
+        """Refresh stage-specific widgets."""
+        if self.current_stage == 2:  # TICKETS stage
+            task_graph = self.query_one("#task-graph", TaskGraph)
+            task_graph.refresh_graph()
+        self.notify(f"Stage: {self.STAGE_NAMES[self.current_stage]}", severity="information")
