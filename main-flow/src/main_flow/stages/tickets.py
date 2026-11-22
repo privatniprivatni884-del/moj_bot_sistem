@@ -1,25 +1,36 @@
 # src/main_flow/stages/tickets.py
 import json
+import logging
 
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
+
+logger = logging.getLogger(__name__)
 
 
 class TicketsStage(StageBase):
     """Stage 3: Decompose spec into task graph with blocking edges."""
 
     def run(self) -> bool:
-        spec = (self.state.repo_root / "SPEC.md").read_text()
+        try:
+            spec = (self.state.repo_root / "SPEC.md").read_text()
+        except FileNotFoundError:
+            logger.error("SPEC.md not found")
+            return False
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to read SPEC.md: %s", e)
+            return False
 
         # Generate tickets (simplified - real impl uses LLM)
         tickets = self._generate_tickets(spec)
 
         # Write ticket files
         tickets_dir = self.state.repo_root / "tickets"
-        tickets_dir.mkdir(exist_ok=True)
-        for i, (title, desc, deps) in enumerate(tickets, 1):
-            ticket_id = f"TICKET-{i:03d}"
-            content = f"""# {ticket_id}: {title}
+        try:
+            tickets_dir.mkdir(exist_ok=True)
+            for i, (title, desc, deps) in enumerate(tickets, 1):
+                ticket_id = f"TICKET-{i:03d}"
+                content = f"""# {ticket_id}: {title}
 
 ## Description
 {desc}
@@ -31,20 +42,31 @@ class TicketsStage(StageBase):
 ## Dependencies
 {', '.join(deps) if deps else 'None'}
 """
-            (tickets_dir / f"{ticket_id}.md").write_text(content)
+                (tickets_dir / f"{ticket_id}.md").write_text(content)
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to write ticket files: %s", e)
+            return False
 
         # Build task graph
         graph = self._build_graph(tickets)
         graph_path = self.state.repo_root / ".main-flow" / "task-graph.json"
-        graph_path.parent.mkdir(exist_ok=True)
-        graph_path.write_text(json.dumps(graph, indent=2))
+        try:
+            graph_path.parent.mkdir(exist_ok=True)
+            graph_path.write_text(json.dumps(graph, indent=2))
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to write task graph: %s", e)
+            return False
 
         # Compute frontier (nodes with no unmet dependencies)
-        self.state.frontier = self._compute_frontier(graph)
-        self.state.task_graph_path = str(graph_path)
-        self.state.current_stage = Stage.IMPLEMENT
-        self.state.save()
-        return self.gate_passed()
+        try:
+            self.state.frontier = self._compute_frontier(graph)
+            self.state.task_graph_path = str(graph_path)
+            self.state.current_stage = Stage.IMPLEMENT
+            self.state.save()
+            return self.gate_passed()
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to save state: %s", e)
+            return False
 
     def _generate_tickets(self, spec: str) -> list[tuple[str, str, list[str]]]:
         # Simplified - real impl uses LLM to decompose spec

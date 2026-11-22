@@ -1,4 +1,5 @@
 # src/main_flow/__main__.py
+import json
 import shutil
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import git
 import typer
 
 from main_flow import __version__
-from main_flow.config import load_config
+from main_flow.config import Config, load_config
 from main_flow.detect import detect_config
 from main_flow.stages.grill import GrillStage
 from main_flow.stages.implement import ImplementStage
@@ -28,7 +29,7 @@ app = typer.Typer(
 )
 
 
-def _get_repo_state() -> tuple[git.Repo, State, load_config]:
+def _get_repo_state() -> tuple[git.Repo, State, Config]:
     """Get repo, state, config for current directory."""
     cwd = Path.cwd()
     try:
@@ -40,13 +41,21 @@ def _get_repo_state() -> tuple[git.Repo, State, load_config]:
     detected = detect_config(repo_root)
     config = load_config(repo_root, detected)
 
-    # Check for opencode availability
-    if detected.opencode_path == "opencode" and shutil.which("opencode") is None:
-        raise typer.Exit(handle_error(OpencodeNotFoundError()))
+    # Check for opencode availability - validate resolved path always
+    opencode_path = config.opencode_path
+    if opencode_path and not Path(opencode_path).is_absolute():
+        # It's a command name, check PATH
+        if shutil.which(opencode_path) is None:
+            raise typer.Exit(handle_error(OpencodeNotFoundError()))
+    elif opencode_path and Path(opencode_path).is_absolute():
+        # It's an absolute path, check if file exists and is executable
+        opencode_file = Path(opencode_path)
+        if not opencode_file.exists() or not opencode_file.is_file():
+            raise typer.Exit(handle_error(OpencodeNotFoundError()))
 
     try:
         state = State.load(repo_root)
-    except Exception:
+    except (json.JSONDecodeError, KeyError, ValueError, OSError):
         state_path = repo_root / ".main-flow" / "state.json"
         if state_path.exists():
             raise typer.Exit(handle_error(StateCorruptedError(state_path)))
@@ -56,7 +65,8 @@ def _get_repo_state() -> tuple[git.Repo, State, load_config]:
 
 @app.callback()
 def callback(
-    version: bool = typer.Option(False, "--version", "-v", help="Show version"),
+    version: bool = typer.Option(False, "--version", "-V", help="Show version"),
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
     no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode"),
 ):
     if version:
@@ -67,9 +77,15 @@ def callback(
 def grill(
     idea: str = typer.Argument(..., help="Initial idea or problem statement"),
     no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode"),
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
 ):
     """Stage 1: Interactive grilling session to build GLOSSARY.md and ADRs."""
-    _, state, config = _get_repo_state()
+    try:
+        _, state, config = _get_repo_state()
+    except typer.Exit:
+        raise
+    except Exception as e:
+        raise typer.Exit(handle_error(e, verbose=verbose))
 
     if state.current_stage != Stage.GRILL:
         typer.echo(f"Already past Grill stage (current: {state.current_stage.name}). Use 'main-flow resume' to continue.")
@@ -92,9 +108,17 @@ def grill(
         raise typer.Exit(1)
 
 @app.command()
-def spec(no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode")):
+def spec(
+    no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode"),
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
+):
     """Stage 2: Synthesize SPEC.md from grill output."""
-    _, state, config = _get_repo_state()
+    try:
+        _, state, config = _get_repo_state()
+    except typer.Exit:
+        raise
+    except Exception as e:
+        raise typer.Exit(handle_error(e, verbose=verbose))
 
     if state.current_stage != Stage.SPEC:
         typer.echo(f"Spec stage not ready (current: {state.current_stage.name}).")
@@ -110,9 +134,17 @@ def spec(no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode"))
         raise typer.Exit(1)
 
 @app.command()
-def tickets(no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode")):
+def tickets(
+    no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode"),
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
+):
     """Stage 3: Decompose spec into task graph with blocking edges."""
-    _, state, config = _get_repo_state()
+    try:
+        _, state, config = _get_repo_state()
+    except typer.Exit:
+        raise
+    except Exception as e:
+        raise typer.Exit(handle_error(e, verbose=verbose))
 
     if state.current_stage != Stage.TICKETS:
         typer.echo(f"Tickets stage not ready (current: {state.current_stage.name}).")
@@ -132,9 +164,15 @@ def tickets(no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode
 def implement(
     parallel: int = typer.Option(3, "--parallel", "-p", help="Max parallel subagents"),
     no_tui: bool = typer.Option(False, "--no-tui", help="Run in CLI mode"),
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
 ):
     """Stage 4: Run implementer subagents on frontier tickets."""
-    _, state, config = _get_repo_state()
+    try:
+        _, state, config = _get_repo_state()
+    except typer.Exit:
+        raise
+    except Exception as e:
+        raise typer.Exit(handle_error(e, verbose=verbose))
 
     if state.current_stage != Stage.IMPLEMENT:
         typer.echo(f"Implement stage not ready (current: {state.current_stage.name}).")
@@ -151,26 +189,47 @@ def implement(
         raise typer.Exit(1)
 
 @app.command()
-def status():
+def status(
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
+):
     """Show current stage, completed tickets, frontier."""
-    _, state, _ = _get_repo_state()
+    try:
+        _, state, _ = _get_repo_state()
+    except typer.Exit:
+        raise
+    except Exception as e:
+        raise typer.Exit(handle_error(e, verbose=verbose))
 
     typer.echo(f"Stage: {state.current_stage.name}")
     typer.echo(f"Completed: {', '.join(state.completed_tickets) or 'none'}")
     typer.echo(f"Frontier: {', '.join(state.frontier) or 'none'}")
 
 @app.command()
-def resume():
+def resume(
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
+):
     """Resume from last checkpoint."""
-    _, state, config = _get_repo_state()
+    try:
+        _, state, config = _get_repo_state()
+    except typer.Exit:
+        raise
+    except Exception as e:
+        raise typer.Exit(handle_error(e, verbose=verbose))
     typer.echo(f"Resuming from {state.current_stage.name}...")
     # Delegate to appropriate stage based on current_stage
     # Implementation depends on stage
 
 @app.command()
-def clean():
+def clean(
+    verbose: bool = typer.Option(False, "--verbose", help="Show full traceback on errors"),
+):
     """Clean up worktrees and state."""
-    repo, state, _ = _get_repo_state()
+    try:
+        repo, state, _ = _get_repo_state()
+    except typer.Exit:
+        raise
+    except Exception as e:
+        raise typer.Exit(handle_error(e, verbose=verbose))
     from main_flow.orchestrator.worktree import WorktreeManager
     mgr = WorktreeManager(Path(repo.working_tree_dir))
     mgr.cleanup_all()

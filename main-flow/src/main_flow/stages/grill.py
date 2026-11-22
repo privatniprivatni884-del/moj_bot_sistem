@@ -1,25 +1,36 @@
 # src/main_flow/stages/grill.py
+import logging
+
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
+
+logger = logging.getLogger(__name__)
 
 
 class GrillStage(StageBase):
     """Stage 1: Interactive grilling to build domain model."""
 
     def run(self, idea: str) -> bool:
-        self.state.grill_transcript = f"IDEA: {idea}\n\n"
+        try:
+            self.state.grill_transcript = f"IDEA: {idea}\n\n"
 
-        # In real implementation: spawn opencode subagent with grill-with-docs skill
-        # For now, simulate by creating minimal artifacts
-        self._create_glossary(idea)
-        self._create_adrs(idea)
-        self._save_transcript()
+            # In real implementation: spawn opencode subagent with grill-with-docs skill
+            # For now, simulate by creating minimal artifacts
+            self._create_glossary(idea)
+            self._create_adrs(idea)
+            self._save_transcript()
 
-        # Advance stage
-        self.state.current_stage = Stage.SPEC
-        self.state.spec_path = "SPEC.md"
-        self.state.save()
-        return self.gate_passed()
+            # Advance stage
+            self.state.current_stage = Stage.SPEC
+            self.state.spec_path = "SPEC.md"
+            self.state.save()
+            return self.gate_passed()
+        except (OSError, PermissionError) as e:
+            logger.error("Grill stage failed due to I/O error: %s", e)
+            return False
+        except Exception as e:
+            logger.exception("Grill stage failed unexpectedly: %s", e)
+            return False
 
     def _create_glossary(self, idea: str):
         # Extract a few domain terms from the idea for a more realistic simulation

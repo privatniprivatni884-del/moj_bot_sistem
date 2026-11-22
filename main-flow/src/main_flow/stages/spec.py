@@ -1,7 +1,10 @@
 # src/main_flow/stages/spec.py
+import logging
 
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
+
+logger = logging.getLogger(__name__)
 
 
 class SpecStage(StageBase):
@@ -11,27 +14,46 @@ class SpecStage(StageBase):
         try:
             glossary = (self.state.repo_root / "GLOSSARY.md").read_text()
         except FileNotFoundError:
+            logger.error("GLOSSARY.md not found")
+            return False
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to read GLOSSARY.md: %s", e)
             return False
 
         adr_dir = self.state.repo_root / "docs" / "adr"
         if not adr_dir.exists():
+            logger.error("ADR directory not found: %s", adr_dir)
             return False
-        adr_files = list(adr_dir.glob("*.md"))
-        adrs = "\n\n".join(f.read_text() for f in adr_files)
+
+        try:
+            adr_files = list(adr_dir.glob("*.md"))
+            adrs = "\n\n".join(f.read_text() for f in adr_files)
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to read ADR files: %s", e)
+            return False
 
         spec = self._synthesize_spec(glossary, adrs)
-        (self.state.repo_root / "SPEC.md").write_text(spec)
+        try:
+            (self.state.repo_root / "SPEC.md").write_text(spec)
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to write SPEC.md: %s", e)
+            return False
 
         # Builder check (simplified - real impl spawns subagent)
         if not self._builder_check(spec):
+            logger.error("Builder check failed")
             return False
 
         # Only advance stage if gate passes
-        if self.gate_passed():
-            self.state.current_stage = Stage.TICKETS
-            self.state.spec_path = "SPEC.md"
-            self.state.save()
-            return True
+        try:
+            if self.gate_passed():
+                self.state.current_stage = Stage.TICKETS
+                self.state.spec_path = "SPEC.md"
+                self.state.save()
+                return True
+        except (OSError, PermissionError) as e:
+            logger.error("Failed to save state: %s", e)
+            return False
         return False
 
     def _synthesize_spec(self, glossary: str, adrs: str) -> str:

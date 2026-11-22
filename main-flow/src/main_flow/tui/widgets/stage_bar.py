@@ -1,8 +1,8 @@
 # src/main_flow/tui/widgets/stage_bar.py
 from textual.app import ComposeResult
 from textual.containers import Horizontal
-from textual.widgets import Static
 from textual.reactive import reactive
+from textual.widgets import Static
 
 
 class StageBar(Horizontal):

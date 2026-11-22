@@ -18,65 +18,72 @@ class ImplementStage(StageBase):
     """Stage 4: Run implementer subagents on frontier tickets in parallel."""
 
     def run(self) -> bool:
-        # Create integration branch
-        merger = Merger(
-            self.state.repo_root,
-            self.state.integration_branch,
-            getattr(self.config, "merge_strategy", "no-ff"),
-            getattr(self.config, "base_branch", "main"),
-        )
-        merger.create_integration_branch()
-
-        worktree_mgr = WorktreeManager(self.state.repo_root)
-        subagent_spawner = SubagentSpawner(self.state.repo_root, self.config.opencode_path)
-
-        # Load task graph
-        graph_path = Path(self.state.task_graph_path)
         try:
-            graph = json.loads(graph_path.read_text())
-        except FileNotFoundError:
-            logger.error("Task graph not found at %s", graph_path)
+            # Create integration branch
+            merger = Merger(
+                self.state.repo_root,
+                self.state.integration_branch,
+                getattr(self.config, "merge_strategy", "no-ff"),
+                getattr(self.config, "base_branch", "main"),
+            )
+            merger.create_integration_branch()
+
+            worktree_mgr = WorktreeManager(self.state.repo_root)
+            subagent_spawner = SubagentSpawner(self.state.repo_root, self.config.opencode_path)
+
+            # Load task graph
+            graph_path = Path(self.state.task_graph_path)
+            try:
+                graph = json.loads(graph_path.read_text())
+            except FileNotFoundError:
+                logger.error("Task graph not found at %s", graph_path)
+                return False
+            except json.JSONDecodeError as e:
+                logger.error("Invalid JSON in task graph at %s: %s", graph_path, e)
+                return False
+
+            node_map = {n["id"]: n for n in graph["nodes"]}
+
+            # Build adjacency for dependency tracking
+            children = {n["id"]: [] for n in graph["nodes"]}
+            for e in graph["edges"]:
+                children[e["from"]].append(e["to"])
+
+            running = {}  # ticket_id -> (proc, worktree_path, commit_sha)
+            max_parallel = self.config.parallel_subagents
+            poll_interval = getattr(self.config, "poll_interval_seconds", 2)
+
+            while self.state.frontier or running:
+                # Start new subagents up to parallel limit
+                while len(running) < max_parallel and self.state.frontier:
+                    ticket_id = self.state.frontier.pop(0)
+                    self._start_subagent(ticket_id, worktree_mgr, subagent_spawner, running, node_map)
+
+                # Check for completions
+                completed = []
+                for ticket_id, (proc, wt_path, _) in list(running.items()):
+                    completion = subagent_spawner.check_completion(ticket_id)
+                    if completion:
+                        completed.append((ticket_id, completion, wt_path))
+                        del running[ticket_id]
+
+                # Process completions
+                for ticket_id, completion, wt_path in completed:
+                    self._handle_completion(ticket_id, completion, wt_path, merger, graph, node_map, children)
+
+                if running:
+                    time.sleep(poll_interval)  # Poll interval from config
+
+            # Final code review on integration branch
+            self._final_review()
+
+            return self.gate_passed()
+        except (OSError, PermissionError) as e:
+            logger.error("Implement stage failed due to I/O error: %s", e)
             return False
-        except json.JSONDecodeError as e:
-            logger.error("Invalid JSON in task graph at %s: %s", graph_path, e)
+        except Exception as e:
+            logger.exception("Implement stage failed unexpectedly: %s", e)
             return False
-
-        node_map = {n["id"]: n for n in graph["nodes"]}
-
-        # Build adjacency for dependency tracking
-        children = {n["id"]: [] for n in graph["nodes"]}
-        for e in graph["edges"]:
-            children[e["from"]].append(e["to"])
-
-        running = {}  # ticket_id -> (proc, worktree_path, commit_sha)
-        max_parallel = self.config.parallel_subagents
-        poll_interval = getattr(self.config, "poll_interval_seconds", 2)
-
-        while self.state.frontier or running:
-            # Start new subagents up to parallel limit
-            while len(running) < max_parallel and self.state.frontier:
-                ticket_id = self.state.frontier.pop(0)
-                self._start_subagent(ticket_id, worktree_mgr, subagent_spawner, running, node_map)
-
-            # Check for completions
-            completed = []
-            for ticket_id, (proc, wt_path, _) in list(running.items()):
-                completion = subagent_spawner.check_completion(ticket_id)
-                if completion:
-                    completed.append((ticket_id, completion, wt_path))
-                    del running[ticket_id]
-
-            # Process completions
-            for ticket_id, completion, wt_path in completed:
-                self._handle_completion(ticket_id, completion, wt_path, merger, graph, node_map, children)
-
-            if running:
-                time.sleep(poll_interval)  # Poll interval from config
-
-        # Final code review on integration branch
-        self._final_review()
-
-        return self.gate_passed()
 
     def _start_subagent(self, ticket_id, worktree_mgr, spawner, running, node_map):
         wt_path = worktree_mgr.create(f"ticket-{ticket_id.lower()}", self.state.integration_branch)
