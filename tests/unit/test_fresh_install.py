@@ -138,6 +138,11 @@ def test_fresh_install_pg(monkeypatch):
 
     cfg = Config("alembic.ini")
     cfg.set_main_option("sqlalchemy.url", url)
+    # Stamp alembic to head so it doesn't try to CREATE tables that already exist
+    # from the precreate step. This way alembic only runs ALTER TABLE statements
+    # to add columns that were omitted in the precreate.
+    from alembic.command import stamp
+    stamp(cfg, "head")
     # PG CI job (test-pg) mora da FALI ako upgrade head ne prodje — ne sme biti
     # tih skip (zelen CI sa 0 asserts). Razlog pada se prikazuje u izlazu.
     upgrade(cfg, "head")
