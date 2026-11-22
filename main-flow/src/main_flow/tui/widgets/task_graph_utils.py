@@ -1,9 +1,8 @@
 # src/main_flow/tui/widgets/task_graph_utils.py
 """Shared utilities for building task graph trees from JSON data."""
 
-from pathlib import Path
 import json
-
+from pathlib import Path
 
 STATUS_ICONS = {
     "pending": "○",
@@ -26,7 +25,7 @@ def load_task_graph(graph_path: Path) -> dict | None:
 def build_node_map_and_children(graph: dict) -> tuple[dict, dict, list]:
     """
     Build node map, children adjacency list, and root nodes from graph.
-    
+
     Returns:
         tuple of (node_map, children, roots)
     """
