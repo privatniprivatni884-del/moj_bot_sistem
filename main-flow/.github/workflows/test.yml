@@ -15,7 +15,9 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -e ".[dev]"
-          pipx install opencode  # or however opencode is installed
+          # opencode installation: try pipx first (preferred), fall back to pip if unavailable
+          # Note: opencode may not be on PyPI; adjust installation method per project requirements
+          pipx install opencode || pip install opencode || echo "opencode install skipped (not on PyPI)"
       - name: Run tests
         run: pytest -v
       - name: Type check

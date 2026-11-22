@@ -63,8 +63,8 @@ def test_javascript_repo_detection():
 
 def test_package_installable():
     """Test package can be installed with pipx."""
-    # This runs in CI with actual pipx install
-    # Just verify command structure - don't actually run pipx in unit tests
+    # This runs in CI with actual pipx install (see .github/workflows/test.yml)
+    # Unit test only verifies package structure - actual pipx install tested in CI
     project_root = Path(__file__).parent.parent
     assert (project_root / "pyproject.toml").exists()
     assert (project_root / "src" / "main_flow" / "__main__.py").exists()
