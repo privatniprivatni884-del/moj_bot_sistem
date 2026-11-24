@@ -49,3 +49,6 @@ target-version = "py311"
 python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
+
+[tool.setuptools.package-data]
+main_flow = ["tui/*.tcss", "tui/**/*.tcss"]

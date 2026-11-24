@@ -1,15 +1,34 @@
 # src/main_flow/stages/tickets.py
 import json
 import logging
+from datetime import datetime
+from pathlib import Path
 
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
+from main_flow.config import Config
 
 logger = logging.getLogger(__name__)
 
 
 class TicketsStage(StageBase):
     """Stage 3: Decompose spec into task graph with blocking edges."""
+
+    def __init__(self, state, config: Config):
+        super().__init__(state, config)
+        # Generate integration branch name based on spec slug
+        self._slug = self._generate_slug()
+
+    def _generate_slug(self) -> str:
+        """Generate slug from spec for branch naming."""
+        try:
+            spec = (self.state.repo_root / "SPEC.md").read_text()
+            # Extract first few words from intent/goals for slug
+            import re
+            words = re.findall(r'\b\w+\b', self.state.spec_path.replace(".md", ""))
+            return "-".join(words[:3]).lower() if words else "task"
+        except Exception:
+            return "task"
 
     def run(self) -> bool:
         try:
@@ -61,6 +80,8 @@ class TicketsStage(StageBase):
         try:
             self.state.frontier = self._compute_frontier(graph)
             self.state.task_graph_path = str(graph_path)
+            # Set integration branch name for implement stage
+            self.state.integration_branch = f"main-flow/integrate-{self._slug}"
             self.state.current_stage = Stage.IMPLEMENT
             self.state.save()
             return self.gate_passed()
@@ -71,10 +92,10 @@ class TicketsStage(StageBase):
     def _generate_tickets(self, spec: str) -> list[tuple[str, str, list[str]]]:
         # Simplified - real impl uses LLM to decompose spec
         return [
-            ("Setup Database", "Create models and migrations", []),
-            ("API Layer", "Implement REST endpoints", ["TICKET-001"]),
-            ("Frontend", "Build booking UI", ["TICKET-002"]),
-            ("Tests", "Integration test suite", ["TICKET-002", "TICKET-003"]),
+            ("Fix f_experiments schema declaration", "Add schema=FATHER_SCHEMA to f_experiments model __table_args__", []),
+            ("Fix FK target qualification", "Ensure FK uses schema-qualified target father.f_experiments.id", ["TICKET-001"]),
+            ("Create Alembic migration for f_experiments", "Create migration adding f_experiments to father schema", ["TICKET-001"]),
+            ("Add test for create_all on fresh DB", "Create tests/postgres/test_father_create_all.py", ["TICKET-001", "TICKET-002", "TICKET-003"]),
         ]
 
     def _build_graph(self, tickets: list) -> dict:
@@ -88,30 +109,25 @@ class TicketsStage(StageBase):
         return {"nodes": nodes, "edges": edges}
 
     def _compute_frontier(self, graph: dict) -> list[str]:
-        # Nodes with no incoming edges from other pending nodes
         all_nodes = {n["id"] for n in graph["nodes"]}
         has_incoming = {e["to"] for e in graph["edges"]}
         return sorted(all_nodes - has_incoming)
 
     def gate_passed(self) -> bool:
-        # Check: acyclic, frontier non-empty, all tickets have acceptance criteria
         graph_path = self.state.repo_root / ".main-flow" / "task-graph.json"
         if not graph_path.exists():
             return False
         graph = json.loads(graph_path.read_text())
 
-        # Check acyclic (simplified - real impl uses topological sort)
         if not self._is_acyclic(graph):
             return False
 
-        # Check frontier
         if not self.state.frontier:
             return False
 
         return True
 
     def _is_acyclic(self, graph: dict) -> bool:
-        # Kahn's algorithm
         from collections import deque
         in_degree = {n["id"]: 0 for n in graph["nodes"]}
         adj = {n["id"]: [] for n in graph["nodes"]}

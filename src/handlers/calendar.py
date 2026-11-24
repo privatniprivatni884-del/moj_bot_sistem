@@ -66,6 +66,8 @@ async def start_calendar(
     min_days: int = 1,
     max_days: int = 31,
 ) -> None:
+    if not update.message and not update.callback_query:
+        return
     token = secrets.token_hex(4)
     today = date.today()
     state = {
@@ -93,7 +95,7 @@ async def start_calendar(
     reply_markup = InlineKeyboardMarkup(rows)
     if update.callback_query:
         await update.callback_query.edit_message_text(title, reply_markup=reply_markup)
-    else:
+    elif update.message:
         await update.message.reply_text(title, reply_markup=reply_markup)
 
 

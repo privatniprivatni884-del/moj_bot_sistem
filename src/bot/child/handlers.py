@@ -88,10 +88,11 @@ async def _maybe_start_onboarding(update: Update, context: ContextTypes.DEFAULT_
 
 async def on_start_wizard_click(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Callback za 'Počni podešavanje' dugme na welcome ekranu."""
-    query = update.callback_query
-    await query.answer()
-    from src.handlers.guidance_owner import start_owner_wizard
-    await start_owner_wizard(update, context)
+    if update.callback_query:
+        query = update.callback_query
+        await query.answer()
+        from src.handlers.guidance_owner import start_owner_wizard
+        await start_owner_wizard(update, context)
 
 
 async def _activate_employee_invite(
@@ -126,9 +127,10 @@ async def _send_client_visit_event(update: Update, context: ContextTypes.DEFAULT
     if not user or user.id is None:
         return
     today = datetime.now(timezone.utc).date().isoformat()
-    if context.user_data.get("_client_visit_date") == today:
+    if context.user_data and context.user_data.get("_client_visit_date") == today:
         return
-    context.user_data["_client_visit_date"] = today
+    if context.user_data:
+        context.user_data["_client_visit_date"] = today
     await send_event_to_father(
         context.bot_data.get("_bot_id", "config"),
         "client_visit",
@@ -178,9 +180,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if onboarding_complete:
             # Onboarding done - show owner menu keyboard
             welcome_text = f"Dobrodošli {name}! 👋"
-            await update.message.reply_text(
-                welcome_text, reply_markup=build_role_keyboard(lang, "owner")
-            )
+            if update.message:
+                await update.message.reply_text(
+                    welcome_text, reply_markup=build_role_keyboard(lang, "owner")
+                )
         else:
             # Onboarding not done - show wizard start button
             welcome_text = (
@@ -191,7 +194,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             keyboard = InlineKeyboardMarkup([[
                 InlineKeyboardButton("🚀 Počni podešavanje", callback_data="start_wizard")
             ]])
-            await update.message.reply_text(welcome_text, reply_markup=keyboard)
+            if update.message:
+                await update.message.reply_text(welcome_text, reply_markup=keyboard)
 
         await _maybe_start_onboarding(update, context)
     elif role == "employee":
@@ -202,7 +206,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             "• Videti ceo nedeljni raspored\n"
             "• Otkazati/premeštati termine"
         )
-        await update.message.reply_text(welcome_text, reply_markup=build_role_keyboard(lang, "employee"))
+        if update.message:
+            await update.message.reply_text(welcome_text, reply_markup=build_role_keyboard(lang, "employee"))
     else:
         try:
             await _send_client_visit_event(update, context)
@@ -219,10 +224,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             from src.handlers.guidance import _append_promotions_text
 
             welcome_text = await _append_promotions_text(context, welcome_text, role)
-            await update.message.reply_text(welcome_text, reply_markup=build_role_keyboard(lang, "client"))
+            if update.message:
+                await update.message.reply_text(welcome_text, reply_markup=build_role_keyboard(lang, "client"))
         else:
             text = "Dobrodošli! Izaberite opciju:"
-            await update.message.reply_text(text, reply_markup=build_role_keyboard(lang, role))
+            if update.message:
+                await update.message.reply_text(text, reply_markup=build_role_keyboard(lang, role))
 
 
 async def send_language_keyboard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -232,13 +239,15 @@ async def send_language_keyboard(update: Update, context: ContextTypes.DEFAULT_T
     lang = get_user_language(context)
     text = {"sr": "Meni je promenjen.", "en": "Menu updated."}.get(lang, "Meni je promenjen.")
     is_worker = _owner_is_worker(context) if role == "owner" else False
-    await update.message.reply_text(
-        text, reply_markup=build_role_keyboard(lang, role, is_worker=is_worker)
-    )
+    if update.message:
+        await update.message.reply_text(
+            text, reply_markup=build_role_keyboard(lang, role, is_worker=is_worker)
+        )
 
 
 async def health(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text("OK")
+    if update.message:
+        await update.message.reply_text("OK")
 
 
 async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -249,11 +258,13 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
 
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
-        await update.message.reply_text("Greška: baza podataka nije dostupna.")
+        if update.message:
+            await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
     owner_id = context.bot_data.get("_owner_db_id")
     if await _owner_appointments_text(sm, owner_id, None) is None:
-        await update.message.reply_text("Nema predstojećih termina.")
+        if update.message:
+            await update.message.reply_text("Nema predstojećih termina.")
         return
     async with sm() as session:
         result = await session.execute(
@@ -270,10 +281,13 @@ async def show_owner_appointments(update: Update, context: ContextTypes.DEFAULT_
         name = a.client_name or "nepoznato"
         text = f"📅 {date_str} {time_str}\n👤 {name}"
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("✏️ Izmeni", callback_data=f"edit_sel:{a.id}")]])
-        await update.message.reply_text(text, reply_markup=kb)
+        if update.message:
+            await update.message.reply_text(text, reply_markup=kb)
 
 
 async def handle_owner_submenu_callback(update, context):
+    if not update.callback_query:
+        return
     query = update.callback_query
     data = query.data
     is_owner = await resolve_role(update, context) == "owner"
@@ -340,6 +354,8 @@ async def handle_owner_submenu_callback(update, context):
 
 
 async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.message.text:
+        return
     action = _menu_action(update.message.text)
     if action is None:
         return
@@ -350,11 +366,12 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if role == "employee":
             from src.commands.types import get_user_language
 
-            await update.message.reply_text(
-                "Prijavljeni ste kao zaposleni — ovde vidite svoj raspored i termine.\n"
-                "Termine za klijente zakazuje vlasnik.",
-                reply_markup=build_role_keyboard(get_user_language(context), "employee"),
-            )
+            if update.message:
+                await update.message.reply_text(
+                    "Prijavljeni ste kao zaposleni — ovde vidite svoj raspored i termine.\n"
+                    "Termine za klijente zakazuje vlasnik.",
+                    reply_markup=build_role_keyboard(get_user_language(context), "employee"),
+                )
             raise ApplicationHandlerStop
     if action == "book":
         await _child.show_services_for_booking(update, context)
@@ -371,7 +388,8 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             await _child.show_employee_appointments(update, context)
         elif role == "owner":
             if action == "termini":
-                await update.message.reply_text("📅 Termini:", reply_markup=_termini_keyboard())
+                if update.message:
+                    await update.message.reply_text("📅 Termini:", reply_markup=_termini_keyboard())
             elif _owner_is_worker(context):
                 await _child.show_employee_appointments(update, context)
             else:
@@ -383,9 +401,10 @@ async def on_menu_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             await _show_owner_section(update, context, "izvestaji")
     elif action == "podesavanja":
         if await resolve_role(update, context) == "owner":
-            await update.message.reply_text(
-                "⚙️ Podešavanja:", reply_markup=_owner_podesavanja_keyboard()
-            )
+            if update.message:
+                await update.message.reply_text(
+                    "⚙️ Podešavanja:", reply_markup=_owner_podesavanja_keyboard()
+                )
     elif action == "my_schedule":
         await _child.show_employee_schedule(update, context)
     elif action == "my_services":

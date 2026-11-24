@@ -53,9 +53,13 @@ async def _notify_clients_about_period(
 
 
 async def _handle_period_reason(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data:
+        return False
     pending = context.user_data.get("_np_pending")
     if not pending:
         context.user_data.pop("_await_schedule_input", None)
+        return False
+    if not update.message or not update.message.text:
         return False
     raw = (update.message.text or "").strip()
     reason = "" if raw == "-" else raw[:200]
@@ -73,13 +77,18 @@ async def _handle_period_reason(update: Update, context: ContextTypes.DEFAULT_TY
     text = f"📅 Period: {start_date.strftime('%d.%m.%Y')} — {end_date.strftime('%d.%m.%Y')}"
     if reason:
         text += f"\nRazlog: {reason}"
-    await update.message.reply_text(text + "\n\nPotvrdi?", reply_markup=kb)
+    if update.message:
+        await update.message.reply_text(text + "\n\nPotvrdi?", reply_markup=kb)
     return True
 
 
 async def handle_period_confirm_callback(update, context) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not context.user_data:
+        return
     pending = context.user_data.pop("_np_pending", None)
     context.user_data.pop("_await_schedule_input", None)
     if not pending or query.data != "np_confirm":

@@ -27,8 +27,10 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
 
 
 async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     args = context.args
-    if len(args) < 1:
+    if not args or len(args) < 1:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -96,6 +98,8 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 
 async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
@@ -130,8 +134,10 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     args = context.args
-    if len(args) < 1:
+    if not args or len(args) < 1:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -185,6 +191,8 @@ async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     args = context.args
     if not args:
         await update.message.reply_text(

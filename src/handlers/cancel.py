@@ -58,6 +58,8 @@ async def _notify_employee_cancelled(
 
 
 async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
     if not args:
         await update.message.reply_text(

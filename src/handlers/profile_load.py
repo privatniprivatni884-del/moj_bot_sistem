@@ -30,6 +30,8 @@ def _config_path(bot_id: str) -> Path:
 
 
 async def cmd_profile_load(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         names = ", ".join(list_templates())
         await update.message.reply_text(

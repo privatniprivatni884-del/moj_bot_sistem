@@ -1,0 +1,3 @@
+[0m
+> build · claude-sonnet-4.6
+[91m[1mError: [0mProvider request failed with HTTP 401: unauthorized: token authentication failed

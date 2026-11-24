@@ -18,8 +18,10 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
-    if len(args) < 1:
+    if not args or len(args) < 1:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -84,6 +86,8 @@ async def cmd_block(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cmd_unblock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
     if not args:
         await update.message.reply_text("Koristite: /odblokiraj <telegram_id>")
@@ -119,6 +123,8 @@ async def cmd_unblock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def cmd_list_blocked(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")

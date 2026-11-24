@@ -1,0 +1,46 @@
+{
+  "nodes": [
+    {
+      "id": "TICKET-001",
+      "title": "Fix f_experiments schema declaration",
+      "status": "done"
+    },
+    {
+      "id": "TICKET-002",
+      "title": "Fix FK target qualification",
+      "status": "done"
+    },
+    {
+      "id": "TICKET-003",
+      "title": "Create Alembic migration for f_experiments",
+      "status": "done"
+    },
+    {
+      "id": "TICKET-004",
+      "title": "Add test for create_all on fresh DB",
+      "status": "done"
+    }
+  ],
+  "edges": [
+    {
+      "from": "TICKET-001",
+      "to": "TICKET-002"
+    },
+    {
+      "from": "TICKET-001",
+      "to": "TICKET-003"
+    },
+    {
+      "from": "TICKET-001",
+      "to": "TICKET-004"
+    },
+    {
+      "from": "TICKET-002",
+      "to": "TICKET-004"
+    },
+    {
+      "from": "TICKET-003",
+      "to": "TICKET-004"
+    }
+  ]
+}

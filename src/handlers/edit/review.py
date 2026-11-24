@@ -40,6 +40,8 @@ def _review_keyboard(appt_id: int) -> InlineKeyboardMarkup:
 
 
 async def edit_done_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query or not context.user_data:
+        return
     query = update.callback_query
     await query.answer()
     changes = context.user_data.get("edit_changes", {})
@@ -53,6 +55,8 @@ async def edit_done_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def edit_reason_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.message.text or not context.user_data:
+        return
     if not context.user_data.get("edit_awaiting_reason"):
         return
     from telegram.ext import ApplicationHandlerStop

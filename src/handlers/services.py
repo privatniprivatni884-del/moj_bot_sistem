@@ -58,8 +58,10 @@ async def _auto_notify_interested(
 
 
 async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     args = context.args
-    if len(args) < 3:
+    if not args or len(args) < 3:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         await update.message.reply_text(
             format_error(
@@ -132,8 +134,10 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     args = context.args
-    if len(args) < 1:
+    if not args or len(args) < 1:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -179,6 +183,8 @@ async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")

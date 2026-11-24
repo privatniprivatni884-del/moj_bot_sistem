@@ -34,7 +34,7 @@ def _close_markup() -> InlineKeyboardMarkup:
     rows = []
     if EDIT_PROFILE_ENABLED:
         rows.append([InlineKeyboardButton("✏️ Izmeni profil", callback_data="edit_profile")])
-    rows += close_markup().inline_keyboard
+    rows.extend(list(row) for row in close_markup().inline_keyboard)
     return InlineKeyboardMarkup(rows)
 
 
@@ -102,6 +102,8 @@ async def _load_worker_schedule(session, worker) -> list[EmployeeSchedule]:
 
 
 async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Baza nije dostupna.")
@@ -134,10 +136,15 @@ async def show_employee_schedule(update: Update, context: ContextTypes.DEFAULT_T
 async def show_employee_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     def _reply(
         text: str, reply_markup: InlineKeyboardMarkup | None = None
-    ) -> Coroutine[Any, Any, Message | None]:
+    ) -> Coroutine[Any, Any, Message | bool | None]:
         if update.callback_query:
             return update.callback_query.edit_message_text(text, reply_markup=reply_markup)
-        return update.message.reply_text(text, reply_markup=reply_markup)
+        if update.message:
+            return update.message.reply_text(text, reply_markup=reply_markup)
+        # Return a no-op coroutine
+        async def _noop() -> None:
+            pass
+        return _noop()
 
     from datetime import date, timedelta
 
@@ -191,6 +198,8 @@ async def show_employee_appointments(update: Update, context: ContextTypes.DEFAU
 
 
 async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Baza nije dostupna.")
@@ -203,7 +212,8 @@ async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TY
         lines = [f"🧑‍🔧 Profil: {worker.name}", ""]
         if worker.is_owner_as_worker:
             lines.append("👑 Vlasnik (radnički mod)")
-        lines.append(f"👤 Telegram ID: {update.effective_user.id}")
+        if update.effective_user:
+            lines.append(f"👤 Telegram ID: {update.effective_user.id}")
         lines.append("")
         services = await _load_worker_services(session, worker)
         lines.append("🛠 Usluge:")
@@ -218,9 +228,9 @@ async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TY
         if entries:
             for e in entries:
                 day_name = DAY_NAMES_REVERSE.get(e.day_of_week, str(e.day_of_week))
-                s = e.start_time.strftime("%H:%M") if hasattr(e.start_time, "strftime") else str(e.start_time)
-                es = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
-                lines.append(f"  {day_name}: {s} — {es}")
+                start_str = e.start_time.strftime("%H:%M") if hasattr(e.start_time, "strftime") else str(e.start_time)
+                end_str = e.end_time.strftime("%H:%M") if hasattr(e.end_time, "strftime") else str(e.end_time)
+                lines.append(f"  {day_name}: {start_str} — {end_str}")
         else:
             lines.append("  (koristi se globalni raspored)")
     await update.message.reply_text("\n".join(lines), reply_markup=_close_markup())
@@ -229,10 +239,15 @@ async def show_employee_profile(update: Update, context: ContextTypes.DEFAULT_TY
 async def show_employee_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     def _reply(
         text: str, reply_markup: InlineKeyboardMarkup | None = None
-    ) -> Coroutine[Any, Any, Message | None]:
+    ) -> Coroutine[Any, Any, Message | bool | None]:
         if update.callback_query:
             return update.callback_query.edit_message_text(text, reply_markup=reply_markup)
-        return update.message.reply_text(text, reply_markup=reply_markup)
+        if update.message:
+            return update.message.reply_text(text, reply_markup=reply_markup)
+        # Return a no-op coroutine
+        async def _noop() -> None:
+            pass
+        return _noop()
 
     sm = context.bot_data.get("_sessionmaker")
     if not sm:

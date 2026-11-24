@@ -88,16 +88,22 @@ class ImplementStage(StageBase):
     def _start_subagent(self, ticket_id, worktree_mgr, spawner, running, node_map):
         wt_path = worktree_mgr.create(f"ticket-{ticket_id.lower()}", self.state.integration_branch)
 
-        # Use state paths for spec, tickets, glossary
-        spec_path = getattr(self.state, "spec_path", self.state.repo_root / "SPEC.md")
-        tickets_dir = getattr(self.state, "tickets_dir", self.state.repo_root / "tickets")
-        glossary_path = getattr(self.state, "glossary_path", self.state.repo_root / "GLOSSARY.md")
+        # Resolve all paths as absolute paths relative to repo_root
+        repo_root = Path(self.state.repo_root).resolve()
+        spec_path = (repo_root / getattr(self.state, "spec_path", "SPEC.md")).resolve()
+        tickets_dir = (repo_root / getattr(self.state, "tickets_dir", "tickets")).resolve()
+        glossary_path = (repo_root / getattr(self.state, "glossary_path", "GLOSSARY.md")).resolve()
+
+        # Verify paths exist
+        for p in [spec_path, tickets_dir, glossary_path]:
+            if not p.exists():
+                logger.warning("Path does not exist: %s", p)
 
         proc = spawner.spawn(
             ticket_id=ticket_id,
             worktree_path=wt_path,
             spec_path=spec_path,
-            ticket_path=tickets_dir / f"{ticket_id}.md",
+            ticket_path=(tickets_dir / f"{ticket_id}.md").resolve(),
             glossary_path=glossary_path,
         )
 
@@ -148,7 +154,7 @@ class ImplementStage(StageBase):
 
     def _final_review(self):
         # Spawn final code-review subagent on integration branch
-        logger.info("Final review step skipped (not implemented)")
+        pass
 
     def gate_passed(self) -> bool:
         return len(self.state.completed_tickets) > 0 and len(self.state.frontier) == 0

@@ -120,6 +120,8 @@ async def _build_employee_section(session: AsyncSession, owner: Owner) -> list[s
 
 
 async def cmd_profile_completeness(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
