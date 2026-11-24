@@ -1350,3 +1350,108 @@ Implementacija **pre-deploy evaluation gate** — pre nego što varijanta uđe u
 ### Procena napora: ~7.5h (može u jednom sprintu)
 
 ### Prioritet: Post-MVP (v1.1) — ne blokira v1.0 MVP
+
+---
+
+## CI Stabilizacija i Quality Fixes (2026-11-24)
+
+> Novi tiketi za stabilizaciju CI i poboljšanje kvaliteta koda, identifikovani 2026-11-24.
+
+### 🔴 KRITIČNO (P0) — Blokiraju CI / Produkciju
+
+| # | Ticket | Opis | Prioritet | Očekivano Vreme |
+|---|--------|------|-----------|-----------------|
+| **T1** | **Napraviti sve nedostajuće Alembic migracije** | 🔴 Kritičan | 4-6h |
+| | - `monthly_reports` table | | |
+| | - `supervisor_reports` | | |
+| | - `father.f_experiments` | | |
+| | - `father.f_experiment_variants` | | |
+| | - `bot_events` (schema fix) | | |
+| | - `bot_registry`, `bot_events` (godfather schema) | | |
+| | - `system_reports`, `feature_request_logs`, `father_registry` (godfather) | | |
+| **T2** | **Fix `SupervisorReport.__table_args__` schema mismatch** | 🔴 Kritičan | 30 min |
+| **T3** | **Fix `test_fresh_install.py` - create all required tables in precreate** | 🔴 Kritičan | 1-2h |
+| **T4** | **Fix `test_fresh_install_pg` stamp alembic correctly + drop schema cascade** | 🔴 Kritičan | 1h |
+| **T5** | **Fix `test_alembic.py` - table already exists error** | 🔴 Kritičan | 1h |
+
+### 🟠 VISOK (P1) — Blokiraju Development / Quality
+
+| # | Ticket | Opis | Prioritet | Vreme |
+|---|--------|------|-----------|-------|
+| **T6** | **Fix Mypy errors (1402 errors)** | 🟠 Visok | 8-16h |
+| | - `union-attr` na `Message \| None` | | |
+| | - `arg-type` na `MultiDictProxy` | | |
+| | - `import-untyped` za redis | | |
+| | - `FileField` union-attr | | |
+| **T7** | **Fix `SupervisorReport.__table_args__` schema mismatch** | 🟠 Visok | 30 min |
+| **T8** | **Fix SQLite test conflicts** (`table f_ai_decisions already exists`) | 🟠 Visok | 2-4h |
+| **T9** | **Fix `test_alembic.py` - table already exists error** | 🟠 Visok | 1h |
+| **T10** | **Fix `test_fresh_install_pg` stamp alembic correctly** | 🟠 Visok | 1h |
+
+### 🟡 SREDNJI (P2) — Tehnički Dugevi
+
+| # | Ticket | Opis | Prioritet | Vreme |
+|---|--------|------|-----------|-------|
+| **T11** | **Fix Mypy errors (preostalih ~1000)** | 🟡 Srednji | 8-16h |
+| **T12** | **Refactor `fallback.py` (< 400 lines)** | 🟡 Srednji | 4-8h |
+| **T12** | **Refactor `web_ui.py` (< 400 lines)** | 🟡 Srednji | 4-8h |
+| **T13** | **Dodati `server_default` na 5 BotRegistry kolona** | 🟡 Srednji | 1h |
+| **T14** | **Dodati `server_default` na Boolean kolone** | 🟡 Srednji | 1h |
+| **T15** | **Fix DGR-1 (Father setup_routes)** | 🟡 Srednji | 2h |
+| **T16** | **Fix DGR-2 (Scheduler task cancel)** | 🟡 Srednji | 2h |
+| **T15** | **Fix DGR-6 (schema deklaracija)** | 🟡 Srednji | 2h |
+
+### 🟢 NIZAK (P3) — Nice to Have
+
+| # | Ticket | Opis | Prioritet | Vreme |
+|---|--------|------|-----------|-------|
+| **T16** | **Refactor `web_ui.py` (< 400 lines)** | 🟢 Nizak | 4-8h |
+| **T17** | **Dokumentacija line-length > 200** | 🟢 Nizak | 2-4h |
+| **T18** | **Dead code removal** (`owner_views.py`) | 🟢 Nizak | 1h |
+| **T19** | **Import-time hack fix** (`models/father/__init__.py`) | 🟢 Nizak | 1h |
+
+---
+
+## Prioritetizacija i Redosled Izvršavanja
+
+### Faza 1: CI Stabilizacija (Dana 1-2) 🔴
+1. **T1** - Napraviti sve nedostajuće Alembic migracije (4-6h)
+2. **T2** - Fix `SupervisorReport` schema (30 min)
+3. **T3** - Fix `test_fresh_install.py` precreate (1-2h)
+4. **T4** - Fix `test_fresh_install_pg` stamp (1h)
+5. **T5** - Fix `test_alembic.py` (1h)
+6. Push i provera CI
+
+### Faza 2: Core Test Stabilizacija (Dana 3-4) 🟠
+6. **T6** - Mypy errors (faza 1: union-attr, arg-type) - 8h
+7. **T7** - Fix `SupervisorReport` schema (30 min)
+8. **T8** - SQLite test conflicts (2-4h)
+9. **T9** - Fix `test_alembic.py`
+9. **T10** - Fix `test_fresh_install_pg` stamp
+
+### Faza 3: Type Safety & Code Quality (Dana 5-7) 🟠
+10. **T6** - Mypy errors faza 2 (preostalih ~1000)
+10. **T13** - Dodati `server_default` na 5 BotRegistry kolona
+11. **T14** - Dodati `server_default` na Boolean kolone
+11. **T7** - Fix `SupervisorReport` schema (ako još nije)
+
+### Faza 4: Arhitektura & Dugevi (Dana 8-10) 🟡
+12. **T8** - SQLite test conflicts
+13. **T9** - Fix `test_alembic.py`
+13. **T15** - DGR-1 Father setup_routes
+14. **T16** - DGR-2 Scheduler task cancel
+
+### Faza 5: Code Quality & Docs (Dana 11-12) 🟢
+18. **T12** - Refactor `fallback.py` (< 400 lines)
+19. **T13** - Refactor `web_ui.py` (< 400 lines)
+20. **T17** - Dokumentacija line-length
+21. **T18** - Dead code removal
+22. **T19** - Import-time hack fix
+
+---
+
+## Napomene
+
+- **Ukupno procenjeno vreme:** 10-14 dana za sve kritične + visoke prioritete
+- **Preporučena strategija:** Prvo CI, pa testovi, pa mypy, pa arhitektura/docs
+- **Sledeći korak:** Počni sa T1 (migracije) - 4-6h
