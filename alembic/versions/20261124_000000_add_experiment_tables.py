@@ -28,7 +28,7 @@ def _schema_arg() -> dict:
 
 
 def upgrade() -> None:
-    schema_arg = _schema_arg()
+    _schema_arg()
 
     # f_experiments table
     op.create_table(
@@ -95,7 +95,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    schema_arg = {"schema": "father"}
     op.drop_index("ix_f_experiment_variants_experiment_id", table_name="f_experiment_variants", **({"schema": "father"}))
     op.drop_table("f_experiment_variants", **({"schema": "father"}))
     op.drop_index("ix_f_experiments_template", table_name="f_experiments", **({"schema": "father"}))
