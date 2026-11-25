@@ -80,8 +80,9 @@ async def start_calendar(
         "selected": [],
         "user_id": update.effective_user.id if update.effective_user else None,
     }
-    context.user_data["calendar"] = {token: state}
-    context.user_data["calendar_token"] = token
+    if context.user_data:
+        context.user_data["calendar"] = {token: state}
+        context.user_data["calendar_token"] = token
 
     rows, _ = _build_month_view(today.year, today.month, set())
     rows = [_replace_token(r, token) for r in rows]
@@ -100,16 +101,22 @@ async def start_calendar(
 
 
 def _replace_token(row: list[InlineKeyboardButton], token: str) -> list[InlineKeyboardButton]:
-    return [
-        InlineKeyboardButton(b.text, callback_data=b.callback_data.replace("cal:T:", f"cal:{token}:"))
-        for b in row
-    ]
+    result = []
+    for b in row:
+        cd = b.callback_data
+        if isinstance(cd, str):
+            result.append(InlineKeyboardButton(b.text, callback_data=cd.replace("cal:T:", f"cal:{token}:")))
+        else:
+            result.append(b)
+    return result
 
 
 async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query:
+        return False
     query = update.callback_query
     data = query.data
-    if not data.startswith("cal:"):
+    if not data or not data.startswith("cal:"):
         return False
 
     parts = data.split(":", 2)
@@ -117,12 +124,14 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
         return False
     _, token, action = parts
 
+    if not context.user_data:
+        return False
     cal_state = (context.user_data.get("calendar") or {}).get(token)
     if not cal_state:
         await query.answer("Sesija kalendara je istekla.")
         return False
     user_id = update.effective_user.id if update.effective_user else None
-    if cal_state["user_id"] != user_id:
+    if cal_state.get("user_id") != user_id:
         await query.answer("Nije tvoj kalendar.")
         return False
 
@@ -151,7 +160,7 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
         if d < date.today():
             await query.answer("Ne možete izabrati datum u prošlosti.")
             return False
-        selected = cal_state["selected"]
+        selected = cal_state.get("selected", [])
         if d in selected:
             selected.remove(d)
         else:
@@ -163,24 +172,28 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
         return False
 
     if action == "done":
-        selected = cal_state["selected"]
-        if len(selected) < cal_state["min_days"]:
-            await query.answer(f"Izaberite bar {cal_state['min_days']} dan(a).")
+        selected = cal_state.get("selected", [])
+        if len(selected) < cal_state.get("min_days", 1):
+            await query.answer(f"Izaberite bar {cal_state.get('min_days', 1)} dan(a).")
             return False
         selected.sort()
-        context.user_data["calendar"].pop(token, None)
-        context.user_data["calendar_result"] = selected
+        if context.user_data:
+            context.user_data["calendar"].pop(token, None)
+            context.user_data["calendar_result"] = selected
         return True
 
     if action == "cancel":
-        context.user_data["calendar"].pop(token, None)
-        context.user_data["calendar_result"] = None
+        if context.user_data:
+            context.user_data["calendar"].pop(token, None)
+            context.user_data["calendar_result"] = None
         return True
 
     return False
 
 
 async def route_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     await handle_calendar_callback(update, context)
     action = context.user_data.get("calendar_action")
     if action == "non_working_day":
@@ -208,6 +221,8 @@ async def start_view_calendar(
     marked: dict[date, str] | None = None,
     view_type: str = "overrides",
 ) -> None:
+    if not context.user_data:
+        return
     token = secrets.token_hex(4)
     today = date.today()
     state = {
@@ -224,17 +239,19 @@ async def start_view_calendar(
 
 
 def _replace_view_token(row: list[InlineKeyboardButton], token: str) -> list[InlineKeyboardButton]:
-    return [
-        InlineKeyboardButton(
-            b.text, callback_data=b.callback_data.replace("cal:T:", f"calv:{token}:")
-        )
-        for b in row
-    ]
+    result = []
+    for b in row:
+        cd = b.callback_data
+        if isinstance(cd, str):
+            result.append(InlineKeyboardButton(b.text, callback_data=cd.replace("cal:T:", f"calv:{token}:")))
+        else:
+            result.append(b)
+    return result
 
 
 async def _render_view_calendar(update, context, state, token, use_edit: bool = False) -> None:
     rows, _ = _build_month_view(
-        state["year"], state["month"], set(), marks=state["marked"]
+        state["year"], state["month"], set(), marks=state.get("marked", {})
     )
     rows = [_replace_view_token(r, token) for r in rows]
     from src.bot.child.ui_labels import BUTTON_LABELS
@@ -255,19 +272,23 @@ async def _render_view_calendar(update, context, state, token, use_edit: bool = 
         legend = "🔴 = neradni dan\n🟢 = radni dan"
     text = f"{state['title']}\n\n{legend}"
     if use_edit:
-        await update.edit_message_text(text, reply_markup=InlineKeyboardMarkup(rows))
+        if hasattr(update, 'edit_message_text'):
+            await update.edit_message_text(text, reply_markup=InlineKeyboardMarkup(rows))
     elif getattr(update, "message", None) is None:
-        await update.callback_query.edit_message_text(
-            text, reply_markup=InlineKeyboardMarkup(rows)
-        )
-    else:
+        if update.callback_query:
+            await update.callback_query.edit_message_text(
+                text, reply_markup=InlineKeyboardMarkup(rows)
+            )
+    elif update.message:
         await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def handle_view_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query:
+        return False
     query = update.callback_query
     data = query.data
-    if not data.startswith("calv:"):
+    if not data or not data.startswith("calv:"):
         return False
 
     parts = data.split(":", 2)
@@ -275,12 +296,14 @@ async def handle_view_calendar_callback(update: Update, context: ContextTypes.DE
         return False
     _, token, action = parts
 
+    if not context.user_data:
+        return False
     cal_view = (context.user_data.get("calview") or {}).get(token)
     if not cal_view:
         await query.answer("Sesija pregleda je istekla.")
         return False
     user_id = update.effective_user.id if update.effective_user else None
-    if cal_view["user_id"] != user_id:
+    if cal_view.get("user_id") != user_id:
         await query.answer("Nije tvoj pregled.")
         return False
 
@@ -306,7 +329,8 @@ async def handle_view_calendar_callback(update: Update, context: ContextTypes.DE
         return False
 
     if action.startswith("day:"):
-        context.user_data["calview_day"] = action.split(":", 1)[1]
+        if context.user_data:
+            context.user_data["calview_day"] = action.split(":", 1)[1]
         return True
 
     if action == "text":
@@ -322,6 +346,8 @@ async def handle_view_calendar_callback(update: Update, context: ContextTypes.DE
 
 
 async def route_view_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     await handle_view_calendar_callback(update, context)
     day = context.user_data.pop("calview_day", None)
     show_text = context.user_data.pop("calview_text", None)
@@ -351,7 +377,7 @@ async def route_view_calendar_callback(update: Update, context: ContextTypes.DEF
 async def _render_calendar(query, context, cal_state, token) -> None:
     expanded = _expanded_selected(cal_state)
     rows, _ = _build_month_view(
-        cal_state["year"], cal_state["month"], expanded
+        cal_state.get("year"), cal_state.get("month"), expanded
     )
     rows = [_replace_token(r, token) for r in rows]
     from src.bot.child.ui_labels import BUTTON_LABELS
@@ -362,7 +388,8 @@ async def _render_calendar(query, context, cal_state, token) -> None:
     rows.append(
         [InlineKeyboardButton(BUTTON_LABELS["cancel_action"]["sr"], callback_data=f"cal:{token}:cancel")]
     )
-    await query.edit_message_text(
-        f"{cal_state['title']}\n\nIzabrano: {count} dan(a)",
-        reply_markup=InlineKeyboardMarkup(rows),
-    )
+    if query:
+        await query.edit_message_text(
+            f"{cal_state.get('title', '')}\n\nIzabrano: {count} dan(a)",
+            reply_markup=InlineKeyboardMarkup(rows),
+        )

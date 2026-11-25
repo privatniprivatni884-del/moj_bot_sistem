@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 async def show_services_for_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message and not update.callback_query:
+        return
     cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
     sm = context.bot_data.get("_sessionmaker")
     services = await _booking._get_active_services(sm, cfg)
@@ -30,7 +32,7 @@ async def show_services_for_booking(update: Update, context: ContextTypes.DEFAUL
         text = "Trenutno nema dostupnih usluga."
         if update.callback_query:
             await update.callback_query.edit_message_text(text)
-        else:
+        elif update.message:
             await update.message.reply_text(text)
         return
 
@@ -42,17 +44,24 @@ async def show_services_for_booking(update: Update, context: ContextTypes.DEFAUL
         await update.callback_query.edit_message_text(
             msg, reply_markup=_booking._build_service_keyboard(services, price_texts)
         )
-    else:
+    elif update.message:
         await update.message.reply_text(
             msg, reply_markup=_booking._build_service_keyboard(services, price_texts)
         )
 
 
 async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
 
     data = query.data
+    if not data:
+        return
+    if not context.user_data:
+        return
+
     if data == "book_cancel":
         context.user_data.clear()
         await query.edit_message_text("Zakazivanje otkazano.")
@@ -270,15 +279,22 @@ async def _resolve_promo_price(context, service_item, on_date) -> float | None:
 
 
 async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
+    if not context.user_data:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await query.edit_message_text("Greška: baza podataka nije dostupna.")
         return
 
     cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
-    slot = context.user_data["selected_slot"]
-    service_item = context.user_data["selected_service"]
+    slot = context.user_data.get("selected_slot")
+    service_item = context.user_data.get("selected_service")
+    if not slot or not service_item:
+        await query.edit_message_text("Greška: nedostaju podaci za zakazivanje.")
+        return
     user = update.effective_user
 
     emp_telegram_id = None
@@ -359,21 +375,22 @@ async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         await session.commit()
 
-    await _send_booking_notifications(
-        query,
-        context,
-        cfg,
-        slot,
-        service_item,
-        user,
-        code,
-        emp_id,
-        emp_obj,
-        emp_telegram_id,
-        appointment,
-        update.effective_chat.id,
-        paid_price,
-    )
+    if update.effective_chat:
+        await _send_booking_notifications(
+            query,
+            context,
+            cfg,
+            slot,
+            service_item,
+            user,
+            code,
+            emp_id,
+            emp_obj,
+            emp_telegram_id,
+            appointment,
+            update.effective_chat.id,
+            paid_price,
+        )
 
     context.user_data.clear()
 

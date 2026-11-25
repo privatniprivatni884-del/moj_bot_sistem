@@ -57,23 +57,35 @@ def _import_menu_keyboard() -> InlineKeyboardMarkup:
 
 
 async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     await update.message.reply_text(_IMPORT_MENU_TEXT, reply_markup=_import_menu_keyboard())
 
 
 async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+
+    if not query.data:
+        return
+    if not context.user_data:
+        return
 
     if query.data.startswith("import_type_"):
         etype = query.data[len("import_type_") :]
         context.user_data["_import_type"] = etype
-        await _send_template_csv(query.message, context, import_type=etype)
+        if query.message:
+            await _send_template_csv(query.message, context, import_type=etype)
         return
 
     if query.data == "import_template_csv":
-        await _send_template_csv(query.message, context)
+        if query.message:
+            await _send_template_csv(query.message, context)
     elif query.data == "import_template_json":
-        await _send_template_json(query.message, context)
+        if query.message:
+            await _send_template_json(query.message, context)
     elif query.data == "import_help":
         await query.edit_message_text(
             "Kako da napravim fajl?\n\n"
@@ -98,8 +110,10 @@ async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
+    if user.id != _get_owner_id(context):
         return
 
     doc = update.message.document
@@ -137,6 +151,8 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("Greska pri preuzimanju fajla. Pokusaj ponovo.")
         return
 
+    if not context.user_data:
+        return
     etype = context.user_data.get("_import_type", "employees")
 
     try:
@@ -260,11 +276,15 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def cmd_template_csv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    import_type = context.user_data.get("_import_type", "employees")
+    if not update.message:
+        return
+    import_type = context.user_data.get("_import_type", "employees") if context.user_data else "employees"
     await _send_template_csv(update.message, context, import_type=import_type)
 
 
 async def cmd_template_json(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     await _send_template_json(update.message, context)
 
 
