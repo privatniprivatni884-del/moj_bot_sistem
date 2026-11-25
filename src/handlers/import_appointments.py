@@ -31,6 +31,8 @@ def _label(key: str) -> str:
 
 
 async def cmd_import_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     keyboard = [
         [InlineKeyboardButton(_label("template_csv"), callback_data="import_appointment_template_csv")],
         [InlineKeyboardButton(_label("template_json"), callback_data="import_appointment_template_json")],
@@ -47,13 +49,22 @@ async def cmd_import_appointments(update: Update, context: ContextTypes.DEFAULT_
 async def handle_import_appointment_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
 
+    if not query.data:
+        return
+    if not context.user_data:
+        return
+
     if query.data == "import_appointment_template_csv":
-        await _send_template_csv(query.message, context)
+        if query.message:
+            await _send_template_csv(query.message, context)
     elif query.data == "import_appointment_template_json":
-        await _send_template_json(query.message, context)
+        if query.message:
+            await _send_template_json(query.message, context)
     elif query.data == "import_appointment_help":
         await query.edit_message_text(
             "Kako da napravim fajl?\n\n"

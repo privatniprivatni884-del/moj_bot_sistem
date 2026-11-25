@@ -1,11 +1,16 @@
 {
   "repo_root": "/home/dju/ai-workspace/development/moj_bot_sistem",
-  "current_stage": 1,
-  "completed_tickets": [],
+  "current_stage": 3,
+  "completed_tickets": [
+    "TICKET-001",
+    "TICKET-002",
+    "TICKET-003",
+    "TICKET-004"
+  ],
   "frontier": [],
-  "grill_transcript": "IDEA: Build a todo app\n\n",
+  "grill_transcript": "IDEA: Fix create_all za father \u0161emu \u2014 FK na f_experiments koja ne postoji u father \u0161emi\n\n",
   "spec_path": "SPEC.md",
-  "task_graph_path": "",
-  "integration_branch": "",
+  "task_graph_path": "/home/dju/ai-workspace/development/moj_bot_sistem/.main-flow/task-graph.json",
+  "integration_branch": "main-flow/integrate-spec",
   "checkpoints": {}
 }

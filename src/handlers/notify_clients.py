@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_notify_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza nije dostupna.")

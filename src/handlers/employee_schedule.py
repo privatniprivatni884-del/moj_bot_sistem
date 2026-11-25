@@ -36,6 +36,8 @@ def _parse_time(t: str) -> time | None:
 
 
 async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza nije dostupna.")

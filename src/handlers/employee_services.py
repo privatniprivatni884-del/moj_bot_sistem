@@ -17,8 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     args = context.args
-    if len(args) != 2:
+    if not args or len(args) != 2:
         await update.message.reply_text(
             "Koristite: /dodaj_uslugu_zaposlenom <id_zaposlenog> <id_usluge>"
         )
@@ -87,6 +89,8 @@ async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT
 
 
 async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     owner_tg_id = update.effective_user.id
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
@@ -121,12 +125,14 @@ async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 async def handle_employee_service_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
     data = query.data
 
     owner_tg_id = load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id
-    if query.from_user.id != owner_tg_id:
+    if query.from_user and query.from_user.id != owner_tg_id:
         await query.answer("Samo vlasnik može da koristi ovaj meni.", show_alert=True)
         return
 
@@ -143,6 +149,8 @@ async def handle_employee_service_callback(
             await query.edit_message_text("Greška: vlasnik nije pronađen.")
             return
 
+        if not data:
+            return
         if data.startswith("esvc:emp:"):
             emp_id = int(data.split(":")[2])
             emp = await session.execute(
@@ -178,6 +186,8 @@ async def handle_employee_service_callback(
             )
             return
 
+        if not data:
+            return
         if data.startswith("esvc:toggle:"):
             _, _, emp_id_str, svc_id_str = data.split(":")
             emp_id = int(emp_id_str)

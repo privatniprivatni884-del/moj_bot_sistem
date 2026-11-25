@@ -10,6 +10,8 @@ FORMAT_ADD = "Koristite: /dodaj_lokaciju <naziv> [adresa]\nPrimer: /dodaj_lokaci
 
 
 async def cmd_add_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text(f"Neispravan format. {FORMAT_ADD}")
         return
@@ -37,6 +39,8 @@ async def cmd_add_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def cmd_list_locations(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     if not sm or not owner_id:
@@ -59,6 +63,8 @@ async def cmd_list_locations(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def cmd_remove_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text("Koristite: /obrisi_lokaciju <naziv>\nPrimer: /obrisi_lokaciju Salon")
         return

@@ -120,9 +120,9 @@ async def _notify_owner(context, user, text: str, bot_answer: str = "") -> bool:
 
 
 async def handle_fallback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    text = update.message.text
-    if not text:
+    if not update.message or not update.message.text:
         return
+    text = update.message.text
 
     bot_id = context.bot_data.get("_bot_id", "config")
     user = update.effective_user

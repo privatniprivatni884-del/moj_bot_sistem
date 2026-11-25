@@ -4,7 +4,7 @@ import logging
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
@@ -90,6 +90,8 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
 
 
 async def cmd_remove_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_user:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greska: baza nije dostupna.")
@@ -134,7 +136,7 @@ async def cmd_remove_promotion(update: Update, context: ContextTypes.DEFAULT_TYP
             await update.message.reply_text(f"Promocija #{promo_id} nije pronadjena.")
             return
         await session.execute(
-            PromotionService.__table__.delete().where(PromotionService.promotion_id == promo.id)
+            delete(PromotionService).where(PromotionService.promotion_id == promo.id)
         )
         await session.delete(promo)
         await session.commit()
@@ -143,6 +145,8 @@ async def cmd_remove_promotion(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 def _promo_state(context: ContextTypes.DEFAULT_TYPE) -> dict:
+    if not context.user_data:
+        return {}
     return context.user_data.setdefault("promo", {})
 
 
@@ -162,6 +166,8 @@ async def _render_discount_type(query, context) -> None:
 
 
 async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza nije dostupna.")
@@ -180,7 +186,8 @@ async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     from src.handlers.calendar import start_calendar
 
-    context.user_data["calendar_action"] = "promo_period"
+    if context.user_data:
+        context.user_data["calendar_action"] = "promo_period"
     await start_calendar(
         update,
         context,
@@ -192,35 +199,45 @@ async def cmd_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def _pick_promo_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")
     context.user_data.pop("calendar_action", None)
     if result is None:
-        await update.callback_query.edit_message_text("Promocija otkazana.")
+        if update.callback_query:
+            await update.callback_query.edit_message_text("Promocija otkazana.")
         context.user_data.pop("promo", None)
         return
     state = _promo_state(context)
     state["start_date"] = result[0]
     state["end_date"] = result[-1]
-    await _render_discount_type(update.callback_query, context)
+    if update.callback_query:
+        await _render_discount_type(update.callback_query, context)
 
 
 async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     data = query.data
+    if not data:
+        return
 
     if data.startswith("promo_discount:"):
         await query.answer()
         d_type = data.split(":")[1]
         if d_type == "cancel":
-            context.user_data.pop("promo", None)
+            if context.user_data:
+                context.user_data.pop("promo", None)
             await query.edit_message_text("Promocija otkazana.")
             return
         if d_type == "back":
             from src.handlers.calendar import start_calendar
 
-            context.user_data["calendar_action"] = "promo_period"
+            if context.user_data:
+                context.user_data["calendar_action"] = "promo_period"
             await start_calendar(
                 update,
                 context,
@@ -276,7 +293,8 @@ async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TY
 
     if data == "promo_final_cancel":
         await query.answer()
-        context.user_data.pop("promo", None)
+        if context.user_data:
+            context.user_data.pop("promo", None)
         await query.edit_message_text("Promocija otkazana.")
         return
 
@@ -347,6 +365,8 @@ async def _confirm_promotion(query, context, state) -> None:
 
 
 async def _save_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     state = _promo_state(context)
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
@@ -362,11 +382,11 @@ async def _save_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             return
         promo = Promotion(
             owner_id=owner_obj.id,
-            title=state["title"],
+            title=state.get("title", ""),
             description="",
-            start_date=state["start_date"],
-            end_date=state["end_date"],
-            discount_type=state["discount_type"],
+            start_date=state.get("start_date"),
+            end_date=state.get("end_date"),
+            discount_type=state.get("discount_type", ""),
             discount_value=float(state.get("discount_value", 0)),
             is_active=True,
         )
@@ -375,15 +395,22 @@ async def _save_promotion(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         for svc_id in state.get("service_ids", []):
             session.add(PromotionService(promotion_id=promo.id, service_id=svc_id))
         await session.commit()
-    context.user_data.pop("promo", None)
+    if context.user_data:
+        context.user_data.pop("promo", None)
+    start_date = state.get('start_date')
+    end_date = state.get('end_date')
+    start_str = start_date.strftime('%d.%m.%Y') if start_date else '?'
+    end_str = end_date.strftime('%d.%m.%Y') if end_date else '?'
     await query.edit_message_text(
-        f"✅ Promocija sačuvana:\n{state['title']}\n"
-        f"Period: {state['start_date'].strftime('%d.%m.%Y')} — {state['end_date'].strftime('%d.%m.%Y')}"
+        f"✅ Promocija sačuvana:\n{state.get('title', '')}\n"
+        f"Period: {start_str} — {end_str}"
     )
 
 
 # Prijem vrednosti umanjenja putem tekst poruke; poziva se iz guidance_text_handler
 async def _handle_promo_value_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not update.message or not update.message.text:
+        return False
     state = _promo_state(context)
     if "discount_type" not in state or "discount_value" in state:
         return False

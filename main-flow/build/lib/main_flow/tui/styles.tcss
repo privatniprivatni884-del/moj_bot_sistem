@@ -1,0 +1,35 @@
+/* src/main_flow/tui/styles.tcss */
+StageBar {
+    height: 3;
+    background: $surface;
+    border: solid $primary;
+}
+
+StageBar Label {
+    padding: 0 1;
+}
+
+TaskGraph {
+    border: solid $primary;
+    height: 1fr;
+}
+
+LogTail {
+    border: solid $primary;
+    height: 20;
+    background: $surface-darken-3;
+}
+
+Screen {
+    layout: horizontal;
+}
+
+#left-panel {
+    width: 30;
+    border-right: solid $primary;
+}
+
+#right-panel {
+    width: 1fr;
+    layout: vertical;
+}

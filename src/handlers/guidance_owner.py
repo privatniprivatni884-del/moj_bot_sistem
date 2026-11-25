@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 
 async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     start_guidance(context, "owner", "wizard", "welcome")
     msg = update.message or update.effective_message
     if msg is None:
@@ -32,8 +34,10 @@ async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE)
             f"Dostupni: {', '.join(templates)}\n"
             "Pošaljite naziv šablona ili napišite *ne* za ručno podešavanje."
         )
-        context.user_data["guidance"].step = "ask_template"
-        context.user_data["guidance"].data["templates"] = templates
+        guidance = context.user_data.get("guidance")
+        if guidance:
+            guidance.step = "ask_template"
+            guidance.data["templates"] = templates
         return
     await msg.reply_text(
         "Dobrodošli! Prvo da dodamo usluge koje nudite.\n"
@@ -41,13 +45,19 @@ async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "Primer: Šišanje 30 800\n"
         "Kad završite, napišite *gotovo*."
     )
-    context.user_data["guidance"].step = "add_service"
-    context.user_data["guidance"].data["services"] = []
+    guidance = context.user_data.get("guidance")
+    if guidance:
+        guidance.step = "add_service"
+        guidance.data["services"] = []
 
 
 async def handle_wizard_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data:
+        return False
     session = context.user_data.get("guidance")
     if not session or not session.active or session.flow != "wizard":
+        return False
+    if not update.message or not update.message.text:
         return False
     text = update.message.text.strip().lower()
 
@@ -73,6 +83,8 @@ async def handle_wizard_input(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data or not update.message or not update.message.text:
+        return False
     text = update.message.text.strip()
     parts = text.rsplit(" ", 2)
     if len(parts) != 3:
@@ -88,13 +100,15 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     base_price = await convert_to_base(float(price_str), cfg)
-    context.user_data["guidance"].data.setdefault("services", []).append(
-        {
-            "name": name,
-            "duration": int(dur_str),
-            "price": base_price,
-        }
-    )
+    guidance = context.user_data.get("guidance")
+    if guidance:
+        guidance.data.setdefault("services", []).append(
+            {
+                "name": name,
+                "duration": int(dur_str),
+                "price": base_price,
+            }
+        )
     await update.message.reply_text(
         f"Dodato: {name} ({dur_str}min, {price_str} RSD)\nPošaljite sledeću uslugu ili *gotovo*."
     )
@@ -102,7 +116,11 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def _wizard_apply_template(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    session = context.user_data["guidance"]
+    if not context.user_data or not update.message or not update.message.text:
+        return False
+    session = context.user_data.get("guidance")
+    if not session:
+        return False
     text = update.message.text.strip().lower()
     if text == "ne":
         session.step = "add_service"
@@ -142,7 +160,11 @@ async def _wizard_apply_template(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    session = context.user_data["guidance"]
+    if not context.user_data or not update.message or not update.message.text:
+        return False
+    session = context.user_data.get("guidance")
+    if not session:
+        return False
     step = session.step
     data = session.data
     text = update.message.text.strip().lower()
@@ -184,7 +206,8 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     if step == "add_employee":
         session.step = "set_hours"
-        await update.message.reply_text("Radno vreme (npr. pon 09:00 17:00):")
+        if update.message:
+            await update.message.reply_text("Radno vreme (npr. pon 09:00 17:00):")
         return True
 
     if step == "set_hours":
@@ -210,7 +233,8 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                         )
                     await db_session.commit()
         session.step = "ask_locations"
-        await update.message.reply_text("Imate li više lokacija? (da/ne)")
+        if update.message:
+            await update.message.reply_text("Imate li više lokacija? (da/ne)")
         return True
 
     if step == "add_location":
@@ -222,7 +246,11 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def _wizard_ask_employees(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    session = context.user_data["guidance"]
+    if not context.user_data or not update.message or not update.message.text:
+        return False
+    session = context.user_data.get("guidance")
+    if not session:
+        return False
     text = update.message.text.strip().lower()
     if text == "da":
         session.step = "add_employee"
@@ -235,6 +263,8 @@ async def _wizard_ask_employees(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def _wizard_add_employee(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data or not update.message or not update.message.text:
+        return False
     text = update.message.text.strip()
     sm = context.bot_data.get("_sessionmaker")
     if sm:
@@ -252,44 +282,60 @@ async def _wizard_add_employee(update: Update, context: ContextTypes.DEFAULT_TYP
                     )
                 )
                 await db_session.commit()
-    await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
-    context.user_data["guidance"].data.setdefault("employees", []).append(text)
+    if update.message:
+        await update.message.reply_text("Ime zaposlenog (ili *gotovo*):")
+    guidance = context.user_data.get("guidance")
+    if guidance:
+        guidance.data.setdefault("employees", []).append(text)
     return True
 
 
 async def _wizard_set_hours(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data or not update.message or not update.message.text:
+        return False
     text = update.message.text.strip()
     parts = text.split()
     if len(parts) != 3:
-        await update.message.reply_text(
-            "Neispravan format. Koristite: dan HH:MM HH:MM\nPrimer: pon 09:00 17:00"
-        )
+        if update.message:
+            await update.message.reply_text(
+                "Neispravan format. Koristite: dan HH:MM HH:MM\nPrimer: pon 09:00 17:00"
+            )
         return True
 
     day, start_str, end_str = parts
     valid_days = {"pon", "uto", "sre", "čet", "pet", "sub", "ned"}
     if day not in valid_days:
-        await update.message.reply_text(f"Nepoznat dan: {day}.")
+        if update.message:
+            await update.message.reply_text(f"Nepoznat dan: {day}.")
         return True
 
     try:
         start = time.fromisoformat(start_str)
         end = time.fromisoformat(end_str)
     except ValueError:
-        await update.message.reply_text("Neispravno vreme. Koristite HH:MM.")
+        if update.message:
+            await update.message.reply_text("Neispravno vreme. Koristite HH:MM.")
         return True
 
     if start >= end:
-        await update.message.reply_text("Početno vreme mora biti pre završnog.")
+        if update.message:
+            await update.message.reply_text("Početno vreme mora biti pre završnog.")
         return True
 
-    context.user_data["guidance"].data.setdefault("hours", []).append((day, start_str, end_str))
-    await update.message.reply_text(f"Dodato: {day} {start_str}-{end_str}\nJoš jedan ili *gotovo*.")
+    guidance = context.user_data.get("guidance")
+    if guidance:
+        guidance.data.setdefault("hours", []).append((day, start_str, end_str))
+    if update.message:
+        await update.message.reply_text(f"Dodato: {day} {start_str}-{end_str}\nJoš jedan ili *gotovo*.")
     return True
 
 
 async def _wizard_ask_locations(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    session = context.user_data["guidance"]
+    if not context.user_data or not update.message or not update.message.text:
+        return False
+    session = context.user_data.get("guidance")
+    if not session:
+        return False
     text = update.message.text.strip().lower()
     if text == "da":
         session.step = "add_location"
@@ -301,8 +347,12 @@ async def _wizard_ask_locations(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data or not update.message or not update.message.text:
+        return False
     text = update.message.text.strip()
-    context.user_data["guidance"].data.setdefault("locations", []).append(text)
+    guidance = context.user_data.get("guidance")
+    if guidance:
+        guidance.data.setdefault("locations", []).append(text)
     sm = context.bot_data.get("_sessionmaker")
     if sm:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
@@ -325,6 +375,8 @@ async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     # Postavi flag u DB
     sm = context.bot_data.get("_sessionmaker")
     bot_id = context.bot_data.get("_bot_id", "config")
@@ -359,6 +411,8 @@ async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def cmd_setup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     session = context.user_data.get("guidance")
     if session and session.active:
         end_guidance(context)

@@ -4,7 +4,7 @@ import json
 import logging
 
 from sqlalchemy import select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from src.crews.father.db import log_decision_event
@@ -75,22 +75,30 @@ def _is_owner(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
 
 
 async def gap_approve_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
     if not _is_owner(update, context):
-        await query.message.reply_text("Nisi vlasnik.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Nisi vlasnik.")
+        return
+    if not query.data:
         return
     decision_id = int(query.data.split(":")[1])
     decision = await _load_decision(context, decision_id)
     if not decision:
-        await query.message.reply_text("Predlog ne postoji.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Predlog ne postoji.")
         return
     if decision.get("status") != "pending":
-        await query.message.reply_text("Predlog je ve\u0107 obra\u0111en.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Predlog je ve\u0107 obra\u0111en.")
         return
     bot_id = decision["source_bot_id"]
     if not bot_id:
-        await query.message.reply_text("Predlog nema source bot.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Predlog nema source bot.")
         return
     ok, msg = await apply_proposal(bot_id, decision)
     if ok:
@@ -104,7 +112,8 @@ async def gap_approve_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             "owner",
             new_status="applied",
         )
-        await query.message.reply_text(f"\u2705 {msg}.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text(f"\u2705 {msg}.")
         return
     if "ve\u0107 postoji" in msg:
         await update_decision_status(
@@ -117,16 +126,23 @@ async def gap_approve_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             "owner",
             new_status="rejected",
         )
-        await query.message.reply_text(f"\u274c {msg}.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text(f"\u274c {msg}.")
         return
-    await query.message.reply_text(f"\u270f\ufe0f Izmenite predlog i poku\u0161ajte ponovo: {msg}")
+    if isinstance(query.message, Message):
+        await query.message.reply_text(f"\u270f\ufe0f Izmenite predlog i poku\u0161ajte ponovo: {msg}")
 
 
 async def gap_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
     if not _is_owner(update, context):
-        await query.message.reply_text("Nisi vlasnik.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Nisi vlasnik.")
+        return
+    if not query.data:
         return
     decision_id = int(query.data.split(":")[1])
     await update_decision_status(
@@ -139,47 +155,66 @@ async def gap_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "owner",
         new_status="rejected",
     )
-    await query.message.reply_text("Odbijeno.")
+    if isinstance(query.message, Message):
+        await query.message.reply_text("Odbijeno.")
 
 
 async def gap_edit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
     if not _is_owner(update, context):
-        await query.message.reply_text("Nisi vlasnik.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Nisi vlasnik.")
+        return
+    if not query.data:
         return
     decision_id = int(query.data.split(":")[1])
+    if not context.user_data:
+        return
     context.user_data["gap_edit_id"] = decision_id
-    await query.message.reply_text("Unesite izmenu (npr. ime cena trajanje):")
+    if isinstance(query.message, Message):
+        await query.message.reply_text("Unesite izmenu (npr. ime cena trajanje):")
 
 
 async def gap_edit_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_owner(update, context):
-        await update.message.reply_text("Nisi vlasnik.")
+        if update.message:
+            await update.message.reply_text("Nisi vlasnik.")
+        return
+    if not context.user_data:
         return
     decision_id = context.user_data.get("gap_edit_id")
     if not decision_id:
-        await update.message.reply_text("Nema aktivne izmene.")
+        if update.message:
+            await update.message.reply_text("Nema aktivne izmene.")
+        return
+    if not update.message or not update.message.text:
         return
 
-    parts = (update.message.text or "").strip().split()
+    parts = update.message.text.strip().split()
     if len(parts) < 3:
-        await update.message.reply_text("Format: ime cena trajanje")
+        if update.message:
+            await update.message.reply_text("Format: ime cena trajanje")
         return
     name = parts[0]
     try:
         price = int(parts[1])
         duration = int(parts[2])
     except (ValueError, TypeError):
-        await update.message.reply_text("Cena i trajanje moraju biti brojevi.")
+        if update.message:
+            await update.message.reply_text("Cena i trajanje moraju biti brojevi.")
         return
     if price <= 0 or duration <= 0:
-        await update.message.reply_text("Cena i trajanje moraju biti ve\u0107i od 0.")
+        if update.message:
+            await update.message.reply_text("Cena i trajanje moraju biti ve\u0107i od 0.")
         return
 
     decision = await _load_decision(context, int(decision_id))
     if not decision:
-        await update.message.reply_text("Predlog ne postoji.")
+        if update.message:
+            await update.message.reply_text("Predlog ne postoji.")
         return
     details = json.loads(decision["details"]) if isinstance(decision["details"], str) else (decision["details"] or {})
     details["name"] = name
@@ -192,4 +227,5 @@ async def gap_edit_text_handler(update: Update, context: ContextTypes.DEFAULT_TY
         f"\U0001f4a1 Azuriran predlog:\n"
         f"Predlog: {name} \u2014 {price} RSD \u2014 {duration} min\n"
     )
-    await update.message.reply_text(text, reply_markup=_decision_keyboard(int(decision_id)))
+    if update.message:
+        await update.message.reply_text(text, reply_markup=_decision_keyboard(int(decision_id)))

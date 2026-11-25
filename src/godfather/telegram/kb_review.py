@@ -7,7 +7,7 @@ import logging
 import os
 
 from sqlalchemy import func, select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from src.father.selfimprove import kb_review as kb_review_service
@@ -284,6 +284,8 @@ async def _show_page(query, context, db_cfg, page: int) -> None:
 
 
 async def cmd_kb_review(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not _is_owner(update, context):
         await update.message.reply_text("Nisi vlasnik.")
         return
@@ -295,9 +297,10 @@ async def cmd_kb_review(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         logger.exception("fetch review queue failed")
         await update.message.reply_text("\u26a0\ufe0f Gre\u0161ka pri u\u010ditavanju review queue.")
         return
-    context.user_data["kb_review_filter"] = {
-        "status": status, "bot_id": bot_id, "limit": limit,
-    }
+    if context.user_data:
+        context.user_data["kb_review_filter"] = {
+            "status": status, "bot_id": bot_id, "limit": limit,
+        }
     text, count = format_review_queue(items)
     if count == 0:
         await update.message.reply_text("Nema stavki za pregled.")
@@ -311,12 +314,17 @@ async def cmd_kb_review(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def kb_review_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
     if not _is_owner(update, context):
-        await query.message.reply_text("Nisi vlasnik.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Nisi vlasnik.")
         return
-    parts = (query.data or "").split(":")
+    if not query.data:
+        return
+    parts = query.data.split(":")
     if len(parts) < 3:
         return
     action = parts[1]
@@ -335,31 +343,44 @@ async def kb_review_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     reviewer_tg_id = update.effective_user.id if update.effective_user else None
     if action == "approve":
         status = await _review_decision(db_cfg, item_id, "APPROVED", reviewer_tg_id=reviewer_tg_id)
-        await query.message.reply_text(f"\u2705 Odobreno (status: {status}).")
+        if isinstance(query.message, Message):
+            await query.message.reply_text(f"\u2705 Odobreno (status: {status}).")
     elif action == "reject":
         status = await _review_decision(db_cfg, item_id, "REJECTED", reviewer_tg_id=reviewer_tg_id)
-        await query.message.reply_text(f"\u274c Odbijeno (status: {status}).")
+        if isinstance(query.message, Message):
+            await query.message.reply_text(f"\u274c Odbijeno (status: {status}).")
     elif action == "requeue":
         status = await _review_decision(db_cfg, item_id, "REQUEUED", reviewer_tg_id=reviewer_tg_id)
-        await query.message.reply_text(f"\U0001F504 Requeue (status: {status}).")
+        if isinstance(query.message, Message):
+            await query.message.reply_text(f"\U0001F504 Requeue (status: {status}).")
     elif action == "details":
         await _show_details(query, db_cfg, item_id)
 
 
 async def kb_review_edit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
     if not _is_owner(update, context):
-        await query.message.reply_text("Nisi vlasnik.")
+        if isinstance(query.message, Message):
+            await query.message.reply_text("Nisi vlasnik.")
+        return
+    if not query.data:
         return
     item_id = int(query.data.split(":")[2])
-    context.user_data["kb_edit_id"] = item_id
-    await query.message.reply_text("Unesite ispravljen odgovor (jedna poruka):")
+    if context.user_data:
+        context.user_data["kb_edit_id"] = item_id
+    if isinstance(query.message, Message):
+        await query.message.reply_text("Unesite ispravljen odgovor (jedna poruka):")
 
 
 async def kb_review_edit_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_owner(update, context):
-        await update.message.reply_text("Nisi vlasnik.")
+        if update.message:
+            await update.message.reply_text("Nisi vlasnik.")
+        return
+    if not context.user_data:
         return
     item_id = context.user_data.get("kb_edit_id")
     if not item_id:
@@ -367,12 +388,17 @@ async def kb_review_edit_text_handler(update: Update, context: ContextTypes.DEFA
 
         await gap_edit_text_handler(update, context)
         return
-    edited = (update.message.text or "").strip()
+    if not update.message or not update.message.text:
+        return
+    edited = update.message.text.strip()
     if not edited:
-        await update.message.reply_text("Odgovor ne sme biti prazan.")
+        if update.message:
+            await update.message.reply_text("Odgovor ne sme biti prazan.")
         return
     db_cfg = context.application.bot_data.get("db_cfg")
     reviewer_tg_id = update.effective_user.id if update.effective_user else None
     status = await _review_decision(db_cfg, int(item_id), "EDITED", edited_answer=edited, reviewer_tg_id=reviewer_tg_id)
-    context.user_data.pop("kb_edit_id", None)
-    await update.message.reply_text(f"\u2705 Sa\u010duvano (status: {status}).")
+    if context.user_data:
+        context.user_data.pop("kb_edit_id", None)
+    if update.message:
+        await update.message.reply_text(f"\u2705 Sa\u010duvano (status: {status}).")
