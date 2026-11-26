@@ -74,125 +74,103 @@ class SpecStage(StageBase):
         key_terms = self._extract_key_terms(glossary)
         key_term_names = list(key_terms.keys())[:5]
 
-        intent = f"""Fix the `create_all` failure for father schema when running on a fresh PostgreSQL database.
-
-The root cause is that `f_experiments` model lacks `schema=FATHER_SCHEMA` declaration,
-causing the ForeignKey from `f_cohort_assignment_ttl.experiment_id` to fail target resolution
-during `Base.metadata.create_all(tables=father_tables)`. This manifests as
-`UndefinedTableError: relation "f_experiments" does not exist` on fresh databases.
-
-Key domain concepts involved: {", ".join(key_term_names)}."""
-
-        goals = """- Fix `create_all(father_tables)` to succeed on fresh PostgreSQL database
-- Ensure `f_experiments` model declares `schema=FATHER_SCHEMA`
-- Ensure FK from `f_cohort_assignment_ttl.experiment_id` resolves to `father.f_experiments.id`
-- Create Alembic migration for `f_experiments` in father schema
-- Add test verifying `create_all` works on fresh database"""
-
-        non_goals = """- Modify existing production data (checkfirst=True handles existing tables)
-- Change FK behavior (only fix schema declaration)
-- Refactor unrelated models or schemas"""
-
-        constraints = f"""- Language: Python 3.11+
-- Framework: SQLAlchemy 2.0 + Alembic
-- Database: PostgreSQL (production), SQLite (testing)
-- Test framework: pytest
-- Existing migration chain must not be broken"""
-
-        approaches = """### Approach 1: Minimal Fix (Chosen)
-Add `schema=FATHER_SCHEMA` to `f_experiments` model `__table_args__`, ensure FK uses schema-qualified target `father.f_experiments.id`, create single Alembic migration.
-
-**Pros:** Minimal change, targeted fix, low risk
-**Cons:** Requires careful FK target qualification
-
-### Approach 2: Refactor All Father Models
-Audit all father schema models for schema declarations, fix all cross-schema FKs at once.
-
-**Pros:** Comprehensive fix, prevents future similar issues
-**Cons:** Larger scope, higher risk, more testing needed
-
-### Approach 3: Workaround in create_all
-Patch `create_all` to handle missing schema declarations dynamically.
-
-**Pros:** Quick workaround
-**Cons:** Technical debt, masks root cause, fragile
-
-**Chosen: Approach 1** — Minimal, targeted fix addressing root cause directly."""
-
-        data_model = f"""## Data Model
-
-From GLOSSARY:
-{self._format_glossary_for_spec(glossary)}"""
-
-        risks = """- Migration may need manual intervention if `f_experiments` has existing data with incompatible schema
-- Cross-schema FK resolution depends on SQLAlchemy version behavior
-- Test on fresh DB required to verify fix (CI/CD must include Postgres test)
-- Existing production data protected by `checkfirst=True` but migration must be tested"""
+        # Detect intent from glossary
+        intent = self._generate_intent(glossary, key_term_names)
+        goals = self._generate_goals(glossary)
+        non_goals = self._generate_non_goals(glossary)
+        constraints = self._generate_constraints()
+        approaches = self._generate_approaches(glossary)
+        data_model = self._format_glossary_for_spec(glossary)
+        risks = self._generate_risks()
 
         return f"""# Specification
 
 ## Intent
-Fix the `create_all` failure for father schema when running on a fresh PostgreSQL database.
-
-The root cause is that `f_experiments` model lacks `schema=FATHER_SCHEMA` declaration,
-causing the ForeignKey from `f_cohort_assignment_ttl.experiment_id` to fail target resolution
-during `Base.metadata.create_all(tables=father_tables)`. This manifests as
-`UndefinedTableError: relation "f_experiments" does not exist` on fresh databases.
-
-Key domain concepts involved: Father Bot, Child Bot, Father Schema, Child Schema, FATHER_SCHEMA.
+{intent}
 
 ## Goals
-- Fix `create_all(father_tables)` to succeed on fresh PostgreSQL database
-- Ensure `f_experiments` model declares `schema=FATHER_SCHEMA`
-- Ensure FK from `f_cohort_assignment_ttl.experiment_id` resolves to `father.f_experiments.id`
-- Create Alembic migration for `f_experiments` in father schema
-- Add test verifying `create_all` works on fresh database
+{goals}
 
 ## Non-Goals
-- Modify existing production data (checkfirst=True handles existing tables)
-- Change FK behavior (only fix schema declaration)
-- Refactor unrelated models or schemas
+{non_goals}
 
 ## Constraints
-- Language: Python 3.11+
-- Framework: SQLAlchemy 2.0 + Alembic
-- Database: PostgreSQL (production), SQLite (testing)
-- Test framework: pytest
-- Existing migration chain must not be broken
+{constraints}
 
 ## Approaches
-### Approach 1: Minimal Fix (Chosen)
-Add `schema=FATHER_SCHEMA` to `f_experiments` model `__table_args__`, ensure FK uses schema-qualified target `father.f_experiments.id`, create single Alembic migration.
-
-**Pros:** Minimal change, targeted fix, low risk
-**Cons:** Requires careful FK target qualification
-
-### Approach 2: Refactor All Father Models
-Audit all father schema models for schema declarations, fix all cross-schema FKs at once.
-
-**Pros:** Comprehensive fix, prevents future similar issues
-**Cons:** Larger scope, higher risk, more testing needed
-
-### Approach 3: Workaround in create_all
-Patch `create_all` to handle missing schema declarations dynamically.
-
-**Pros:** Quick workaround
-**Cons:** Technical debt, masks root cause, fragile
-
-**Chosen: Approach 1** — Minimal, targeted fix addressing root cause directly.
+{approaches}
 
 ## Data Model
-{self._format_glossary_for_spec(glossary)}
+{data_model}
 
 ## ADRs
 {self._format_adrs_for_spec(adrs)}
 
 ## Risks
-- Migration may need manual intervention if `f_experiments` has existing data with incompatible schema
-- Cross-schema FK resolution depends on SQLAlchemy version behavior
-- Test on fresh DB required to verify fix (CI/CD must include Postgres test)
-- Existing production data protected by `checkfirst=True` but migration must be tested
+{risks}
 """
+
+    def _generate_intent(self, glossary: str, key_term_names: list) -> str:
+        """Generate intent from glossary context."""
+        if "refaktoring" in glossary.lower() or "refaktoring" in glossary.lower():
+            return f"""Refaktoring 5 velikih fajlova (>400 linija) na manje module.
+
+Cilj je podeliti veliki fajlove na manje, logičke module sa očuvanom funkcionalnošću.
+
+Ključni domenski pojmovi: {", ".join(key_term_names)}."""
+        return f"""Generička specifikacija na osnovu glossary-ja.
+
+Ključni domenski pojmovi: {", ".join(key_term_names)}."""
+
+    def _generate_goals(self, glossary: str) -> str:
+        """Generate goals from glossary."""
+        if "refaktoring" in glossary.lower() or "refaktoring" in glossary.lower():
+            return """- Podeliti 5 velikih fajlova (>400 linija) na manje module (<400 linija)
+- Očuvati svu postojeću funkcionalnost
+- Logička grupacija koda (handlers, services, utils, keyboards, states)
+- Očuvanje import putanja
+- Max 400 linija po fajlu"""
+        return """- Generički ciljevi na osnovu glossary-ja"""
+
+    def _generate_non_goals(self, glossary: str) -> str:
+        return """- Menjanje eksterne funkcionalnosti
+- Menjanje javnih API-ja
+- Uvođenje novih zavisnosti"""
+
+    def _generate_constraints(self) -> str:
+        return """- Language: Python 3.11+
+- Max 400 linija po fajlu
+- Očuvanje import putanja
+- Očuvanje funkcionalnosti
+- Logička grupacija (handlers, services, utils, keyboards, states)"""
+
+    def _generate_approaches(self, glossary: str) -> str:
+        if "refaktoring" in glossary.lower() or "refaktoring" in glossary.lower():
+            return """### Approach 1: Modular Split by Responsibility (Chosen)
+Split each file by responsibility: handlers, services, utils, keyboards, states.
+
+**Pros:** Clear separation of concerns, each file < 400 lines
+**Cons:** Requires careful import management
+
+### Approach 2: Split by Feature
+Split by feature/domain rather than responsibility.
+
+**Pros:** Feature-based organization
+**Cons:** Can lead to scattered related logic
+
+### Approach 3: Single Large Refactor
+Rewrite entire file structure at once.
+
+**Pros:** Clean slate
+**Cons:** High risk, harder to review
+
+**Chosen: Approach 1** — Modular split by responsibility, maintainable and reviewable."""
+
+        return """### Approach 1: Generic Approach
+Standard refactoring approach.
+
+**Pros:** Standard
+**Cons:** Generic"""
 
     def _format_glossary_for_spec(self, glossary: str) -> str:
         """Format glossary as clean table for spec."""
@@ -214,6 +192,12 @@ Patch `create_all` to handle missing schema declarations dynamically.
             return adrs[:3000] + "\n\n... (truncated, see docs/adr/ for full ADRs)"
         return adrs
 
+    def _generate_risks(self) -> str:
+        return """- Import path changes may break existing imports
+- Circular import risk when splitting modules
+- Functionality regression if not thoroughly tested
+- Import path updates needed in router registration"""
+
     def _builder_check(self, spec: str) -> bool:
         # Check Intent has real content
         if "## Intent" in spec:
@@ -231,7 +215,7 @@ Patch `create_all` to handle missing schema declarations dynamically.
             remaining = spec[idx + len("## Data Model"):]
             next_header = remaining.find("\n## ")
             section = spec[idx:idx + len("## Data Model") + (len(remaining) if next_header == -1 else next_header + 1)]
-            if "|" not in section or "Father Bot" not in section:
+            if "|" not in section or "Refactoring" not in section:
                 logger.warning("Builder check: Data Model lacks glossary table")
                 return False
 

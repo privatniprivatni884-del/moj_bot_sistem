@@ -38,7 +38,14 @@ logger = logging.getLogger(__name__)
 _HELP_ALL_LABEL = {"sr": "📋 Sve komande", "en": "📋 All commands"}
 
 
-HELP_MENUS = {
+from typing import TypedDict
+
+class HelpMenu(TypedDict):
+    title: str
+    options: list[tuple[str, str]]
+
+
+HELP_MENUS: dict[str, HelpMenu] = {
     "owner": {
         "title": "Šta želite da uradite?",
         "options": [
@@ -89,9 +96,11 @@ async def _append_promotions_text(context, text: str, role: str) -> str:
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     role = await resolve_role(update, context)
     menu = HELP_MENUS.get(role, HELP_MENUS["client"])
-    title = menu["title"]
+    title: str = menu["title"]
     if role == "client":
         title = await _append_promotions_text(context, title, role)
     from src.commands.types import get_user_language
@@ -102,7 +111,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if cb == "help_all":
             label = _HELP_ALL_LABEL.get(lang, _HELP_ALL_LABEL["sr"])
         buttons.append([InlineKeyboardButton(label, callback_data=cb)])
-    buttons.extend(close_markup().inline_keyboard)
+    buttons.extend(list(row) for row in close_markup().inline_keyboard)
     await update.message.reply_text(
         title,
         reply_markup=InlineKeyboardMarkup(buttons),
@@ -110,8 +119,12 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     data = query.data
 
     if data == "help_close":
@@ -176,7 +189,9 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
     elif action == "employees":
         from src.handlers.employees import cmd_list_employees
 
-        await cmd_list_employees(query.message, context)
+        if query.message:
+            # Create a fake update with the message
+            await cmd_list_employees(query.message, context)
     elif action == "appointments":
         from src.bot.child.owner_appointments import _owner_appointments_text
 
@@ -226,11 +241,15 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
 async def _handle_employee_help_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     if action == "schedule":
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
             await query.edit_message_text("Baza nije dostupna.")
+            return
+        if not update.effective_user:
             return
         async with sm() as session:
             emp = await session.execute(
@@ -273,6 +292,8 @@ async def _handle_employee_help_action(
 async def _handle_client_help_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     if action == "book":
         await query.edit_message_text("Pritisnite 📅 'Zakaži termin' u meniju ispod.")
@@ -288,12 +309,17 @@ HELP_RATE_LIMIT = 5
 
 
 async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data:
+        return False
     used = context.user_data.get("_ai_help_count", 0)
     if used >= HELP_RATE_LIMIT:
         return False
 
     api_key = os.environ.get("GROQ_API_KEY")
     if not api_key:
+        return False
+
+    if not update.message or not update.message.text:
         return False
 
     try:
@@ -320,8 +346,10 @@ async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bo
         )
         reply = response.choices[0].message.content or ""
         if reply:
-            context.user_data["_ai_help_count"] = used + 1
-            await update.message.reply_text(reply)
+            if context.user_data:
+                context.user_data["_ai_help_count"] = used + 1
+            if update.message:
+                await update.message.reply_text(reply)
             return True
     except Exception:
         logger.warning("AI guidance failed, using fallback", exc_info=True)

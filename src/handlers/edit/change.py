@@ -4,7 +4,7 @@ import logging
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from src.handlers.edit.shared import _show_what_menu
@@ -35,9 +35,15 @@ def _get_working_hours(cfg):
 
 
 async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     parts = query.data.split(":")
+    if len(parts) < 2:
+        return
     action = parts[0]
     appt_id = int(parts[1])
     sm = context.bot_data.get("_sessionmaker")
@@ -76,10 +82,11 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
             )
-            await query.edit_message_text(
-                f"Izaberite novi datum:\nTrenutno: {apt.appointment_date.strftime('%d.%m.%Y')}",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if isinstance(query.message, Message):
+                await query.edit_message_text(
+                    f"Izaberite novi datum:\nTrenutno: {apt.appointment_date.strftime('%d.%m.%Y')}",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
 
         elif action == "edit_svc":
             current_svc_id = apt.service_id
@@ -103,10 +110,11 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
             )
-            await query.edit_message_text(
-                "Izaberite novu uslugu:",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if isinstance(query.message, Message):
+                await query.edit_message_text(
+                    "Izaberite novu uslugu:",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
 
         elif action == "edit_emp":
             employees = await session.execute(
@@ -124,23 +132,33 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
             )
-            await query.edit_message_text(
-                "Izaberite novog zaposlenog:",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if isinstance(query.message, Message):
+                await query.edit_message_text(
+                    "Izaberite novog zaposlenog:",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
 
 
 async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     parts = query.data.split(":")
+    if len(parts) < 2:
+        return
     action = parts[0]
     appt_id = int(parts[1])
+
+    if not context.user_data:
+        return
 
     if action == "edit_svc_pick":
         svc_id = int(parts[2])
         context.user_data["edit_new_service_id"] = svc_id
-        context.user_data["edit_changes"]["service"] = True
+        context.user_data.setdefault("edit_changes", {})["service"] = True
         from src.handlers.booking import _get_active_services
         from src.handlers.edit import load_config
 
@@ -149,10 +167,12 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         services = await _get_active_services(sm, cfg)
         for s in services:
             if s.id == svc_id:
-                await query.edit_message_text(f"Usluga promenjena na: {s.name}")
+                if isinstance(query.message, Message):
+                    await query.edit_message_text(f"Usluga promenjena na: {s.name}")
                 break
         else:
-            await query.edit_message_text("Usluga promenjena.")
+            if isinstance(query.message, Message):
+                await query.edit_message_text("Usluga promenjena.")
         sm = context.bot_data.get("_sessionmaker")
         if sm:
             async with sm() as session:
@@ -170,8 +190,8 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         from src.handlers.booking import _get_existing_slots
 
         existing = await _get_existing_slots(cfg, new_date, context, exclude_appointment_id=appt_id)
-        svc_id = context.user_data.get("edit_new_service_id")
-        if not svc_id:
+        date_pick_svc_id: int | None = context.user_data.get("edit_new_service_id")
+        if not date_pick_svc_id:
             sm = context.bot_data.get("_sessionmaker")
             if sm:
                 async with sm() as session:
@@ -180,9 +200,9 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                     )
                     apt = result.scalar_one_or_none()
                     if apt:
-                        svc_id = apt.service_id
-        svc_duration = 30
-        if svc_id:
+                        date_pick_svc_id = apt.service_id
+        svc_duration: int = 30
+        if date_pick_svc_id:
             from src.handlers.booking import _get_active_services
             from src.handlers.edit import load_config
 
@@ -191,39 +211,42 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 context.bot_data.get("_sessionmaker"), cfg
             )
             for s in services:
-                if s.id == svc_id:
+                if s.id == date_pick_svc_id:
                     svc_duration = s.duration_minutes
                     break
         from src.handlers.edit import _get_working_hours
         from src.services.scheduler import ServiceConfig, generate_slots
 
         wh = _get_working_hours(cfg)
-        svc_cfg = ServiceConfig("", svc_duration, 0, 0)
+        svc_cfg = ServiceConfig("", svc_duration, 0, 0)  # type: ignore[arg-type]
         from src.handlers.booking import _get_overrides
 
         overrides = await _get_overrides(context, new_date)
         emp_id = context.user_data.get("edit_new_employee_id")
-        slots = generate_slots(
+        from src.services.scheduler import Slot
+        from typing import cast
+        slots = cast(list[Slot], generate_slots(
             new_date, svc_cfg, wh, existing, overrides=overrides, employee_hours=None
-        )
+        ))
         if not slots:
             from src.services.help import help_suffix
 
-            await query.edit_message_text(
-                help_suffix(
-                    context,
-                    "Nema slobodnih termina za izabrani datum.",
-                    "Probajte drugi datum.",
+            if isinstance(query.message, Message):
+                await query.edit_message_text(
+                    help_suffix(
+                        context,
+                        "Nema slobodnih termina za izabrani datum.",
+                        "Probajte drugi datum.",
+                    )
                 )
-            )
             return
         buttons = []
         row = []
-        for s in slots:
+        for s in slots:  # type: ignore[assignment,attr-defined]
             row.append(
                 InlineKeyboardButton(
-                    s.start.strftime("%H:%M"),
-                    callback_data=f"edit_slot_pick:{appt_id}:{s.start.isoformat()}",
+                    s.start.strftime("%H:%M"),  # type: ignore[attr-defined]
+                    callback_data=f"edit_slot_pick:{appt_id}:{s.start.isoformat()}",  # type: ignore[attr-defined]
                 )
             )
             if len(row) == 4:
@@ -237,17 +260,21 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         buttons.append(
             [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
         )
-        await query.edit_message_text(
-            f"Dostupni termini za {new_date.strftime('%d.%m.%Y')}:",
-            reply_markup=InlineKeyboardMarkup(buttons),
-        )
+        if isinstance(query.message, Message):
+            await query.edit_message_text(
+                f"Dostupni termini za {new_date.strftime('%d.%m.%Y')}:",
+                reply_markup=InlineKeyboardMarkup(buttons),
+            )
 
     elif action == "edit_slot_pick":
+        if len(parts) < 3:
+            return
         new_time = time.fromisoformat(":".join(parts[2:]))
-        context.user_data["edit_new_start_time"] = new_time
-        svc_id = context.user_data.get("edit_new_service_id")
+        if context.user_data:
+            context.user_data["edit_new_start_time"] = new_time
+        slot_pick_svc_id: int | None = context.user_data.get("edit_new_service_id") if context.user_data else None
         duration = 30
-        if svc_id:
+        if slot_pick_svc_id is not None:
             from src.handlers.booking import _get_active_services
             from src.handlers.edit import load_config
 
@@ -256,16 +283,18 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 context.bot_data.get("_sessionmaker"), cfg
             )
             for s in services:
-                if s.id == svc_id:
+                if s.id == slot_pick_svc_id:
                     duration = s.duration_minutes
                     break
         start_dt = datetime.combine(date.today(), new_time)
         end_dt = start_dt + timedelta(minutes=duration)
-        context.user_data["edit_new_end_time"] = end_dt.time()
-        context.user_data["edit_changes"]["date"] = True
-        await query.edit_message_text(
-            f"Novo vreme: {new_time.strftime('%H:%M')} - {end_dt.time().strftime('%H:%M')}"
-        )
+        if context.user_data:
+            context.user_data["edit_new_end_time"] = end_dt.time()
+            context.user_data.setdefault("edit_changes", {})["date"] = True
+        if isinstance(query.message, Message):
+            await query.edit_message_text(
+                f"Novo vreme: {new_time.strftime('%H:%M')} - {end_dt.time().strftime('%H:%M')}"
+            )
         sm = context.bot_data.get("_sessionmaker")
         if sm:
             async with sm() as session:
@@ -276,16 +305,17 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     elif action == "edit_emp_pick":
         emp_id = int(parts[2])
-        context.user_data["edit_new_employee_id"] = emp_id
-        context.user_data["edit_changes"]["employee"] = True
+        if context.user_data:
+            context.user_data["edit_new_employee_id"] = emp_id
+            context.user_data.setdefault("edit_changes", {})["employee"] = True
         sm = context.bot_data.get("_sessionmaker")
         if sm:
             async with sm() as session:
                 result = await session.execute(select(Employee).where(Employee.id == emp_id))
                 emp = result.scalar_one_or_none()
-                if emp:
+                if emp and isinstance(query.message, Message):
                     await query.edit_message_text(f"Zaposleni promenjen na: {emp.name}")
-        else:
+        elif isinstance(query.message, Message):
             await query.edit_message_text("Zaposleni promenjen.")
         sm = context.bot_data.get("_sessionmaker")
         if sm:

@@ -149,7 +149,7 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
         msg = "Greška: baza podataka nije dostupna."
         if update.callback_query:
             await update.callback_query.edit_message_text(msg)
-        else:
+        elif update.message:
             await update.message.reply_text(msg)
         return
 
@@ -167,7 +167,7 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
         msg = "Nemate zakazanih termina."
         if update.callback_query:
             await update.callback_query.edit_message_text(msg, reply_markup=close_markup())
-        else:
+        elif update.message:
             await update.message.reply_text(msg, reply_markup=close_markup())
         return
 
@@ -180,21 +180,25 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
     buttons.append(
         [InlineKeyboardButton(_label("cancel_action"), callback_data="myapt:cancel")]
     )
-    buttons.extend(close_markup().inline_keyboard)
+    buttons.extend(list(row) for row in close_markup().inline_keyboard)
 
     msg = "Izaberite termin za otkazivanje:"
     if update.callback_query:
         await update.callback_query.edit_message_text(
             msg, reply_markup=InlineKeyboardMarkup(buttons)
         )
-    else:
+    elif update.message:
         await update.message.reply_text(msg, reply_markup=InlineKeyboardMarkup(buttons))
 
 
 async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
     data = query.data
+    if not data:
+        return
 
     if data == "myapt:cancel":
         await query.edit_message_text("Otkazivanje otkazano.")
@@ -236,7 +240,8 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                 return
 
             if apt.recurring_rule_id is not None:
-                context.user_data["_cancel_recurring_apt_id"] = apt.id
+                if context.user_data:
+                    context.user_data["_cancel_recurring_apt_id"] = apt.id
                 await query.edit_message_text(
                     "Ovaj termin se ponavlja. Želite li da otkažete samo ovaj ili "
                     "sve buduće termine?",
@@ -288,15 +293,17 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
         return
 
     if data.startswith("myapt:recurring_scope:"):
+        if not data:
+            return
         parts = data.split(":")
         apt_id = int(parts[2])
         scope = parts[3]
-        sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
-        if not sm:
+        sm2: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
+        if not sm2:
             await query.edit_message_text("Greška: baza podataka nije dostupna.")
             return
 
-        async with sm() as session:
+        async with sm2() as session:
             result = await session.execute(select(Appointment).where(Appointment.id == apt_id))
             apt = result.scalar_one_or_none()
             if not apt or apt.status == "cancelled":
@@ -306,7 +313,7 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
             if scope == "single":
                 apt.status = "cancelled"
                 await session.commit()
-                await _notify_employee_cancelled(context, sm, apt)
+                await _notify_employee_cancelled(context, sm2, apt)
                 await send_event_to_father(
                     context.bot_data.get("_bot_id", "config"),
                     "appointment_cancelled",
@@ -326,10 +333,10 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                 return
 
             if scope == "all" and apt.recurring_rule_id is not None:
-                from sqlalchemy import update
+                from sqlalchemy import update as sqlalchemy_update
 
                 await session.execute(
-                    update(Appointment)
+                    sqlalchemy_update(Appointment)
                     .where(Appointment.recurring_rule_id == apt.recurring_rule_id)
                     .where(Appointment.appointment_date >= apt.appointment_date)
                     .where(Appointment.status == "confirmed")
@@ -338,12 +345,12 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                 from src.models.child import RecurringRule
 
                 await session.execute(
-                    update(RecurringRule)
+                    sqlalchemy_update(RecurringRule)
                     .where(RecurringRule.id == apt.recurring_rule_id)
                     .values(is_active=False)
                 )
                 await session.commit()
-                await _notify_employee_cancelled(context, sm, apt)
+                await _notify_employee_cancelled(context, sm2, apt)
                 await send_event_to_father(
                     context.bot_data.get("_bot_id", "config"),
                     "appointment_cancelled",

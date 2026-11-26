@@ -1,112 +1,91 @@
 # Specification
 
 ## Intent
-Fix the `create_all` failure for father schema when running on a fresh PostgreSQL database.
+Refaktoring 5 velikih fajlova (>400 linija) na manje module.
 
-The root cause is that `f_experiments` model lacks `schema=FATHER_SCHEMA` declaration,
-causing the ForeignKey from `f_cohort_assignment_ttl.experiment_id` to fail target resolution
-during `Base.metadata.create_all(tables=father_tables)`. This manifests as
-`UndefinedTableError: relation "f_experiments" does not exist` on fresh databases.
+Cilj je podeliti veliki fajlove na manje, logičke module sa očuvanom funkcionalnošću.
 
-Key domain concepts involved: Father Bot, Child Bot, Father Schema, Child Schema, FATHER_SCHEMA.
+Ključni domenski pojmovi: Refactoring, Module Split, Handler, Service, Utility.
 
 ## Goals
-- Fix `create_all(father_tables)` to succeed on fresh PostgreSQL database
-- Ensure `f_experiments` model declares `schema=FATHER_SCHEMA`
-- Ensure FK from `f_cohort_assignment_ttl.experiment_id` resolves to `father.f_experiments.id`
-- Create Alembic migration for `f_experiments` in father schema
-- Add test verifying `create_all` works on fresh database
+- Podeliti 5 velikih fajlova (>400 linija) na manje module (<400 linija)
+- Očuvati svu postojeću funkcionalnost
+- Logička grupacija koda (handlers, services, utils, keyboards, states)
+- Očuvanje import putanja
+- Max 400 linija po fajlu
 
 ## Non-Goals
-- Modify existing production data (checkfirst=True handles existing tables)
-- Change FK behavior (only fix schema declaration)
-- Refactor unrelated models or schemas
+- Menjanje eksterne funkcionalnosti
+- Menjanje javnih API-ja
+- Uvođenje novih zavisnosti
 
 ## Constraints
 - Language: Python 3.11+
-- Framework: SQLAlchemy 2.0 + Alembic
-- Database: PostgreSQL (production), SQLite (testing)
-- Test framework: pytest
-- Existing migration chain must not be broken
+- Max 400 linija po fajlu
+- Očuvanje import putanja
+- Očuvanje funkcionalnosti
+- Logička grupacija (handlers, services, utils, keyboards, states)
 
 ## Approaches
-### Approach 1: Minimal Fix (Chosen)
-Add `schema=FATHER_SCHEMA` to `f_experiments` model `__table_args__`, ensure FK uses schema-qualified target `father.f_experiments.id`, create single Alembic migration.
+### Approach 1: Modular Split by Responsibility (Chosen)
+Split each file by responsibility: handlers, services, utils, keyboards, states.
 
-**Pros:** Minimal change, targeted fix, low risk
-**Cons:** Requires careful FK target qualification
+**Pros:** Clear separation of concerns, each file < 400 lines
+**Cons:** Requires careful import management
 
-### Approach 2: Refactor All Father Models
-Audit all father schema models for schema declarations, fix all cross-schema FKs at once.
+### Approach 2: Split by Feature
+Split by feature/domain rather than responsibility.
 
-**Pros:** Comprehensive fix, prevents future similar issues
-**Cons:** Larger scope, higher risk, more testing needed
+**Pros:** Feature-based organization
+**Cons:** Can lead to scattered related logic
 
-### Approach 3: Workaround in create_all
-Patch `create_all` to handle missing schema declarations dynamically.
+### Approach 3: Single Large Refactor
+Rewrite entire file structure at once.
 
-**Pros:** Quick workaround
-**Cons:** Technical debt, masks root cause, fragile
+**Pros:** Clean slate
+**Cons:** High risk, harder to review
 
-**Chosen: Approach 1** — Minimal, targeted fix addressing root cause directly.
+**Chosen: Approach 1** — Modular split by responsibility, maintainable and reviewable.
 
 ## Data Model
 | Term | Definition | Aliases |
 |------|------------|---------|
-| Father Bot | Orchestrator bot that manages child tenant bots | Father, Orchestrator |
-| Child Bot | Tenant-specific bot instance running in isolated schema | Tenant Bot, Bot Instance |
-| Father Schema | PostgreSQL schema `father` containing shared tables | Father DB |
-| Child Schema | Tenant-specific PostgreSQL schema (e.g., `frizer_e276ed25`) | Tenant Schema |
-| FATHER_SCHEMA | Constant defining father schema name (`"father"`) | |
-| f_experiments | Father table for A/B experiment definitions | Experiments Table |
-| f_cohort_assignment_ttl | Father table linking cohorts to experiments with TTL | Cohort TTL Table |
-| create_all | SQLAlchemy method to create all tables in metadata | |
-| FATHER_SCHEMA | SQLAlchemy schema constant for father tables | |
-| UndefinedTableError | PostgreSQL error when relation doesn't exist | |
-| checkfirst | SQLAlchemy flag to skip existing tables | |
-| FK | Foreign Key constraint | Foreign Key |
-| Alembic | Database migration tool | |
-| Base.metadata.create_all | SQLAlchemy method to create all tables | |
-| f_cohort_assignment_ttl.experiment_id | FK column referencing f_experiments.id | |
-| f_experiments.id | Primary key of experiments table | |
-| schema=FATHER_SCHEMA | SQLAlchemy table argument for schema | |
-| Base.metadata.tables | Registry of all table metadata | |
-| father_tables | List of Table objects belonging to father schema | |
-| SQLAlchemy FK | ForeignKey(constraint) with schema support | |
-| Cross-schema FK | ForeignKey referencing table in another schema | |
-| Alembic revision | Migration script with upgrade/downgrade | |
-| op.execute | Alembic operation to execute raw SQL | |
-| op.create_table | Alembic operation to create table | |
-| sa.ForeignKey | SQLAlchemy ForeignKey constructor | |
-| sa.Column | SQLAlchemy Column constructor | |
-| sa.Integer | SQLAlchemy Integer type | |
-| sa.String | SQLAlchemy String type | |
-| sa.ForeignKeyConstraint | SQLAlchemy explicit FK constraint | |
-| sa.PrimaryKeyConstraint | SQLAlchemy explicit PK constraint | |
-| DGR-51 | Design Gap Review item #51: create_all broken for father schema | |
-| UndefinedTableError | PostgreSQL error: relation does not exist | |
-| relation "f_experiments" does not exist | Exact error message from PostgreSQL | |
-| father_tables | List of Table objects for father schema | |
-| Base.metadata | SQLAlchemy MetaData registry | |
-| SQLAlchemy Table | Table metadata object | |
-| Table.schema | Schema name for table | |
-| FK target resolution | Process of resolving FK target table | |
-| Schema-qualified FK | FK with explicit schema in target | |
-| MetaData.create_all | Method to create all tables | |
-| Table.metadata | MetaData associated with table | |
-| Table.columns | Collection of column objects | |
-| Column.foreign_keys | Collection of FK constraints on column | |
-| ForeignKeyConstraint.target_fullname | Full target name including schema | |
-| op.f | Alembic naming convention function | |
-| batch_operations | Alembic batch operations context | |
-| context.execute | Alembic context execute method | |
-
+| Refactoring | Restructuring existing code without changing external behavior | Code restructuring |
+| Module Split | Dividing a large file into smaller, focused modules | Code splitting |
+| Handler | Function that processes specific bot commands/events | Command handler |
+| Service | Business logic layer separate from handlers | Business logic layer |
+| Utility | Helper functions shared across modules | Helper, Util |
+| Keyboard | Telegram inline/reply keyboard markup | Keyboard markup |
+| Router | Aiogram router for grouping handlers | Router, Dispatcher |
+| Middleware | Function that processes requests before handlers | Middleware |
+| State Machine | FSM for managing multi-step user interactions | FSM, Finite State Machine |
+| FSMContext | Aiogram context for storing FSM state data | FSM Context |
+| Callback Query | Telegram callback from inline button press | Callback |
+| Message Handler | Function processing incoming messages | Message handler |
+| Callback Handler | Function processing callback queries | Callback handler |
+| Router Registration | Process of adding router to dispatcher | Router include |
+| Module Import Path | Python import statement path | Import path |
+| Circular Import | Two modules importing each other | Import cycle |
+| Single Responsibility | Principle that module has one reason to change | SRP |
+| Cohesion | Degree to which module elements belong together | Cohesion |
+| Coupling | Degree of interdependence between modules | Coupling |
+| Max Line Limit | Maximum lines per file (400) | Line limit |
+| Logical Grouping | Organizing code by functional domain | Domain grouping |
+| Refactoring | Restructuring existing code without changing external behavior | Code restructuring |
+| Module Split | Dividing a large file into smaller, focused modules | Code splitting |
 
 ## ADRs
 # ADR 001: Fix FK declaration for f_cohort_assignment_ttl.experiment_id
 
 ## Context
-Fix create_all za father šemu — FK na f_experiments koja ne postoji u father šemi
+Refaktoring 5 velikih fajlova (>400 linija) na manje module:
+1. src/handlers/promotion.py (427 linija) - split na manje module
+2. src/handlers/guidance_owner.py (420 linija) - split na manje module  
+3. src/bot/child/handlers.py (418 linija) - split na manje module
+4. src/godfather/telegram/kb_review.py (404 linija) - split na manje module
+5. src/handlers/booking/booking_core.py (401 linija) - split na manje module
+
+Svaki fajl treba da se podeli na logičke module (handlers, services, utils, keyboards, itd.) sa očuvanom funkcionalnošću. Pravila: max 400 linija po fajlu, logička grupacija, očuvanje import putanja.
 
 The model `f_cohort_assignment_ttl` has a ForeignKey on `experiment_id` referencing `f_experiments.id`.
 However, `f_experiments` model is not declared with `schema=FATHER_SCHEMA`, causing the FK target
@@ -124,58 +103,50 @@ resolution to fail when `create_all(father_tables)` is called on a fresh databas
 
 
 
-# ADR: Initial Architecture Decision
+# ADR 001: Refactor src/handlers/promotion.py (427 lines)
 
 ## Context
-Fix create_all za father šemu — FK na f_experiments koja ne postoji u father šemi
+src/handlers/promotion.py has 427 lines, exceeding the 400-line limit. It handles promotion creation, editing, listing, and management.
 
 ## Decision
-TBD - to be resolved during grilling.
+Split into logical modules:
+- `src/handlers/promotion/__init__.py` - router registration and exports
+- `src/handlers/promotion/handlers.py` - message/callback handlers
+- `src/handlers/promotion/keyboards.py` - inline/reply keyboards
+- `src/handlers/promotion/states.py` - FSM states for promotion flows
+- `src/handlers/promotion/services.py` - business logic (CRUD operations)
 
 ## Consequences
-TBD
+- Each file < 400 lines
+- Clear separation of concerns
+- Easier testing and maintenance
+- Import paths updated in router registration
 
-
-# ADR 003: Test create_all on fresh PostgreSQL database
+# ADR 005: Refactor src/handlers/booking/booking_core.py (401 lines)
 
 ## Context
-Need to verify that `create_all(father_tables)` works on a completely fresh PostgreSQL database.
+src/handlers/booking/booking_core.py has 401 lines, handling core booking logic.
 
 ## Decision
-Create test `tests/postgres/test_father_create_all.py` that:
-1. Creates temporary PostgreSQL database
-2. Runs `Base.metadata.create_all(tables=father_tables)`
-3. Verifies all father tables created including `f_experiments`
-4. Verifies FK constraints are properly created
+Split into logical modules:
+- `src/handlers/booking/booking_core/__init__.py` - router registration and exports
+- `src/handlers/booking/booking_core/handlers.py` - message/callback handlers
+- `src/handlers/booking/booking_core/keyboards.py` - inline/reply keyboards
+- `src/handlers/booking/booking_core/states.py` - FSM states for booking flows
+- `src/handlers/booking/booking_core/services.py` - business logic (booking CRUD, validation)
 
 ## Consequences
-- CI/CD can catch regressions
-- Confirms fix works end-to-end
-- Documents expected behavior
+- Each file < 400 lines
+- Clear separation of concerns
+- Easier testing and maintenance
+- Import paths updated in router registration
 
+# ADR 002: Refactor src/handlers/guidance_owner.py 
 
-
-# ADR 002: Alembic migration for f_experiments in father schema
-
-## Context
-The `f_experiments` table exists in the database but is not managed by Alembic in the father schema.
-Need to create a migration that adds it to father schema management.
-
-## Decision
-Create Alembic revision that:
-1. Creates `f_experiments` table in `father` schema if not exists
-2. Adds proper indexes and constraints
-3. Sets `schema=FATHER_SCHEMA` on the table
-
-## Consequences
-- Father schema becomes self-contained for create_all
-- Migration is idempotent (checkfirst=True)
-- No data loss (table already exists in production)
-
-
+... (truncated, see docs/adr/ for full ADRs)
 
 ## Risks
-- Migration may need manual intervention if `f_experiments` has existing data with incompatible schema
-- Cross-schema FK resolution depends on SQLAlchemy version behavior
-- Test on fresh DB required to verify fix (CI/CD must include Postgres test)
-- Existing production data protected by `checkfirst=True` but migration must be tested
+- Import path changes may break existing imports
+- Circular import risk when splitting modules
+- Functionality regression if not thoroughly tested
+- Import path updates needed in router registration

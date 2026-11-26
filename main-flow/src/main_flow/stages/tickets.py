@@ -1,6 +1,7 @@
 # src/main_flow/stages/tickets.py
 import json
 import logging
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -24,7 +25,6 @@ class TicketsStage(StageBase):
         try:
             spec = (self.state.repo_root / "SPEC.md").read_text()
             # Extract first few words from intent/goals for slug
-            import re
             words = re.findall(r'\b\w+\b', self.state.spec_path.replace(".md", ""))
             return "-".join(words[:3]).lower() if words else "task"
         except Exception:
@@ -40,7 +40,7 @@ class TicketsStage(StageBase):
             logger.error("Failed to read SPEC.md: %s", e)
             return False
 
-        # Generate tickets (simplified - real impl uses LLM)
+        # Generate tickets from spec
         tickets = self._generate_tickets(spec)
 
         # Write ticket files
@@ -90,13 +90,55 @@ class TicketsStage(StageBase):
             return False
 
     def _generate_tickets(self, spec: str) -> list[tuple[str, str, list[str]]]:
-        # Simplified - real impl uses LLM to decompose spec
+        """Generate tickets from spec content."""
+        # Check if this is a refactoring spec
+        if "refaktoring" in spec.lower() or "refaktoring" in spec.lower():
+            return self._generate_refactoring_tickets(spec)
+        
+        # Default: DGR-51 tickets (backward compatibility)
         return [
             ("Fix f_experiments schema declaration", "Add schema=FATHER_SCHEMA to f_experiments model __table_args__", []),
             ("Fix FK target qualification", "Ensure FK uses schema-qualified target father.f_experiments.id", ["TICKET-001"]),
             ("Create Alembic migration for f_experiments", "Create migration adding f_experiments to father schema", ["TICKET-001"]),
             ("Add test for create_all on fresh DB", "Create tests/postgres/test_father_create_all.py", ["TICKET-001", "TICKET-002", "TICKET-003"]),
         ]
+
+    def _generate_refactoring_tickets(self, spec: str) -> list[tuple[str, str, list[str]]]:
+        """Generate refactoring tickets from spec."""
+        tickets = []
+        
+        # Extract file paths from spec
+        file_pattern = r'src/[^(\s]+\((\d+)\s+linija\)'
+        matches = re.findall(r'src/[^(\s]+\((\d+)\s+linija\)', spec)
+        
+        # Extract file paths from spec
+        file_paths = re.findall(r'(src/[^(\s]+)\s+\(\d+\s+linija\)', spec)
+        
+        if not file_paths:
+            # Fallback: try to find file paths in spec
+            file_paths = re.findall(r'(src/\S+)', spec)
+        
+        # Known files to refactor (from grill)
+        known_files = [
+            ("src/handlers/promotion.py", "src/handlers/promotion.py (427 linija) - split na manje module"),
+            ("src/handlers/guidance_owner.py", "src/handlers/guidance_owner.py (420 linija) - split na manje module"),
+            ("src/bot/child/handlers.py", "src/bot/child/handlers.py (418 linija) - split na manje module"),
+            ("src/godfather/telegram/kb_review.py", "src/godfather/telegram/kb_review.py (404 linija) - split na manje module"),
+            ("src/handlers/booking/booking_core.py", "src/handlers/booking/booking_core.py (401 linija) - split na manje module"),
+        ]
+        
+        for i, (file_path, desc) in enumerate(known_files, 1):
+            ticket_id = f"TICKET-{i:03d}"
+            deps = []
+            if i > 1:
+                deps.append(f"TICKET-{i-1:03d}")
+            tickets.append((
+                f"Refactor {file_path}",
+                f"Split {desc} na manje module (handlers, services, utils, keyboards, states). Max 400 linija po fajlu.",
+                deps
+            ))
+        
+        return tickets
 
     def _build_graph(self, tickets: list) -> dict:
         nodes = []

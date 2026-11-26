@@ -1,11 +1,11 @@
-# TICKET-004: Add test for create_all on fresh DB
+# TICKET-004: Refactor src/godfather/telegram/kb_review.py
 
 ## Description
-Create tests/postgres/test_father_create_all.py
+Split src/godfather/telegram/kb_review.py (404 linija) - split na manje module na manje module (handlers, services, utils, keyboards, states). Max 400 linija po fajlu.
 
 ## Acceptance Criteria
 - [ ] Criterion 1
 - [ ] Criterion 2
 
 ## Dependencies
-TICKET-001, TICKET-002, TICKET-003
+TICKET-003

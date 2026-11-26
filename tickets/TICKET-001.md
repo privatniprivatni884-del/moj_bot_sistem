@@ -1,7 +1,7 @@
-# TICKET-001: Fix f_experiments schema declaration
+# TICKET-001: Refactor src/handlers/promotion.py
 
 ## Description
-Add schema=FATHER_SCHEMA to f_experiments model __table_args__
+Split src/handlers/promotion.py (427 linija) - split na manje module na manje module (handlers, services, utils, keyboards, states). Max 400 linija po fajlu.
 
 ## Acceptance Criteria
 - [ ] Criterion 1

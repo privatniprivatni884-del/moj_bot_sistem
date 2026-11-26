@@ -121,8 +121,10 @@ async def _send_template_json(message, context: ContextTypes.DEFAULT_TYPE) -> No
 async def handle_import_appointment_file(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    if not update.message or not update.effective_user:
+        return
     user = update.effective_user
-    if not user or user.id != _get_owner_id(context):
+    if user.id != _get_owner_id(context):
         return
 
     doc = update.message.document
@@ -185,6 +187,8 @@ async def handle_import_appointment_file(
     max_date = max(dates) if dates else "?"
     svc_names = sorted(set(r.get("service_name", "") for r in valid if r.get("service_name")))
 
+    if not context.user_data:
+        return
     context.user_data["import_appointment_data"] = {
         "rows": valid,
         "owner_id": owner_id,
@@ -217,6 +221,8 @@ async def handle_import_appointment_file(
 
 
 async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     data = context.user_data.pop("import_appointment_data", None)
     if not data:
         await query.edit_message_text("Nema podataka za import. Pokreni /import_termini.")
@@ -270,11 +276,15 @@ async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greska: baza nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
@@ -315,6 +325,8 @@ async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAU
 
 
 async def cmd_undo_appointment_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text(
             format_error(

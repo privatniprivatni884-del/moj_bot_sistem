@@ -26,7 +26,9 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if len(context.args) < 3:
+    if not update.message:
+        return
+    if not context.args or len(context.args) < 3:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -90,7 +92,7 @@ async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def _fetch_overrides(
     sm: async_sessionmaker[AsyncSession], owner_id: int
-) -> list:
+) -> list[ScheduleOverride]:
     today = date.today()
     async with sm() as session:
         result = await session.execute(
@@ -99,10 +101,12 @@ async def _fetch_overrides(
             .where(ScheduleOverride.override_date >= today)
             .order_by(ScheduleOverride.override_date)
         )
-        return result.scalars().all()
+        return list(result.scalars().all())
 
 
 async def cmd_list_overrides(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
@@ -132,6 +136,8 @@ async def cmd_list_overrides(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def _handle_override_detail(
     update: Update, context: ContextTypes.DEFAULT_TYPE, iso_date: str
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     try:
         d = date.fromisoformat(iso_date)
@@ -167,7 +173,7 @@ async def _handle_override_detail(
         start_s = ov.start_time.strftime("%H:%M") if ov.start_time else "?"
         end_s = ov.end_time.strftime("%H:%M") if ov.end_time else "?"
         lines = [f"🟢 {d_str}", f"Radno vreme: {start_s} — {end_s}"]
-    token = context.user_data.get("calview_token", "")
+    token = context.user_data.get("calview_token", "") if context.user_data else ""
     kb = InlineKeyboardMarkup(
         [
             [
@@ -180,6 +186,8 @@ async def _handle_override_detail(
 
 
 async def _handle_override_text_list(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
@@ -206,7 +214,7 @@ async def _handle_override_text_list(update: Update, context: ContextTypes.DEFAU
                 start_s = ov.start_time.strftime("%H:%M") if ov.start_time else "?"
                 end_s = ov.end_time.strftime("%H:%M") if ov.end_time else "?"
                 lines.append(f"• {d_str} — {start_s} — {end_s}")
-    token = context.user_data.get("calview_token", "")
+    token = context.user_data.get("calview_token", "") if context.user_data else ""
     kb = InlineKeyboardMarkup(
         [
             [
@@ -219,6 +227,8 @@ async def _handle_override_text_list(update: Update, context: ContextTypes.DEFAU
 
 
 async def cmd_delete_override(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text("Koristite: /obrisi_izuzetak <datum>")
         return

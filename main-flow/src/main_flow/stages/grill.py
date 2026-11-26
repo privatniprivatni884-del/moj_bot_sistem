@@ -1,5 +1,7 @@
 # src/main_flow/stages/grill.py
 import logging
+import subprocess
+import time
 from pathlib import Path
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
@@ -33,8 +35,46 @@ class GrillStage(StageBase):
             return False
 
     def _create_glossary(self, idea: str):
-        """Create realistic glossary for DGR-51 task."""
-        glossary = f"""# Glossary
+        """Create realistic glossary for the specific task."""
+        # Detect if this is a refactoring task
+        is_refactoring = "refaktoring" in idea.lower() or "refaktoring" in idea.lower()
+        
+        if is_refactoring:
+            glossary = f"""# Glossary
+
+> **Source:** Generated from grill session for: {idea}
+
+## Terms
+
+| Term | Definition | Aliases |
+|------|------------|---------|
+| Refactoring | Restructuring existing code without changing external behavior | Code restructuring |
+| Module Split | Dividing a large file into smaller, focused modules | Code splitting |
+| Handler | Function that processes specific bot commands/events | Command handler |
+| Service | Business logic layer separate from handlers | Business logic layer |
+| Utility | Helper functions shared across modules | Helper, Util |
+| Keyboard | Telegram inline/reply keyboard markup | Keyboard markup |
+| Router | Aiogram router for grouping handlers | Router, Dispatcher |
+| Middleware | Function that processes requests before handlers | Middleware |
+| State Machine | FSM for managing multi-step user interactions | FSM, Finite State Machine |
+| FSMContext | Aiogram context for storing FSM state data | FSM Context |
+| Callback Query | Telegram callback from inline button press | Callback |
+| Message Handler | Function processing incoming messages | Message handler |
+| Callback Handler | Function processing callback queries | Callback handler |
+| Router Registration | Process of adding router to dispatcher | Router include |
+| Module Import Path | Python import statement path | Import path |
+| Circular Import | Two modules importing each other | Import cycle |
+| Single Responsibility | Principle that module has one reason to change | SRP |
+| Cohesion | Degree to which module elements belong together | Cohesion |
+| Coupling | Degree of interdependence between modules | Coupling |
+| Max Line Limit | Maximum lines per file (400) | Line limit |
+| Logical Grouping | Organizing code by functional domain | Domain grouping |
+| Refactoring | Restructuring existing code without changing external behavior | Code restructuring |
+| Module Split | Dividing a large file into smaller, focused modules | Code splitting |
+"""
+        else:
+            # Default glossary for other tasks (e.g., DGR-51)
+            glossary = f"""# Glossary
 
 > **Source:** Generated from grill session for: {idea}
 
@@ -73,8 +113,8 @@ class GrillStage(StageBase):
 | sa.ForeignKeyConstraint | SQLAlchemy explicit FK constraint | |
 | sa.PrimaryKeyConstraint | SQLAlchemy explicit PK constraint | |
 | DGR-51 | Design Gap Review item #51: create_all broken for father schema | |
-| UndefinedTableError | PostgreSQL error: relation does not exist | |
-| relation \"f_experiments\" does not exist | Exact error message from PostgreSQL | |
+| UndefinedTableError | PostgreSQL error when relation doesn't exist | |
+| relation "f_experiments" does not exist | Exact error message from PostgreSQL | |
 | father_tables | List of Table objects for father schema | |
 | Base.metadata | SQLAlchemy MetaData registry | |
 | SQLAlchemy Table | Table metadata object | |
@@ -89,7 +129,6 @@ class GrillStage(StageBase):
 | op.f | Alembic naming convention function | |
 | batch_operations | Alembic batch operations context | |
 | context.execute | Alembic context execute method | |
-
 """
         (self.state.repo_root / "GLOSSARY.md").write_text(glossary)
 
@@ -97,8 +136,27 @@ class GrillStage(StageBase):
         adr_dir = self.state.repo_root / "docs" / "adr"
         adr_dir.mkdir(parents=True, exist_ok=True)
         
-        # ADR 1: Fix FK declaration
-        adr1 = f"""# ADR 001: Fix FK declaration for f_cohort_assignment_ttl.experiment_id
+        is_refactoring = "refaktoring" in idea.lower() or "refaktoring" in idea.lower()
+        
+        if is_refactoring:
+            # Create refactoring ADRs
+            adrs = [
+                ("0001-refactor-promotion-py.md", 
+                 "# ADR 001: Refactor src/handlers/promotion.py (427 lines)\n\n## Context\nsrc/handlers/promotion.py has 427 lines, exceeding the 400-line limit. It handles promotion creation, editing, listing, and management.\n\n## Decision\nSplit into logical modules:\n- `src/handlers/promotion/__init__.py` - router registration and exports\n- `src/handlers/promotion/handlers.py` - message/callback handlers\n- `src/handlers/promotion/keyboards.py` - inline/reply keyboards\n- `src/handlers/promotion/states.py` - FSM states for promotion flows\n- `src/handlers/promotion/services.py` - business logic (CRUD operations)\n\n## Consequences\n- Each file < 400 lines\n- Clear separation of concerns\n- Easier testing and maintenance\n- Import paths updated in router registration"),
+                ("0002-refactor-guidance-owner-py.md",
+                 "# ADR 002: Refactor src/handlers/guidance_owner.py (420 lines)\n\n## Context\nsrc/handlers/guidance_owner.py has 420 lines, handling owner onboarding, guidance, and setup flows.\n\n## Decision\nSplit into logical modules:\n- `src/handlers/guidance_owner/__init__.py` - router registration and exports\n- `src/handlers/guidance_owner/handlers.py` - message/callback handlers\n- `src/handlers/guidance_owner/keyboards.py` - inline/reply keyboards\n- `src/handlers/guidance_owner/states.py` - FSM states for guidance flows\n- `src/handlers/guidance_owner/services.py` - business logic (onboarding, setup flows)\n\n## Consequences\n- Each file < 400 lines\n- Clear separation of concerns\n- Easier testing and maintenance\n- Import paths updated in router registration"),
+                ("0003-refactor-child-handlers-py.md",
+                 "# ADR 003: Refactor src/bot/child/handlers.py (418 lines)\n\n## Context\nsrc/bot/child/handlers.py has 418 lines, handling child bot command/message processing.\n\n## Decision\nSplit into logical modules:\n- `src/bot/child/handlers/__init__.py` - router registration and exports\n- `src/bot/child/handlers/commands.py` - command handlers (/start, /help, etc.)\n- `src/bot/child/handlers/callbacks.py` - callback query handlers\n- `src/bot/child/handlers/states.py` - FSM states for child bot flows\n- `src/bot/child/handlers/services.py` - business logic (message processing)\n\n## Consequences\n- Each file < 400 lines\n- Clear separation of concerns\n- Easier testing and maintenance\n- Import paths updated in router registration"),
+                ("0004-refactor-kb-review-py.md",
+                 "# ADR 004: Refactor src/godfather/telegram/kb_review.py (404 lines)\n\n## Context\nsrc/godfather/telegram/kb_review.py has 404 lines, handling knowledge base review workflows.\n\n## Decision\nSplit into logical modules:\n- `src/godfather/telegram/kb_review/__init__.py` - router registration and exports\n- `src/godfather/telegram/kb_review/handlers.py` - message/callback handlers\n- `src/godfather/telegram/kb_review/keyboards.py` - inline/reply keyboards\n- `src/godfather/telegram/kb_review/states.py` - FSM states for KB review flows\n- `src/godfather/telegram/kb_review/services.py` - business logic (review, approve, reject)\n\n## Consequences\n- Each file < 400 lines\n- Clear separation of concerns\n- Easier testing and maintenance\n- Import paths updated in router registration"),
+                ("0005-refactor-booking-core-py.md",
+                 "# ADR 005: Refactor src/handlers/booking/booking_core.py (401 lines)\n\n## Context\nsrc/handlers/booking/booking_core.py has 401 lines, handling core booking logic.\n\n## Decision\nSplit into logical modules:\n- `src/handlers/booking/booking_core/__init__.py` - router registration and exports\n- `src/handlers/booking/booking_core/handlers.py` - message/callback handlers\n- `src/handlers/booking/booking_core/keyboards.py` - inline/reply keyboards\n- `src/handlers/booking/booking_core/states.py` - FSM states for booking flows\n- `src/handlers/booking/booking_core/services.py` - business logic (booking CRUD, validation)\n\n## Consequences\n- Each file < 400 lines\n- Clear separation of concerns\n- Easier testing and maintenance\n- Import paths updated in router registration"),
+            ]
+        else:
+            # Default ADRs for other tasks (e.g., DGR-51)
+            adrs = [
+                ("0001-fix-fk-declaration.md",
+                 f"""# ADR 001: Fix FK declaration for f_cohort_assignment_ttl.experiment_id
 
 ## Context
 {idea}
@@ -115,13 +173,9 @@ resolution to fail when `create_all(father_tables)` is called on a fresh databas
 ## Consequences
 - `create_all(father_tables)` will work on fresh database
 - Cross-schema FK resolution will work correctly
-- Existing production data unaffected (checkfirst=True)
-
-"""
-        (self.state.repo_root / "docs" / "adr" / "0001-fix-fk-declaration.md").write_text(adr1)
-        
-        # ADR 2: Alembic migration for f_experiments
-        adr2 = """# ADR 002: Alembic migration for f_experiments in father schema
+- Existing production data unaffected (checkfirst=True)"""),
+                ("0002-alembic-migration-f-experiments.md",
+                 f"""# ADR 002: Alembic migration for f_experiments in father schema
 
 ## Context
 The `f_experiments` table exists in the database but is not managed by Alembic in the father schema.
@@ -136,13 +190,9 @@ Create Alembic revision that:
 ## Consequences
 - Father schema becomes self-contained for create_all
 - Migration is idempotent (checkfirst=True)
-- No data loss (table already exists in production)
-
-"""
-        (self.state.repo_root / "docs" / "adr" / "0002-alembic-migration-f-experiments.md").write_text(adr2)
-        
-        # ADR 3: Test on fresh database
-        adr3 = """# ADR 003: Test create_all on fresh PostgreSQL database
+- No data loss (table already exists in production)"""),
+                ("0003-test-fresh-db.md",
+                 f"""# ADR 003: Test create_all on fresh PostgreSQL database
 
 ## Context
 Need to verify that `create_all(father_tables)` works on a completely fresh PostgreSQL database.
@@ -157,10 +207,11 @@ Create test `tests/postgres/test_father_create_all.py` that:
 ## Consequences
 - CI/CD can catch regressions
 - Confirms fix works end-to-end
-- Documents expected behavior
-
-"""
-        (self.state.repo_root / "docs" / "adr" / "0003-test-fresh-db.md").write_text(adr3)
+- Documents expected behavior"""),
+            ]
+        
+        for filename, content in adrs:
+            (self.state.repo_root / "docs" / "adr" / filename).write_text(content)
 
     def _save_transcript(self):
         transcript_path = self.state.repo_root / ".main-flow" / "grill-transcript.md"

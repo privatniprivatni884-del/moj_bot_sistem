@@ -6,15 +6,24 @@ from sqlalchemy.orm import sessionmaker
 
 from src.models.father.experiment_models import Base as FatherBase
 from src.models.father.cohort_models import CohortAssignmentTTL
-from src.config import FATHER_SCHEMA
+from src.models.father.utils import FATHER_SCHEMA
+from src.models.father.experiment_models import Experiment
 
 
 @pytest.mark.asyncio
 async def test_f_experiments_schema_declaration():
     """Verify f_experiments model declares schema=FATHER_SCHEMA."""
-    from src.models.father.experiment_models import Experiment
+    # __table_args__ is a tuple where the last element is the dict with schema
+    table_args = Experiment.__table_args__
+    # Find the dict element in the tuple
+    schema_dict = None
+    for arg in table_args:
+        if isinstance(arg, dict):
+            schema_dict = arg
+            break
     
-    assert Experiment.__table_args__.get('schema') == FATHER_SCHEMA
+    assert schema_dict is not None, "No schema dict found in __table_args__"
+    assert schema_dict.get('schema') == FATHER_SCHEMA
     assert Experiment.__tablename__ == 'f_experiments'
 
 

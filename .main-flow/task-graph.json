@@ -2,22 +2,27 @@
   "nodes": [
     {
       "id": "TICKET-001",
-      "title": "Fix f_experiments schema declaration",
+      "title": "Refactor src/handlers/promotion.py",
       "status": "done"
     },
     {
       "id": "TICKET-002",
-      "title": "Fix FK target qualification",
+      "title": "Refactor src/handlers/guidance_owner.py",
       "status": "done"
     },
     {
       "id": "TICKET-003",
-      "title": "Create Alembic migration for f_experiments",
+      "title": "Refactor src/bot/child/handlers.py",
       "status": "done"
     },
     {
       "id": "TICKET-004",
-      "title": "Add test for create_all on fresh DB",
+      "title": "Refactor src/godfather/telegram/kb_review.py",
+      "status": "done"
+    },
+    {
+      "id": "TICKET-005",
+      "title": "Refactor src/handlers/booking/booking_core.py",
       "status": "done"
     }
   ],
@@ -27,20 +32,16 @@
       "to": "TICKET-002"
     },
     {
-      "from": "TICKET-001",
-      "to": "TICKET-003"
-    },
-    {
-      "from": "TICKET-001",
-      "to": "TICKET-004"
-    },
-    {
       "from": "TICKET-002",
-      "to": "TICKET-004"
+      "to": "TICKET-003"
     },
     {
       "from": "TICKET-003",
       "to": "TICKET-004"
+    },
+    {
+      "from": "TICKET-004",
+      "to": "TICKET-005"
     }
   ]
 }

@@ -25,12 +25,16 @@ def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
 
 
 async def edit_select_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     owner_id = _get_owner_id(context)
-    if not owner_id or update.effective_user.id != owner_id:
-        await query.edit_message_text("Nemate dozvolu za ovu akciju.")
+    if not owner_id or not update.effective_user or update.effective_user.id != owner_id:
+        await query.edit_message_text("Nemate dozvolu за ову акцију.")
         return
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
@@ -56,6 +60,8 @@ async def edit_select_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         return
 
+    if not context.user_data:
+        return
     context.user_data["edit_appointment_id"] = appt_id
     context.user_data["edit_changes"] = {}
     context.user_data["edit_new_date"] = None
@@ -70,8 +76,12 @@ async def edit_select_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def edit_what_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
