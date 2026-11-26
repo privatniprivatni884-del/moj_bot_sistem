@@ -3,27 +3,27 @@
     {
       "id": "TICKET-001",
       "title": "Refactor src/handlers/promotion.py",
-      "status": "done"
+      "status": "running"
     },
     {
       "id": "TICKET-002",
       "title": "Refactor src/handlers/guidance_owner.py",
-      "status": "done"
+      "status": "pending"
     },
     {
       "id": "TICKET-003",
       "title": "Refactor src/bot/child/handlers.py",
-      "status": "done"
+      "status": "pending"
     },
     {
       "id": "TICKET-004",
       "title": "Refactor src/godfather/telegram/kb_review.py",
-      "status": "done"
+      "status": "pending"
     },
     {
       "id": "TICKET-005",
       "title": "Refactor src/handlers/booking/booking_core.py",
-      "status": "done"
+      "status": "pending"
     }
   ],
   "edges": [

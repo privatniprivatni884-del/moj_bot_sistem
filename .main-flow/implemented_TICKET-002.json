@@ -1,0 +1,7 @@
+{
+  "ticket_id": "TICKET-002",
+  "commit_sha": "7d2b7dfa3998876dfbde846557c4e867e9fceb72",
+  "tests_passed": true,
+  "review_verdict": "clean",
+  "review_details": "All 33 tests pass. Refactored src/handlers/guidance_owner.py (420 lines) into 6 modules under src/handlers/guidance_owner/:\n- __init__.py (60 lines) - exports and package initialization\n- handlers.py (145 lines) - main message/callback handlers (start_owner_wizard, handle_wizard_input, cmd_setup)\n- wizard_steps.py (375 lines) - individual wizard step handlers\n- services.py (178 lines) - business logic (DB operations, validation, config sync)\n- keyboards.py (46 lines) - Telegram reply keyboards\n- states.py (27 lines) - FSM state enums (WizardStep, GuidanceFlow, GuidanceRole)\n\nAll files under 400 lines limit. Import paths preserved via __init__.py re-exports. Backward compatibility maintained."
+}

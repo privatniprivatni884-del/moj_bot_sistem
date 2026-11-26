@@ -16,7 +16,7 @@ routes = web.RouteTableDef()
 
 def register_all_routes(app: web.Application) -> None:
     """Register all Father routes on the given application."""
-    # Import and register each module's routes
+    # Import all modules to register their routes on the shared `routes` object
     from . import (
         abtest_api,
         abtest_common,
@@ -26,6 +26,7 @@ def register_all_routes(app: web.Application) -> None:
         bots,
         client_assist,
         client_metrics,
+        clone_bot,
         cohort_api,
         cost_dashboard,
         cron_cross_bot,
@@ -38,43 +39,21 @@ def register_all_routes(app: web.Application) -> None:
         fallback_helpers,
         feature_requests,
         forwarder,
+        golden_sets,
         health,
         human_tasks,
         kb_review,
+        models,
         optimizer,
         outcomes,
         publisher,
         visit_metrics,
     )
 
-    # Register all module routes
-    abtest_api.register_routes(app)
-    abtest_common.register_routes(app)
-    abtest_power_api.register_routes(app)
-    analytics.register_routes(app)
-    botops_dashboard.register_routes(app)
-    bots.register_routes(app)
-    client_assist.register_routes(app)
-    client_metrics.register_routes(app)
-    cohort_api.register_routes(app)
-    cost_dashboard.register_routes(app)
-    cron_cross_bot.register_routes(app)
-    cron_proactive_kb.register_routes(app)
-    cross_template_api.register_routes(app)
-    crossbot.register_routes(app)
-    events.register_routes(app)
-    experiment.register_routes(app)
-    fallback.register_routes(app)
-    fallback_helpers.register_routes(app)
-    feature_requests.register_routes(app)
-    forwarder.register_routes(app)
-    health.register_routes(app)
-    human_tasks.register_routes(app)
-    kb_review.register_routes(app)
-    optimizer.register_routes(app)
-    outcomes.register_routes(app)
-    publisher.register_routes(app)
-    visit_metrics.register_routes(app)
+    # Add the shared routes (all modules register their routes on the shared `routes` object upon import)
+    from src.father.routes import routes
+
+    app.add_routes(routes)
 
     # Legacy cron endpoints (defined inline here)
     from src.father.selfimprove.bandit_scheduler import cron_bandit_cleanup as _cron_bandit_cleanup
@@ -85,54 +64,54 @@ def register_all_routes(app: web.Application) -> None:
     from src.father.selfimprove.kb_staleness import kb_staleness_check
     from src.father.selfimprove.proactive_kb import expire_old_reviews
 
-    async def cron_kb_staleness(app: web.Application) -> web.Response:
-        db_cfg = app["db_cfg"]
+    async def cron_kb_staleness(request: web.Request) -> web.Response:
+        db_cfg = request.app["db_cfg"]
         try:
             result = await kb_staleness_check(db_cfg)
             return web.json_response({"status": "ok", "result": result})
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
-    async def cron_kb_digest(app: web.Application) -> web.Response:
-        db_cfg = app["db_cfg"]
+    async def cron_kb_digest(request: web.Request) -> web.Response:
+        db_cfg = request.app["db_cfg"]
         try:
             digest = await build_digest(db_cfg)
             return web.json_response({"status": "ok", "digest": digest})
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
-    async def cron_kb_review_expiry(app: web.Application) -> web.Response:
-        db_cfg = app["db_cfg"]
+    async def cron_kb_review_expiry(request: web.Request) -> web.Response:
+        db_cfg = request.app["db_cfg"]
         try:
             expired = await expire_old_reviews(db_cfg)
             return web.json_response({"status": "ok", "expired": expired})
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
-    async def cron_bandit_persist(app: web.Application) -> web.Response:
+    async def cron_bandit_persist(request: web.Request) -> web.Response:
         try:
-            await _cron_bandit_persist(app)
+            await _cron_bandit_persist(request.app)
             return web.json_response({"status": "ok"})
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
-    async def cron_bandit_cleanup(app: web.Application) -> web.Response:
+    async def cron_bandit_cleanup(request: web.Request) -> web.Response:
         try:
-            await _cron_bandit_cleanup(app)
+            await _cron_bandit_cleanup(request.app)
             return web.json_response({"status": "ok"})
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
-    async def cron_cohort_reeval(app: web.Application) -> web.Response:
+    async def cron_cohort_reeval(request: web.Request) -> web.Response:
         try:
-            await _cron_cohort_reeval(app)
+            await _cron_cohort_reeval(request.app)
             return web.json_response({"status": "ok"})
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)
 
-    async def cron_cohort_health(app: web.Application) -> web.Response:
+    async def cron_cohort_health(request: web.Request) -> web.Response:
         try:
-            await _cron_cohort_health(app)
+            await _cron_cohort_health(request.app)
             return web.json_response({"status": "ok"})
         except Exception as e:
             return web.json_response({"status": "error", "error": str(e)}, status=500)

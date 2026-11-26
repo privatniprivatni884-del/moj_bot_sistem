@@ -60,6 +60,8 @@ ignore = ["E501"]
 # sys.path setup pre importova je namerni obrazac u ops/alembic skriptama
 "alembic/env.py" = ["E402"]
 "monitors/*" = ["E402"]
+"src/bot/child/handlers/__init__.py" = ["E402"]
+"src/bot/child/handlers/_shared.py" = ["E402"]
 
 [tool.pytest.ini_options]
 addopts = "--cov=src --cov-report=term-missing --cov-fail-under=5"

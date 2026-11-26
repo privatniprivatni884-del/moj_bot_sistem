@@ -162,21 +162,29 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
 
         try:
-            await context.bot.send_message(
-                chat_id=recipient_id,
-                text=text,
-                reply_markup=InlineKeyboardMarkup(kb),
-            )
-            await query.edit_message_text(confirm_msg)
-            _clear_edit_state(context.user_data)
+            if context.bot:
+                await context.bot.send_message(
+                    chat_id=recipient_id,
+                    text=text,
+                    reply_markup=InlineKeyboardMarkup(kb),
+                )
+                await query.edit_message_text(confirm_msg)
+                if context.user_data:
+                    _clear_edit_state(context.user_data)
+            else:
+                logger.warning("Bot not available for sending edit notification")
         except Exception:
             logger.exception("Failed to send edit notification")
             proposals.pop(appt_id, None)
-            await query.edit_message_text(fail_msg)
+            if query:
+                await query.edit_message_text(fail_msg)
 
 
 async def edit_cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
-    _clear_edit_state(context.user_data)
+    if context.user_data:
+        _clear_edit_state(context.user_data)
     await query.edit_message_text("Izmena termina otkazana.")

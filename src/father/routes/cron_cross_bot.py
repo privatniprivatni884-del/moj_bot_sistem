@@ -12,11 +12,12 @@ from src.father.selfimprove.missing_service_detector import detect_missing_servi
 logger = logging.getLogger(__name__)
 
 
-async def cron_cross_bot(app: web.Application) -> web.Response:
+async def cron_cross_bot(request: web.Request) -> web.Response:
     """Cron endpoint to run cross-bot mining for all active templates.
 
     Called by scheduler daily.
     """
+    app = request.app
     if not app.get("cross_bot_enabled", False):
         return web.json_response({"status": "disabled"}, status=200)
 

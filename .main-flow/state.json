@@ -1,14 +1,10 @@
 {
   "repo_root": "/home/dju/ai-workspace/development/moj_bot_sistem",
   "current_stage": 3,
-  "completed_tickets": [
-    "TICKET-001",
-    "TICKET-002",
-    "TICKET-003",
-    "TICKET-004",
-    "TICKET-005"
+  "completed_tickets": [],
+  "frontier": [
+    "TICKET-001"
   ],
-  "frontier": [],
   "grill_transcript": "IDEA: Refaktoring 5 velikih fajlova (>400 linija) na manje module:\n1. src/handlers/promotion.py (427 linija) - split na manje module\n2. src/handlers/guidance_owner.py (420 linija) - split na manje module  \n3. src/bot/child/handlers.py (418 linija) - split na manje module\n4. src/godfather/telegram/kb_review.py (404 linija) - split na manje module\n5. src/handlers/booking/booking_core.py (401 linija) - split na manje module\n\nSvaki fajl treba da se podeli na logi\u010dke module (handlers, services, utils, keyboards, itd.) sa o\u010duvanom funkcionalno\u0161\u0107u. Pravila: max 400 linija po fajlu, logi\u010dka grupacija, o\u010duvanje import putanja.\n\n",
   "spec_path": "SPEC.md",
   "task_graph_path": "/home/dju/ai-workspace/development/moj_bot_sistem/.main-flow/task-graph.json",

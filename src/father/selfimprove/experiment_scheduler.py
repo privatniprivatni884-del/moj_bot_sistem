@@ -274,11 +274,12 @@ async def power_monitor_cron(app: web.Application) -> web.Response:
         return web.json_response({"status": "error"}, status=500)
 
 
-async def abtest_cron(app: web.Application) -> web.Response:
+async def abtest_cron(request: web.Request) -> web.Response:
     """aiohttp wrapper around :func:`run_experiment_cron`.
 
     Used both by the daily scheduler job and the ``POST /cron/abtest`` route.
     """
+    app = request.app
     if not app.get("experiment_abtest_enabled", False):
         return web.json_response({"status": "disabled"}, status=200)
     db_cfg = app.get("db_cfg")

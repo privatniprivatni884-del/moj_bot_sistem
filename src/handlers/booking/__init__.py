@@ -7,7 +7,10 @@ from src.handlers.booking.booking_core import (  # noqa: F401
     handle_booking_callback,
     show_services_for_booking,
 )
-from src.handlers.booking.booking_notifications import _generate_ics  # noqa: F401
+from src.handlers.booking.booking_notifications import (  # noqa: F401
+    _generate_ics,
+    _send_booking_notifications,
+)
 from src.handlers.booking.booking_utils import _show_confirmation  # noqa: F401
 from src.handlers.booking.keyboards import (  # noqa: F401
     _back_data,
