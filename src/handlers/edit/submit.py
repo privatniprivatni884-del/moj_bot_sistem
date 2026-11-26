@@ -26,23 +26,29 @@ def _clear_edit_state(user_data: dict) -> None:
 
 
 async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Gre\u0161ka: baza podataka nije dostupna.")
+        await query.edit_message_text("Gre\u0161ka: baza podataka nije dostupна.")
         return
 
     async with sm() as session:
         result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
         apt = result.scalar_one_or_none()
         if not apt:
-            await query.edit_message_text("Termin nije prona\u0111en.")
+            await query.edit_message_text("Termin nije prona\u0111ен.")
             return
 
         from src.handlers.edit import load_config
 
+        if not context.user_data:
+            return
         proposal = {
             "appointment_id": appt_id,
             "owner_id": apt.owner_id,

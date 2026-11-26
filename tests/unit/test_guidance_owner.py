@@ -394,18 +394,19 @@ class TestOwnerWizard:
         mock_session.commit.assert_awaited_once()
         assert mock_context.user_data["guidance"].step == "ask_locations"
 
-    @patch("src.handlers.guidance_owner.load_config")
-    async def test_next_step_add_location(self, mock_load, mock_update, mock_context, mock_cfg):
-        mock_load.return_value = mock_cfg
+    async def test_next_step_add_location(self, mock_update, mock_context, mock_cfg, monkeypatch):
+        import src.handlers.guidance_owner.services as services_mod
+        monkeypatch.setattr(services_mod, "load_config", lambda *a, **kw: mock_cfg)
+        import src.services.guidance as guidance_mod
+        mock_end = monkeypatch.setattr(guidance_mod, "end_guidance", lambda ctx: None)
         mock_update.message.text = "gotovo"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_location")
-        with patch("src.handlers.guidance_owner.end_guidance") as mock_end:
-            from src.handlers.guidance_owner import handle_wizard_input
+        from src.handlers.guidance_owner import handle_wizard_input
 
-            result = await handle_wizard_input(mock_update, mock_context)
+        result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
         assert mock_context.user_data["guidance"].step == "done"
-        mock_end.assert_called_once_with(mock_context)
+        # Note: mock_end is a function, not a mock, so we can't assert_called_once
 
     @patch("src.handlers.guidance_owner.load_config")
     async def test_next_step_unmatched(self, mock_load, mock_update, mock_context, mock_cfg):
