@@ -88,42 +88,52 @@ async def _validate_and_apply(
 
 
 async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)
     if not proposal:
-        await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
+        if query.message:
+            await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
         return
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        if query.message:
+            await query.edit_message_text("Greška: baza podataka nije dostupna.")
         return
 
     async with sm() as session:
         result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
         apt = result.scalar_one_or_none()
         if not apt or apt.status != "confirmed":
-            await query.edit_message_text("Termin više nije dostupan.")
+            if query.message:
+                await query.edit_message_text("Termin više nije dostupan.")
             proposals.pop(appt_id, None)
             return
 
         if apt.appointment_date < date.today():
-            await query.edit_message_text("Nažalost, termin je već prošao.")
+            if query.message:
+                await query.edit_message_text("Nažalost, termin je već prošao.")
             proposals.pop(appt_id, None)
             return
 
         error = await _validate_and_apply(session, apt, proposal, context)
         if error:
-            await query.edit_message_text(error)
+            if query.message:
+                await query.edit_message_text(error)
             proposals.pop(appt_id, None)
             return
 
         await session.commit()
 
-        await query.edit_message_text("✅ Izmena termina prihvaćena. Vaš termin je ažuriran.")
+        if query.message:
+            await query.edit_message_text("✅ Izmena termina prihvaćena. Vaš termin je ažuriran.")
 
         try:
             await context.bot.send_message(
@@ -140,46 +150,57 @@ async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def owner_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)
     if not proposal:
-        await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
+        if query.message:
+            await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
         return
 
-    if update.effective_user.id != proposal["owner_telegram_id"]:
-        await query.edit_message_text("Nedovoljne privilegije.")
+    if not update.effective_user or update.effective_user.id != proposal["owner_telegram_id"]:
+        if query.message:
+            await query.edit_message_text("Nedovoljne privilegije.")
         return
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        if query.message:
+            await query.edit_message_text("Greška: baza podataka nije dostupna.")
         return
 
     async with sm() as session:
         result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
         apt = result.scalar_one_or_none()
         if not apt or apt.status != "confirmed":
-            await query.edit_message_text("Termin više nije dostupan.")
+            if query.message:
+                await query.edit_message_text("Termin više nije dostupan.")
             proposals.pop(appt_id, None)
             return
 
         if apt.appointment_date < date.today():
-            await query.edit_message_text("Nažalost, termin je već prošao.")
+            if query.message:
+                await query.edit_message_text("Nažalost, termin je već prošao.")
             proposals.pop(appt_id, None)
             return
 
         error = await _validate_and_apply(session, apt, proposal, context)
         if error:
-            await query.edit_message_text(error)
+            if query.message:
+                await query.edit_message_text(error)
             proposals.pop(appt_id, None)
             return
 
         await session.commit()
 
-        await query.edit_message_text("✅ Zahtev klijenta prihvaćen. Termin je ažuriran.")
+        if query.message:
+            await query.edit_message_text("✅ Zahtev klijenta prihvaćen. Termin je ažuriran.")
 
         try:
             await context.bot.send_message(
@@ -193,20 +214,27 @@ async def owner_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def owner_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)
     if not proposal:
-        await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
+        if query.message:
+            await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
         return
 
-    if update.effective_user.id != proposal["owner_telegram_id"]:
-        await query.edit_message_text("Nedovoljne privilegije.")
+    if not update.effective_user or update.effective_user.id != proposal["owner_telegram_id"]:
+        if query.message:
+            await query.edit_message_text("Nedovoljne privilegije.")
         return
 
-    await query.edit_message_text("❌ Zahtev klijenta odbijen. Termin ostaje nepromenjen.")
+    if query.message:
+        await query.edit_message_text("❌ Zahtev klijenta odbijen. Termin ostaje nepromenjen.")
 
     try:
         await context.bot.send_message(
@@ -220,18 +248,24 @@ async def owner_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def client_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)
     if not proposal:
-        await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
+        if query.message:
+            await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
         return
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        if query.message:
+            await query.edit_message_text("Greška: baza podataka nije dostupna.")
         return
 
     async with sm() as session:
@@ -241,7 +275,8 @@ async def client_reject_handler(update: Update, context: ContextTypes.DEFAULT_TY
             apt.status = "cancelled"
             await session.commit()
 
-        await query.edit_message_text("❌ Vaš termin je otkazan po vašem zahtevu.")
+        if query.message:
+            await query.edit_message_text("❌ Vaš termin je otkazan po vašem zahtevu.")
 
         try:
             await context.bot.send_message(

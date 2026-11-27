@@ -4,8 +4,17 @@ from sqlalchemy import select
 from telegram import Update
 from telegram.ext import ContextTypes
 
-import src.handlers.booking as _booking
+from src.handlers.booking.keyboards import (
+    _build_date_keyboard,
+    _build_location_keyboard,
+)
 from src.models.child import Appointment
+
+
+def _b():
+    """Get src.handlers.booking module dynamically to allow patching in tests."""
+    import src.handlers.booking
+    return src.handlers.booking
 
 
 async def handle_rebook_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -26,8 +35,9 @@ async def handle_rebook_callback(update: Update, context: ContextTypes.DEFAULT_T
         await query.edit_message_text("Ovo nije vaš termin.")
         return
 
-    cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
-    services = await _booking._get_active_services(sm, cfg)
+    b = _b()
+    cfg = b.load_config(context.bot_data.get("_bot_id", "config"))
+    services = await b._get_active_services(sm, cfg)
     service_item = next(
         (s for s in services if getattr(s, "id", None) == apt.service_id), None
     )
@@ -40,16 +50,16 @@ async def handle_rebook_callback(update: Update, context: ContextTypes.DEFAULT_T
     context.user_data["selected_employee_name"] = None
 
     has_emp = apt.employee_id is not None
-    locations = await _booking._get_locations_for_owner(sm, cfg)
+    locations = await b._get_locations_for_owner(sm, cfg)
     if len(locations) >= 2:
         await query.edit_message_text(
             "Izaberite lokaciju:",
-            reply_markup=_booking._build_location_keyboard(locations, has_employee=has_emp),
+            reply_markup=b._build_location_keyboard(locations, has_employee=has_emp),
         )
         return
     await query.edit_message_text(
         f"Izabrali ste: {service_item.name}\nIzaberite datum:",
-        reply_markup=_booking._build_date_keyboard(
+        reply_markup=b._build_date_keyboard(
             days_ahead=cfg.bot.booking_horizon_days,
             has_employee=has_emp,
             schedule=cfg.bot.schedule,

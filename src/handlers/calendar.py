@@ -66,6 +66,8 @@ async def start_calendar(
     min_days: int = 1,
     max_days: int = 31,
 ) -> None:
+    if not context.user_data:
+        return
     token = secrets.token_hex(4)
     today = date.today()
     state = {
@@ -93,19 +95,23 @@ async def start_calendar(
     reply_markup = InlineKeyboardMarkup(rows)
     if update.callback_query:
         await update.callback_query.edit_message_text(title, reply_markup=reply_markup)
-    else:
+    elif update.message:
         await update.message.reply_text(title, reply_markup=reply_markup)
 
 
 def _replace_token(row: list[InlineKeyboardButton], token: str) -> list[InlineKeyboardButton]:
     return [
-        InlineKeyboardButton(b.text, callback_data=b.callback_data.replace("cal:T:", f"cal:{token}:"))
+        InlineKeyboardButton(b.text, callback_data=(str(b.callback_data or "")).replace("cal:T:", f"cal:{token}:"))
         for b in row
     ]
 
 
 async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query:
+        return False
     query = update.callback_query
+    if not query.data:
+        return False
     data = query.data
     if not data.startswith("cal:"):
         return False
@@ -115,6 +121,8 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
         return False
     _, token, action = parts
 
+    if not context.user_data:
+        return False
     cal_state = (context.user_data.get("calendar") or {}).get(token)
     if not cal_state:
         await query.answer("Sesija kalendara je istekla.")
@@ -166,19 +174,23 @@ async def handle_calendar_callback(update: Update, context: ContextTypes.DEFAULT
             await query.answer(f"Izaberite bar {cal_state['min_days']} dan(a).")
             return False
         selected.sort()
-        context.user_data["calendar"].pop(token, None)
-        context.user_data["calendar_result"] = selected
+        if context.user_data:
+            context.user_data["calendar"].pop(token, None)
+            context.user_data["calendar_result"] = selected
         return True
 
     if action == "cancel":
-        context.user_data["calendar"].pop(token, None)
-        context.user_data["calendar_result"] = None
+        if context.user_data:
+            context.user_data["calendar"].pop(token, None)
+            context.user_data["calendar_result"] = None
         return True
 
     return False
 
 
 async def route_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     await handle_calendar_callback(update, context)
     action = context.user_data.get("calendar_action")
     if action == "non_working_day":
@@ -206,6 +218,8 @@ async def start_view_calendar(
     marked: dict[date, str] | None = None,
     view_type: str = "overrides",
 ) -> None:
+    if not context.user_data:
+        return
     token = secrets.token_hex(4)
     today = date.today()
     state = {
@@ -224,13 +238,15 @@ async def start_view_calendar(
 def _replace_view_token(row: list[InlineKeyboardButton], token: str) -> list[InlineKeyboardButton]:
     return [
         InlineKeyboardButton(
-            b.text, callback_data=b.callback_data.replace("cal:T:", f"calv:{token}:")
+            b.text, callback_data=(str(b.callback_data or "")).replace("cal:T:", f"calv:{token}:")
         )
         for b in row
     ]
 
 
-async def _render_view_calendar(update, context, state, token, use_edit: bool = False) -> None:
+from telegram import CallbackQuery, Message
+
+async def _render_view_calendar(update: Update | CallbackQuery, context, state, token, use_edit: bool = False) -> None:
     rows, _ = _build_month_view(
         state["year"], state["month"], set(), marks=state["marked"]
     )
@@ -253,17 +269,31 @@ async def _render_view_calendar(update, context, state, token, use_edit: bool = 
         legend = "🔴 = neradni dan\n🟢 = radni dan"
     text = f"{state['title']}\n\n{legend}"
     if use_edit:
-        await update.edit_message_text(text, reply_markup=InlineKeyboardMarkup(rows))
+        if hasattr(update, 'callback_query') and update.callback_query and update.callback_query.message:
+            msg = update.callback_query.message
+            if isinstance(msg, Message):
+                await msg.edit_text(text, reply_markup=InlineKeyboardMarkup(rows))
+        elif hasattr(update, 'message') and update.message:
+            msg = update.message
+            if isinstance(msg, Message):
+                await msg.edit_text(text, reply_markup=InlineKeyboardMarkup(rows))
     elif getattr(update, "message", None) is None:
-        await update.callback_query.edit_message_text(
-            text, reply_markup=InlineKeyboardMarkup(rows)
-        )
-    else:
-        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(rows))
+        if hasattr(update, 'callback_query') and update.callback_query and update.callback_query.message:
+            msg = update.callback_query.message
+            if isinstance(msg, Message):
+                await msg.edit_text(text, reply_markup=InlineKeyboardMarkup(rows))
+    elif update.message:
+        msg = update.message
+        if isinstance(msg, Message):
+            await msg.reply_text(text, reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def handle_view_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query:
+        return False
     query = update.callback_query
+    if not query.data:
+        return False
     data = query.data
     if not data.startswith("calv:"):
         return False
@@ -273,6 +303,8 @@ async def handle_view_calendar_callback(update: Update, context: ContextTypes.DE
         return False
     _, token, action = parts
 
+    if not context.user_data:
+        return False
     cal_view = (context.user_data.get("calview") or {}).get(token)
     if not cal_view:
         await query.answer("Sesija pregleda je istekla.")
@@ -304,22 +336,30 @@ async def handle_view_calendar_callback(update: Update, context: ContextTypes.DE
         return False
 
     if action.startswith("day:"):
-        context.user_data["calview_day"] = action.split(":", 1)[1]
+        if context.user_data:
+            context.user_data["calview_day"] = action.split(":", 1)[1]
         return True
 
     if action == "text":
-        context.user_data["calview_text"] = True
+        if context.user_data:
+            context.user_data["calview_text"] = True
         return True
 
     if action == "close":
-        context.user_data["calview"].pop(token, None)
-        await query.edit_message_text("Zatvoreno.")
+        if context.user_data:
+            context.user_data["calview"].pop(token, None)
+        if query.message:
+            msg = query.message
+            if isinstance(msg, Message):
+                await msg.edit_text("Zatvoreno.")
         return False
 
     return False
 
 
 async def route_view_calendar_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     await handle_view_calendar_callback(update, context)
     day = context.user_data.pop("calview_day", None)
     show_text = context.user_data.pop("calview_text", None)

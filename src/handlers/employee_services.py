@@ -17,8 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
-    if len(args) != 2:
+    if args is None or len(args) != 2:
         await update.message.reply_text(
             "Koristite: /dodaj_uslugu_zaposlenom <id_zaposlenog> <id_usluge>"
         )
@@ -36,6 +38,8 @@ async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_tg_id = update.effective_user.id
     async with sm() as session:
         owner = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
@@ -87,6 +91,10 @@ async def cmd_add_employee_service(update: Update, context: ContextTypes.DEFAULT
 
 
 async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
+    if not update.effective_user:
+        return
     owner_tg_id = update.effective_user.id
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
@@ -121,18 +129,25 @@ async def cmd_link_services(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 async def handle_employee_service_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     data = query.data
 
     owner_tg_id = load_config(context.bot_data.get("_bot_id", "config")).bot.owner_id
+    if not query.from_user:
+        return
     if query.from_user.id != owner_tg_id:
         await query.answer("Samo vlasnik može da koristi ovaj meni.", show_alert=True)
         return
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        if query.message:
+            await query.edit_message_text("Greška: baza podataka nije dostupna.")
         return
 
     session = sm()
@@ -140,7 +155,8 @@ async def handle_employee_service_callback(
         owner = await session.execute(select(Owner).where(Owner.telegram_id == owner_tg_id))
         owner_obj = owner.scalar_one_or_none()
         if not owner_obj:
-            await query.edit_message_text("Greška: vlasnik nije pronađen.")
+            if query.message:
+                await query.edit_message_text("Greška: vlasnik nije pronađen.")
             return
 
         if data.startswith("esvc:emp:"):
@@ -150,7 +166,8 @@ async def handle_employee_service_callback(
             )
             emp_obj = emp.scalar_one_or_none()
             if not emp_obj:
-                await query.edit_message_text("Zaposleni nije pronađen.")
+                if query.message:
+                    await query.edit_message_text("Zaposleni nije pronađen.")
                 return
             services = await session.execute(
                 select(Service).where(Service.owner_id == owner_obj.id, Service.is_active)
@@ -172,10 +189,11 @@ async def handle_employee_service_callback(
                     ]
                 )
             buttons.append([InlineKeyboardButton("🔙 Nazad", callback_data="esvc:list")])
-            await query.edit_message_text(
-                f"Usluge za {emp_obj.name}:",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if query.message:
+                await query.edit_message_text(
+                    f"Usluge za {emp_obj.name}:",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
             return
 
         if data.startswith("esvc:toggle:"):
@@ -191,7 +209,8 @@ async def handle_employee_service_callback(
             emp_obj = emp.scalar_one_or_none()
             svc_obj = svc.scalar_one_or_none()
             if not emp_obj or not svc_obj:
-                await query.edit_message_text("Zaposleni ili usluga nije pronađena.")
+                if query.message:
+                    await query.edit_message_text("Zaposleni ili usluga nije pronađena.")
                 return
             existing = await session.execute(
                 select(EmployeeService).where(
@@ -226,10 +245,11 @@ async def handle_employee_service_callback(
                     ]
                 )
             buttons.append([InlineKeyboardButton("🔙 Nazad", callback_data="esvc:list")])
-            await query.edit_message_text(
-                f"Usluge za {emp_obj.name}:",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if query.message:
+                await query.edit_message_text(
+                    f"Usluge za {emp_obj.name}:",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
             return
 
         if data == "esvc:list":

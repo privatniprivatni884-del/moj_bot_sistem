@@ -22,20 +22,31 @@ Derived from grill session. See `.main-flow/grill-transcript.md`.
 From GLOSSARY:
 # Glossary
 
-> **Source:** Generated from grill session for: Build a todo app
+> **Source:** Generated from grill session for: Test Infrastructure Fix (Prioritet: Visok):
+1. Fix SQLite test infrastructure - SQLite ne podržava schema (PostgreSQL-specific features)
+2. Dodaj PostgreSQL test fixture za CI (testcontainers ili dedicated test DB)
+3. Fix postojeće testove koji pucaju zbog SQLite ne podržava schema (father schema, FK constraints, etc.)
 
-## Terms
+Pravila: Kreiraj 3 zasebna tiketa sa Acceptance Criteria, zavisnostima, prioritetima.
+Svaki tiket da bude actionable i merljiv.
 
 | Term | Definition | Aliases |
 |------|------------|---------|
-| TBD | Term definitions will be populated during grilling | |
+| Todo | A task item with title, description, and completion status | Task, Item |
+| User | Person who creates and manages todos | Actor |
 
 
 ## ADRs
 # ADR: Initial Architecture Decision
 
 ## Context
-Build a todo app
+Test Infrastructure Fix (Prioritet: Visok):
+1. Fix SQLite test infrastructure - SQLite ne podržava schema (PostgreSQL-specific features)
+2. Dodaj PostgreSQL test fixture za CI (testcontainers ili dedicated test DB)
+3. Fix postojeće testove koji pucaju zbog SQLite ne podržava schema (father schema, FK constraints, etc.)
+
+Pravila: Kreiraj 3 zasebna tiketa sa Acceptance Criteria, zavisnostima, prioritetima.
+Svaki tiket da bude actionable i merljiv.
 
 ## Decision
 TBD - to be resolved during grilling.

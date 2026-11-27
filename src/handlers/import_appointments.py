@@ -31,6 +31,8 @@ def _label(key: str) -> str:
 
 
 async def cmd_import_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     keyboard = [
         [InlineKeyboardButton(_label("template_csv"), callback_data="import_appointment_template_csv")],
         [InlineKeyboardButton(_label("template_json"), callback_data="import_appointment_template_json")],
@@ -47,30 +49,41 @@ async def cmd_import_appointments(update: Update, context: ContextTypes.DEFAULT_
 async def handle_import_appointment_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
 
+    if not query.data:
+        return
     if query.data == "import_appointment_template_csv":
-        await _send_template_csv(query.message, context)
+        if query.message:
+            await _send_template_csv(query.message, context)
     elif query.data == "import_appointment_template_json":
-        await _send_template_json(query.message, context)
+        if query.message:
+            await _send_template_json(query.message, context)
     elif query.data == "import_appointment_help":
-        await query.edit_message_text(
-            "Kako da napravim fajl?\n\n"
-            "1. Otvorite template u Excel-u ili editoru\n"
-            "2. Popunite podatke (jedan red po terminu)\n"
-            "3. Sacuvajte kao CSV ili JSON\n"
-            "4. Posaljite fajl nazad botu\n\n"
-            "Bitno: UTF-8 encoding, zarez kao delimiter za CSV."
-        )
+        if query.message:
+            await query.edit_message_text(
+                "Kako da napravim fajl?\n\n"
+                "1. Otvorite template u Excel-u ili editoru\n"
+                "2. Popunite podatke (jedan red po terminu)\n"
+                "3. Sacuvajte kao CSV ili JSON\n"
+                "4. Posaljite fajl nazad botu\n\n"
+                "Bitno: UTF-8 encoding, zarez kao delimiter za CSV."
+            )
     elif query.data == "import_appointment_confirm":
         await _do_appointment_import(query, context)
     elif query.data == "import_appointment_cancel":
-        context.user_data.pop("import_appointment_data", None)
-        await query.edit_message_text("Import termina otkazan.")
+        if context.user_data:
+            context.user_data.pop("import_appointment_data", None)
+        if query.message:
+            await query.edit_message_text("Import termina otkazan.")
 
 
 async def _send_template_csv(message, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not message:
+        return
     header = "client_name,client_phone,client_telegram_id,service_name,employee_name,date,start_time,end_time,location,extra_data,status"
     template = header + "\n" + ",".join([""] * 11)
     await message.reply_document(
@@ -81,6 +94,8 @@ async def _send_template_csv(message, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def _send_template_json(message, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not message:
+        return
     template = json.dumps(
         [
             {
@@ -110,6 +125,8 @@ async def _send_template_json(message, context: ContextTypes.DEFAULT_TYPE) -> No
 async def handle_import_appointment_file(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    if not update.message:
+        return
     user = update.effective_user
     if not user or user.id != _get_owner_id(context):
         return
@@ -174,12 +191,13 @@ async def handle_import_appointment_file(
     max_date = max(dates) if dates else "?"
     svc_names = sorted(set(r.get("service_name", "") for r in valid if r.get("service_name")))
 
-    context.user_data["import_appointment_data"] = {
-        "rows": valid,
-        "owner_id": owner_id,
-        "filename": file_name,
-        "format": "csv" if is_csv else "json",
-    }
+    if context.user_data:
+        context.user_data["import_appointment_data"] = {
+            "rows": valid,
+            "owner_id": owner_id,
+            "filename": file_name,
+            "format": "csv" if is_csv else "json",
+        }
 
     preview = (
         f"Validacija uspesna!\n\n"
@@ -206,7 +224,9 @@ async def handle_import_appointment_file(
 
 
 async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> None:
-    data = context.user_data.pop("import_appointment_data", None)
+    if not query.message:
+        return
+    data = context.user_data.pop("import_appointment_data", None) if context.user_data else None
     if not data:
         await query.edit_message_text("Nema podataka za import. Pokreni /import_termini.")
         return
@@ -259,11 +279,15 @@ async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greska: baza nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
@@ -304,6 +328,8 @@ async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAU
 
 
 async def cmd_undo_appointment_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text(
             format_error(

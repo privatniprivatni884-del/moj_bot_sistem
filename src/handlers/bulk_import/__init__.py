@@ -57,32 +57,43 @@ def _import_menu_keyboard() -> InlineKeyboardMarkup:
 
 
 async def cmd_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     await update.message.reply_text(_IMPORT_MENU_TEXT, reply_markup=_import_menu_keyboard())
 
 
 async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
 
+    if not query.data:
+        return
     if query.data.startswith("import_type_"):
         etype = query.data[len("import_type_") :]
-        context.user_data["_import_type"] = etype
-        await _send_template_csv(query.message, context, import_type=etype)
+        if context.user_data:
+            context.user_data["_import_type"] = etype
+        if query.message:
+            await _send_template_csv(query.message, context, import_type=etype)
         return
 
     if query.data == "import_template_csv":
-        await _send_template_csv(query.message, context)
+        if query.message:
+            await _send_template_csv(query.message, context)
     elif query.data == "import_template_json":
-        await _send_template_json(query.message, context)
+        if query.message:
+            await _send_template_json(query.message, context)
     elif query.data == "import_help":
-        await query.edit_message_text(
-            "Kako da napravim fajl?\n\n"
-            "1. Otvorite template u Excel-u ili editoru\n"
-            "2. Popunite podatke (jedan red po danu po zaposlenom)\n"
-            "3. Sacuvajte kao CSV ili JSON\n"
-            "4. Posaljite fajl nazad botu\n\n"
-            "Bitno: UTF-8 encoding, zarez kao delimiter za CSV."
-        )
+        if query.message:
+            await query.edit_message_text(
+                "Kako da napravim fajl?\n\n"
+                "1. Otvorite template u Excel-u ili editoru\n"
+                "2. Popunite podatke (jedan red po danu po zaposlenom)\n"
+                "3. Sacuvajte kao CSV ili JSON\n"
+                "4. Posaljite fajl nazad botu\n\n"
+                "Bitno: UTF-8 encoding, zarez kao delimiter za CSV."
+            )
     elif query.data == "import_confirm":
         await _do_import(query, context, mode="merge", strict=True)
     elif query.data == "import_confirm_lenient":
@@ -90,14 +101,20 @@ async def handle_import_callback(update: Update, context: ContextTypes.DEFAULT_T
     elif query.data == "import_confirm_replace":
         await _do_import(query, context, mode="replace", strict=True)
     elif query.data == "import_cancel":
-        context.user_data.pop("import_data", None)
-        await query.edit_message_text("Import otkazan.")
+        if context.user_data:
+            context.user_data.pop("import_data", None)
+        if query.message:
+            await query.edit_message_text("Import otkazan.")
     elif query.data == "import_menu":
-        context.user_data.pop("import_data", None)
-        await query.edit_message_text(_IMPORT_MENU_TEXT, reply_markup=_import_menu_keyboard())
+        if context.user_data:
+            context.user_data.pop("import_data", None)
+        if query.message:
+            await query.edit_message_text(_IMPORT_MENU_TEXT, reply_markup=_import_menu_keyboard())
 
 
 async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     user = update.effective_user
     if not user or user.id != _get_owner_id(context):
         return
@@ -137,7 +154,7 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("Greska pri preuzimanju fajla. Pokusaj ponovo.")
         return
 
-    etype = context.user_data.get("_import_type", "employees")
+    etype = context.user_data.get("_import_type", "employees") if context.user_data else "employees"
 
     try:
         if is_csv:
@@ -170,12 +187,13 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 f"Popravi greske i posalji fajl ponovo."
             )
             return
-        context.user_data["import_data"] = {
-            "rows": valid,
-            "owner_id": owner_id,
-            "filename": file_name,
-            "format": "csv" if is_csv else "json",
-        }
+        if context.user_data:
+            context.user_data["import_data"] = {
+                "rows": valid,
+                "owner_id": owner_id,
+                "filename": file_name,
+                "format": "csv" if is_csv else "json",
+            }
         keyboard = [
             [InlineKeyboardButton(_label("add"), callback_data="import_confirm")],
             [InlineKeyboardButton(_label("back"), callback_data="import_menu")],
@@ -204,12 +222,13 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 f"Popravi greske i posalji fajl ponovo."
             )
             return
-        context.user_data["import_data"] = {
-            "rows": valid,
-            "owner_id": owner_id,
-            "filename": file_name,
-            "format": "csv" if is_csv else "json",
-        }
+        if context.user_data:
+            context.user_data["import_data"] = {
+                "rows": valid,
+                "owner_id": owner_id,
+                "filename": file_name,
+                "format": "csv" if is_csv else "json",
+            }
         keyboard = [
             [InlineKeyboardButton(_label("add"), callback_data="import_confirm")],
             [InlineKeyboardButton(_label("back"), callback_data="import_menu")],
@@ -235,12 +254,13 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
     total_days = sum(1 for r in valid if r.get("day") is not None)
     total_svc = sum(len(r.get("services", [])) for r in valid)
 
-    context.user_data["import_data"] = {
-        "rows": valid,
-        "owner_id": owner_id,
-        "filename": file_name,
-        "format": "csv" if is_csv else "json",
-    }
+    if context.user_data:
+        context.user_data["import_data"] = {
+            "rows": valid,
+            "owner_id": owner_id,
+            "filename": file_name,
+            "format": "csv" if is_csv else "json",
+        }
 
     keyboard = [
         [InlineKeyboardButton(_label("merge"), callback_data="import_confirm")],
@@ -260,11 +280,15 @@ async def handle_import_file(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def cmd_template_csv(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    import_type = context.user_data.get("_import_type", "employees")
+    if not update.message:
+        return
+    import_type = context.user_data.get("_import_type", "employees") if context.user_data else "employees"
     await _send_template_csv(update.message, context, import_type=import_type)
 
 
 async def cmd_template_json(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     await _send_template_json(update.message, context)
 
 

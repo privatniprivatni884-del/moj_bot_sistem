@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     if not context.args:
         context.user_data["calendar_action"] = "non_working_day"
         await start_calendar(
@@ -44,12 +46,16 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     d = _parse_date(context.args[0])
     if not d:
-        await update.message.reply_text(
-            "Neispravan format datuma. Koristite YYYY-MM-DD ili DD.MM.YYYY."
-        )
+        if update.message:
+            await update.message.reply_text(
+                "Neispravan format datuma. Koristite YYYY-MM-DD ili DD.MM.YYYY."
+            )
         return
     if d < date.today():
-        await update.message.reply_text("Ne možete dodati izuzetak u prošlost.")
+        if update.message:
+            await update.message.reply_text("Ne možete dodati izuzetak u prošlost.")
+        return
+    if not update.message:
         return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
@@ -93,6 +99,8 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     if not context.args:
         context.user_data["calendar_action"] = "non_working_period"
         await start_calendar(
@@ -103,6 +111,8 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
             min_days=2,
             max_days=2,
         )
+        return
+    if not update.message:
         return
     if len(context.args) < 2:
         await update.message.reply_text(
@@ -153,6 +163,8 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data:
+        return
     if not context.args:
         context.user_data["calendar_action"] = "working_day"
         await start_calendar(
@@ -163,6 +175,8 @@ async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             min_days=1,
             max_days=1,
         )
+        return
+    if not update.message:
         return
     if len(context.args) < 3:
         await update.message.reply_text(
@@ -201,6 +215,8 @@ async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def handle_schedule_time_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data:
+        return False
     mode = context.user_data.get("_await_schedule_input")
     if mode == "working_day_time":
         return await _handle_working_day_time(update, context)
@@ -210,11 +226,15 @@ async def handle_schedule_time_input(update: Update, context: ContextTypes.DEFAU
 
 
 async def _handle_working_day_time(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data:
+        return False
+    if not update.message or not update.message.text:
+        return False
     d = context.user_data.get("_wd_pending_date")
     if not d:
         context.user_data.pop("_await_schedule_input", None)
         return False
-    raw = (update.message.text or "").strip()
+    raw = update.message.text.strip()
     parts = raw.split()
     start_t = _parse_time(parts[0]) if len(parts) > 0 else None
     end_t = _parse_time(parts[1]) if len(parts) > 1 else None

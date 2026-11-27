@@ -1,0 +1,33 @@
+{
+  "nodes": [
+    {
+      "id": "TICKET-001",
+      "title": "Fix SQLite test infrastructure - SQLite schema limitation",
+      "status": "done"
+    },
+    {
+      "id": "TICKET-002",
+      "title": "Add PostgreSQL test fixture for CI",
+      "status": "conflict"
+    },
+    {
+      "id": "TICKET-003",
+      "title": "Fix existing tests failing due to SQLite schema limitation",
+      "status": "pending"
+    }
+  ],
+  "edges": [
+    {
+      "from": "TICKET-001",
+      "to": "TICKET-002"
+    },
+    {
+      "from": "TICKET-001",
+      "to": "TICKET-003"
+    },
+    {
+      "from": "TICKET-002",
+      "to": "TICKET-003"
+    }
+  ]
+}
