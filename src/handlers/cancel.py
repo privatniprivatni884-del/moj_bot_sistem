@@ -58,6 +58,8 @@ async def _notify_employee_cancelled(
 
 
 async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
     if not args:
         await update.message.reply_text(
@@ -87,7 +89,7 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             return
 
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
-        deadline = cfg.bot.cancel_deadline_min
+        deadline = getattr(cfg.bot, "cancel_deadline_min", 0)
         tz = ZoneInfo(cfg.bot.timezone)
         apt_dt = datetime.combine(apt.appointment_date, apt.start_time, tzinfo=tz)
         now = now_aware(cfg.bot.timezone)
@@ -133,7 +135,8 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             "\n\nNapomena: ovaj termin je deo serije ponavljajućih termina. "
             "Za otkazivanje svih budućih termina koristite meni."
         )
-    await update.message.reply_text(msg)
+    if update.message:
+        await update.message.reply_text(msg)
 
 
 async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -146,8 +149,9 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
     if not sm:
         msg = "Greška: baza podataka nije dostupna."
         if update.callback_query:
-            await update.callback_query.edit_message_text(msg)
-        else:
+            if update.callback_query.message:
+                await update.callback_query.edit_message_text(msg)
+        elif update.message:
             await update.message.reply_text(msg)
         return
 
@@ -164,8 +168,9 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
     if not apts:
         msg = "Nemate zakazanih termina."
         if update.callback_query:
-            await update.callback_query.edit_message_text(msg, reply_markup=close_markup())
-        else:
+            if update.callback_query.message:
+                await update.callback_query.edit_message_text(msg, reply_markup=close_markup())
+        elif update.message:
             await update.message.reply_text(msg, reply_markup=close_markup())
         return
 
@@ -182,38 +187,46 @@ async def show_my_appointments(update: Update, context: ContextTypes.DEFAULT_TYP
 
     msg = "Izaberite termin za otkazivanje:"
     if update.callback_query:
-        await update.callback_query.edit_message_text(
-            msg, reply_markup=InlineKeyboardMarkup(buttons)
-        )
-    else:
+        if update.callback_query.message:
+            await update.callback_query.edit_message_text(
+                msg, reply_markup=InlineKeyboardMarkup(buttons)
+            )
+    elif update.message:
         await update.message.reply_text(msg, reply_markup=InlineKeyboardMarkup(buttons))
 
 
 async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     data = query.data
 
     if data == "myapt:cancel":
-        await query.edit_message_text("Otkazivanje otkazano.")
+        if query.message:
+            await query.edit_message_text("Otkazivanje otkazano.")
         return
 
     if data.startswith("myapt:confirm:"):
         apt_id = int(data.split(":")[2])
         sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
         if not sm:
-            await query.edit_message_text("Greška: baza podataka nije dostupna.")
+            if query.message:
+                await query.edit_message_text("Greška: baza podataka nije dostupna.")
             return
 
         async with sm() as session:
             result = await session.execute(select(Appointment).where(Appointment.id == apt_id))
             apt = result.scalar_one_or_none()
             if not apt or apt.status == "cancelled":
-                await query.edit_message_text("Termin nije pronađen ili je već otkazan.")
+                if query.message:
+                    await query.edit_message_text("Termin nije pronađen ili je već otkazan.")
                 return
 
             cfg = load_config(context.bot_data.get("_bot_id", "config"))
-            deadline = cfg.bot.cancel_deadline_min
+            deadline = getattr(cfg.bot, "cancel_deadline_min", 0)
             tz = ZoneInfo(cfg.bot.timezone)
             apt_dt = datetime.combine(apt.appointment_date, apt.start_time, tzinfo=tz)
             now = now_aware(cfg.bot.timezone)
@@ -227,39 +240,42 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                     f"Otkazivanje termina {apt.appointment_date.isoformat()} u {apt.start_time.strftime('%H:%M')} — manje od {deadline}min pre termina",
                     bot_id=bot_id,
                 )
-                await query.edit_message_text(
-                    f"Otkazivanje nije moguće — manje od {deadline} minuta do termina.\n"
-                    "Kontaktirajte salon direktno."
-                )
+                if query.message:
+                    await query.edit_message_text(
+                        f"Otkazivanje nije moguće — manje od {deadline} minuta do termina.\n"
+                        "Kontaktirajte salon direktno."
+                    )
                 return
 
             if apt.recurring_rule_id is not None:
-                context.user_data["_cancel_recurring_apt_id"] = apt.id
-                await query.edit_message_text(
-                    "Ovaj termin se ponavlja. Želite li da otkažete samo ovaj ili "
-                    "sve buduće termine?",
-                    reply_markup=InlineKeyboardMarkup(
-                        [
+                if context.user_data:
+                    context.user_data["_cancel_recurring_apt_id"] = apt.id
+                if query.message:
+                    await query.edit_message_text(
+                        "Ovaj termin se ponavlja. Želite li da otkažete samo ovaj ili "
+                        "sve buduće termine?",
+                        reply_markup=InlineKeyboardMarkup(
                             [
-                                InlineKeyboardButton(
-                                    _label("recurring_single"),
-                                    callback_data=f"myapt:recurring_scope:{apt.id}:single",
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    _label("recurring_all"),
-                                    callback_data=f"myapt:recurring_scope:{apt.id}:all",
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    _label("cancel_action"), callback_data="myapt:cancel"
-                                )
-                            ],
-                        ]
-                    ),
-                )
+                                [
+                                    InlineKeyboardButton(
+                                        _label("recurring_single"),
+                                        callback_data=f"myapt:recurring_scope:{apt.id}:single",
+                                    )
+                                ],
+                                [
+                                    InlineKeyboardButton(
+                                        _label("recurring_all"),
+                                        callback_data=f"myapt:recurring_scope:{apt.id}:all",
+                                    )
+                                ],
+                                [
+                                    InlineKeyboardButton(
+                                        _label("cancel_action"), callback_data="myapt:cancel"
+                                    )
+                                ],
+                            ]
+                        ),
+                    )
                 return
 
             apt.status = "cancelled"
@@ -279,10 +295,11 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
             },
         )
 
-        await query.edit_message_text(
-            f"Termin {apt.appointment_date.strftime('%d.%m.%Y')} u "
-            f"{apt.start_time.strftime('%H:%M')} je otkazan."
-        )
+        if query.message:
+            await query.edit_message_text(
+                f"Termin {apt.appointment_date.strftime('%d.%m.%Y')} u "
+                f"{apt.start_time.strftime('%H:%M')} je otkazan."
+            )
         return
 
     if data.startswith("myapt:recurring_scope:"):
@@ -291,14 +308,16 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
         scope = parts[3]
         sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
         if not sm:
-            await query.edit_message_text("Greška: baza podataka nije dostupna.")
+            if query.message:
+                await query.edit_message_text("Greška: baza podataka nije dostupna.")
             return
 
         async with sm() as session:
             result = await session.execute(select(Appointment).where(Appointment.id == apt_id))
             apt = result.scalar_one_or_none()
             if not apt or apt.status == "cancelled":
-                await query.edit_message_text("Termin nije pronađen ili je već otkazan.")
+                if query.message:
+                    await query.edit_message_text("Termin nije pronađen ili je već otkazan.")
                 return
 
             if scope == "single":
@@ -316,18 +335,19 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                         "client_name": apt.client_name,
                     },
                 )
-                await query.edit_message_text(
-                    f"Samo ovaj termin ({apt.appointment_date.strftime('%d.%m.%Y')} u "
-                    f"{apt.start_time.strftime('%H:%M')}) je otkazan. "
-                    "Budući termini i dalje važe."
-                )
+                if query.message:
+                    await query.edit_message_text(
+                        f"Samo ovaj termin ({apt.appointment_date.strftime('%d.%m.%Y')} u "
+                        f"{apt.start_time.strftime('%H:%M')}) je otkazan. "
+                        "Budući termini i dalje važe."
+                    )
                 return
 
             if scope == "all" and apt.recurring_rule_id is not None:
-                from sqlalchemy import update
+                from sqlalchemy import update as sqlalchemy_update
 
                 await session.execute(
-                    update(Appointment)
+                    sqlalchemy_update(Appointment)
                     .where(Appointment.recurring_rule_id == apt.recurring_rule_id)
                     .where(Appointment.appointment_date >= apt.appointment_date)
                     .where(Appointment.status == "confirmed")
@@ -336,7 +356,7 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                 from src.models.child import RecurringRule
 
                 await session.execute(
-                    update(RecurringRule)
+                    sqlalchemy_update(RecurringRule)
                     .where(RecurringRule.id == apt.recurring_rule_id)
                     .values(is_active=False)
                 )
@@ -354,7 +374,8 @@ async def handle_my_apt_callback(update: Update, context: ContextTypes.DEFAULT_T
                         "client_name": apt.client_name,
                     },
                 )
-                await query.edit_message_text("Svi budući termini u ovoj seriji su otkazani.")
+                if query.message:
+                    await query.edit_message_text("Svi budući termini u ovoj seriji su otkazani.")
 
 
 cancel_callback_handler = CallbackQueryHandler(handle_my_apt_callback, pattern=r"^myapt:")

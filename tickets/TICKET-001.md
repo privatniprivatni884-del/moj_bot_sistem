@@ -1,7 +1,7 @@
-# TICKET-001: Fix SQLite test infrastructure - SQLite schema limitation
+# TICKET-001: Refactor src/handlers/promotion.py
 
 ## Description
-Fix SQLite test infrastructure - SQLite ne podržava schema (PostgreSQL-specific features). Implement workaround or migration to PostgreSQL-based test infrastructure. Identify all tests that fail due to SQLite schema limitation and document them.
+Split src/handlers/promotion.py (427 linija) - split na manje module na manje module (handlers, services, utils, keyboards, states). Max 400 linija po fajlu.
 
 ## Acceptance Criteria
 - [ ] Criterion 1

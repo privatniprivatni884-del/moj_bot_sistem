@@ -89,7 +89,7 @@ async def generate_schedule_report(
 
         day_names = ["Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned"]
 
-        hourly_stats = []
+        hourly_stats: list[ScheduleHourStat] = []
         for row in hourly_data:
             hour = int(row.hour)
             count = row.count
@@ -100,7 +100,7 @@ async def generate_schedule_report(
                 percentage=round(percentage, 1),
             ))
 
-        daily_stats = []
+        daily_stats: list[ScheduleDayStat] = []
         for row in daily_data:
             dow = int(row.dow)
             # SQLAlchemy: nedelja=0, ponedeljak=1, ... subota=6

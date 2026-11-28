@@ -4,7 +4,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from src.config import load_config
-from src.services.reporter import generate_daily_report
+from src.services.reporter import generate_daily_report, ScheduleDayStat
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm: async_sessionmaker | None = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     bot_id = context.bot_data.get("_bot_id", "config")
@@ -43,6 +45,8 @@ async def cmd_daily_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def cmd_statistics(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm: async_sessionmaker | None = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     if not sm or not owner_id:
@@ -58,6 +62,8 @@ async def cmd_statistics(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def cmd_service_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /izvestaj_usluge command - RPT-4 Service level analytics."""
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
 
@@ -104,6 +110,8 @@ async def cmd_service_report(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 async def cmd_schedule_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /izvestaj_raspored command - RPT-5 Peak hours / day-of-week."""
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
 
@@ -138,9 +146,9 @@ async def cmd_schedule_report(update: Update, context: ContextTypes.DEFAULT_TYPE
         lines.append(f"  {stat.hour:02d}:00-{stat.hour+1:02d}:00: {bar} {stat.percentage:.0f}%")
 
     lines.extend(["", "📅 Po danima nedelje:"])
-    for stat in result.daily_stats:
-        bar = "█" * int(stat.percentage / 5)
-        lines.append(f"  {stat.day_name}: {bar} {stat.percentage:.0f}%")
+    for day_stat in result.daily_stats:
+        bar = "█" * int(day_stat.percentage / 5)
+        lines.append(f"  {day_stat.day_name}: {bar} {day_stat.percentage:.0f}%")
 
     lines.extend(["", f"💡 {result.recommendation}"])
 
@@ -149,6 +157,8 @@ async def cmd_schedule_report(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def cmd_employee_report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /izvestaj_zaposleni command - RPT-6 Employee performance."""
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
 

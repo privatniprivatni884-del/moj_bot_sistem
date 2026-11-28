@@ -55,26 +55,27 @@ async def upsert_bandit_state(
     n_obs: int | None = None,
     ucb_sum_rewards: float | None = None,
     ucb_n_pulls: int | None = None,
-    contextual_A: list[list[float]] | None = None,  # noqa: N803
-    contextual_B: list[float] | None = None,  # noqa: N803
+    contextual_A: dict | None = None,  # noqa: N803
+    contextual_B: dict | None = None,  # noqa: N803
     session: "AsyncSession | None" = None,
 ) -> BanditState:
     """Insert or update bandit state for a variant."""
-    if session is not None:
-        state = await session.execute(
+    
+    async def _upsert(sess: "AsyncSession") -> BanditState:
+        result = await sess.execute(
             select(BanditState).where(
                 BanditState.experiment_id == experiment_id,
                 BanditState.variant_id == variant_id,
             )
         )
-        state = state.scalar_one_or_none()
+        state = result.scalar_one_or_none()
 
         if state is None:
             state = BanditState(
                 experiment_id=experiment_id,
                 variant_id=variant_id,
             )
-            session.add(state)
+            sess.add(state)
 
         if alpha is not None:
             state.alpha = alpha
@@ -99,53 +100,16 @@ async def upsert_bandit_state(
         if contextual_B is not None:
             state.contextual_b = contextual_B
 
-        await session.commit()
-        await session.refresh(state)
+        await sess.commit()
+        await sess.refresh(state)
         return state
+
+    if session is not None:
+        return await _upsert(session)
 
     sm = src.database.get_sessionmaker(db_cfg)
-    async with sm() as session:
-        state = await session.execute(
-            select(BanditState).where(
-                BanditState.experiment_id == experiment_id,
-                BanditState.variant_id == variant_id,
-            )
-        )
-        state = state.scalar_one_or_none()
-
-        if state is None:
-            state = BanditState(
-                experiment_id=experiment_id,
-                variant_id=variant_id,
-            )
-            session.add(state)
-
-        if alpha is not None:
-            state.alpha = alpha
-        if beta is not None:
-            state.beta = beta
-        if pulls is not None:
-            state.pulls = pulls
-        if rewards is not None:
-            state.rewards = rewards
-        if mu is not None:
-            state.mu = mu
-        if sigma2 is not None:
-            state.sigma2 = sigma2
-        if n_obs is not None:
-            state.n_obs = n_obs
-        if ucb_sum_rewards is not None:
-            state.ucb_sum_rewards = ucb_sum_rewards
-        if ucb_n_pulls is not None:
-            state.ucb_n_pulls = ucb_n_pulls
-        if contextual_A is not None:
-            state.contextual_A = contextual_A
-        if contextual_B is not None:
-            state.contextual_b = contextual_B
-
-        await session.commit()
-        await session.refresh(state)
-        return state
+    async with sm() as sess:
+        return await _upsert(sess)
 
 
 async def get_all_bandit_states(

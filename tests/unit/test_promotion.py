@@ -13,6 +13,9 @@ from src.handlers.promotion import (
     handle_promo_callback,
     promotion_callback_handler,
 )
+from src.handlers.promotion import handlers as promo_handlers_module
+from src.handlers.promotion import callbacks as promo_callbacks_module
+from src.handlers.calendar import start_calendar as calendar_start_calendar
 from src.models.child import Promotion, PromotionService
 
 
@@ -74,7 +77,7 @@ def _mock_service_session(services=None, owner_id=1):
 
 
 class TestCmdPromotion:
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = 999
@@ -82,7 +85,7 @@ class TestCmdPromotion:
         mock_update.message.reply_text.assert_awaited_once()
         assert "Samo vlasnik" in mock_update.message.reply_text.call_args[0][0]
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_no_args_shows_usage(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_context.args = []
@@ -90,7 +93,7 @@ class TestCmdPromotion:
         await cmd_promotion(mock_update, mock_context)
         assert "Koristi" in mock_update.message.reply_text.call_args[0][0]
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_context.args = ["Letnja"]
@@ -98,20 +101,21 @@ class TestCmdPromotion:
         await cmd_promotion(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Greška: baza nije dostupna.")
 
-    @patch("src.handlers.calendar.start_calendar", new_callable=AsyncMock)
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_with_args_starts_calendar(
-        self, mock_load, mock_start, mock_update, mock_context, mock_cfg
+        self, mock_load, mock_update, mock_context, mock_cfg
     ):
         mock_load.return_value = mock_cfg
         mock_context.args = ["Letnja", "akcija"]
         mock_context.bot_data["_sessionmaker"] = MagicMock()
-        await cmd_promotion(mock_update, mock_context)
-        mock_start.assert_awaited_once()
-        assert mock_start.call_args[1]["mode"] == "multi"
-        assert mock_start.call_args[1]["min_days"] == 2
-        assert mock_context.user_data["calendar_action"] == "promo_period"
-        assert _promo_state(mock_context)["title"] == "Letnja akcija"
+        mock_update.callback_query = None  # It's a message, not callback query
+        with patch.object(promo_handlers_module, "start_calendar", new_callable=AsyncMock) as mock_start:
+            await cmd_promotion(mock_update, mock_context)
+            mock_start.assert_awaited_once()
+            assert mock_start.call_args[1]["mode"] == "multi"
+            assert mock_start.call_args[1]["min_days"] == 2
+            assert mock_context.user_data["calendar_action"] == "promo_period"
+            assert _promo_state(mock_context)["title"] == "Letnja akcija"
 
 
 class TestPickPromoPeriod:
@@ -203,28 +207,26 @@ class TestPromoCallback:
             "Izaberite bar jednu uslugu."
         )
 
-    @patch("src.handlers.promotion._render_service_picker", new_callable=AsyncMock, create=True)
-    async def test_service_toggle_adds_and_removes(
-        self, mock_render, mock_update, mock_context
-    ):
+    async def test_service_toggle_adds_and_removes(self, mock_update, mock_context):
         _with_callback(mock_update, "promo_svc:1")
         mock_context.user_data = {"promo": {"title": "Letnja", "service_ids": []}}
-        await handle_promo_callback(mock_update, mock_context)
-        assert _promo_state(mock_context)["service_ids"] == [1]
-        mock_render.assert_awaited_once()
+        with patch.object(promo_callbacks_module, "_render_service_picker", new_callable=AsyncMock) as mock_render:
+            await handle_promo_callback(mock_update, mock_context)
+            assert _promo_state(mock_context)["service_ids"] == [1]
+            mock_render.assert_awaited_once()
 
-        mock_render.reset_mock()
-        _with_callback(mock_update, "promo_svc:1")
-        await handle_promo_callback(mock_update, mock_context)
-        assert _promo_state(mock_context)["service_ids"] == []
-        mock_render.assert_awaited_once()
+            mock_render.reset_mock()
+            _with_callback(mock_update, "promo_svc:1")
+            await handle_promo_callback(mock_update, mock_context)
+            assert _promo_state(mock_context)["service_ids"] == []
+            mock_render.assert_awaited_once()
 
-    @patch("src.handlers.promotion._save_promotion", new_callable=AsyncMock, create=True)
-    async def test_final_confirm_saves(self, mock_save, mock_update, mock_context):
+    async def test_final_confirm_saves(self, mock_update, mock_context):
         _with_callback(mock_update, "promo_final_confirm")
         mock_context.user_data = {"promo": {"title": "Letnja"}}
-        await handle_promo_callback(mock_update, mock_context)
-        mock_save.assert_awaited_once_with(mock_update, mock_context)
+        with patch.object(promo_callbacks_module, "_save_promotion", new_callable=AsyncMock) as mock_save:
+            await handle_promo_callback(mock_update, mock_context)
+            mock_save.assert_awaited_once_with(mock_update, mock_context)
 
     async def test_final_cancel(self, mock_update, mock_context):
         _with_callback(mock_update, "promo_final_cancel")
@@ -237,7 +239,7 @@ class TestPromoCallback:
 
 
 class TestPromoBackChain:
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_discount_back_restarts_calendar(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -252,7 +254,7 @@ class TestPromoBackChain:
             assert mock_start.call_args[1]["mode"] == "multi"
             assert mock_context.user_data["calendar_action"] == "promo_period"
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_svc_back_renders_discount_type(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -266,14 +268,14 @@ class TestPromoBackChain:
         assert "umanjenja" in args
         assert "discount_value" not in mock_context.user_data["promo"]
 
-    @patch("src.handlers.promotion._render_service_picker", new_callable=AsyncMock, create=True)
-    async def test_final_back_renders_service_picker(self, mock_render, mock_update, mock_context):
+    async def test_final_back_renders_service_picker(self, mock_update, mock_context):
         _with_callback(mock_update, "promo_final_back")
         mock_context.user_data = {"promo": {"title": "Letnja"}}
-        await handle_promo_callback(mock_update, mock_context)
-        mock_render.assert_awaited_once()
+        with patch.object(promo_callbacks_module, "_render_service_picker", new_callable=AsyncMock) as mock_render:
+            await handle_promo_callback(mock_update, mock_context)
+            mock_render.assert_awaited_once()
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_service_picker_has_back_and_cancel(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -332,7 +334,7 @@ class TestPromoValueMessage:
         assert result is True
         mock_update.message.reply_text.assert_awaited_once_with("Unesite broj.")
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_valid_number_sets_value_and_renders_picker(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -356,7 +358,7 @@ class TestPromoValueMessage:
 
 
 class TestSavePromotion:
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_saves_promotion_and_services(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -466,7 +468,7 @@ class TestComputePromoPrice:
 
 
 class TestGetPromoPriceForService:
-    @patch("src.handlers.promotion._get_active_promotions")
+    @patch("src.handlers.promotion.services.get_active_promotions")
     async def test_returns_computed_price_when_service_matched(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 
@@ -489,7 +491,7 @@ class TestGetPromoPriceForService:
         assert res == 18.0
         mock_active.assert_awaited_once_with(sm, 1, on_date=None)
 
-    @patch("src.handlers.promotion._get_active_promotions")
+    @patch("src.handlers.promotion.services.get_active_promotions")
     async def test_picks_matching_promo_not_first(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 
@@ -537,7 +539,7 @@ class TestGetPromoPriceForService:
         )
         assert res is None
 
-    @patch("src.handlers.promotion._get_active_promotions")
+    @patch("src.handlers.promotion.services.get_active_promotions")
     async def test_returns_none_without_active_promotions(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 
@@ -557,7 +559,7 @@ class TestGetPromoPriceForService:
 
 
 class TestRemovePromotion:
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_not_owner_rejected(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.effective_user.id = 999
@@ -565,28 +567,28 @@ class TestRemovePromotion:
         mock_update.message.reply_text.assert_awaited_once()
         assert "Samo vlasnik" in mock_update.message.reply_text.call_args[0][0]
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_no_database(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
         await cmd_remove_promotion(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Greska: baza nije dostupna.")
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_owner_not_found_in_db(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = MagicMock()
         with patch(
-            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=None
+            "src.handlers.promotion.handlers._get_owner_db_id_impl", new_callable=AsyncMock, return_value=None
         ):
             await cmd_remove_promotion(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Greska: vlasnik nije pronadjen."
         )
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_without_id_lists_promotions(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -603,7 +605,7 @@ class TestRemovePromotion:
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.args = []
         with patch(
-            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+            "src.handlers.promotion.handlers._get_owner_db_id_impl", new_callable=AsyncMock, return_value=1
         ):
             await cmd_remove_promotion(mock_update, mock_context)
         text = mock_update.message.reply_text.call_args[0][0]
@@ -611,7 +613,7 @@ class TestRemovePromotion:
         assert "#1" in text
         assert "/obrisi_promociju 1" in text
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_without_id_no_promotions(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -625,12 +627,12 @@ class TestRemovePromotion:
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.args = []
         with patch(
-            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+            "src.handlers.promotion.handlers._get_owner_db_id_impl", new_callable=AsyncMock, return_value=1
         ):
             await cmd_remove_promotion(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("Nema promocija.")
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_invalid_id_replies_error(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -638,12 +640,12 @@ class TestRemovePromotion:
         mock_context.bot_data["_sessionmaker"] = MagicMock()
         mock_context.args = ["abc"]
         with patch(
-            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+            "src.handlers.promotion.handlers._get_owner_db_id_impl", new_callable=AsyncMock, return_value=1
         ):
             await cmd_remove_promotion(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with("ID mora biti broj.")
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_not_found_replies_error(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -659,14 +661,14 @@ class TestRemovePromotion:
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.args = ["42"]
         with patch(
-            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+            "src.handlers.promotion.handlers._get_owner_db_id_impl", new_callable=AsyncMock, return_value=1
         ):
             await cmd_remove_promotion(mock_update, mock_context)
         mock_update.message.reply_text.assert_awaited_once_with(
             "Promocija #42 nije pronadjena."
         )
 
-    @patch("src.handlers.promotion.load_config")
+    @patch("src.config.load_config")
     async def test_remove_promotion_with_id_deletes_promotion_and_services(
         self, mock_load, mock_update, mock_context, mock_cfg
     ):
@@ -684,7 +686,7 @@ class TestRemovePromotion:
         mock_context.bot_data["_sessionmaker"] = sm
         mock_context.args = ["42"]
         with patch(
-            "src.handlers.promotion._get_owner_db_id", new_callable=AsyncMock, return_value=1
+            "src.handlers.promotion.handlers._get_owner_db_id_impl", new_callable=AsyncMock, return_value=1
         ):
             await cmd_remove_promotion(mock_update, mock_context)
         assert session.execute.await_count == 2

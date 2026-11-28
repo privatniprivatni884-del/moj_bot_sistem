@@ -58,8 +58,10 @@ async def _auto_notify_interested(
 
 
 async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
-    if len(args) < 3:
+    if args is None or len(args) < 3:
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         await update.message.reply_text(
             format_error(
@@ -91,6 +93,8 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen u bazi.")
@@ -132,8 +136,10 @@ async def cmd_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
-    if len(args) < 1:
+    if args is None or len(args) < 1:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -154,6 +160,8 @@ async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen u bazi.")
@@ -179,11 +187,15 @@ async def cmd_remove_service(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def cmd_list_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen u bazi.")

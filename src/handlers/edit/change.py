@@ -35,8 +35,12 @@ def _get_working_hours(cfg):
 
 
 async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     parts = query.data.split(":")
     action = parts[0]
     appt_id = int(parts[1])
@@ -76,10 +80,11 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
             )
-            await query.edit_message_text(
-                f"Izaberite novi datum:\nTrenutno: {apt.appointment_date.strftime('%d.%m.%Y')}",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if query.message:
+                await query.edit_message_text(
+                    f"Izaberite novi datum:\nTrenutno: {apt.appointment_date.strftime('%d.%m.%Y')}",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
 
         elif action == "edit_svc":
             current_svc_id = apt.service_id
@@ -103,10 +108,11 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
             )
-            await query.edit_message_text(
-                "Izaberite novu uslugu:",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if query.message:
+                await query.edit_message_text(
+                    "Izaberite novu uslugu:",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
 
         elif action == "edit_emp":
             employees = await session.execute(
@@ -124,18 +130,26 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
             buttons.append(
                 [InlineKeyboardButton(_label("cancel_action"), callback_data=f"edit_cancel:{appt_id}")]
             )
-            await query.edit_message_text(
-                "Izaberite novog zaposlenog:",
-                reply_markup=InlineKeyboardMarkup(buttons),
-            )
+            if query.message:
+                await query.edit_message_text(
+                    "Izaberite novog zaposlenog:",
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                )
 
 
 async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     parts = query.data.split(":")
     action = parts[0]
     appt_id = int(parts[1])
+
+    if not context.user_data:
+        return
 
     if action == "edit_svc_pick":
         svc_id = int(parts[2])
@@ -149,10 +163,12 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         services = await _get_active_services(sm, cfg)
         for s in services:
             if s.id == svc_id:
-                await query.edit_message_text(f"Usluga promenjena na: {s.name}")
+                if query.message:
+                    await query.edit_message_text(f"Usluga promenjena na: {s.name}")
                 break
         else:
-            await query.edit_message_text("Usluga promenjena.")
+            if query.message:
+                await query.edit_message_text("Usluga promenjena.")
         sm = context.bot_data.get("_sessionmaker")
         if sm:
             async with sm() as session:
@@ -209,13 +225,14 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if not slots:
             from src.services.help import help_suffix
 
-            await query.edit_message_text(
-                help_suffix(
-                    context,
-                    "Nema slobodnih termina za izabrani datum.",
-                    "Probajte drugi datum.",
+            if query.message:
+                await query.edit_message_text(
+                    help_suffix(
+                        context,
+                        "Nema slobodnih termina za izabrani datum.",
+                        "Probajte drugi datum.",
+                    )
                 )
-            )
             return
         buttons = []
         row = []

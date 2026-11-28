@@ -2,7 +2,9 @@
   "repo_root": "/home/dju/ai-workspace/development/moj_bot_sistem",
   "current_stage": 3,
   "completed_tickets": [
-    "TICKET-001"
+    "TICKET-001",
+    "TICKET-002",
+    "TICKET-003"
   ],
   "frontier": [],
   "grill_transcript": "IDEA: Test Infrastructure Fix (Prioritet: Visok):\n1. Fix SQLite test infrastructure - SQLite ne podr\u017eava schema (PostgreSQL-specific features)\n2. Dodaj PostgreSQL test fixture za CI (testcontainers ili dedicated test DB)\n3. Fix postoje\u0107e testove koji pucaju zbog SQLite ne podr\u017eava schema (father schema, FK constraints, etc.)\n\nPravila: Kreiraj 3 zasebna tiketa sa Acceptance Criteria, zavisnostima, prioritetima.\nSvaki tiket da bude actionable i merljiv.\n\n",

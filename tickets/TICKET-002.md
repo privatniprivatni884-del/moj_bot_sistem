@@ -1,7 +1,7 @@
-# TICKET-002: Add PostgreSQL test fixture for CI
+# TICKET-002: Refactor src/handlers/guidance_owner.py
 
 ## Description
-Dodaj PostgreSQL test fixture za CI koristeći testcontainers ili dedicated test DB. Implement pytest fixture za PostgreSQL test database sa proper schema support. Configure GitHub Actions workflow za PostgreSQL service container.
+Split src/handlers/guidance_owner.py (420 linija) - split na manje module na manje module (handlers, services, utils, keyboards, states). Max 400 linija po fajlu.
 
 ## Acceptance Criteria
 - [ ] Criterion 1

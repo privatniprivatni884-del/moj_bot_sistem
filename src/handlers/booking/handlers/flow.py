@@ -126,6 +126,8 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
 
 async def _handle_back_employees(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle 'back to employees' navigation."""
+    if not update.callback_query:
+        return
     query = update.callback_query
     b = _b()
     cfg = b.load_config(context.bot_data.get("_bot_id", "config"))
@@ -139,16 +141,19 @@ async def _handle_back_employees(update: Update, context: ContextTypes.DEFAULT_T
             if context.user_data:
                 context.user_data.pop("selected_employee_id", None)
                 context.user_data.pop("selected_employee_name", None)
-            await query.edit_message_text(
-                "Izaberite zaposlenog:",
-                reply_markup=b._build_employee_keyboard(employees),
-            )
+            if query.message:
+                await query.edit_message_text(
+                    "Izaberite zaposlenog:",
+                    reply_markup=b._build_employee_keyboard(employees),
+                )
             return
     await show_services_for_booking(update, context)
 
 
 async def _handle_back_locations(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle 'back to locations' navigation."""
+    if not update.callback_query:
+        return
     query = update.callback_query
     b = _b()
     cfg = b.load_config(context.bot_data.get("_bot_id", "config"))
@@ -158,16 +163,19 @@ async def _handle_back_locations(update: Update, context: ContextTypes.DEFAULT_T
     locations = await b._get_locations_for_owner(sm, cfg)
     if len(locations) >= 2:
         has_emp = context.user_data.get("selected_employee_id") is not None if context.user_data else False
-        await query.edit_message_text(
-            "Izaberite lokaciju:",
-            reply_markup=b._build_location_keyboard(locations, has_employee=has_emp),
-        )
+        if query.message:
+            await query.edit_message_text(
+                "Izaberite lokaciju:",
+                reply_markup=b._build_location_keyboard(locations, has_employee=has_emp),
+            )
         return
     await show_services_for_booking(update, context)
 
 
 async def _handle_back_slots(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle 'back to slots' navigation."""
+    if not update.callback_query:
+        return
     query = update.callback_query
     b = _b()
     cfg = b.load_config(context.bot_data.get("_bot_id", "config"))
@@ -180,86 +188,101 @@ async def _handle_back_slots(update: Update, context: ContextTypes.DEFAULT_TYPE)
     slots = await b._get_available_slots(cfg, selected_date, context)
     has_emp = context.user_data.get("selected_employee_id") is not None
     has_loc = context.user_data.get("selected_location") is not None
-    await query.edit_message_text(
-        f"Dostupni termini za {selected_date.strftime('%d.%m.%Y')}:",
-        reply_markup=b._build_slot_keyboard(
-            slots, has_employee=has_emp, has_location=has_loc
-        ),
-    )
+    if query.message:
+        await query.edit_message_text(
+            f"Dostupni termini za {selected_date.strftime('%d.%m.%Y')}:",
+            reply_markup=b._build_slot_keyboard(
+                slots, has_employee=has_emp, has_location=has_loc
+            ),
+        )
 
 
 async def _handle_service_selection(
     update: Update, context: ContextTypes.DEFAULT_TYPE, cfg, data: str
 ) -> None:
     """Handle service selection callback."""
+    if not update.callback_query:
+        return
     query = update.callback_query
     b = _b()
     idx = int(data.split(":")[1])
     sm = context.bot_data.get("_sessionmaker")
     services = await b._get_active_services(sm, cfg)
     if idx >= len(services):
-        await query.edit_message_text("Usluga nije više dostupna.")
+        if query.message:
+            await query.edit_message_text("Usluga nije više dostupna.")
         return
     service_item = services[idx]
-    context.user_data["selected_service"] = service_item
+    if context.user_data:
+        context.user_data["selected_service"] = service_item
     employees = await b._get_employees_for_service(sm, cfg, service_item)
     if len(employees) >= 2:
-        await query.edit_message_text(
-            "Izaberite zaposlenog:",
-            reply_markup=b._build_employee_keyboard(employees),
-        )
+        if query.message:
+            await query.edit_message_text(
+                "Izaberite zaposlenog:",
+                reply_markup=b._build_employee_keyboard(employees),
+            )
         return
     if len(employees) == 1:
-        context.user_data["selected_employee_id"] = employees[0].id
-        context.user_data["selected_employee_name"] = employees[0].name
-    has_emp = context.user_data.get("selected_employee_id") is not None
+        if context.user_data:
+            context.user_data["selected_employee_id"] = employees[0].id
+            context.user_data["selected_employee_name"] = employees[0].name
+    has_emp = context.user_data.get("selected_employee_id") is not None if context.user_data else False
     sm = context.bot_data.get("_sessionmaker")
     locations = await b._get_locations_for_owner(sm, cfg)
     if len(locations) >= 2:
-        await query.edit_message_text(
-            "Izaberite lokaciju:",
-            reply_markup=b._build_location_keyboard(locations, has_employee=has_emp),
-        )
+        if query.message:
+            await query.edit_message_text(
+                "Izaberite lokaciju:",
+                reply_markup=b._build_location_keyboard(locations, has_employee=has_emp),
+            )
         return
-    await query.edit_message_text(
-        f"Izabrali ste: {service_item.name}\nIzaberite datum:",
-        reply_markup=b._build_date_keyboard(
-            days_ahead=cfg.bot.booking_horizon_days,
-            has_employee=has_emp,
-            schedule=cfg.bot.schedule,
-        ),
-    )
+    if query.message:
+        await query.edit_message_text(
+            f"Izabrali ste: {service_item.name}\nIzaberite datum:",
+            reply_markup=b._build_date_keyboard(
+                days_ahead=cfg.bot.booking_horizon_days,
+                has_employee=has_emp,
+                schedule=cfg.bot.schedule,
+            ),
+        )
 
 
 async def _handle_employee_selection(
     update: Update, context: ContextTypes.DEFAULT_TYPE, cfg, data: str
 ) -> None:
     """Handle employee selection callback."""
+    if not update.callback_query:
+        return
     query = update.callback_query
     b = _b()
     raw = data[4:]
     if raw == "any":
-        context.user_data["selected_employee_id"] = "any"
-        context.user_data["selected_employee_name"] = "Bilo ko"
+        if context.user_data:
+            context.user_data["selected_employee_id"] = "any"
+            context.user_data["selected_employee_name"] = "Bilo ko"
     else:
-        context.user_data["selected_employee_id"] = int(raw)
+        if context.user_data:
+            context.user_data["selected_employee_id"] = int(raw)
     cfg = b.load_config(context.bot_data.get("_bot_id", "config"))
     sm = context.bot_data.get("_sessionmaker")
     locations = await b._get_locations_for_owner(sm, cfg)
     if len(locations) >= 2:
-        await query.edit_message_text(
-            "Izaberite lokaciju:",
-            reply_markup=b._build_location_keyboard(locations, has_employee=True),
-        )
+        if query.message:
+            await query.edit_message_text(
+                "Izaberite lokaciju:",
+                reply_markup=b._build_location_keyboard(locations, has_employee=True),
+            )
         return
-    await query.edit_message_text(
-        "Izaberite datum:",
-        reply_markup=b._build_date_keyboard(
-            days_ahead=cfg.bot.booking_horizon_days,
-            has_employee=True,
-            schedule=cfg.bot.schedule,
-        ),
-    )
+    if query.message:
+        await query.edit_message_text(
+            "Izaberite datum:",
+            reply_markup=b._build_date_keyboard(
+                days_ahead=cfg.bot.booking_horizon_days,
+                has_employee=True,
+                schedule=cfg.bot.schedule,
+            ),
+        )
 
 
 async def _handle_location_selection(

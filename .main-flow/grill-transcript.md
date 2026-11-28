@@ -1,8 +1,9 @@
-IDEA: Test Infrastructure Fix (Prioritet: Visok):
-1. Fix SQLite test infrastructure - SQLite ne podržava schema (PostgreSQL-specific features)
-2. Dodaj PostgreSQL test fixture za CI (testcontainers ili dedicated test DB)
-3. Fix postojeće testove koji pucaju zbog SQLite ne podržava schema (father schema, FK constraints, etc.)
+IDEA: Refaktoring 5 velikih fajlova (>400 linija) na manje module:
+1. src/handlers/promotion.py (427 linija) - split na manje module
+2. src/handlers/guidance_owner.py (420 linija) - split na manje module  
+3. src/bot/child/handlers.py (418 linija) - split na manje module
+4. src/godfather/telegram/kb_review.py (404 linija) - split na manje module
+5. src/handlers/booking/booking_core.py (401 linija) - split na manje module
 
-Pravila: Kreiraj 3 zasebna tiketa sa Acceptance Criteria, zavisnostima, prioritetima.
-Svaki tiket da bude actionable i merljiv.
+Svaki fajl treba da se podeli na logičke module (handlers, services, utils, keyboards, itd.) sa očuvanom funkcionalnošću. Pravila: max 400 linija po fajlu, logička grupacija, očuvanje import putanja.
 

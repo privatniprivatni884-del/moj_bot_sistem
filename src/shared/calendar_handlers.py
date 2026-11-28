@@ -17,12 +17,17 @@ logger = logging.getLogger(__name__)
 
 async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle calendar date selection."""
+    if not update.callback_query:
+        return
+    if not context.user_data:
+        return
     if "calendar_result" not in context.user_data:
         return
     result = context.user_data.pop("calendar_result")
     context.user_data.pop("calendar_action", None)
     if result is None:
-        await update.callback_query.edit_message_text("Otkazano.")
+        if update.callback_query and update.callback_query.message:
+            await update.callback_query.edit_message_text("Otkazano.")
         return
     d = result[0]
     action = context.user_data.pop("calendar_action", None)
@@ -31,36 +36,46 @@ async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TY
         if not d:
             return
         if d < date.today():
-            await update.callback_query.edit_message_text("Ne možete dodati izuzetak u prošlost.")
+            if update.callback_query and update.callback_query.message:
+                await update.callback_query.edit_message_text("Ne možete dodati izuzetak u prošlost.")
             return
-        context.user_data["calendar_action"] = "non_working_day"
-        await update.callback_query.edit_message_text(
-            f"Izabrali ste: {d.strftime('%d.%m.%Y')}\nUnesite razlog (opciono):"
-        )
+        if context.user_data:
+            context.user_data["calendar_action"] = "non_working_day"
+        if update.callback_query and update.callback_query.message:
+            await update.callback_query.edit_message_text(
+                f"Izabrali ste: {d.strftime('%d.%m.%Y')}\nUnesite razlog (opciono):"
+            )
     elif action == "period":
         if not context.user_data.get("calendar_period_start"):
-            context.user_data["calendar_period_start"] = d
-            await update.callback_query.edit_message_text(
-                f"Početak perioda: {d.strftime('%d.%m.%Y')}\nIzaberite kraj perioda:"
-            )
+            if context.user_data:
+                context.user_data["calendar_period_start"] = d
+            if update.callback_query and update.callback_query.message:
+                await update.callback_query.edit_message_text(
+                    f"Početak perioda: {d.strftime('%d.%m.%Y')}\nIzaberite kraj perioda:"
+                )
         else:
             start = context.user_data.pop("calendar_period_start")
             end = d
             if end < start:
                 start, end = end, start
-            context.user_data["calendar_period"] = (start, end)
-            await update.callback_query.edit_message_text(
-                f"Period: {start.strftime('%d.%m.%Y')} - {end.strftime('%d.%m.%Y')}\nUnesite razlog:"
-            )
-            context.user_data["calendar_action"] = "period"
+            if context.user_data:
+                context.user_data["calendar_period"] = (start, end)
+            if update.callback_query and update.callback_query.message:
+                await update.callback_query.edit_message_text(
+                    f"Period: {start.strftime('%d.%m.%Y')} - {end.strftime('%d.%m.%Y')}\nUnesite razlog:"
+                )
+            if context.user_data:
+                context.user_data["calendar_action"] = "period"
     elif action == "working_day":
         if not d:
             return
-        context.user_data["calendar_action"] = "working_day"
-        context.user_data["working_day_date"] = d
-        await update.callback_query.edit_message_text(
-            f"Izabran dan: {d.strftime('%d.%m.%Y')}\nUnesite vreme početka i kraja (HH:MM-HH:MM):"
-        )
+        if context.user_data:
+            context.user_data["calendar_action"] = "working_day"
+            context.user_data["working_day_date"] = d
+        if update.callback_query and update.callback_query.message:
+            await update.callback_query.edit_message_text(
+                f"Izabran dan: {d.strftime('%d.%m.%Y')}\nUnesite vreme početka i kraja (HH:MM-HH:MM):"
+            )
         # The schedule_period module will handle the time input
     elif action == "override_detail":
         # Handle override detail selection
@@ -70,81 +85,29 @@ async def _handle_calendar_pick(update: Update, context: ContextTypes.DEFAULT_TY
         pass
 
 
-async def _handle_period_pick(update, context):
-    """Handle period date selection."""
-    if "calendar_result" not in context.user_data:
-        return
-    result = context.user_data.pop("calendar_result")
-    context.user_data.pop("calendar_action", None)
-    if result is None:
-        await update.callback_query.edit_message_text("Otkazano.")
-        return
-    d = result[0]
-    action = context.user_data.pop("calendar_action", None)
-
-    if action == "period" and not context.user_data.get("calendar_period_start"):
-        context.user_data["calendar_period_start"] = d
-        await update.callback_query.edit_message_text(
-            f"Početak perioda: {d.strftime('%d.%m.%Y')}\nIzaberite kraj perioda:"
-        )
-    elif action == "period" and context.user_data.get("calendar_period_start"):
-        start = context.user_data.pop("calendar_period_start")
-        end = d
-        if end < start:
-            start, end = end, start
-        context.user_data["calendar_period"] = (start, end)
-        await update.callback_query.edit_message_text(
-            f"Period: {start.strftime('%d.%m.%Y')} - {d.strftime('%d.%m.%Y')}\nUnesite razlog:"
-        )
-        context.user_data["calendar_action"] = "period"
-
-
-async def _handle_working_day_pick(update, context):
+async def _handle_working_day_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     """Handle working day date selection."""
+    if not context.user_data:
+        return False
     if "calendar_result" not in context.user_data:
-        return
+        return False
     result = context.user_data.pop("calendar_result")
     context.user_data.pop("calendar_action", None)
     if result is None:
-        await update.callback_query.edit_message_text("Otkazano.")
-        return
+        if update.callback_query and update.callback_query.message:
+            await update.callback_query.edit_message_text("Otkazano.")
+        return False
     d = result[0]
     if d < date.today():
-        await update.callback_query.edit_message_text("Ne možete dodati izuzetak u prošlost.")
-        return
-    context.user_data["working_day_date"] = d
-    context.user_data["calendar_action"] = "working_day"
-    await update.callback_query.edit_message_text(
-        f"Izabran dan: {d.strftime('%d.%m.%Y')}\nUnesite vreme početka i kraja (HH:MM-HH:MM):"
-    )
+        if update.callback_query and update.callback_query.message:
+            await update.callback_query.edit_message_text("Ne možete dodati izuzetak u prošlost.")
+        return False
+    if context.user_data:
+        context.user_data["working_day_date"] = d
+        context.user_data["calendar_action"] = "working_day"
+    if update.callback_query and update.callback_query.message:
+        await update.callback_query.edit_message_text(
+            f"Izabran dan: {d.strftime('%d.%m.%Y')}\nUnesite vreme početka i kraja (HH:MM-HH:MM):"
+        )
     # The schedule_period module will handle the time input
     return True
-
-
-async def _handle_period_pick(update, context):
-    """Handle period date pick (start and end)."""
-    if "calendar_result" not in context.user_data:
-        return
-    result = context.user_data.pop("calendar_result")
-    context.user_data.pop("calendar_action", None)
-    if result is None:
-        await update.callback_query.edit_message_text("Otkazano.")
-        return
-    d = result[0]
-    action = context.user_data.pop("calendar_action", None)
-
-    if action == "period" and not context.user_data.get("calendar_period_start"):
-        context.user_data["calendar_period_start"] = d
-        await update.callback_query.edit_message_text(
-            f"Početak perioda: {d.strftime('%d.%m.%Y')}\nIzaberite kraj perioda:"
-        )
-    elif action == "period" and context.user_data.get("calendar_period_start"):
-        start = context.user_data.pop("calendar_period_start")
-        end = d
-        if end < start:
-            start, end = end, start
-        context.user_data["calendar_period"] = (start, end)
-        await update.callback_query.edit_message_text(
-            f"Period: {start.strftime('%d.%m.%Y')} - {d.strftime('%d.%m.%Y')}\nUnesite razlog:"
-        )
-        context.user_data["calendar_action"] = "period"

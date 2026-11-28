@@ -26,7 +26,9 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_modify_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if len(context.args) < 3:
+    if not update.message:
+        return
+    if context.args is None or len(context.args) < 3:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -99,10 +101,12 @@ async def _fetch_overrides(
             .where(ScheduleOverride.override_date >= today)
             .order_by(ScheduleOverride.override_date)
         )
-        return result.scalars().all()
+        return list(result.scalars().all())
 
 
 async def cmd_list_overrides(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
@@ -132,22 +136,27 @@ async def cmd_list_overrides(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def _handle_override_detail(
     update: Update, context: ContextTypes.DEFAULT_TYPE, iso_date: str
 ) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     try:
         d = date.fromisoformat(iso_date)
     except ValueError:
-        await query.edit_message_text("Neispravan datum.")
+        if query.message:
+            await query.edit_message_text("Neispravan datum.")
         return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     if not sm:
-        await query.edit_message_text("Greška: baza nije dostupna.")
+        if query.message:
+            await query.edit_message_text("Greška: baza nije dostupna.")
         return
     if not owner_id:
         owner_id = await _get_owner_db_id(sm, cfg.bot.owner_id)
         if not owner_id:
-            await query.edit_message_text("Greška: vlasnik nije pronađen.")
+            if query.message:
+                await query.edit_message_text("Greška: vlasnik nije pronađen.")
             return
     async with sm() as session:
         result = await session.execute(
@@ -167,7 +176,7 @@ async def _handle_override_detail(
         start_s = ov.start_time.strftime("%H:%M") if ov.start_time else "?"
         end_s = ov.end_time.strftime("%H:%M") if ov.end_time else "?"
         lines = [f"🟢 {d_str}", f"Radno vreme: {start_s} — {end_s}"]
-    token = context.user_data.get("calview_token", "")
+    token = context.user_data.get("calview_token", "") if context.user_data else ""
     kb = InlineKeyboardMarkup(
         [
             [
@@ -176,21 +185,26 @@ async def _handle_override_detail(
             ]
         ]
     )
-    await query.edit_message_text("\n".join(lines), reply_markup=kb)
+    if query.message:
+        await query.edit_message_text("\n".join(lines), reply_markup=kb)
 
 
 async def _handle_override_text_list(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     if not sm:
-        await query.edit_message_text("Greška: baza nije dostupna.")
+        if query.message:
+            await query.edit_message_text("Greška: baza nije dostupna.")
         return
     if not owner_id:
         owner_id = await _get_owner_db_id(sm, cfg.bot.owner_id)
         if not owner_id:
-            await query.edit_message_text("Greška: vlasnik nije pronađen.")
+            if query.message:
+                await query.edit_message_text("Greška: vlasnik nije pronađen.")
             return
     overrides = await _fetch_overrides(sm, owner_id)
     if not overrides:
@@ -206,7 +220,7 @@ async def _handle_override_text_list(update: Update, context: ContextTypes.DEFAU
                 start_s = ov.start_time.strftime("%H:%M") if ov.start_time else "?"
                 end_s = ov.end_time.strftime("%H:%M") if ov.end_time else "?"
                 lines.append(f"• {d_str} — {start_s} — {end_s}")
-    token = context.user_data.get("calview_token", "")
+    token = context.user_data.get("calview_token", "") if context.user_data else ""
     kb = InlineKeyboardMarkup(
         [
             [
@@ -215,10 +229,13 @@ async def _handle_override_text_list(update: Update, context: ContextTypes.DEFAU
             ]
         ]
     )
-    await query.edit_message_text("\n".join(lines), reply_markup=kb)
+    if query.message:
+        await query.edit_message_text("\n".join(lines), reply_markup=kb)
 
 
 async def cmd_delete_override(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text("Koristite: /obrisi_izuzetak <datum>")
         return

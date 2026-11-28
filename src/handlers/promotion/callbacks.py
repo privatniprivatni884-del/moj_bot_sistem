@@ -3,27 +3,38 @@ from __future__ import annotations
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from src.handlers.promotion import handlers as promo_handlers
+from src.handlers.promotion.handlers import (
+    _render_service_picker,
+    _save_promotion,
+    confirm_promotion,
+)
 from src.handlers.promotion.states import get_promo_state
 from src.handlers.promotion.utils import render_discount_type
 
 
 async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle all promotion-related callback queries."""
+    if not update.callback_query:
+        return
     query = update.callback_query
+    if not query.data:
+        return
     data = query.data
 
     if data.startswith("promo_discount:"):
         await query.answer()
         d_type = data.split(":")[1]
         if d_type == "cancel":
-            context.user_data.pop("promo", None)
-            await query.edit_message_text("Promocija otkazana.")
+            if context.user_data:
+                context.user_data.pop("promo", None)
+            if query.message:
+                await query.edit_message_text("Promocija otkazana.")
             return
         if d_type == "back":
             from src.handlers.calendar import start_calendar
 
-            context.user_data["calendar_action"] = "promo_period"
+            if context.user_data:
+                context.user_data["calendar_action"] = "promo_period"
             await start_calendar(
                 update,
                 context,
@@ -35,12 +46,13 @@ async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TY
             return
         state = get_promo_state(context)
         state["discount_type"] = d_type
-        await query.edit_message_text(
-            "Unesite vrednost umanjenja (broj):\n"
-            "• percent → procenat (npr. 10 = 10% niže)\n"
-            "• amount → fiksan iznos (npr. 5 = 5 EUR niže)\n"
-            "• fixed_price → nova cena (npr. 12 = 12 EUR)"
-        )
+        if query.message:
+            await query.edit_message_text(
+                "Unesite vrednost umanjenja (broj):\n"
+                "• percent → procenat (npr. 10 = 10% niže)\n"
+                "• amount → fiksan iznos (npr. 5 = 5 EUR niže)\n"
+                "• fixed_price → nova cena (npr. 12 = 12 EUR)"
+            )
         return
 
     if data == "promo_svc:back":
@@ -57,7 +69,7 @@ async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TY
         if not service_ids:
             await query.answer("Izaberite bar jednu uslugu.")
             return
-        await promo_handlers.confirm_promotion(query, context, state)
+        await confirm_promotion(query, context, state)
         return
 
     if data.startswith("promo_svc:"):
@@ -69,22 +81,24 @@ async def handle_promo_callback(update: Update, context: ContextTypes.DEFAULT_TY
             ids.remove(svc_id)
         else:
             ids.append(svc_id)
-        await promo_handlers._render_service_picker(query, context, state)
+        await _render_service_picker(query, context, state)
         return
 
     if data == "promo_final_confirm":
         await query.answer()
-        await promo_handlers._save_promotion(update, context)
+        await _save_promotion(update, context)
         return
 
     if data == "promo_final_cancel":
         await query.answer()
-        context.user_data.pop("promo", None)
-        await query.edit_message_text("Promocija otkazana.")
+        if context.user_data:
+            context.user_data.pop("promo", None)
+        if query.message:
+            await query.edit_message_text("Promocija otkazana.")
         return
 
     if data == "promo_final_back":
         await query.answer()
         state = get_promo_state(context)
-        await promo_handlers._render_service_picker(query, context, state)
+        await _render_service_picker(query, context, state)
         return

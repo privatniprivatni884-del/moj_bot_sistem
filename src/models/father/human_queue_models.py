@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import enum
+import sqlalchemy as sa
 from datetime import datetime
 
 from sqlalchemy import DateTime, Index, Integer, String, Text
@@ -10,6 +11,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models.base import Base, IdentifiedMixin, TimestampMixin
+
+JSONB_VARIANT = JSONB().with_variant(sa.JSON(), "sqlite")
 
 
 class TaskPriority(str, enum.Enum):
@@ -40,7 +43,7 @@ class HumanTask(Base, IdentifiedMixin, TimestampMixin):
     source_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
     assignee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     assignee_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    payload: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    payload: Mapped[dict | None] = mapped_column(JSONB_VARIANT, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

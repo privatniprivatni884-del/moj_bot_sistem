@@ -26,19 +26,25 @@ def _clear_edit_state(user_data: dict) -> None:
 
 
 async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Gre\u0161ka: baza podataka nije dostupna.")
+        if query.message:
+            await query.edit_message_text("Gre\u0161ka: baza podataka nije dostupna.")
         return
 
     async with sm() as session:
         result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
         apt = result.scalar_one_or_none()
         if not apt:
-            await query.edit_message_text("Termin nije prona\u0111en.")
+            if query.message:
+                await query.edit_message_text("Termin nije prona\u0111en.")
             return
 
         from src.handlers.edit import load_config
@@ -50,14 +56,14 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 context.bot_data.get("_bot_id", "config")
             ).bot.owner_id,
             "client_telegram_id": apt.client_telegram_id,
-            "initiator": context.user_data.get("edit_initiator", "owner"),
-            "changes": dict(context.user_data.get("edit_changes", {})),
-            "new_date": context.user_data.get("edit_new_date"),
-            "new_start_time": context.user_data.get("edit_new_start_time"),
-            "new_end_time": context.user_data.get("edit_new_end_time"),
-            "new_service_id": context.user_data.get("edit_new_service_id"),
-            "new_employee_id": context.user_data.get("edit_new_employee_id"),
-            "reason": context.user_data.get("edit_reason", ""),
+            "initiator": context.user_data.get("edit_initiator", "owner") if context.user_data else "owner",
+            "changes": dict(context.user_data.get("edit_changes", {})) if context.user_data else {},
+            "new_date": context.user_data.get("edit_new_date") if context.user_data else None,
+            "new_start_time": context.user_data.get("edit_new_start_time") if context.user_data else None,
+            "new_end_time": context.user_data.get("edit_new_end_time") if context.user_data else None,
+            "new_service_id": context.user_data.get("edit_new_service_id") if context.user_data else None,
+            "new_employee_id": context.user_data.get("edit_new_employee_id") if context.user_data else None,
+            "reason": context.user_data.get("edit_reason", "") if context.user_data else "",
             "old_service_id": apt.service_id,
             "old_employee_id": apt.employee_id,
             "old_date": apt.appointment_date,
@@ -161,16 +167,24 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 text=text,
                 reply_markup=InlineKeyboardMarkup(kb),
             )
-            await query.edit_message_text(confirm_msg)
-            _clear_edit_state(context.user_data)
+            if query.message:
+                await query.edit_message_text(confirm_msg)
+            if context.user_data:
+                _clear_edit_state(context.user_data)
         except Exception:
             logger.exception("Failed to send edit notification")
+            proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
             proposals.pop(appt_id, None)
-            await query.edit_message_text(fail_msg)
+            if query.message:
+                await query.edit_message_text(fail_msg)
 
 
 async def edit_cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
-    _clear_edit_state(context.user_data)
-    await query.edit_message_text("Izmena termina otkazana.")
+    if context.user_data:
+        _clear_edit_state(context.user_data)
+    if query.message:
+        await query.edit_message_text("Izmena termina otkazana.")

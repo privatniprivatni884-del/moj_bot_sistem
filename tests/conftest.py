@@ -45,10 +45,13 @@ def clear_module_cache():
         'src.services.bot_cloner',
     }
 
-    # Clear src.* modules before test, except prometheus ones
+    # Clear src.* modules before test, except prometheus ones, models, and selfimprove (must not be re-imported as patches would be lost)
     modules_to_clear = [
         mod for mod in list(sys.modules.keys())
-        if mod.startswith('src.') and mod not in prometheus_modules
+        if mod.startswith('src.')
+        and mod not in prometheus_modules
+        and not mod.startswith('src.models')
+        and not mod.startswith('src.father.selfimprove')
     ]
     for mod in modules_to_clear:
         if mod in sys.modules:
@@ -56,5 +59,8 @@ def clear_module_cache():
     yield
     # Clear again after test
     for mod in list(sys.modules.keys()):
-        if mod.startswith('src.') and mod not in prometheus_modules:
+        if (mod.startswith('src.')
+            and mod not in prometheus_modules
+            and not mod.startswith('src.models')
+            and not mod.startswith('src.father.selfimprove')):
             del sys.modules[mod]

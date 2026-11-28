@@ -27,8 +27,10 @@ async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: in
 
 
 async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
-    if len(args) < 1:
+    if args is None or len(args) < 1:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -38,7 +40,7 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         )
         return
 
-    lookup = " ".join(args)
+    lookup = " ".join(args) if args else ""
     try:
         criteria = ClientHistory.client_telegram_id == int(lookup)
     except ValueError:
@@ -49,6 +51,8 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")
@@ -96,11 +100,15 @@ async def cmd_client(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 
 async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")
@@ -130,8 +138,10 @@ async def cmd_my_clients(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
-    if len(args) < 1:
+    if args is None or len(args) < 1:
         await update.message.reply_text(
             format_error(
                 "Neispravan format.",
@@ -152,6 +162,8 @@ async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")
@@ -185,6 +197,8 @@ async def cmd_mark_arrival(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 
 async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     args = context.args
     if not args:
         await update.message.reply_text(
@@ -196,12 +210,14 @@ async def cmd_client_search(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         )
         return
 
-    search_term = " ".join(args)
+    search_term = " ".join(args) if args else ""
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greška: baza podataka nije dostupna.")
         return
 
+    if not update.effective_user:
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greška: vlasnik nije pronađen.")

@@ -8,12 +8,12 @@
     {
       "id": "TICKET-002",
       "title": "Add PostgreSQL test fixture for CI",
-      "status": "conflict"
+      "status": "done"
     },
     {
       "id": "TICKET-003",
       "title": "Fix existing tests failing due to SQLite schema limitation",
-      "status": "pending"
+      "status": "done"
     }
   ],
   "edges": [

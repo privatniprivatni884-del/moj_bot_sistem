@@ -89,6 +89,8 @@ async def _append_promotions_text(context, text: str, role: str) -> str:
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     role = await resolve_role(update, context)
     menu = HELP_MENUS.get(role, HELP_MENUS["client"])
     title = menu["title"]
@@ -110,12 +112,17 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.callback_query:
+        return
     query = update.callback_query
     await query.answer()
+    if not query.data:
+        return
     data = query.data
 
     if data == "help_close":
-        await query.edit_message_text("Pomoć zatvorena.")
+        if query.message:
+            await query.edit_message_text("Pomoć zatvorena.")
         return
 
     if data == "help_all":
@@ -124,7 +131,8 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
         role = await resolve_role(update, context)
         text = registry.help_text(get_user_language(context), is_owner=role == "owner")
-        await query.edit_message_text(text, reply_markup=close_markup())
+        if query.message:
+            await query.edit_message_text(text, reply_markup=close_markup())
         return
 
     parts = data.split(":", 2)
@@ -141,6 +149,8 @@ async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, action: str) -> None:
+    if not query.message:
+        return
     if action == "services":
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
@@ -226,11 +236,15 @@ async def _handle_owner_help_action(query, context: ContextTypes.DEFAULT_TYPE, a
 async def _handle_employee_help_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
+    if not update.callback_query or not update.callback_query.message:
+        return
     query = update.callback_query
     if action == "schedule":
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
             await query.edit_message_text("Baza nije dostupna.")
+            return
+        if not update.effective_user:
             return
         async with sm() as session:
             emp = await session.execute(
@@ -273,6 +287,8 @@ async def _handle_employee_help_action(
 async def _handle_client_help_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
+    if not update.callback_query or not update.callback_query.message:
+        return
     query = update.callback_query
     if action == "book":
         await query.edit_message_text("Pritisnite 📅 'Zakaži termin' u meniju ispod.")
@@ -288,12 +304,17 @@ HELP_RATE_LIMIT = 5
 
 
 async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not context.user_data:
+        return False
     used = context.user_data.get("_ai_help_count", 0)
     if used >= HELP_RATE_LIMIT:
         return False
 
     api_key = os.environ.get("GROQ_API_KEY")
     if not api_key:
+        return False
+
+    if not update.message or not update.message.text:
         return False
 
     try:
@@ -321,7 +342,8 @@ async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bo
         reply = response.choices[0].message.content or ""
         if reply:
             context.user_data["_ai_help_count"] = used + 1
-            await update.message.reply_text(reply)
+            if update.message:
+                await update.message.reply_text(reply)
             return True
     except Exception:
         logger.warning("AI guidance failed, using fallback", exc_info=True)
