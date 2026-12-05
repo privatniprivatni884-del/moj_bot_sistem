@@ -121,33 +121,17 @@ def test_fresh_install_pg(monkeypatch):
         Table(name, child_md, *cols, schema="father")
 
     async def _precreate() -> None:
+        """Kreira SAMO child tabele u father šemi (kao SQLite test).
+        Father/godfather tabele neka grade migracije (upgrade head)."""
         engine = create_async_engine(url)
         async with engine.begin() as conn:
-            # Drop and recreate father schema to ensure clean state
             await conn.execute(text("DROP SCHEMA IF EXISTS father CASCADE"))
             await conn.execute(text("CREATE SCHEMA father"))
             await conn.execute(text("SET search_path TO father"))
             await conn.run_sync(child_md.create_all, checkfirst=True)
-
-            # Also create tables for models not in ChildBase.metadata (in father schema)
-            from src.models.father.bot_models import BotEvent, BotRegistry
-            from src.models.father.reporting_models import MonthlyReport, SupervisorReport
-            for model in (BotEvent, BotRegistry, MonthlyReport, SupervisorReport):
-                if model.__table__ is not None:
-                    await conn.run_sync(model.__table__.create, checkfirst=True)
-
-            # Also create godfather schema and its tables
-            await conn.execute(text("CREATE SCHEMA IF NOT EXISTS godfather"))
-            from src.models.godfather import FatherRegistry, FeatureRequestLog, SystemReport
-            for model in (FatherRegistry, SystemReport, FeatureRequestLog):
-                if model.__table__ is not None:
-                    await conn.run_sync(model.__table__.create, checkfirst=True)
+            await conn.commit()  # commit da su tabele vidljive sledećoj konekciji (alembic)
         await engine.dispose()
 
-    # Svaka async faza koristi sopstveni engine: alembic (upgrade head) i ove
-    # faze interno prave svoj event loop (asyncio.run), a asyncpg konekcija je
-    # vezana za loop u kom je stvorena — deljeni engine bi pukao na "attached
-    # to a different loop".
     asyncio.run(_precreate())
 
     cfg = Config("alembic.ini")
