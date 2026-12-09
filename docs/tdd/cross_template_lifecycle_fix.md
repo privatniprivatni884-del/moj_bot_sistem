@@ -92,11 +92,35 @@ TOTAL:                                  36/36  ✅
 
 ---
 
-## ✅ Step 3: Cross-Template Scheduler Tests (READY TO START)
+## ✅ Step 3: Cross-Template Scheduler Tests (COMPLETED 2026-12-09)
 
-### Target: `cross_template_scheduler.py`
-- `cron_bridge_guardrails` - cost/outcome guardrail evaluation
-- `cron_version_check` - template version conflict detection
+### Tasks Completed:
+- [x] Create `test_cross_template_scheduler_integration.py` with 9 integration tests
+- [x] Test `cron_bridge_guardrails` (cost breach pauses bridge, within threshold no pause, disabled no pause, canary bridge checked, no experiments, multiple bridges independent)
+- [x] Test `cron_cross_template_version_check` (conflict pauses experiment, no conflict no pause, paused bridge skipped)
+- [x] Fix `_create_bridge` helper to accept `source_template_version` and `target_template_version` parameters
+- [x] Properly set `outcome_measured_at` and `created_at` timestamps for guardrail time windows
+- [x] Add control variant cost logs for guardrail calculation
+
+### Files Created/Modified:
+- `tests/unit/test_cross_template_scheduler_integration.py` - **NEW** (9 integration tests)
+
+### Test Results (COMMIT 382111d):
+```
+Cross-Template Scheduler Integration:   9/9  ✅
+Cross-Template Analysis Integration:    14/14  ✅
+Cross-Template Lifecycle Integration:   10/10  ✅  
+Cross-Template Assignment Integration:   8/8  ✅
+Cross-Template API:                      2/2  ✅
+Cross-Template Scheduler (mock):         2/2  ✅
+────────────────────────────────────────────────────
+TOTAL:                                  45/45  ✅
+```
+
+### Commit:
+```
+382111d feat: cross-template scheduler integration tests (SI-5 v2-4 §11.4, §11.5)
+```
 
 ---
 
