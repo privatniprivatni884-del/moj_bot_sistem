@@ -36,7 +36,7 @@ async def handle_outcomes_guardrails(request: web.Request):
 async def handle_outcomes_cross_template(request: web.Request):
     bot_id = request.match_info["bot_id"]
     try:
-        data = await get_cross_template_results(bot_id)
+        data = await get_cross_template_results_by_bot(bot_id, request.app.get("db_cfg"))
     except Exception:
         logger.exception("Cross template failed for %s", bot_id)
         raise web.HTTPInternalServerError()

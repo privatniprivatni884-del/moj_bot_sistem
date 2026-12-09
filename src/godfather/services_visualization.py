@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from src.father.selfimprove.cross_template_analysis import aggregate_results_cross_template
+from src.father.selfimprove.experiment import list_experiments
 from src.father.selfimprove.metrics import (
     get_bandit_allocation_history,
     get_guardrail_events,
@@ -28,3 +30,43 @@ async def get_guardrail_history(bot_id: str, exp_id: int, db_cfg) -> dict:
 async def get_cross_template_results(bot_id: str, exp_id: int, db_cfg) -> dict:
     """Wrap get_cross_template_results with bot_id context for API layer."""
     return await get_cross_template_results_metrics(exp_id, db_cfg)
+
+
+async def get_cross_template_results_by_bot(bot_id: str, db_cfg) -> dict:
+    """Get cross-template results for all experiments of a bot."""
+    experiments = await list_experiments(db_cfg=db_cfg, status=None)
+    cross_template_exps = [
+        exp for exp in experiments
+        if getattr(exp, "cross_template_enabled", False) and getattr(exp, "source_template", None) == bot_id
+    ]
+    
+    bridges = []
+    for exp in cross_template_exps:
+        bridge_data = await aggregate_results_cross_template(exp.id, window_days=7, db_cfg=db_cfg)
+        cross_template = bridge_data.get("cross_template", {})
+        canary_metrics = cross_template.get("canary_metrics", {})
+        
+        for target_template, metrics in canary_metrics.items():
+            bridges.append({
+                "bridge_id": hash(f"{exp.source_template}_{target_template}") % 1000000,
+                "source_template": exp.source_template,
+                "target_template": target_template,
+                "similarity_score": 0.9,  # placeholder
+                "status": metrics.get("status", "unknown"),
+                "canary_percentage": metrics.get("canary_percentage", 0),
+                "current_experiments": 1,
+                "max_concurrent_experiments": 3,
+                "current_rps": 0,
+                "max_rps": 100,
+                "guardrail_enabled": True,
+                "guardrail_cost_multiplier": 2.0,
+                "guardrail_outcome_p_threshold": 0.05,
+                "propagated_variants": metrics.get("propagated_variants", []),
+                "propagation_active": len(metrics.get("propagated_variants", [])) > 0,
+            })
+    
+    return {
+        "bot_id": bot_id,
+        "bridges": bridges,
+        "experiment_id": cross_template_exps[0].id if cross_template_exps else None,
+    }
