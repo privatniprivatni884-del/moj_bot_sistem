@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 
-from src.database import get_sessionmaker
 from src.father.selfimprove.cross_template_analysis import aggregate_results_cross_template
 from src.father.selfimprove.experiment import list_experiments
 from src.godfather.services_visualization import get_bandit_visualization
@@ -61,19 +60,19 @@ async def get_experiment_events(bot_id: str, last_state: dict, db_cfg) -> list[d
                 exp for exp in experiments
                 if getattr(exp, "cross_template_enabled", False) and getattr(exp, "source_template", None) == bot_id
             ]
-            
+
             for exp in cross_template_exps:
                 exp_id = exp.id
                 bridge_data = await aggregate_results_cross_template(exp_id, window_days=7, db_cfg=db_cfg)
                 cross_template = bridge_data.get("cross_template", {})
                 canary_metrics = cross_template.get("canary_metrics", {})
-                
+
                 for target_template, metrics in canary_metrics.items():
                     # Find bridge ID for this source/target template
                     bridge_key = f"bridge_{exp.source_template}_{target_template}"
                     current_status = metrics.get("status", "unknown")
                     last_status = last_state.get("bridges", {}).get(bridge_key)
-                    
+
                     if last_status != current_status:
                         events.append({
                             "type": "bridge_status_change",
@@ -92,3 +91,4 @@ async def get_experiment_events(bot_id: str, last_state: dict, db_cfg) -> list[d
         logger.warning("Cross-template bridge events poll error: %s", e)
 
     return events
+

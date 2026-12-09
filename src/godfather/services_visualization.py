@@ -43,19 +43,19 @@ async def get_cross_template_results_by_bot(bot_id: str, db_cfg) -> dict:
         if not bot:
             return {"bot_id": bot_id, "bridges": [], "experiment_id": None}
         bot_template = bot.template
-    
+
     experiments = await list_experiments(db_cfg=db_cfg, status=None)
     cross_template_exps = [
         exp for exp in experiments
         if getattr(exp, "cross_template_enabled", False) and getattr(exp, "source_template", None) == bot_template
     ]
-    
+
     bridges = []
     for exp in cross_template_exps:
         bridge_data = await aggregate_results_cross_template(exp.id, window_days=7, db_cfg=db_cfg)
         cross_template = bridge_data.get("cross_template", {})
         canary_metrics = cross_template.get("canary_metrics", {})
-        
+
         for target_template, metrics in canary_metrics.items():
             bridges.append({
                 "bridge_id": hash(f"{exp.source_template}_{target_template}") % 1000000,
@@ -74,7 +74,7 @@ async def get_cross_template_results_by_bot(bot_id: str, db_cfg) -> dict:
                 "propagated_variants": metrics.get("propagated_variants", []),
                 "propagation_active": len(metrics.get("propagated_variants", [])) > 0,
             })
-    
+
     return {
         "bot_id": bot_id,
         "bridges": bridges,
