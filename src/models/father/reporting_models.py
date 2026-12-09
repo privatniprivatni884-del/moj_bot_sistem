@@ -64,7 +64,7 @@ class MonthlyReport(Base, IdentifiedMixin, TimestampMixin):
 
 class SupervisorReport(Base, IdentifiedMixin, TimestampMixin):
     __tablename__ = "supervisor_reports"
-    __table_args__ = {"schema": "godfather"}
+    __table_args__ = {"schema": FATHER_SCHEMA}
 
     period: Mapped[str] = mapped_column(String(20), nullable=False)
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
