@@ -67,19 +67,44 @@ def _undo_integration_conftest_pollution():
     yield
 
 
+# Patch father models to remove schema for SQLite testing
+# This must run before any test imports the models
+@pytest.fixture(scope="session", autouse=True)
+def _patch_father_models_for_sqlite():
+    """Patch father models to use schema=None for SQLite testing.
+
+    This runs once per session before any tests import the models.
+    """
+    import src.models.father as father_models
+    for name in dir(father_models):
+        obj = getattr(father_models, name)
+        if isinstance(obj, type) and hasattr(obj, '__table__'):
+            if hasattr(obj.__table__, 'schema'):
+                obj.__table__.schema = None
+                obj.__table__.fullname = obj.__table__.name
+            print(f"[SESSION PATCH] Stripped schema from {name}")
+
+
 @pytest.fixture
 async def sm():
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    # Use schema_translate_map to map 'father' and 'godfather' schemas to None for SQLite
+    engine = create_async_engine(
+        "sqlite+aiosqlite://",
+        echo=False,
+        execution_options={"schema_translate_map": {"father": None, "godfather": None}}
+    )
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
             original_schemas[t.name] = t.schema
             t.schema = None
+            print(f"[SM FIXTURE] Stripped schema from {t.name}: was {original_schemas[t.name]}")
     tbl = Base.metadata.tables.get('father.bot_registry')
     if tbl is None:
         tbl = Base.metadata.tables.get('bot_registry')
     schema_val = tbl.schema if tbl is not None else 'NOT FOUND'
     print(f"[SM FIXTURE] After stripping: bot_registry schema = {schema_val}")
+    print(f"[SM FIXTURE] f_experiments schema = {Base.metadata.tables.get('father.f_experiments', Base.metadata.tables.get('f_experiments')).schema}")
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
