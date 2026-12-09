@@ -1,9 +1,17 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.compiler import compiles
 
 from src.models.base import Base
+
+
+# Register JSONB -> JSON compilation for SQLite (needed for all tests)
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(type_, compiler_, **kw):
+    return compiler_.visit_JSON(type_)
 
 
 def _declared_schema(cls) -> str | None:

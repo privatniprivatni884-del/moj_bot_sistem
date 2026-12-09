@@ -42,12 +42,18 @@ def _fix_metadata_keys():
 async def sm():
     """Override conftest sm fixture with metadata fix and JSONB support."""
     from src.models.base import Base
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
-    original_schemas = {}
+    # Use schema_translate_map to map 'father' schema to None for SQLite
+    engine = create_async_engine(
+        "sqlite+aiosqlite://",
+        echo=False,
+        connect_args={},
+        execution_options={"schema_translate_map": {"father": None, "godfather": None}}
+    )
+    # Also strip schemas from table objects for good measure
     for t in Base.metadata.tables.values():
         if t.schema:
-            original_schemas[t.name] = t.schema
             t.schema = None
+    print(f'[TEST SM] After stripping: Experiment schema = {Base.metadata.tables.get("father.f_experiments", Base.metadata.tables.get("f_experiments")).schema}')
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -55,9 +61,10 @@ async def sm():
         yield _sm
     finally:
         await engine.dispose()
-        for t, s in original_schemas.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
+        # Restore schemas
+        for t in Base.metadata.tables.values():
+            if t.schema is None and hasattr(t, '_original_schema'):
+                t.schema = t._original_schema
 
 
 @pytest.fixture

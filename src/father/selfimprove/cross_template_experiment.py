@@ -43,7 +43,7 @@ async def start_experiment_with_bridges(db_cfg, exp_id: int) -> None:
             select(CrossTemplateBridge).where(
                 CrossTemplateBridge.source_template == exp.template,
                 CrossTemplateBridge.target_template.in_(exp.target_templates or []),
-                CrossTemplateBridge.status == "paused",
+                CrossTemplateBridge.status.in_(["paused", "canary"]),
             )
         )
         for bridge in bridges.scalars().all():
@@ -76,6 +76,8 @@ async def pause_experiment_with_bridges(db_cfg, exp_id: int) -> None:
         )
         for bridge in bridges.scalars().all():
             bridge.status = "draining"
+            bridge.ab_experiments_running = max(0, bridge.ab_experiments_running - 1)
+            bridge.current_experiments = max(0, bridge.current_experiments - 1)
             bridge_ids.append(bridge.id)
             session.add(bridge)
         await session.commit()
@@ -87,7 +89,11 @@ async def pause_experiment_with_bridges(db_cfg, exp_id: int) -> None:
         for bridge_id in bridge_ids:
             bridge = await session.get(CrossTemplateBridge, bridge_id)
             if bridge and bridge.status == "draining":
-                bridge.status = "paused"
+                # Only pause bridge if no more experiments running
+                if bridge.current_experiments == 0:
+                    bridge.status = "paused"
+                else:
+                    bridge.status = "canary"
                 session.add(bridge)
         await session.commit()
 
@@ -124,11 +130,13 @@ async def resume_experiment_with_bridges(db_cfg, exp_id: int) -> None:
             select(CrossTemplateBridge).where(
                 CrossTemplateBridge.source_template == exp.template,
                 CrossTemplateBridge.target_template.in_(exp.target_templates or []),
-                CrossTemplateBridge.status == "paused",
+                CrossTemplateBridge.status.in_(["paused", "canary"]),
             )
         )
         for bridge in bridges.scalars().all():
             bridge.status = "canary"
+            bridge.ab_experiments_running += 1
+            bridge.current_experiments += 1
             session.add(bridge)
         await session.commit()
 
@@ -149,7 +157,7 @@ async def propagate_winning_variant(db_cfg, exp_id: int, winner_variant_id: int)
         bridges = await session.execute(
             select(CrossTemplateBridge).where(
                 CrossTemplateBridge.source_template == exp.template,
-                CrossTemplateBridge.status == "active",
+                CrossTemplateBridge.status.in_(["active", "canary"]),
                 CrossTemplateBridge.target_template.in_(exp.target_templates or []),
             )
         )
@@ -166,8 +174,9 @@ async def propagate_winning_variant(db_cfg, exp_id: int, winner_variant_id: int)
             bridge.last_propagated_at = datetime.now(timezone.utc)
             bridge.ab_experiments_running = max(0, bridge.ab_experiments_running - 1)
             bridge.current_experiments = max(0, bridge.current_experiments - 1)
-            # After propagation, bridge should be paused regardless of previous state
-            bridge.status = "paused"
+            # After propagation, pause bridge only if no more experiments
+            if bridge.current_experiments == 0:
+                bridge.status = "paused"
             session.add(bridge)
         await session.commit()
 

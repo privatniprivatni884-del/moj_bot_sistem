@@ -19,12 +19,6 @@ __all__ = ["build_template_bridges", "activate_bridge_canary", "promote_canary",
 SIMILARITY_THRESHOLD = 0.85
 
 
-def _get_sessionmaker(db_cfg):
-    """Lazy import to allow monkeypatching in tests."""
-    from src.database import get_sessionmaker
-    return get_sessionmaker
-
-
 def _similarity_threshold() -> float:
     return float(os.environ.get("CROSS_BOT_TEMPLATE_SIMILARITY", "0.85"))
 
@@ -82,7 +76,10 @@ async def _compute_similarity(template_a: str, template_b: str, session) -> floa
 def _get_sessionmaker(db_cfg):
     """Lazy import to allow monkeypatching in tests."""
     from src.database import get_sessionmaker
-    return get_sessionmaker
+    return get_sessionmaker(db_cfg)
+
+# Backward compatibility for tests
+get_sessionmaker = _get_sessionmaker
 
 
 async def build_template_bridges(db_cfg) -> list[int]:
@@ -176,6 +173,7 @@ async def promote_canary(db_cfg, bridge_id) -> dict:
                 return {"status": "canary", "error": f"Rejection rate {rejection_rate:.2f} exceeds max {_rejection_max()}"}
 
         bridge.status = "active"
+        bridge.canary_percentage = 0.0
         session.add(CrossTemplateBridgeLog(
             bridge_id=bridge_id, action="canary_full",
             source_template=bridge.source_template, target_template=bridge.target_template,
