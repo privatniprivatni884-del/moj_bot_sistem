@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from src.database import get_sessionmaker
 from src.father.selfimprove.cross_template_analysis import aggregate_results_cross_template
 from src.father.selfimprove.experiment import list_experiments
 from src.father.selfimprove.metrics import (
@@ -34,10 +35,19 @@ async def get_cross_template_results(bot_id: str, exp_id: int, db_cfg) -> dict:
 
 async def get_cross_template_results_by_bot(bot_id: str, db_cfg) -> dict:
     """Get cross-template results for all experiments of a bot."""
+    # Get the bot's template
+    from src.models.father import BotRegistry
+    sm = get_sessionmaker(db_cfg)
+    async with sm() as session:
+        bot = await session.get(BotRegistry, bot_id)
+        if not bot:
+            return {"bot_id": bot_id, "bridges": [], "experiment_id": None}
+        bot_template = bot.template
+    
     experiments = await list_experiments(db_cfg=db_cfg, status=None)
     cross_template_exps = [
         exp for exp in experiments
-        if getattr(exp, "cross_template_enabled", False) and getattr(exp, "source_template", None) == bot_id
+        if getattr(exp, "cross_template_enabled", False) and getattr(exp, "source_template", None) == bot_template
     ]
     
     bridges = []

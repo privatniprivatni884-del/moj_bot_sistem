@@ -7,9 +7,10 @@ import logging
 import aiohttp_jinja2
 from aiohttp import web
 
-from src.father.selfimprove.metrics import get_cross_template_results
+
 from src.godfather.auth import require_web_session
 from src.godfather.services import (
+    get_cross_template_results_by_bot,
     get_guardrail_history,
     get_kb_queue_bots,
     get_kb_queue_items,
