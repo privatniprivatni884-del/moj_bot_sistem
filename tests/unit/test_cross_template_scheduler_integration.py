@@ -5,13 +5,15 @@ Uses the `sm` fixture from conftest.py which handles schema stripping for SQLite
 """
 from __future__ import annotations
 
-import pytest
 from datetime import datetime, timezone
+
+import pytest
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
 
 from src.models.base import Base
+
 
 # Register JSONB -> JSON compilation for SQLite
 @compiles(JSONB, "sqlite")
@@ -23,6 +25,7 @@ def _compile_jsonb_sqlite(type_, compiler_, **kw):
 for table in Base.metadata.tables.values():
     if table.schema:
         table.schema = None
+# ruff: noqa: E402
 
 # Import models AFTER schema stripping
 from src.models.father import (
@@ -109,7 +112,7 @@ async def _create_experiment_with_variants(sm, exp_id: int, template: str, targe
         return exp
 
 
-async def _create_bridge(sm, bridge_id: int, source: str, target: str, status: str = "active", 
+async def _create_bridge(sm, bridge_id: int, source: str, target: str, status: str = "active",
                          canary_pct: float = 0.1, guardrail_enabled: bool = True,
                          guardrail_cost_multiplier: float = 2.0, guardrail_outcome_p_threshold: float = 0.05,
                          source_template_version: str = "v1", target_template_version: str = "v1"):
@@ -119,7 +122,7 @@ async def _create_bridge(sm, bridge_id: int, source: str, target: str, status: s
             id=bridge_id, source_template=source, target_template=target,
             industry_category="test", similarity_score=0.9, status=status,
             canary_percentage=canary_pct, max_concurrent_experiments=3,
-            current_experiments=1, source_template_version=source_template_version, 
+            current_experiments=1, source_template_version=source_template_version,
             target_template_version=target_template_version,
             guardrail_enabled=guardrail_enabled,
             guardrail_cost_multiplier=guardrail_cost_multiplier,
@@ -131,15 +134,15 @@ async def _create_bridge(sm, bridge_id: int, source: str, target: str, status: s
         return bridge
 
 
-async def _create_cross_template_entries(sm, exp_id: int, variant_id: int, template: str, 
+async def _create_cross_template_entries(sm, exp_id: int, variant_id: int, template: str,
                                          assignment_type: str, bridge_id: int = 1,
                                          cost: float = 0.01, success: bool = True):
     """Create CrossBotExperimentEntry records with cost/success data for guardrails.
-    
+
     Sets outcome_measured_at and created_at to now (within last hour window).
     Also adds control variant cost log if this is a treatment variant.
     """
-    from src.models.father import CrossBotExperimentEntry, AiCostLog, ExperimentVariant
+    from src.models.father import AiCostLog, CrossBotExperimentEntry, ExperimentVariant
     now = datetime.now(timezone.utc)
     async with sm() as session:
         entry = CrossBotExperimentEntry(
@@ -154,7 +157,7 @@ async def _create_cross_template_entries(sm, exp_id: int, variant_id: int, templ
         )
         session.add(entry)
         await session.flush()
-        
+
         # Add cost log for guardrail evaluation (created_at in last hour)
         cost_log = AiCostLog(
             experiment_id=exp_id,
@@ -167,7 +170,7 @@ async def _create_cross_template_entries(sm, exp_id: int, variant_id: int, templ
             created_at=now,
         )
         session.add(cost_log)
-        
+
         # Also add small control variant cost log (0.01) for guardrail calculation
         control_variant = await session.execute(
             select(ExperimentVariant).where(
@@ -188,7 +191,7 @@ async def _create_cross_template_entries(sm, exp_id: int, variant_id: int, templ
                 created_at=now,
             )
             session.add(control_cost_log)
-        
+
         await session.commit()
 
 
@@ -217,10 +220,10 @@ async def test_cron_bridge_guardrails_cost_breach_pauses_bridge(sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          guardrail_enabled=True, guardrail_cost_multiplier=2.0)
-    
+
     variant_a = await _get_variant(sm, 1, "A")
     variant_b = await _get_variant(sm, 1, "B")
-    
+
     # Control variant A: low cost (0.01)
     await _create_cross_template_entries(sm, 1, variant_a.id, "kozmeticki_salon", "canary", cost=0.01, success=True)
     # Treatment variant B: high cost (0.05) - bridge cost = 0.05, control = 0.01
@@ -244,10 +247,10 @@ async def test_cron_bridge_guardrails_cost_within_threshold_no_pause(sm, db_cfg)
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          guardrail_enabled=True, guardrail_cost_multiplier=2.0)
-    
+
     variant_a = await _get_variant(sm, 1, "A")
     variant_b = await _get_variant(sm, 1, "B")
-    
+
     # Cost within threshold: treatment 0.02, control 0.01 -> ratio 2.0 (at threshold)
     await _create_cross_template_entries(sm, 1, variant_a.id, "kozmeticki_salon", "canary", cost=0.01, success=True)
     await _create_cross_template_entries(sm, 1, variant_b.id, "kozmeticki_salon", "canary", cost=0.015, success=True)
@@ -273,10 +276,10 @@ async def test_cron_bridge_guardrails_disabled_no_pause(sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          guardrail_enabled=False, guardrail_cost_multiplier=1.0)  # Would breach if enabled
-    
+
     variant_a = await _get_variant(sm, 1, "A")
     variant_b = await _get_variant(sm, 1, "B")
-    
+
     # High cost that would breach
     await _create_cross_template_entries(sm, 1, variant_a.id, "kozmeticki_salon", "canary", cost=0.01, success=True)
     await _create_cross_template_entries(sm, 1, variant_b.id, "kozmeticki_salon", "canary", cost=0.05, success=True)
@@ -297,10 +300,10 @@ async def test_cron_bridge_guardrails_canary_bridge_also_checked(sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="canary",
                          guardrail_enabled=True, guardrail_cost_multiplier=2.0)
-    
+
     variant_a = await _get_variant(sm, 1, "A")
     variant_b = await _get_variant(sm, 1, "B")
-    
+
     await _create_cross_template_entries(sm, 1, variant_a.id, "kozmeticki_salon", "canary", cost=0.01, success=True)
     await _create_cross_template_entries(sm, 1, variant_b.id, "kozmeticki_salon", "canary", cost=0.05, success=True)
 
@@ -323,7 +326,7 @@ async def test_cron_bridge_guardrails_no_experiments_no_pause(sm, db_cfg):
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          guardrail_enabled=True, guardrail_cost_multiplier=2.0)
-    
+
     # No experiment created, no entries
 
     await cron_bridge_guardrails({"db_cfg": db_cfg})
@@ -345,10 +348,10 @@ async def test_cron_bridge_guardrails_multiple_bridges_independent(sm, db_cfg):
                          guardrail_enabled=True, guardrail_cost_multiplier=2.0)
     await _create_bridge(sm, 2, "frizer", "masaza", status="active",
                          guardrail_enabled=True, guardrail_cost_multiplier=2.0)
-    
+
     variant_b1 = await _get_variant(sm, 1, "B")
     variant_b2 = await _get_variant(sm, 2, "B")
-    
+
     # Bridge 1: cost breach (0.05 > 2.0 * 0.01)
     await _create_cross_template_entries(sm, 1, variant_b1.id, "kozmeticki_salon", "canary", cost=0.01, success=True)
     await _create_cross_template_entries(sm, 1, variant_b1.id, "kozmeticki_salon", "canary", cost=0.05, success=True)
@@ -378,7 +381,7 @@ async def test_cron_version_check_conflict_pauses_experiment(sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          source_template_version="v1", target_template_version="v1")
-    
+
     # Create KB entries with mismatched versions to trigger conflict
     from src.models.father import CrossBotKBEntry
     async with sm() as session:
@@ -434,7 +437,7 @@ async def test_cron_version_check_no_conflict_no_pause(sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          source_template_version="v1", target_template_version="v1")
-    
+
     # Create KB entries with matching versions
     from src.models.father import CrossBotKBEntry
     async with sm() as session:
@@ -486,7 +489,7 @@ async def test_cron_version_check_paused_bridge_skipped(sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="paused",
                          source_template_version="v1", target_template_version="v2")
-    
+
     # Create KB entries with mismatched versions
     from src.models.father import CrossBotKBEntry
     async with sm() as session:

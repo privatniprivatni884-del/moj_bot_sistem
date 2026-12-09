@@ -14,6 +14,7 @@ from sqlalchemy.ext.compiler import compiles
 
 from src.models.base import Base
 
+
 # Register JSONB -> JSON compilation for SQLite
 @compiles(JSONB, "sqlite")
 def _compile_jsonb_sqlite(type_, compiler_, **kw):
@@ -24,6 +25,7 @@ def _compile_jsonb_sqlite(type_, compiler_, **kw):
 for table in Base.metadata.tables.values():
     if table.schema:
         table.schema = None
+# ruff: noqa: E402
 
 # Import models AFTER schema stripping
 from src.models.father import (
@@ -80,26 +82,26 @@ def _bind_sessionmaker(sm, monkeypatch):
 async def app(sm, db_cfg):
     """Create aiohttp app with real database."""
     from src.father.routes.cross_template_api import (
-        cross_template_results_handler,
-        list_experiment_bridges_handler,
-        promote_bridge_handler,
-        retract_handler,
         bridge_capacity_handler,
         bridge_guardrails_check_handler,
         capabilities_handler,
-        list_cross_bot_experiments_handler,
         create_cross_bot_experiment_handler,
         cross_bot_entries_handler,
         cross_bot_propagation_handler,
+        cross_template_results_handler,
+        list_cross_bot_experiments_handler,
+        list_experiment_bridges_handler,
+        promote_bridge_handler,
+        retract_handler,
     )
-    
+
     async def init_db(app):
         app["sm"] = sm
         app["db_cfg"] = db_cfg
-    
+
     app = web.Application()
     app.on_startup.append(init_db)
-    
+
     # Register routes
     app.router.add_get("/abtest/experiments/{id}/results/cross-template", cross_template_results_handler)
     app.router.add_get("/abtest/experiments/{id}/bridges", list_experiment_bridges_handler)
@@ -112,7 +114,7 @@ async def app(sm, db_cfg):
     app.router.add_post("/cross-bot/experiments", create_cross_bot_experiment_handler)
     app.router.add_get("/cross-bot/experiments/{id}/entries", cross_bot_entries_handler)
     app.router.add_get("/cross-bot/experiments/{id}/propagation", cross_bot_propagation_handler)
-    
+
     return app
 
 
@@ -156,7 +158,7 @@ async def _create_experiment_with_variants(sm, exp_id: int, template: str, targe
         return exp
 
 
-async def _create_bridge(sm, bridge_id: int, source: str, target: str, status: str = "active", 
+async def _create_bridge(sm, bridge_id: int, source: str, target: str, status: str = "active",
                          canary_pct: float = 0.1, max_concurrent: int = 3, current: int = 1,
                          guardrail_enabled: bool = True, guardrail_cost_multiplier: float = 2.0,
                          guardrail_outcome_p_threshold: float = 0.05):
@@ -198,7 +200,7 @@ async def test_cross_template_results_handler_success(client, sm, db_cfg):
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="canary")
-    
+
     resp = await client.get("/abtest/experiments/1/results/cross-template?window_days=7")
     assert resp.status == 200
     data = await resp.json()
@@ -231,7 +233,7 @@ async def test_list_experiment_bridges_handler_success(client, sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon", "masaza"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active")
     await _create_bridge(sm, 2, "frizer", "masaza", status="canary")
-    
+
     resp = await client.get("/abtest/experiments/1/bridges")
     assert resp.status == 200
     data = await resp.json()
@@ -266,7 +268,7 @@ async def test_promote_bridge_handler_success(client, sm, db_cfg):
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="canary", canary_pct=0.5)
-    
+
     resp = await client.post("/abtest/experiments/1/bridges/1/promote")
     assert resp.status == 200
     data = await resp.json()
@@ -275,7 +277,7 @@ async def test_promote_bridge_handler_success(client, sm, db_cfg):
     assert data["status"] == "active"
     assert data["experiment_id"] == 1
     assert data["bridge_id"] == 1
-    
+
     # Verify bridge promoted
     async with sm() as session:
         from src.models.father import CrossTemplateBridge
@@ -290,7 +292,7 @@ async def test_promote_bridge_handler_not_canary(client, sm, db_cfg):
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active")
-    
+
     resp = await client.post("/abtest/experiments/1/bridges/1/promote")
     assert resp.status == 200
     data = await resp.json()
@@ -306,15 +308,15 @@ async def test_promote_bridge_handler_not_canary(client, sm, db_cfg):
 async def test_retract_handler_success(client, sm, db_cfg):
     """POST /abtest/experiments/{id}/bridges/{bridge_id}/retract retracts variant."""
     from src.father.selfimprove.cross_template_experiment import propagate_winning_variant
-    
+
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active")
-    
+
     # First propagate a variant
     variant_b = await _get_variant(sm, 1, "B")
     await propagate_winning_variant(db_cfg, 1, variant_b.id)
-    
+
     # Now retract
     resp = await client.post(
         "/abtest/experiments/1/bridges/1/retract",
@@ -334,14 +336,14 @@ async def test_retract_handler_success(client, sm, db_cfg):
 async def test_retract_handler_default_reason(client, sm, db_cfg):
     """Retract with default reason when not provided."""
     from src.father.selfimprove.cross_template_experiment import propagate_winning_variant
-    
+
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active")
-    
+
     variant_b = await _get_variant(sm, 1, "B")
     await propagate_winning_variant(db_cfg, 1, variant_b.id)
-    
+
     # Retract without reason
     resp = await client.post("/abtest/experiments/1/bridges/1/retract", json={})
     assert resp.status == 200
@@ -362,7 +364,7 @@ async def test_bridge_capacity_handler_success(client, sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          canary_pct=0.1, max_concurrent=3, current=1)
-    
+
     resp = await client.get("/abtest/bridges/1/capacity")
     assert resp.status == 200
     data = await resp.json()
@@ -397,7 +399,7 @@ async def test_bridge_guardrails_check_handler_success(client, sm, db_cfg):
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active",
                          guardrail_enabled=True, guardrail_cost_multiplier=2.0)
-    
+
     resp = await client.get("/abtest/bridges/1/guardrails/check")
     assert resp.status == 200
     data = await resp.json()
@@ -416,7 +418,7 @@ async def test_capabilities_handler_success(client, sm, db_cfg):
     """GET /abtest/experiments/{id}/cross-template/capabilities returns config."""
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon", "masaza"], ["A", "B"])
-    
+
     resp = await client.get("/abtest/experiments/1/cross-template/capabilities")
     assert resp.status == 200
     data = await resp.json()
@@ -433,7 +435,7 @@ async def test_capabilities_handler_not_cross_template(client, sm, db_cfg):
     """Non-cross-template experiment returns cross_template_enabled false."""
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", [], ["A", "B"])
-    
+
     resp = await client.get("/abtest/experiments/1/cross-template/capabilities")
     assert resp.status == 200
     data = await resp.json()
@@ -482,7 +484,7 @@ async def test_cross_bot_entries_handler(client, sm, db_cfg):
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active")
-    
+
     resp = await client.get("/cross-bot/experiments/1/entries")
     assert resp.status in (200, 404, 500)
 
@@ -493,6 +495,6 @@ async def test_cross_bot_propagation_handler(client, sm, db_cfg):
     await _create_bot_registry(sm, "bot1", "frizer")
     await _create_experiment_with_variants(sm, 1, "frizer", ["kozmeticki_salon"], ["A", "B"])
     await _create_bridge(sm, 1, "frizer", "kozmeticki_salon", status="active")
-    
+
     resp = await client.get("/cross-bot/experiments/1/propagation")
     assert resp.status in (200, 404, 500)
