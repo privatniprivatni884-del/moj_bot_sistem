@@ -59,11 +59,36 @@ Ruff linting:                           ✅ PASS
 
 ---
 
-## ✅ Step 2: Cross-Template Analysis Tests (READY TO START)
+## ✅ Step 2: Cross-Template Analysis Tests (COMPLETED 2026-12-09)
 
-### Target: `cross_template_analysis.py`
-- `aggregate_results_cross_template` - per-template + cross-template aggregation
-- Fixtures needed: `AiDecision`, `OutcomeMeasurement` records for E2E
+### Tasks Completed:
+- [x] Create `test_cross_template_analysis_integration.py` with 14 integration tests
+- [x] Test `compute_cross_template_metrics` (canary, propagated, multiple targets, active bridges only, no entries, not cross-template, experiment not found)
+- [x] Test `aggregate_results_cross_template` (structure, not cross-template, experiment not found)
+- [x] Test `aggregate_results_by_template` (source structure, target with entries, target no entries, window days)
+- [x] Fix session-scoped schema patching in `conftest.py` for SQLite compatibility
+- [x] Fix argument order bugs in test calls
+- [x] Fix test expectations for different return values (empty dict vs empty structure)
+
+### Files Created/Modified:
+- `tests/unit/test_cross_template_analysis_integration.py` - **NEW** (14 integration tests)
+- `tests/unit/conftest.py` - session-scoped `_patch_father_models_for_sqlite` fixture
+
+### Test Results (COMMIT 9854d4c):
+```
+Cross-Template Analysis Integration:    14/14  ✅
+Cross-Template Lifecycle Integration:   10/10  ✅  
+Cross-Template Assignment Integration:   8/8  ✅
+Cross-Template API:                      2/2  ✅
+Cross-Template Scheduler:                2/2  ✅
+────────────────────────────────────────────────────
+TOTAL:                                  36/36  ✅
+```
+
+### Commit:
+```
+9854d4c feat: cross-template analysis integration tests (SI-5 v2-4 §4)
+```
 
 ---
 
