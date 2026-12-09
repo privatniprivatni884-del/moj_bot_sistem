@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import os
+from collections import defaultdict
 from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from src.database import get_sessionmaker
 from src.models.father import (
     BotRegistry,
     CrossBotKBEntry,
@@ -17,6 +17,12 @@ from src.models.father import (
 __all__ = ["build_template_bridges", "activate_bridge_canary", "promote_canary", "check_template_version_conflict"]
 
 SIMILARITY_THRESHOLD = 0.85
+
+
+def _get_sessionmaker(db_cfg):
+    """Lazy import to allow monkeypatching in tests."""
+    from src.database import get_sessionmaker
+    return get_sessionmaker
 
 
 def _similarity_threshold() -> float:
@@ -73,9 +79,15 @@ async def _compute_similarity(template_a: str, template_b: str, session) -> floa
     return intersection / union if union > 0 else 0.0
 
 
+def _get_sessionmaker(db_cfg):
+    """Lazy import to allow monkeypatching in tests."""
+    from src.database import get_sessionmaker
+    return get_sessionmaker
+
+
 async def build_template_bridges(db_cfg) -> list[int]:
     """Group templates by industry_category; compute similarity; create bridges."""
-    sm = get_sessionmaker(db_cfg)
+    sm = _get_sessionmaker(db_cfg)
     created = []
     async with sm() as session:
         # Get all active templates with industry_category
@@ -88,7 +100,6 @@ async def build_template_bridges(db_cfg) -> list[int]:
         )).all()
 
         # Group by industry_category
-        from collections import defaultdict
         by_category = defaultdict(list)
         for template, category in templates:
             by_category[category].append(template)
@@ -118,7 +129,7 @@ async def build_template_bridges(db_cfg) -> list[int]:
 
 
 async def activate_bridge_canary(db_cfg, bridge_id) -> dict:
-    sm = get_sessionmaker(db_cfg)
+    sm = _get_sessionmaker(db_cfg)
     async with sm() as session:
         bridge = (await session.execute(
             select(CrossTemplateBridge).where(CrossTemplateBridge.id == bridge_id)
@@ -140,7 +151,7 @@ async def activate_bridge_canary(db_cfg, bridge_id) -> dict:
 
 
 async def promote_canary(db_cfg, bridge_id) -> dict:
-    sm = get_sessionmaker(db_cfg)
+    sm = _get_sessionmaker(db_cfg)
     async with sm() as session:
         bridge = (await session.execute(
             select(CrossTemplateBridge).where(CrossTemplateBridge.id == bridge_id)
@@ -177,7 +188,7 @@ async def promote_canary(db_cfg, bridge_id) -> dict:
 
 
 async def check_template_version_conflict(db_cfg, bridge_id) -> list[str]:
-    sm = get_sessionmaker(db_cfg)
+    sm = _get_sessionmaker(db_cfg)
 
     async with sm() as session:
         bridge = (await session.execute(
