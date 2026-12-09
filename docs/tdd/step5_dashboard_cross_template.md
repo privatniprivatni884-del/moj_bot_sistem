@@ -59,7 +59,7 @@ Povezati na postojeće API endpointove iz Step 4.
 | Task | Status | Commit |
 |------|--------|--------|
 | 5.1 SSE Events | ✅ Done | `5efd5ec` |
-| 5.2 HTML Template | ✅ Done | `e964a0c` |
-| 5.3 JS/Partial | ✅ Done | `e964a0c` |
-| 5.4 E2E Tests | ⏳ In Progress | |
+| 5.2 HTML Template | ✅ Done | `4c27b86` |
+| 5.3 JS/Partial | ✅ Done | `4c27b86` |
+| 5.4 E2E Tests | ⚠️ Partial (2/10 passing) | `cb7c65e` |
 | 5.5 Integracija | ⏳ Pending | |
