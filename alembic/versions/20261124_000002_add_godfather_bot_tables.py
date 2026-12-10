@@ -1,6 +1,6 @@
-"""add godfather schema bot tables: bot_registry, bot_events
+"""add father schema bot tables: bot_registry, bot_events
 
-Revision ID: add_godfather_bot_tables
+Revision ID: add_father_bot_tables
 Revises: add_godfather_schema_tables
 Create Date: 2026-11-24 00:00:00
 
@@ -24,13 +24,13 @@ def _is_sqlite() -> bool:
 def _schema_arg() -> dict:
     if _is_sqlite():
         return {}
-    return {"schema": "godfather"}
+    return {"schema": "father"}
 
 
 def upgrade() -> None:
     schema_arg = _schema_arg()
 
-    # bot_registry table in godfather schema
+    # bot_registry table in father schema (matching model definition)
     op.create_table(
         "bot_registry",
         sa.Column("bot_id", sa.String(255), unique=True, nullable=False),
@@ -52,12 +52,12 @@ def upgrade() -> None:
         sa.Column("experiment_bucket", sa.String(20), nullable=True),
         sa.Column("father_id", sa.String(255), nullable=True),
         sa.PrimaryKeyConstraint("bot_id"),
-        **({"schema": "godfather"}),
+        **({"schema": "father"}),
     )
-    op.create_index("ix_bot_registry_father_id", "bot_registry", ["father_id"], **({"schema": "godfather"}))
-    op.create_index("ix_bot_registry_status", "bot_registry", ["status"], **({"schema": "godfather"}))
+    op.create_index("ix_bot_registry_father_id", "bot_registry", ["father_id"], **({"schema": "father"}))
+    op.create_index("ix_bot_registry_status", "bot_registry", ["status"], **({"schema": "father"}))
 
-    # bot_events table
+    # bot_events table in father schema (matching model definition)
     op.create_table(
         "bot_events",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
@@ -69,17 +69,17 @@ def upgrade() -> None:
         sa.Column("event_key", sa.String(64), nullable=True, index=True),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("bot_id", "event_key", name="uq_bot_events_bot_id_event_key"),
-        **({"schema": "godfather"}),
+        **({"schema": "father"}),
     )
-    op.create_index("ix_bot_events_bot_id", "bot_events", ["bot_id"], **({"schema": "godfather"}))
-    op.create_index("ix_bot_events_event_key", "bot_events", ["event_key"], **({"schema": "godfather"}))
+    op.create_index("ix_bot_events_bot_id", "bot_events", ["bot_id"], **({"schema": "father"}))
+    op.create_index("ix_bot_events_event_key", "bot_events", ["event_key"], **({"schema": "father"}))
 
 
 def downgrade() -> None:
-    schema_arg = {"schema": "godfather"}
-    op.drop_index("ix_bot_events_event_key", table_name="bot_events", **({"schema": "godfather"}))
-    op.drop_index("ix_bot_events_bot_id", table_name="bot_events", **({"schema": "godfather"}))
-    op.drop_table("bot_events", **({"schema": "godfather"}))
-    op.drop_index("ix_bot_registry_status", table_name="bot_registry", **({"schema": "godfather"}))
-    op.drop_index("ix_bot_registry_father_id", table_name="bot_registry", **({"schema": "godfather"}))
-    op.drop_table("bot_registry", **({"schema": "godfather"}))
+    schema_arg = {"schema": "father"}
+    op.drop_index("ix_bot_events_event_key", table_name="bot_events", **({"schema": "father"}))
+    op.drop_index("ix_bot_events_bot_id", table_name="bot_events", **({"schema": "father"}))
+    op.drop_table("bot_events", **({"schema": "father"}))
+    op.drop_index("ix_bot_registry_status", table_name="bot_registry", **({"schema": "father"}))
+    op.drop_index("ix_bot_registry_father_id", table_name="bot_registry", **({"schema": "father"}))
+    op.drop_table("bot_registry", **({"schema": "father"}))
