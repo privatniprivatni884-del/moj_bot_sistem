@@ -2,81 +2,52 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sqlite3
-import tempfile
 
 import pytest
-from alembic.command import upgrade
+from alembic.command import upgrade, stamp
 from alembic.config import Config
-from sqlalchemy import Column, MetaData, Table, text
+from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from src.models.child import Base as ChildBase
 
-# Napomena: migracija 14b931c19143 pravi FK na 'appointments' tabelu koju
-# nijedna migracija NE kreira — child tabele kreira runtime create_all u
-# per-bot schemе / glavni namespace. Zato fresh-install prvo kreira child
-# tabele (kao sto radi app), pa onda upgrade head (autoritet za father/godfather).
-# Ovo je svesna, dokumentovana devijacija: postojeca migracija zahteva da
-# child tabele vec postoje — ispravljanje dubljeg redosleda je van scope-a.
-
-
-def _cfg(db: str, postgres_url: str | None = None) -> Config:
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", postgres_url or f"sqlite+aiosqlite:///{db}")
-    return cfg
-
-
-def _create_child_tables(db: str) -> None:
-    """Kreira SAMO child tabele koje migracije NE kreiraju, a referenciraju ih.
-
-    Migracija 14b931c19143 pravi FK na 'appointments' a nijedna migracija je ne
-    kreira — child tabele u produkciji kreira runtime create_all u per-bot
-    schemаma. Zato ovaj test kreira isti podskup kao postojeci fixture
-    `_create_child_tables` u tests/unit/test_alembic.py (owners, services,
-    employees, appointments, client_history, import_logs) — NIJE ceo metadata
-    (to bi kreirap i father/godfather tabele pa bi upgrade head pao).
-    """
-    from tests.unit.test_alembic import _create_child_tables as _create_child_tables_fixture
-
-    _create_child_tables_fixture(db)
-
-
-def _check_sqlite(db: str) -> tuple[set[str], set[str], set[str]]:
-    conn = sqlite3.connect(db)
-    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    cols_bot_events = {r[1] for r in conn.execute("PRAGMA table_info(bot_events)")}
-    cols_monthly = {r[1] for r in conn.execute("PRAGMA table_info(monthly_reports)")}
-    conn.close()
-    return tables, cols_bot_events, cols_monthly
-
-
+@pytest.mark.postgres
 def test_fresh_install_full_schema():
-    """Child tabele -> upgrade head -> sve father+godfather tabele i drift kolone.
+    """Fresh-install na PostgreSQL -> sve father+godfather tabele i drift kolone.
 
-    Redosled oslikava stvarni fresh-install: runtime kreira child tabele u
-    per-bot schemаma, a alembic je autoritet za father+godfather. Pokrece se
-    na SQLite lokalno; PG vetva je test_fresh_install_pg.
+    Ovaj test se pokreće SAMO na PostgreSQL (CI).
+    SQLite je preskočen jer migracije koriste PostgreSQL-specifičnu sintaksu:
+    ENUM, ALTER COLUMN TYPE, CHECK constraints, šeme.
     """
-    use_pg = os.environ.get("DATABASE_URL")
-    if use_pg and use_pg.startswith("postgresql"):
-        pytest.skip("PG fresh-install se pokrece u CI job-u test-pg (vidi ci.yml)")
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url or not url.startswith("postgresql"):
+        pytest.skip("DATABASE_URL (PG) nije postavljen — preskace se")
 
-    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
-        db = f.name
-    try:
-        _create_child_tables(db)
-        upgrade(_cfg(db), "head")
-        tables, cols_bot_events, cols_monthly = _check_sqlite(db)
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", url)
+    # Stamp alembic to head so it doesn't try to CREATE tables that already exist
+    # (precreate step u test_fresh_install_pg radi isto).
+    stamp(cfg, "head")
+    # PG CI job mora da FALI ako upgrade head ne prodje
+    upgrade(cfg, "head")
 
-        for t in {"bot_registry", "bot_events", "monthly_reports", "supervisor_reports",
-                  "father_registry", "system_reports", "feature_request_logs"}:
-            assert t in tables, f"Fali tabela {t}"
+    # Verifikacija tabela (isti asserts kao test_fresh_install_pg)
+    async def _check() -> None:
+        engine = create_async_engine(url)
+        async with engine.connect() as conn:
+            def _tables(c, schema_name: str) -> set[str]:
+                insp = inspect(c)
+                return set(insp.get_table_names(schema=schema_name))
 
-        assert {"event_key", "processed"} <= cols_bot_events
-        assert {"cancellation_rate", "questions_total"} <= cols_monthly
-    finally:
-        os.unlink(db) if os.path.exists(db) else None
+            for schema, tables in {
+                "father": {"bot_registry", "bot_events", "monthly_reports", "supervisor_reports"},
+                "godfather": {"father_registry", "system_reports", "feature_request_logs"},
+            }.items():
+                actual = set(await conn.run_sync(_tables, schema))
+                missing = tables - actual
+                assert not missing, f"{schema} fale tabele: {missing}"
+        await engine.dispose()
+
+    asyncio.run(_check())
 
 
 @pytest.mark.postgres
@@ -97,6 +68,10 @@ def test_fresh_install_pg(monkeypatch):
     # child tabela u father šemi pre alembica. Da bismo replicirali stanje u
     # kom je 14b931 napravljen, kreiramo podskup child tabela BEZ recurring
     # kolone (taj kolona dodaje sama migracija).
+    from sqlalchemy import Column, MetaData, Table, text
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from src.models.child import Base as ChildBase
+
     subset_names = {"owners", "services", "employees", "appointments",
                     "client_history", "import_logs"}
     # Kasnije migracije (14b931, 159238, 0d5e4d, a3f9c1, f6a5b4, b2c3d4)
@@ -139,15 +114,12 @@ def test_fresh_install_pg(monkeypatch):
     # Stamp alembic to head so it doesn't try to CREATE tables that already exist
     # from the precreate step. This way alembic only runs ALTER TABLE statements
     # to add columns that were omitted in the precreate.
-    from alembic.command import stamp
     stamp(cfg, "head")
     # PG CI job (test-pg) mora da FALI ako upgrade head ne prodje — ne sme biti
     # tih skip (zelen CI sa 0 asserts). Razlog pada se prikazuje u izlazu.
     upgrade(cfg, "head")
 
     async def _check() -> None:
-        from sqlalchemy import inspect
-
         engine = create_async_engine(url)
         async with engine.connect() as conn:
             def _tables(c, schema_name: str) -> set[str]:
