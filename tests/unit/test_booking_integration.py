@@ -601,7 +601,8 @@ async def test_handle_booking_callback_back_to_services(sm, db_cfg):
     mock_context = MockContext()
     mock_context.bot_data["_sessionmaker"] = sm
 
-    with patch("src.handlers.booking.booking_core.show_services_for_booking", new_callable=AsyncMock) as mock_show:
+    with patch("src.handlers.booking.load_config", return_value=db_cfg), \
+         patch("src.handlers.booking.booking_core.show_services_for_booking", new_callable=AsyncMock) as mock_show:
         await handle_booking_callback(update, mock_context)
         mock_show.assert_awaited_once()
         assert "selected_service" not in mock_context.user_data  # Cleared by implementation
@@ -664,7 +665,7 @@ async def test_duplicate_booking_prevented(sm, db_cfg):
     await _create_employee_schedule(sm, emp.id, 0, "09:00", "17:00")
     await _create_schedule(sm, 1, 0, "09:00", "17:00")
 
-    from unittest.mock import AsyncMock, MagicMock
+    from unittest.mock import AsyncMock, MagicMock, patch
     from telegram import Update, CallbackQuery
 
     query = AsyncMock()
@@ -676,6 +677,9 @@ async def test_duplicate_booking_prevented(sm, db_cfg):
     update.callback_query = query
     update.effective_user = MagicMock()
     update.effective_user.id = 123
+    update.effective_user.full_name = "Test User"
+    update.effective_chat = MagicMock()
+    update.effective_chat.id = 123
 
     class MockContext:
         bot_data = {"_bot_id": "config", "_sessionmaker": None}
@@ -684,20 +688,30 @@ async def test_duplicate_booking_prevented(sm, db_cfg):
             "selected_slot": type('obj', (object,), {'day': date.today(), 'start': time(10, 0), 'end': time(10, 30)})(),
             "selected_employee_id": 1,
         }
+        bot = MagicMock()
+        bot.send_document = AsyncMock()
+        bot.send_message = AsyncMock()
 
     mock_context = MockContext()
     mock_context.bot_data["_sessionmaker"] = sm
 
-    # First booking should succeed
-    await _confirm_booking(update, mock_context)
-    
-    # Second booking for same slot should fail
-    query.edit_message_text.reset_mock()
-    await _confirm_booking(update, mock_context)
-    
-    query.edit_message_text.assert_awaited_once()
-    call_args = query.edit_message_text.call_args
-    assert "Slobodan termin" in call_args[0][0] or "zauzet" in call_args[0][0].lower()
+    with patch("src.handlers.booking.load_config", return_value=db_cfg):
+        # First booking should succeed
+        await _confirm_booking(update, mock_context)
+
+        # Second booking for same slot should fail - re-setup user_data since first booking clears it
+        mock_context.user_data = {
+            "selected_service": type('obj', (object,), {'id': 1, 'name': 'Test', 'price': 10.0})(),
+            "selected_slot": type('obj', (object,), {'day': date.today(), 'start': time(10, 0), 'end': time(10, 30)})(),
+            "selected_employee_id": 1,
+        }
+        query.edit_message_text.reset_mock()
+        await _confirm_booking(update, mock_context)
+
+        query.edit_message_text.assert_awaited_once()
+        call_args = query.edit_message_text.call_args
+        # Check for duplicate booking error message
+        assert "Već imate zakazan termin" in call_args[0][0] or "zauzet" in call_args[0][0].lower()
 
 
 # ============================================================
@@ -728,17 +742,20 @@ async def test_booking_flow_with_employee(sm, db_cfg):
     update.callback_query = query
     update.effective_user = MagicMock()
     update.effective_user.id = 123
+    update.effective_user.full_name = "Test User"
+    update.effective_chat = MagicMock()
+    update.effective_chat.id = 123
 
     class MockContext:
         bot_data = {"_bot_id": "config", "_sessionmaker": None}
-        user_data = {}
+        def __init__(self):
+            self.user_data = {}
+        bot = MagicMock()
+        bot.send_document = AsyncMock()
+        bot.send_message = AsyncMock()
 
     mock_context = MockContext()
     mock_context.bot_data["_sessionmaker"] = sm
-
-    from src.config import Config, DatabaseConfig, BotConfig, ServiceItem, ScheduleItem
-    from src.models.child import CHILD_SCHEMA
-    cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=CHILD_SCHEMA)
 
     with patch("src.handlers.booking.load_config", return_value=db_cfg), \
          patch("src.handlers.booking.booking_core.show_services_for_booking", new_callable=AsyncMock) as mock_show:
@@ -769,7 +786,8 @@ async def test_booking_flow_with_employee(sm, db_cfg):
         # Step 5: Confirm
         query.data = "book_confirm"
         await handle_booking_callback(update, mock_context)
-        assert "selected_slot" in mock_context.user_data  # Still there after confirm
+        # user_data is cleared after successful booking
+        assert "selected_slot" not in mock_context.user_data
 
 
 # ============================================================
@@ -787,7 +805,7 @@ async def test_resolve_promo_price(sm, db_cfg):
     service = await _create_service(sm, 1, "Test", 30, 100.0)
 
     # Create promotion
-    from src.models.child import Promotion
+    from src.models.child import Promotion, PromotionService
     promo = Promotion(
         owner_id=1,
         title="Test Promo",
@@ -801,7 +819,7 @@ async def test_resolve_promo_price(sm, db_cfg):
     async with sm() as session:
         session.add(promo)
         await session.flush()
-        promo.services.append(service)
+        session.add(PromotionService(promotion_id=promo.id, service_id=service.id))
         await session.commit()
 
     class MockContext:
@@ -811,8 +829,10 @@ async def test_resolve_promo_price(sm, db_cfg):
     mock_context = MockContext()
     mock_context.bot_data["_sessionmaker"] = sm
 
-    price = await _resolve_promo_price(mock_context, service, date.today())
-    assert price == 80.0  # 100 * 0.8
+    from unittest.mock import patch
+    with patch("src.handlers.booking.load_config", return_value=db_cfg):
+        price = await _resolve_promo_price(mock_context, service, date.today())
+        assert price == 80.0  # 100 * 0.8
 
 
 # ============================================================
@@ -823,13 +843,13 @@ async def test_resolve_promo_price(sm, db_cfg):
 async def test_generate_ics_includes_all_fields(sm, db_cfg):
     """_generate_ics includes all required fields."""
     from src.handlers.booking import _generate_ics
+    from src.services.scheduler import Slot
     from datetime import date, time
 
+    slot = Slot(date(2024, 1, 15), time(10, 0), time(11, 0))
     ics = _generate_ics(
+        slot=slot,
         service_name="Test Usluga",
-        start_dt=date(2024, 1, 15),
-        start_time=time(10, 0),
-        end_time=time(11, 0),
         location="Test Lokacija",
         client_name="Test Klijent",
     )
