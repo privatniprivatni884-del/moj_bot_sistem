@@ -57,11 +57,13 @@ async def get_cross_template_results_by_bot(bot_id: str, db_cfg) -> dict:
         canary_metrics = cross_template.get("canary_metrics", {})
 
         for target_template, metrics in canary_metrics.items():
+            # Deterministic bridge ID from source+target template (stable across restarts)
+            bridge_key = f"{exp.source_template}___{target_template}"
             bridges.append({
-                "bridge_id": hash(f"{exp.source_template}_{target_template}") % 1000000,
+                "bridge_id": bridge_key,
                 "source_template": exp.source_template,
                 "target_template": target_template,
-                "similarity_score": 0.9,  # placeholder
+                "similarity_score": None,  # not computed yet
                 "status": metrics.get("status", "unknown"),
                 "canary_percentage": metrics.get("canary_percentage", 0),
                 "current_experiments": 1,

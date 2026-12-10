@@ -60,6 +60,13 @@ Povezati na postojeće API endpointove iz Step 4.
 |------|--------|--------|
 | 5.1 SSE Events | ✅ Done | `5efd5ec` |
 | 5.2 HTML Template | ✅ Done | `4c27b86` |
-| 5.3 JS/Partial | ✅ Done | `4c27b86` |
+| 5.3 JS/Partial | ⚠️ Partial (inline, not extracted) | `4c27b86` |
 | 5.4 E2E Tests | ⚠️ Partial (2/10 passing) | `cb7c65e` |
-| 5.5 Integracija | ⏳ Pending | |
+| 5.5 Integracija sa API-jem | ⏳ Pending | |
+
+## Known Issues (pre-merge)
+- ❌ `cross_template.js` not extracted (inline in template)
+- ❌ `cross_template.css` not extracted (inline in template)
+- ⚠️ E2E tests: 2/10 passing — needs investigation
+- ⚠️ `similarity_score: None` (placeholder removed)
+- ⚠️ 5.5 API integration not verified
