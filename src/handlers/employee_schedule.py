@@ -226,7 +226,7 @@ async def cmd_employee_schedule(update: Update, context: ContextTypes.DEFAULT_TY
                 if hasattr(entry.end_time, "strftime")
                 else str(entry.end_time)
             )
-            session.delete(entry)
+            await session.delete(entry)
             await session.commit()
 
         await update.message.reply_text(

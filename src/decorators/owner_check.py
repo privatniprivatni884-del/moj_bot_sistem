@@ -22,12 +22,16 @@ def require_owner(func: Callable) -> Callable:
         if not user:
             if update.message:
                 await update.message.reply_text("Nije moguće identifikovati korisnika.")
+            elif update.callback_query:
+                await update.callback_query.answer("Nije moguće identifikovati korisnika.")
             return
 
         cfg = load_config(context.bot_data.get("_bot_id", "config"))
         if user.id != cfg.bot.owner_id:
             if update.message:
                 await update.message.reply_text("Samo vlasnik može da koristi ovu komandu.")
+            elif update.callback_query:
+                await update.callback_query.answer("Samo vlasnik može da koristi ovu komandu.")
             return
 
         return await func(update, context, *args, **kwargs)
