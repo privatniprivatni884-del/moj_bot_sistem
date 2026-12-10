@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 
+from src.father.selfimprove.cross_template_analysis import aggregate_results_cross_template
+from src.father.selfimprove.experiment import list_experiments
 from src.godfather.services_visualization import get_bandit_visualization
 
 logger = logging.getLogger(__name__)
@@ -49,4 +51,44 @@ async def get_experiment_events(bot_id: str, last_state: dict, db_cfg) -> list[d
     except Exception as e:
         logger.warning("Guardrail events poll error: %s", e)
 
+    # Cross-Template Bridge Events
+    try:
+        if last_state.get("cross_template_enabled", False):
+            # Get all experiments with cross_template_enabled for this bot
+            experiments = await list_experiments(db_cfg=db_cfg, status=None)
+            cross_template_exps = [
+                exp for exp in experiments
+                if getattr(exp, "cross_template_enabled", False) and getattr(exp, "source_template", None) == bot_id
+            ]
+
+            for exp in cross_template_exps:
+                exp_id = exp.id
+                bridge_data = await aggregate_results_cross_template(exp_id, window_days=7, db_cfg=db_cfg)
+                cross_template = bridge_data.get("cross_template", {})
+                canary_metrics = cross_template.get("canary_metrics", {})
+
+                for target_template, metrics in canary_metrics.items():
+                    # Find bridge ID for this source/target template
+                    bridge_key = f"bridge_{exp.source_template}_{target_template}"
+                    current_status = metrics.get("status", "unknown")
+                    last_status = last_state.get("bridges", {}).get(bridge_key)
+
+                    if last_status != current_status:
+                        events.append({
+                            "type": "bridge_status_change",
+                            "experiment_id": exp.id,
+                            "source_template": exp.source_template,
+                            "target_template": target_template,
+                            "old_status": last_status,
+                            "new_status": current_status,
+                            "canary_percentage": metrics.get("canary_percentage"),
+                            "entries_count": metrics.get("entries_count"),
+                            "answered": metrics.get("answered"),
+                            "unanswered": metrics.get("unanswered"),
+                        })
+                        last_state.setdefault("bridges", {})[bridge_key] = current_status
+    except Exception as e:
+        logger.warning("Cross-template bridge events poll error: %s", e)
+
     return events
+

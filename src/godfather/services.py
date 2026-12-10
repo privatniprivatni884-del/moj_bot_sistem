@@ -69,6 +69,7 @@ from src.godfather.services_visualization import (
 )
 from src.godfather.services_visualization import (
     get_cross_template_results as get_cross_template_results,
+    get_cross_template_results_by_bot as get_cross_template_results_by_bot,
 )
 from src.godfather.services_visualization import (
     get_guardrail_history as get_guardrail_history,

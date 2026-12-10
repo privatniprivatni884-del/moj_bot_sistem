@@ -59,7 +59,7 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
     data = query.data
     if not data:
         return
-    if not context.user_data:
+    if context.user_data is None:
         return
 
     if data == "book_cancel":
@@ -68,6 +68,10 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         return
 
     if data == "book_back_services":
+        # Clear service and employee selection when going back to services
+        context.user_data.pop("selected_service", None)
+        context.user_data.pop("selected_employee_id", None)
+        context.user_data.pop("selected_employee_name", None)
         await show_services_for_booking(update, context)
         return
 
@@ -213,7 +217,7 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         if not slots:
             sm = context.bot_data.get("_sessionmaker")
             if sm:
-                service_name = context.user_data.get("selected_service", {}).get("name", "?")
+                service_name = getattr(context.user_data.get("selected_service"), "name", "?")
                 await _booking.log_feature_request(
                     sm,
                     cfg.bot.owner_id,

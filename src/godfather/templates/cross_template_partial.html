@@ -1,47 +1,388 @@
-<div class="card">
-    <h3>Cross-Template Rezultati — {{ data.source_template }} → Eksperiment #{{ exp_id }}</h3>
+<div id="cross-template-tab" data-bot-id="{{ bot_id }}">
+    <div class="tab-header">
+        <h2>Cross-Template Bridge Monitor</h2>
+        <span id="sse-status" class="status-indicator disconnected" title="SSE Status">●</span>
+    </div>
+
     {% if data.bridges and data.bridges|length > 0 %}
-    <table>
-        <thead>
-            <tr>
-                <th>Bridge ID</th>
-                <th>Target Template</th>
-                <th>Similarity Score</th>
-                <th>Status</th>
-                <th>Canary %</th>
-                <th>Propagirane varijante</th>
-                <th>Propagacija aktivna</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for bridge in data.bridges %}
-            <tr>
-                <td>{{ bridge.bridge_id }}</td>
-                <td>{{ bridge.target_template }}</td>
-                <td>{{ "%.2f"|format(bridge.similarity_score) }}</td>
-                <td>
-                    {% if bridge.status == "active" %}
-                        <span class="badge active">{{ bridge.status }}</span>
-                    {% elif bridge.status == "canary" %}
-                        <span class="badge" style="background:#fefcbf;color:#744210;">{{ bridge.status }}</span>
-                    {% else %}
-                        <span class="badge inactive">{{ bridge.status }}</span>
-                    {% endif %}
-                </td>
-                <td>{{ "%.0f"|format((bridge.canary_percentage or 0) * 100) }}%</td>
-                <td>{{ bridge.propagated_variants|join(", ") }}</td>
-                <td>
-                    {% if bridge.propagation_active %}
-                        <span class="badge active">DA</span>
-                    {% else %}
-                        <span class="badge inactive">NE</span>
-                    {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <div class="card">
+        <h3>Bridge Monitor</h3>
+        <div class="table-container">
+            <table id="bridge-table">
+                <thead>
+                    <tr>
+                        <th>Bridge ID</th>
+                        <th>Source Template</th>
+                        <th>Target Template</th>
+                        <th>Similarity Score</th>
+                        <th>Status</th>
+                        <th>Canary %</th>
+                        <th>Capacity</th>
+                        <th>Current RPS / Max RPS</th>
+                        <th>Guardrails</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for bridge in data.bridges %}
+                    <tr data-bridge-id="{{ bridge.bridge_id }}" data-source="{{ bridge.source_template }}" data-target="{{ bridge.target_template }}">
+                        <td>{{ bridge.bridge_id }}</td>
+                        <td>{{ bridge.source_template }}</td>
+                        <td>{{ bridge.target_template }}</td>
+                        <td>{{ "%.2f"|format(bridge.similarity_score) }}</td>
+                        <td>
+                            <span class="badge status-{{ bridge.status }}">
+                                {{ bridge.status }}
+                            </span>
+                        </td>
+                        <td>{{ "%.0f"|format((bridge.canary_percentage or 0) * 100) }}%</td>
+                        <td>{{ bridge.current_experiments }} / {{ bridge.max_concurrent_experiments }}</td>
+                        <td>{{ bridge.current_rps or 0 }} / {{ bridge.max_rps or 'N/A' }}</td>
+                        <td>
+                            {% if bridge.guardrail_enabled %}
+                                <span class="badge active">ON</span>
+                                <small>Cost: {{ bridge.guardrail_cost_multiplier or 'N/A' }}x | p: {{ bridge.guardrail_outcome_p_threshold or 'N/A' }}</small>
+                            {% else %}
+                                <span class="badge inactive">OFF</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="action-buttons">
+                                <button class="btn btn-sm btn-promote" 
+                                        hx-post="/abtest/experiments/{{ exp_id|default('') }}/bridges/{{ bridge.bridge_id }}/promote"
+                                        hx-target="#bridge-row-{{ bridge.bridge_id }}"
+                                        hx-swap="outerHTML"
+                                        {% if bridge.status != "canary" %}disabled{% endif %}
+                                        title="Promote to Active">
+                                    Promote
+                                </button>
+                                <button class="btn btn-sm btn-retract"
+                                        hx-post="/abtest/experiments/{{ exp_id|default('') }}/bridges/{{ bridge.bridge_id }}/retract"
+                                        hx-target="#bridge-row-{{ bridge.bridge_id }}"
+                                        hx-swap="outerHTML"
+                                        hx-confirm="Da li ste sigurni da želite da povučete propagiranu varijantu?"
+                                        title="Retract Propagated Variant">
+                                    Retract
+                                </button>
+                                <button class="btn btn-sm btn-guardrails"
+                                        hx-get="/abtest/bridges/{{ bridge.bridge_id }}/guardrails/check"
+                                        hx-target="#bridge-row-{{ bridge.bridge_id }}"
+                                        hx-swap="outerHTML"
+                                        title="Check Guardrails">
+                                    Guardrails
+                                </button>
+                                <button class="btn btn-sm btn-capacity"
+                                        hx-get="/abtest/bridges/{{ bridge.bridge_id }}/capacity"
+                                        hx-target="#bridge-row-{{ bridge.bridge_id }}"
+                                        hx-swap="outerHTML"
+                                        title="View Capacity">
+                                    Capacity
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
     {% else %}
-    <p>Nema cross-template mostova za ovaj eksperiment.</p>
+    <div class="card">
+        <p>Nema cross-template mostova za ovaj bot.</p>
+        <p>Cross-template mostovi se automatski kreiraju kada su aktivni eksperimenti sa <code>cross_template_enabled=true</code>.</p>
+    </div>
     {% endif %}
+
+    <!-- Experiment Selector for Actions -->
+    <input type="hidden" id="cross-template-exp-id" value="{{ data.experiment_id|default('') }}">
+
+    <!-- SSE Status Toast Container -->
+    <div id="sse-toast-container" class="toast-container"></div>
 </div>
+
+<script>
+(function() {
+    const botId = "{{ bot_id }}";
+    let sseSource = null;
+    let reconnectAttempts = 0;
+    const maxReconnectAttempts = 10;
+    const baseReconnectDelay = 2000; // 2 seconds
+
+    function connectCrossTemplateSSE() {
+        if (sseSource) {
+            sseSource.close();
+        }
+
+        const sourceUrl = "/dashboard/outcomes/{{ bot_id }}/sse?tab=cross-template";
+        sseSource = new EventSource(sourceUrl);
+
+        sseSource.onopen = function() {
+            console.log("Cross-template SSE connected");
+            updateSSEStatus(true);
+            reconnectAttempts = 0;
+        };
+
+        sseSource.onmessage = function(e) {
+            try {
+                const data = JSON.parse(e.data);
+                handleSSEEvent(data);
+            } catch (err) {
+                console.error("Failed to parse SSE event:", err);
+            }
+        };
+
+        sseSource.addEventListener("bridge_status_change", function(e) {
+            try {
+                const data = JSON.parse(e.data);
+                handleBridgeStatusChange(data);
+            } catch (err) {
+                console.error("Failed to parse bridge_status_change:", err);
+            }
+        });
+
+        sseSource.onerror = function() {
+            console.warn("Cross-template SSE error, will reconnect...");
+            updateSSEStatus(false);
+            sseSource.close();
+            
+            if (reconnectAttempts < 10) {
+                const delay = Math.min(2000 * Math.pow(1.5, reconnectAttempts), 30000);
+                reconnectAttempts++;
+                setTimeout(connectCrossTemplateSSE, delay);
+            } else {
+                showToast("SSE connection lost. Please refresh the page.", "error");
+            }
+        };
+    }
+
+    function updateSSEStatus(connected) {
+        const indicator = document.getElementById("sse-status");
+        if (indicator) {
+            indicator.className = "status-indicator " + (connected ? "connected" : "disconnected");
+            indicator.title = connected ? "SSE Connected" : "SSE Disconnected";
+            indicator.textContent = connected ? "●" : "○";
+        }
+    }
+
+    function handleSSEEvent(data) {
+        if (data.type === "bridge_status_change") {
+            handleBridgeStatusChange(data);
+        }
+    }
+
+    function handleBridgeStatusChange(data) {
+        console.log("Bridge status change:", data);
+        
+        // Update bridge row in table
+        const row = document.querySelector(`tr[data-bridge-id="${data.bridge_id}"]`);
+        if (row) {
+            // Update status badge
+            const statusCell = row.querySelector("td:nth-child(5)");
+            if (statusCell) {
+                const badge = statusCell.querySelector(".badge");
+                if (badge) {
+                    badge.textContent = data.new_status;
+                    badge.className = "badge status-" + data.new_status;
+                }
+            }
+
+            // Update canary percentage
+            const canaryCell = row.querySelector("td:nth-child(6)");
+            if (canaryCell) {
+                canaryCell.textContent = (data.canary_percentage * 100).toFixed(0) + "%";
+            }
+
+            // Show toast notification
+            showToast(
+                `Bridge ${data.bridge_id}: ${data.old_status} → ${data.new_status}`,
+                data.new_status === "paused" ? "warning" : "info"
+            );
+
+            // Update promote button state
+            const promoteBtn = row.querySelector(".btn-promote");
+            if (promoteBtn) {
+                promoteBtn.disabled = data.new_status !== "canary";
+            }
+        }
+    }
+
+    function showToast(message, type = "info") {
+        const container = document.getElementById("sse-toast-container");
+        if (!container) return;
+
+        const toast = document.createElement("div");
+        toast.className = "toast " + type;
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        // Animate in
+        requestAnimationFrame(() => toast.classList.add("show"));
+
+        // Remove after 5 seconds
+        setTimeout(() => {
+            toast.classList.remove("show");
+            setTimeout(() => toast.remove(), 300);
+        }, 5000);
+    }
+
+    // Initialize on load
+    document.addEventListener("DOMContentLoaded", function() {
+        // Check if this tab is currently visible
+        const tabContent = document.getElementById("outcome-content");
+        if (tabContent && tabContent.querySelector("#cross-template-tab")) {
+            connectCrossTemplateSSE();
+        }
+    });
+
+    // Also connect when tab is loaded via HTMX
+    document.body.addEventListener("htmx:afterSwap", function(evt) {
+        if (evt.detail.target.id === "outcome-content") {
+            if (document.getElementById("cross-template-tab")) {
+                connectCrossTemplateSSE();
+            }
+        }
+    });
+})();
+</script>
+
+<style>
+    .tab-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+    }
+
+    .tab-header h2 {
+        margin: 0;
+    }
+
+    .status-indicator {
+        font-size: 1.2rem;
+    }
+
+    .status-indicator.connected {
+        color: #16a34a;
+    }
+
+    .status-indicator.disconnected {
+        color: #dc2626;
+    }
+
+    .card {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        padding: 1.5rem;
+        margin-bottom: 1rem;
+    }
+
+    .table-container {
+        overflow-x: auto;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+    }
+
+    th, td {
+        padding: 0.75rem;
+        text-align: left;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    th {
+        background: #f7fafc;
+        font-weight: 600;
+        color: #4a5568;
+    }
+
+    tr:hover td {
+        background: #f7fafc;
+    }
+
+    .badge {
+        display: inline-block;
+        padding: 0.25rem 0.5rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 500;
+    }
+
+    .badge.active { background: #dcfce7; color: #166534; }
+    .badge.inactive { background: #fee2e2; color: #991b1b; }
+    .badge.warning { background: #fef3c7; color: #92400e; }
+    .badge.status-active { background: #dcfce7; color: #166534; }
+    .badge.status-canary { background: #fef3c7; color: #92400e; }
+    .badge.status-paused { background: #fee2e2; color: #991b1b; }
+    .badge.status-draining { background: #fef3c7; color: #92400e; }
+    .badge.status-unknown { background: #e2e8f0; color: #475569; }
+
+    .action-buttons {
+        display: flex;
+        gap: 0.25rem;
+        flex-wrap: wrap;
+    }
+
+    .btn {
+        padding: 0.375rem 0.75rem;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        font-weight: 500;
+        border: none;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .btn-sm { padding: 0.25rem 0.5rem; font-size: 0.7rem; }
+
+    .btn-promote { background: #4299e1; color: white; }
+    .btn-promote:hover:not(:disabled) { background: #3182ce; }
+
+    .btn-retract { background: #ed8936; color: white; }
+    .btn-retract:hover:not(:disabled) { background: #dd6b20; }
+
+    .btn-guardrails { background: #48bb78; color: white; }
+    .btn-guardrails:hover:not(:disabled) { background: #38a169; }
+
+    .btn-capacity { background: #9f7aea; color: white; }
+    .btn-capacity:hover:not(:disabled) { background: #805ad5; }
+
+    .toast-container {
+        position: fixed;
+        bottom: 1.5rem;
+        right: 1.5rem;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .toast {
+        padding: 0.75rem 1rem;
+        border-radius: 6px;
+        color: white;
+        font-size: 0.875rem;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        transform: translateX(100%);
+        opacity: 0;
+        transition: all 0.3s ease;
+    }
+
+    .toast.show {
+        transform: translateX(0);
+        opacity: 1;
+    }
+
+    .toast.info { background: #3182ce; }
+    .toast.warning { background: #ed8936; }
+    .toast.error { background: #e53e3e; }
+    .toast.success { background: #38a169; }
+</style>
