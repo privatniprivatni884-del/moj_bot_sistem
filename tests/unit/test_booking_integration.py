@@ -5,13 +5,15 @@ Uses the `sm` fixture from conftest.py which handles schema stripping for SQLite
 """
 from __future__ import annotations
 
-import pytest
 from datetime import date, time, timedelta
+
+import pytest
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
 
 from src.models.base import Base
+
 
 # Register JSONB -> JSON compilation for SQLite
 @compiles(JSONB, "sqlite")
@@ -25,16 +27,16 @@ for table in Base.metadata.tables.values():
         table.schema = None
 
 # Import models AFTER schema stripping
-from src.models.child import (
-    Owner,
-    Service,
+from src.models.child import (  # noqa: E402
+    Appointment,
     Employee,
     EmployeeSchedule,
-    Appointment,
-    Schedule,
     Location,
+    Owner,
+    Schedule,
+    Service,
 )
-from src.models.father import BotRegistry
+from src.models.father import BotRegistry  # noqa: E402
 
 # Also strip from model __table__ objects (belt and suspenders)
 for model in [Owner, Service, Employee, EmployeeSchedule, Appointment, Schedule, Location, BotRegistry]:
@@ -44,8 +46,8 @@ for model in [Owner, Service, Employee, EmployeeSchedule, Appointment, Schedule,
 
 @pytest.fixture
 def db_cfg():
-    from src.config import Config, DatabaseConfig, BotConfig, ServiceItem, ScheduleItem
-    
+    from src.config import DatabaseConfig
+
     # Create a mock bot config with required attributes
     class MockBotConfig:
         services = []
@@ -82,7 +84,7 @@ def db_cfg():
     class MockConfig:
         bot = MockBotConfig()
         database = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
-        
+
     return MockConfig()
 
 
@@ -243,7 +245,7 @@ async def test_show_services_for_booking_no_services(sm, db_cfg):
     await _create_bot_registry(sm, "test_bot", 1)
 
     from unittest.mock import AsyncMock, MagicMock
-    from telegram import Update
+
 
     update = MagicMock()
     update.message = AsyncMock()
@@ -258,8 +260,8 @@ async def test_show_services_for_booking_no_services(sm, db_cfg):
     mock_context = MockContext()
     mock_context.bot_data["_sessionmaker"] = sm
 
-    from src.handlers.booking import load_config
     from unittest.mock import patch
+
 
     with patch("src.handlers.booking.load_config", return_value=db_cfg):
         await show_services_for_booking(update, mock_context)
@@ -276,7 +278,7 @@ async def test_show_services_for_booking_with_services(sm, db_cfg):
     await _create_service(sm, 1, "Šišanje", 30, 15.0)
 
     from unittest.mock import AsyncMock, MagicMock
-    from telegram import Update
+
 
     update = MagicMock()
     update.message = AsyncMock()
@@ -291,8 +293,8 @@ async def test_show_services_for_booking_with_services(sm, db_cfg):
     mock_context = MockContext()
     mock_context.bot_data["_sessionmaker"] = sm
 
-    from src.handlers.booking import load_config
     from unittest.mock import patch
+
 
     with patch("src.handlers.booking.load_config", return_value=db_cfg):
         await show_services_for_booking(update, mock_context)
@@ -322,8 +324,8 @@ async def test_get_active_services_returns_active_only(sm, db_cfg):
         inactive.is_active = False
         await session.commit()
 
-    from src.config import Config, DatabaseConfig, BotConfig, ServiceItem, ScheduleItem
-    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14, "schedule": []})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
+    from src.config import DatabaseConfig
+    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
     cfg.bot = type('obj', (object,), {'owner_id': 1})()
 
     services = await _get_active_services(sm, cfg)
@@ -342,8 +344,8 @@ async def test_get_active_services_uses_db_when_available(sm, db_cfg):
     # Only DB services, no config services
     await _create_service(sm, 1, "DB Usluga", 30, 10.0)
 
-    from src.config import Config, DatabaseConfig, BotConfig, ServiceItem, ScheduleItem
-    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14, "schedule": []})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
+    from src.config import DatabaseConfig
+    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
     cfg.bot = type('obj', (object,), {'owner_id': 1, 'services': []})()
 
     services = await _get_active_services(sm, cfg)
@@ -365,11 +367,9 @@ async def test_build_service_keyboard_creates_buttons(sm, db_cfg):
         Service(id=1, name="Usluga 1", duration_minutes=30, price=10.0, currency="RSD", is_active=True),
         Service(id=2, name="Usluga 2", duration_minutes=60, price=20.0, currency="RSD", is_active=True),
     ]
-    prices = ["10.00 RSD", "20.00 RSD"]
 
-    from src.handlers.booking.keyboards import _build_service_keyboard
     markup = _build_service_keyboard(services, ["10.00 RSD", "20.00 RSD"])
-    
+
     assert markup is not None
     assert len(markup.inline_keyboard) == 3  # Two services + cancel button = three rows
     for row in markup.inline_keyboard:
@@ -388,7 +388,7 @@ async def test_get_employees_for_service_returns_active(sm, db_cfg):
     await _create_owner(sm, 1)
     await _create_bot_registry(sm, "test_bot", 1)
     service = await _create_service(sm, 1, "Test Usluga", 30, 10.0)
-    emp1 = await _create_employee(sm, 1, "Zaposleni 1")
+    _ = await _create_employee(sm, 1, "Zaposleni 1")
     emp2 = await _create_employee(sm, 1, "Zaposleni 2")
 
     async with sm() as session:
@@ -398,8 +398,8 @@ async def test_get_employees_for_service_returns_active(sm, db_cfg):
         emp2.is_active = False
         await session.commit()
 
-    from src.config import Config, DatabaseConfig, BotConfig, ServiceItem, ScheduleItem
-    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14, "schedule": []})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
+    from src.config import DatabaseConfig
+    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
     cfg.bot = type('obj', (object,), {'owner_id': 1})()
 
     employees = await _get_employees_for_service(sm, cfg, type('obj', (object,), {'id': service.id, 'name': 'Test Usluga'})())
@@ -429,12 +429,12 @@ async def test_get_locations_for_owner_returns_active(sm, db_cfg):
         loc2.is_active = False
         await session.commit()
 
-    from src.config import Config, DatabaseConfig, BotConfig, ServiceItem, ScheduleItem
-    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14, "schedule": []})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
+    from src.config import DatabaseConfig
+    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [], "locations": {}, "booking_horizon_days": 14})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
     cfg.bot = type('obj', (object,), {'owner_id': 1})()
 
     locations = await _get_locations_for_owner(sm, cfg)
-    names = [l.name for l in locations]
+    names = [loc.name for loc in locations]
     assert "Lokacija 1" in names
     assert "Lokacija 2" not in names
 
@@ -446,20 +446,20 @@ async def test_get_locations_for_owner_returns_active(sm, db_cfg):
 @pytest.mark.asyncio
 async def test_get_available_slots_returns_slots(sm, db_cfg):
     """_get_available_slots returns available time slots."""
+    from datetime import date
+
     from src.handlers.booking import _get_available_slots
-    from datetime import date, time, timedelta
     from src.services.scheduler import Slot
 
     await _create_owner(sm, 1)
     await _create_bot_registry(sm, "test_bot", 1)
-    service = await _create_service(sm, 1, "Test", 30, 10.0)
+    _ = await _create_service(sm, 1, "Test", 30, 10.0)
     emp = await _create_employee(sm, 1, "Zaposleni")
     await _create_employee_schedule(sm, emp.id, 0, "09:00", "17:00")
     await _create_schedule(sm, 1, 0, "09:00", "17:00")
 
-    from src.config import Config, DatabaseConfig, BotConfig, ServiceItem, ScheduleItem
-    from datetime import time
-    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [ScheduleItem(day_of_week=0, start_time="09:00", end_time="17:00")], "locations": {}, "booking_horizon_days": 14, "schedule": [ScheduleItem(day_of_week=0, start_time="09:00", end_time="17:00")]})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
+    from src.config import DatabaseConfig, ScheduleItem
+    cfg = type("Config", (), {"bot": type("BotConfig", (), {"owner_id": 1, "services": [], "schedule": [ScheduleItem(day_of_week=0, start_time="09:00", end_time="17:00")], "locations": {}, "booking_horizon_days": 14})(), "database": DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")})
 
     class MockContext:
         bot_data = {"_bot_id": "config", "_sessionmaker": None}
@@ -468,13 +468,13 @@ async def test_get_available_slots_returns_slots(sm, db_cfg):
     mock_context = MockContext()
     mock_context.bot_data["_sessionmaker"] = sm
 
-    from datetime import date, timedelta
+    from datetime import timedelta
     test_date = date.today()
     while test_date.weekday() != 0:  # Monday
         test_date += timedelta(days=1)
 
     slots = await _get_available_slots(cfg, test_date, mock_context)
-    
+
     # Should have slots for a 30min service with 9am-5pm schedule
     assert len(slots) > 0
     assert all(isinstance(s, Slot) for s in slots)
@@ -488,11 +488,11 @@ async def test_get_available_slots_returns_slots(sm, db_cfg):
 @pytest.mark.asyncio
 async def test_build_date_keyboard(sm, db_cfg):
     """_build_date_keyboard creates date buttons."""
+
     from src.handlers.booking.keyboards import _build_date_keyboard
-    from datetime import date, timedelta
 
     markup = _build_date_keyboard(days_ahead=7, has_employee=True, schedule=[])
-    
+
     assert markup is not None
     assert len(markup.inline_keyboard) > 0
 
@@ -500,8 +500,9 @@ async def test_build_date_keyboard(sm, db_cfg):
 @pytest.mark.asyncio
 async def test_build_slot_keyboard(sm, db_cfg):
     """_build_slot_keyboard creates slot buttons."""
-    from src.handlers.booking.keyboards import _build_slot_keyboard
     from datetime import date, time
+
+    from src.handlers.booking.keyboards import _build_slot_keyboard
     from src.services.scheduler import Slot
 
     slots = [
@@ -509,7 +510,7 @@ async def test_build_slot_keyboard(sm, db_cfg):
         Slot(date.today(), time(9, 30), time(10, 0)),
     ]
     markup = _build_slot_keyboard(slots, has_employee=False, has_location=False)
-    
+
     assert markup is not None
     assert len(markup.inline_keyboard) == 3  # Two slots + back + cancel = three rows
 
@@ -518,14 +519,13 @@ async def test_build_slot_keyboard(sm, db_cfg):
 async def test_build_employee_keyboard(sm, db_cfg):
     """_build_employee_keyboard creates employee buttons."""
     from src.handlers.booking.keyboards import _build_employee_keyboard
-    from src.models.child import Employee
 
     employees = [
         type('obj', (object,), {'id': 1, 'name': 'Zaposleni 1'})(),
         type('obj', (object,), {'id': 2, 'name': 'Zaposleni 2'})(),
     ]
     markup = _build_employee_keyboard(employees)
-    
+
     assert markup is not None
     assert len(markup.inline_keyboard) == 5  # Two employees + bilo ko + back + cancel = five rows
 
@@ -543,7 +543,7 @@ async def test_handle_booking_callback_cancel(sm, db_cfg):
     await _create_bot_registry(sm, "test_bot", 1)
 
     from unittest.mock import AsyncMock, MagicMock
-    from telegram import Update, CallbackQuery
+
 
     query = AsyncMock()
     query.data = "book_cancel"
@@ -563,7 +563,7 @@ async def test_handle_booking_callback_cancel(sm, db_cfg):
     mock_context.bot_data["_sessionmaker"] = sm
 
     await handle_booking_callback(update, mock_context)
-    
+
     query.answer.assert_awaited_once()
     query.edit_message_text.assert_awaited_once_with("Zakazivanje otkazano.")
     assert "selected_service" not in mock_context.user_data  # Cleared by implementation
@@ -582,7 +582,7 @@ async def test_handle_booking_callback_back_to_services(sm, db_cfg):
     await _create_bot_registry(sm, "test_bot", 1)
 
     from unittest.mock import AsyncMock, MagicMock, patch
-    from telegram import Update, CallbackQuery
+
 
     query = AsyncMock()
     query.data = "book_back_services"
@@ -619,7 +619,7 @@ async def test_build_confirm_keyboard(sm, db_cfg):
     from src.handlers.booking.keyboards import _build_confirm_keyboard
 
     markup = _build_confirm_keyboard()
-    
+
     assert markup is not None
     assert len(markup.inline_keyboard) == 3  # Three rows: confirm + back + cancel
     assert len(markup.inline_keyboard[0]) == 1  # Potvrdi only in first row
@@ -632,9 +632,10 @@ async def test_build_confirm_keyboard(sm, db_cfg):
 @pytest.mark.asyncio
 async def test_generate_ics_generates_valid_ics(sm, db_cfg):
     """_generate_ics generates valid ICS content."""
+    from datetime import date, time
+
     from src.handlers.booking import _generate_ics
     from src.services.scheduler import Slot
-    from datetime import date, time
 
     ics = _generate_ics(
         slot=Slot(date.today(), time(10, 0), time(11, 0)),
@@ -660,13 +661,13 @@ async def test_duplicate_booking_prevented(sm, db_cfg):
 
     await _create_owner(sm, 1)
     await _create_bot_registry(sm, "test_bot", 1)
-    service = await _create_service(sm, 1, "Test", 30, 10.0)
+    _ = await _create_service(sm, 1, "Test", 30, 10.0)
     emp = await _create_employee(sm, 1, "Zaposleni")
     await _create_employee_schedule(sm, emp.id, 0, "09:00", "17:00")
     await _create_schedule(sm, 1, 0, "09:00", "17:00")
 
     from unittest.mock import AsyncMock, MagicMock, patch
-    from telegram import Update, CallbackQuery
+
 
     query = AsyncMock()
     query.data = "book_confirm"
@@ -721,8 +722,9 @@ async def test_duplicate_booking_prevented(sm, db_cfg):
 @pytest.mark.asyncio
 async def test_booking_flow_with_employee(sm, db_cfg):
     """Full booking flow: service -> employee -> date -> slot -> confirm."""
+    from datetime import date
+
     from src.handlers.booking.booking_core import handle_booking_callback
-    from datetime import date, time, timedelta
 
     await _create_owner(sm, 1)
     await _create_bot_registry(sm, "test_bot", 1)
@@ -732,7 +734,7 @@ async def test_booking_flow_with_employee(sm, db_cfg):
     await _create_schedule(sm, 1, 0, "09:00", "17:00")
 
     from unittest.mock import AsyncMock, MagicMock, patch
-    from telegram import Update, CallbackQuery
+
 
     query = AsyncMock()
     query.answer = AsyncMock()
@@ -758,18 +760,18 @@ async def test_booking_flow_with_employee(sm, db_cfg):
     mock_context.bot_data["_sessionmaker"] = sm
 
     with patch("src.handlers.booking.load_config", return_value=db_cfg), \
-         patch("src.handlers.booking.booking_core.show_services_for_booking", new_callable=AsyncMock) as mock_show:
-        
+         patch("src.handlers.booking.booking_core.show_services_for_booking", new_callable=AsyncMock):
+
         # Step 1: Select service
         query.data = "svc:0"
         await handle_booking_callback(update, mock_context)
         assert "selected_service" in mock_context.user_data
-        
+
         # Step 2: Select employee (bilo ko)
         query.data = "emp:any"
         await handle_booking_callback(update, mock_context)
         assert mock_context.user_data.get("selected_employee_id") == "any"
-        
+
         # Step 3: Select date (next Monday)
         next_monday = date.today()
         while next_monday.weekday() != 0:
@@ -777,12 +779,12 @@ async def test_booking_flow_with_employee(sm, db_cfg):
         query.data = f"date:{next_monday.isoformat()}"
         await handle_booking_callback(update, mock_context)
         assert "selected_date" in mock_context.user_data
-        
+
         # Step 4: Select slot
         query.data = "slot:10:00:00"
         await handle_booking_callback(update, mock_context)
         assert "selected_slot" in mock_context.user_data
-        
+
         # Step 5: Confirm
         query.data = "book_confirm"
         await handle_booking_callback(update, mock_context)
@@ -797,8 +799,9 @@ async def test_booking_flow_with_employee(sm, db_cfg):
 @pytest.mark.asyncio
 async def test_resolve_promo_price(sm, db_cfg):
     """_resolve_promo_price returns promo price when active promotion exists."""
+    from datetime import date
+
     from src.handlers.booking.booking_core import _resolve_promo_price
-    from datetime import date, timedelta
 
     await _create_owner(sm, 1)
     await _create_bot_registry(sm, "test_bot", 1)
@@ -842,9 +845,10 @@ async def test_resolve_promo_price(sm, db_cfg):
 @pytest.mark.asyncio
 async def test_generate_ics_includes_all_fields(sm, db_cfg):
     """_generate_ics includes all required fields."""
+    from datetime import date, time
+
     from src.handlers.booking import _generate_ics
     from src.services.scheduler import Slot
-    from datetime import date, time
 
     slot = Slot(date(2024, 1, 15), time(10, 0), time(11, 0))
     ics = _generate_ics(
