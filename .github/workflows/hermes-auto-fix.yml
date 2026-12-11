@@ -1,0 +1,185 @@
+name: Hermes Auto-Fix Agent
+
+on:
+  issues:
+    types: [labeled, opened, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  hermes-auto-fix:
+    if: |
+      github.event.label.name == 'hermes-auto-fix' ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@hermes'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install OpenCode
+        run: |
+          curl -fsSL https://opencode.ai/install.sh | bash
+          echo "$HOME/.opencode/bin" >> $GITHUB_PATH
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          source $HOME/.local/bin/env
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install gh CLI
+        run: |
+          curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+          sudo apt update && sudo apt install gh -y
+
+      - name: Configure Environment
+        run: |
+          echo "HERMES_MODEL=nvidia/nemotron-3-ultra" >> .env
+          echo "HERMES_API_KEY=${{ secrets.NVIDIA_API_KEY }}" >> .env
+          echo "HERMES_BASE_URL=https://integrate.api.nvidia.com/v1" >> .env
+          echo "GROQ_API_KEY=${{ secrets.GROQ_API_KEY }}" >> .env
+          echo "OPENROUTER_API_KEY=${{ secrets.OPENROUTER_API_KEY }}" >> .env
+
+      - name: Verify Hermes Config
+        run: |
+          echo "=== Hermes Config ==="
+          grep HERMES .env
+
+      - name: Extract Issue Context
+        id: issue_context
+        run: |
+          ISSUE_NUMBER="${{ github.event.issue.number }}"
+          ISSUE_TITLE="${{ github.event.issue.title }}"
+          ISSUE_BODY="${{ github.event.issue.body }}"
+          ISSUE_LABELS=$(echo '${{ toJson(github.event.issue.labels) }}' | jq -r '.[] | .name' | tr '\n' ',' | sed 's/,$//')
+          echo "issue_number=$ISSUE_NUMBER" >> $GITHUB_OUTPUT
+          echo "issue_title=$ISSUE_TITLE" >> $GITHUB_OUTPUT
+          echo "issue_body=$ISSUE_BODY" >> $GITHUB_OUTPUT
+          echo "issue_labels=$ISSUE_LABELS" >> $GITHUB_OUTPUT
+
+      - name: Run Hermes Analysis
+        id: hermes_analysis
+        env:
+          ISSUE_NUMBER: ${{ steps.issue_context.outputs.issue_number }}
+          ISSUE_TITLE: ${{ steps.issue_context.outputs.issue_title }}
+          ISSUE_BODY: ${{ steps.issue_context.outputs.issue_body }}
+          ISSUE_LABELS: ${{ steps.issue_context.outputs.issue_labels }}
+        run: |
+          cat > hermes_prompt.txt << 'EOF'
+          Issue #${{ steps.issue_context.outputs.issue_number }}: ${{ steps.issue_context.outputs.issue_title }}
+
+          Description:
+          ${{ steps.issue_context.outputs.issue_body }}
+
+          Labels: ${{ steps.issue_context.outputs.issue_labels }}
+
+          Repository: moj_bot_sistem (Telegram bot ecosystem for small business scheduling)
+          Key directories:
+          - src/father/selfimprove/ (cross-template experiments, A/B testing)
+          - src/godfather/routes/ (dashboard API, SSE)
+          - src/bot/ (Telegram bot handlers)
+          - src/shared/ (shared utilities, calendar, database)
+
+          Labels: ${{ steps.issue_context.outputs.issue_labels }}
+
+          TASK:
+          1. Analyze the issue deeply
+          2. Identify relevant files in codebase
+          3. Propose 2-3 solution approaches (PROPOSE)
+          4. For each approach, describe implementation (PROBE)
+          5. Recommend best solution with code changes (COMPOSE)
+          6. Output format: FILE_PATH|OLD_CODE|NEW_CODE for each change
+
+          Output format (MANDATORY):
+          FILE_PATH|OLD_CODE|NEW_CODE
+          (one per line, use | as separator)
+
+          If no code changes needed, output: NO_CHANGES_NEEDED
+          EOF
+
+          hermes-oc "$(cat hermes_prompt.txt)" > hermes_output.txt 2>&1
+          cat hermes_output.txt
+
+      - name: Parse Hermes Output
+        id: parse_fixes
+        run: python3 .github/scripts/parse_hermes.py
+
+      - name: Apply Fixes
+        if: steps.parse_fixes.outputs.has_changes == 'true'
+        run: python3 .github/scripts/apply_fixes.py
+        env:
+          CHANGES_JSON: ${{ steps.parse_fixes.outputs.changes_json }}
+
+      - name: Run Tests
+        run: |
+          pytest --cov=src --cov-fail-under=90 -q --tb=short 2>&1 | tail -30
+
+      - name: Create Pull Request
+        if: success()
+        uses: peter-evans/create-pull-request@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: hermes-fix-${{ github.event.issue.number }}-${{ github.run_id }}
+          title: "Fix: ${{ github.event.issue.title }}"
+          body: |
+            Automated fix by Hermes Agent
+
+            **Issue:** #${{ github.event.issue.number }}
+
+            **Changes:** Applied Hermes-suggested fixes.
+
+            Closes #${{ github.event.issue.number }}
+          base: main
+          commit-message: "fix: ${{ github.event.issue.title }} Automated fix by Hermes Agent Closes #${{ github.event.issue.number }}"
+
+      - name: Comment on Issue
+        uses: actions/github-script@v7
+        if: always()
+        with:
+          script: |
+            const hasChanges = '${{ steps.parse_fixes.outputs.has_changes }}' === 'true';
+            const prNumber = '${{ steps.create_pr.outputs.pr_number }}';
+            const repoOwner = '${{ github.repository_owner }}';
+            const repoName = '${{ github.repository }}';
+            let body = '🤖 **Hermes Agent Report**\n\n';
+            body += hasChanges ? '✅ Fixes applied and PR created' : 'ℹ️ No code changes needed';
+            body += '\n\n**Hermes Analysis:**\n```\n';
+            const fs = require('fs');
+            const output = fs.readFileSync('hermes_output.txt', 'utf8').substring(0, 500);
+            body += output;
+            body += '\n```';
+            if (hasChanges && prNumber) {
+              body += `\n\n**PR:** https://github.com/${repoOwner}/${repoName}/pull/${prNumber}`;
+            }
+            await github.rest.issues.createComment({
+              issue_number: ${{ steps.issue_context.outputs.issue_number }},
+              owner: repoOwner,
+              repo: repoName,
+              body: body
+            });
+
+concurrency:
+  group: hermes-auto-fix-${{ github.event.issue.number }}
+  cancel-in-progress: true
