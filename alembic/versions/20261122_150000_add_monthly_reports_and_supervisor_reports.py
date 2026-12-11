@@ -27,56 +27,64 @@ def _schema_arg() -> dict:
     return {"schema": "father"}
 
 
+def _table_exists(table_name: str) -> bool:
+    inspector = sa.inspect(op.get_bind())
+    return table_name in inspector.get_table_names()
+
+
 def upgrade() -> None:
     schema_arg = _schema_arg()
+    is_sqlite = _is_sqlite()
 
-    # MonthlyReport table
-    op.create_table(
-        "monthly_reports",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), onupdate=sa.func.now(), nullable=False),
-        sa.Column("bot_id", sa.String(255), nullable=False),
-        sa.Column("month", sa.String(7), nullable=False),
-        sa.Column("total_appointments", sa.Integer(), default=0),
-        sa.Column("total_revenue", sa.Float(), default=0.0),
-        sa.Column("new_clients", sa.Integer(), default=0),
-        sa.Column("returning_clients", sa.Integer(), default=0),
-        sa.Column("questions_total", sa.Integer(), default=0),
-        sa.Column("questions_answered", sa.Integer(), default=0),
-        sa.Column("clients_with_bookings", sa.Integer(), default=0),
-        sa.Column("clients_with_cancellations", sa.Integer(), default=0),
-        sa.Column("cancellation_rate", sa.Float(), nullable=True),
-        sa.Column("visited_not_booked", sa.Integer(), default=0),
-        sa.Column("visited_clients", sa.Integer(), default=0),
-        sa.Column("conversion_rate", sa.Float(), nullable=True),
-        sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("bot_id", "month", name="uq_monthly_reports_bot_month"),
-        **({"schema": "father"}),
-    )
-    op.create_index("ix_monthly_reports_bot_id", "monthly_reports", ["bot_id"], **({"schema": "father"}))
-    op.create_index("ix_monthly_reports_month", "monthly_reports", ["month"], **({"schema": "father"}))
+    # MonthlyReport table - idempotent
+    if not _table_exists("monthly_reports"):
+        op.create_table(
+            "monthly_reports",
+            sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), onupdate=sa.func.now(), nullable=False),
+            sa.Column("bot_id", sa.String(255), nullable=False),
+            sa.Column("month", sa.String(7), nullable=False),
+            sa.Column("total_appointments", sa.Integer(), default=0),
+            sa.Column("total_revenue", sa.Float(), default=0.0),
+            sa.Column("new_clients", sa.Integer(), default=0),
+            sa.Column("returning_clients", sa.Integer(), default=0),
+            sa.Column("questions_total", sa.Integer(), default=0),
+            sa.Column("questions_answered", sa.Integer(), default=0),
+            sa.Column("clients_with_bookings", sa.Integer(), default=0),
+            sa.Column("clients_with_cancellations", sa.Integer(), default=0),
+            sa.Column("cancellation_rate", sa.Float(), nullable=True),
+            sa.Column("visited_not_booked", sa.Integer(), default=0),
+            sa.Column("visited_clients", sa.Integer(), default=0),
+            sa.Column("conversion_rate", sa.Float(), nullable=True),
+            sa.PrimaryKeyConstraint("id"),
+            sa.UniqueConstraint("bot_id", "month", name="uq_monthly_reports_bot_month"),
+            **schema_arg,
+        )
+        op.create_index("ix_monthly_reports_bot_id", "monthly_reports", ["bot_id"], **schema_arg)
+        op.create_index("ix_monthly_reports_month", "monthly_reports", ["month"], **schema_arg)
 
-    # SupervisorReport table
-    op.create_table(
-        "supervisor_reports",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), onupdate=sa.func.now(), nullable=False),
-        sa.Column("period", sa.String(20), nullable=False),
-        sa.Column("period_start", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("period_end", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("total_bots", sa.Integer(), default=0),
-        sa.Column("total_appointments", sa.Integer(), default=0),
-        sa.Column("total_insights", sa.Integer(), default=0),
-        sa.Column("total_escalations", sa.Integer(), default=0),
-        sa.Column("silent_bots", sa.Integer(), default=0),
-        sa.Column("summary", sa.Text(), default=""),
-        sa.Column("details_json", sa.Text(), default="{}"),
-        sa.PrimaryKeyConstraint("id"),
-        **({"schema": "father"}),
-    )
-    op.create_index("ix_supervisor_reports_period", "supervisor_reports", ["period"], **({"schema": "father"}))
+    # SupervisorReport table - idempotent
+    if not _table_exists("supervisor_reports"):
+        op.create_table(
+            "supervisor_reports",
+            sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), onupdate=sa.func.now(), nullable=False),
+            sa.Column("period", sa.String(20), nullable=False),
+            sa.Column("period_start", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("period_end", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("total_bots", sa.Integer(), default=0),
+            sa.Column("total_appointments", sa.Integer(), default=0),
+            sa.Column("total_insights", sa.Integer(), default=0),
+            sa.Column("total_escalations", sa.Integer(), default=0),
+            sa.Column("silent_bots", sa.Integer(), default=0),
+            sa.Column("summary", sa.Text(), default=""),
+            sa.Column("details_json", sa.Text(), default="{}"),
+            sa.PrimaryKeyConstraint("id"),
+            **schema_arg,
+        )
+        op.create_index("ix_supervisor_reports_period", "supervisor_reports", ["period"], **schema_arg)
 
 
 def downgrade() -> None:

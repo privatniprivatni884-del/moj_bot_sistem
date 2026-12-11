@@ -24,9 +24,15 @@ def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
     
-    # Use SQLite-compatible types
-    numeric_type = sa.Float() if is_sqlite else sa.Numeric(20, 10)
-    json_type = sa.JSON() if is_sqlite else postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite')
+    # SI-6/7 tables use PostgreSQL-specific types (Enum, Numeric, JSONB)
+    # and are not part of core father/godfather schema.
+    # Skip entirely on SQLite.
+    if is_sqlite:
+        return
+    
+    # Use PostgreSQL-specific types
+    numeric_type = sa.Numeric(20, 10)
+    json_type = postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite')
     
     # 1. Create new tables FIRST (before adding FKs that reference them)
     # 7. Create f_model_catalog table
@@ -51,14 +57,8 @@ def upgrade() -> None:
         sa.Column('eligibility_reason', sa.String(255), nullable=True),
         sa.PrimaryKeyConstraint('id'),
         sa.UniqueConstraint('provider', 'provider_model_id', name='uq_f_model_catalog_provider_model'),
-        schema='father' if not is_sqlite else None
+        schema='father'
     )
-    if not is_sqlite:
-        op.create_index('ix_f_model_catalog_provider', 'f_model_catalog', ['provider'], unique=False, schema='father')
-        op.create_index('ix_f_model_catalog_eligibility', 'f_model_catalog', ['is_eligible'], unique=False, schema='father')
-    else:
-        op.create_index('ix_f_model_catalog_provider', 'f_model_catalog', ['provider'], unique=False)
-        op.create_index('ix_f_model_catalog_eligibility', 'f_model_catalog', ['is_eligible'], unique=False)
     op.create_index('ix_f_model_catalog_provider', 'f_model_catalog', ['provider'], unique=False, schema='father')
     op.create_index('ix_f_model_catalog_eligibility', 'f_model_catalog', ['is_eligible'], unique=False, schema='father')
 

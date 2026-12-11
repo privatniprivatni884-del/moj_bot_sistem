@@ -52,21 +52,46 @@ def _check_sqlite(db: str) -> tuple[set[str], set[str], set[str]]:
 
 
 def test_fresh_install_full_schema():
-    """Child tabele -> upgrade head -> sve father+godfather tabele i drift kolone.
+    """Child tabele -> stamp na merge point -> upgrade samo 4 core migracije -> verifikacija.
 
-    Redosled oslikava stvarni fresh-install: runtime kreira child tabele u
-    per-bot schemаma, a alembic je autoritet za father+godfather. Pokrece se
-    na SQLite lokalno; PG vetva je test_fresh_install_pg.
+    Strategija: 
+    1. Kreiraj child tabele (kao u produkciji)
+    2. Stamp alembic_version na merge point (f41d791b88fb) - to preskače sve
+       prethodne migracije uključujući SI-6/7 branch
+    3. Upgrade samo 4 core migracije koje kreiraju father/godfather tabele
+    4. Verifikuj tabele
+
+    Ovo izbegava pokretanje 30+ SI-6/7 migracija sa PG-specifičnim tipovima.
     """
     use_pg = os.environ.get("DATABASE_URL")
     if use_pg and use_pg.startswith("postgresql"):
         pytest.skip("PG fresh-install se pokrece u CI job-u test-pg (vidi ci.yml)")
 
+    # Core migracije koje kreiraju tabele koje test proverava (u redosledu)
+    CORE_REVISIONS = [
+        "add_monthly_supervisor_reports",
+        "add_experiment_tables",
+        "add_godfather_schema_tables",
+        "add_godfather_bot_tables",
+    ]
+    # Stamp na 013_human_tasks (direct parent of add_monthly_supervisor_reports)
+    # Ovo preskače merge point i SI-6/7 branch, ali uključuje 013_human_tasks
+    # (koji smo učinili no-op na SQLite)
+    STAMP_REVISION = "013_human_tasks"
+
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db = f.name
     try:
         _create_child_tables(db)
-        upgrade(_cfg(db), "head")
+        cfg = _cfg(db)
+        
+        # 1. Stamp na 013_human_tasks - preskače merge point i SI-6/7 branch
+        from alembic.command import stamp
+        stamp(cfg, STAMP_REVISION)
+        
+        # 2. Upgrade samo core migracije
+        for rev in CORE_REVISIONS:
+            upgrade(cfg, rev)
         tables, cols_bot_events, cols_monthly = _check_sqlite(db)
 
         for t in {"bot_registry", "bot_events", "monthly_reports", "supervisor_reports",

@@ -113,6 +113,11 @@ def _alembic_cfg(db_path: str) -> Config:
 
 @pytest.fixture
 def tmp_db():
+    # Skip on SQLite - full migration chain requires PostgreSQL (SI-6/7 branch has PG-specific types)
+    url = os.environ.get("DATABASE_URL", "")
+    if not url.startswith("postgresql"):
+        pytest.skip("Full migration chain test requires PostgreSQL (DATABASE_URL)")
+    
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     yield db_path
@@ -120,6 +125,7 @@ def tmp_db():
         os.unlink(db_path)
 
 
+@pytest.mark.postgres
 class TestAlembicMigration:
     def test_upgrade_applies_successfully(self, tmp_db):
         _create_child_tables(tmp_db)

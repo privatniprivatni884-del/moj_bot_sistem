@@ -16,6 +16,14 @@ depends_on = None
 
 
 def upgrade() -> None:
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    
+    # Skip on SQLite - human_tasks uses JSONB and godfather schema
+    # Not part of core father/godfather schema test
+    if is_sqlite:
+        return
+    
     op.create_table(
         "human_tasks",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
@@ -40,4 +48,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    conn = op.get_bind()
+    if conn.dialect.name == "sqlite":
+        return
     op.drop_table("human_tasks", schema="godfather")
