@@ -53,6 +53,8 @@ _DRIFT_COLUMNS = {
 # Father tabele koje IMAJU sopstvene migracije posle ove.
 # Ove tabele NE SMEJU da se kreiraju ovde, jer će ih njihove migracije
 # kreirati sa pravim šemama i indeksima.
+# TAKOĐE: tabele koje imaju FK ka ovim tabelama (da bi se izbegao FK error pri create_all).
+# TAKOĐE: tabele sa PostgreSQL-specifičnim tipovima (JSONB, Enum) koji ne rade na SQLite.
 _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_ai_insights",
     "f_ai_decisions",
@@ -87,7 +89,11 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_optimizer_config",
     "f_optimizer_change_proposals",
     "f_model_registry",
+    "f_model_catalog",          # referenced by f_model_lifecycle_event, f_optimizer_change_proposals
+    "f_model_lifecycle_event",  # FK to f_model_catalog, f_model_registry
+    "f_model_discovery_run",    # uses Enum type
     "f_cohort_definition",
+    "f_cohort_assignment_ttl",  # FK to f_experiments which has own migration
     "f_experiments",
     "f_experiment_variants",
     "f_experiment_assignments",
@@ -96,6 +102,7 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_bandit_state",
     "f_bandit_allocation_log",
     "bot_registry",
+    "human_tasks",              # godfather schema, uses JSONB, has own migration (013)
 }
 
 # Father tabele koje u modelu NEMU schema (bug u modelu) ali TREBAJU da budu u father šemi.
@@ -155,42 +162,46 @@ def _create_missing_tables(conn, is_sqlite: bool) -> None:
 
     Father/Godfather tabele su isključene jer imaju sopstvene migracije.
     Takođe isključujemo father tabele koje u modelu nemaju schema (bug).
+    Na SQLite kreiramo SAMO child tabele (schema=None).
+    Father/Godfather tabele imaju sopstvene migracije i koriste
+    PostgreSQL-specifične tipove (JSONB, Enum) koji ne rade na SQLite.
     """
-    from src.models.child import Base as ChildBase
-    from src.models.father import Base as FatherBase
-    from src.models.godfather import Base as GodfatherBase
+    from src.models.base import Base
 
     # Samo child tabele (bez šeme) - one nemaju sopstvene migracije
     # Isključujemo father tabele koje u modelu nemaju schema (bug u modelu)
+    # TAKOĐE isključujemo tabele koje imaju sopstvene migracije (da ne bi duplirali)
     child_tables = [
-        t for t in ChildBase.metadata.sorted_tables
-        if not t.schema and t.name not in _FATHER_TABLES_WITHOUT_SCHEMA_IN_MODEL
+        t for t in Base.metadata.sorted_tables
+        if not t.schema
+        and t.name not in _FATHER_TABLES_WITHOUT_SCHEMA_IN_MODEL
+        and t.name not in _FATHER_TABLES_WITH_OWN_MIGRATIONS
     ]
 
     # Father tabele BEZ sopstvenih migracija (ako postoje takve)
     father_tables = [
-        t for t in FatherBase.metadata.sorted_tables
+        t for t in Base.metadata.sorted_tables
         if t.schema == FATHER_SCHEMA and t.name not in _FATHER_TABLES_WITH_OWN_MIGRATIONS
     ]
     godfather_tables = [
-        t for t in GodfatherBase.metadata.sorted_tables
+        t for t in Base.metadata.sorted_tables
         if t.schema == GODFATHER_SCHEMA and t.name not in _FATHER_TABLES_WITH_OWN_MIGRATIONS
     ]
 
     if is_sqlite:
-        from sqlalchemy import MetaData
-
-        target = MetaData()
-        for t in father_tables + godfather_tables + child_tables:
-            t.to_metadata(target, schema=None)
-        target.create_all(bind=conn, checkfirst=True)
+        # Na SQLite kreiramo SAMO child tabele.
+        # Father/Godfather tabele imaju sopstvene migracije i koriste
+        # PostgreSQL-specifične tipove (JSONB, Enum) koji ne rade na SQLite.
+        if child_tables:
+            print(f"DEBUG: Creating child tables: {[t.name for t in child_tables]}")
+            Base.metadata.create_all(bind=conn, tables=child_tables, checkfirst=True)
     else:
         if father_tables:
-            FatherBase.metadata.create_all(bind=conn, tables=father_tables, checkfirst=True)
+            Base.metadata.create_all(bind=conn, tables=father_tables, checkfirst=True)
         if godfather_tables:
-            GodfatherBase.metadata.create_all(bind=conn, tables=godfather_tables, checkfirst=True)
+            Base.metadata.create_all(bind=conn, tables=godfather_tables, checkfirst=True)
         if child_tables:
-            ChildBase.metadata.create_all(bind=conn, tables=child_tables, checkfirst=True)
+            Base.metadata.create_all(bind=conn, tables=child_tables, checkfirst=True)
 
 
 def _add_column(conn, schema: str | None, table: str, col: str, ctype: str) -> None:

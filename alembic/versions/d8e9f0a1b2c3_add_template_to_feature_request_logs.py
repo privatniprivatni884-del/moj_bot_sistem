@@ -23,19 +23,25 @@ GODFATHER_SCHEMA = "godfather"
 
 def upgrade() -> None:
     conn = op.get_bind()
-    if conn.dialect.name == "sqlite":
-        existing = {
-            c["name"] for c in sa.inspect(conn).get_columns("feature_request_logs")
-        }
+    is_sqlite = conn.dialect.name == "sqlite"
+    
+    # Check if table exists first (idempotent)
+    inspector = sa.inspect(conn)
+    if is_sqlite:
+        if "feature_request_logs" not in inspector.get_table_names():
+            return
+        existing = {c["name"] for c in inspector.get_columns("feature_request_logs")}
         if "template" not in existing:
             with op.batch_alter_table("feature_request_logs") as batch_op:
                 batch_op.add_column(
                     sa.Column("template", sa.String(255), nullable=False, server_default="")
                 )
     else:
+        if "feature_request_logs" not in inspector.get_table_names(schema=GODFATHER_SCHEMA):
+            return
         existing = {
             c["name"]
-            for c in sa.inspect(conn).get_columns(
+            for c in inspector.get_columns(
                 "feature_request_logs", schema=GODFATHER_SCHEMA
             )
         }

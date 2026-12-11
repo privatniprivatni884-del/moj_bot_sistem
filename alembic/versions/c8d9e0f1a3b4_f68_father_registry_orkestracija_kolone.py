@@ -24,8 +24,13 @@ GODFATHER_SCHEMA = "godfather"
 
 def upgrade() -> None:
     conn = op.get_bind()
-    if conn.dialect.name == "sqlite":
-        existing = {c["name"] for c in sa.inspect(conn).get_columns(TABLE)}
+    is_sqlite = conn.dialect.name == "sqlite"
+    inspector = sa.inspect(conn)
+    
+    if is_sqlite:
+        if TABLE not in inspector.get_table_names():
+            return
+        existing = {c["name"] for c in inspector.get_columns(TABLE)}
         with op.batch_alter_table(TABLE) as batch_op:
             if "port" not in existing:
                 batch_op.add_column(sa.Column("port", sa.Integer(), nullable=True))
@@ -49,8 +54,10 @@ def upgrade() -> None:
                     )
                 )
     else:
+        if TABLE not in inspector.get_table_names(schema=GODFATHER_SCHEMA):
+            return
         existing = {
-            c["name"] for c in sa.inspect(conn).get_columns(TABLE, schema=GODFATHER_SCHEMA)
+            c["name"] for c in inspector.get_columns(TABLE, schema=GODFATHER_SCHEMA)
         }
         if "port" not in existing:
             op.add_column(

@@ -31,11 +31,24 @@ def _schema_arg() -> dict:
     return {"schema": FATHER_SCHEMA}
 
 
+def _table_exists(table_name: str) -> bool:
+    """Check if table exists (for idempotent migrations on SQLite and PostgreSQL)."""
+    inspector = sa.inspect(op.get_bind())
+    schema = FATHER_SCHEMA if not _is_sqlite() else None
+    return table_name in inspector.get_table_names(schema=schema)
+
+
 def upgrade() -> None:
     schema_arg = _schema_arg()
+    is_sqlite = _is_sqlite()
+
+    def create_table_idempotent(table_name, *columns, **kwargs):
+        if _table_exists(table_name):
+            return
+        op.create_table(table_name, *columns, **kwargs)
 
     # Services
-    op.create_table(
+    create_table_idempotent(
         "services",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -52,7 +65,7 @@ def upgrade() -> None:
     )
 
     # Employees
-    op.create_table(
+    create_table_idempotent(
         "employees",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -68,7 +81,7 @@ def upgrade() -> None:
     )
 
     # Appointments
-    op.create_table(
+    create_table_idempotent(
         "appointments",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -95,7 +108,7 @@ def upgrade() -> None:
     )
 
     # RecurringRule
-    op.create_table(
+    create_table_idempotent(
         "recurring_rules",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -111,7 +124,7 @@ def upgrade() -> None:
     )
 
     # ClientHistory
-    op.create_table(
+    create_table_idempotent(
         "client_history",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -132,7 +145,7 @@ def upgrade() -> None:
     )
 
     # UnmetDemand
-    op.create_table(
+    create_table_idempotent(
         "unmet_demand",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -149,7 +162,7 @@ def upgrade() -> None:
     )
 
     # FeatureRequest
-    op.create_table(
+    create_table_idempotent(
         "feature_requests",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -165,7 +178,7 @@ def upgrade() -> None:
     )
 
     # Location
-    op.create_table(
+    create_table_idempotent(
         "locations",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -179,7 +192,7 @@ def upgrade() -> None:
     )
 
     # Blacklist
-    op.create_table(
+    create_table_idempotent(
         "blacklist",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -191,7 +204,7 @@ def upgrade() -> None:
     )
 
     # QuestionCounter (for proactive KB)
-    op.create_table(
+    create_table_idempotent(
         "question_counter",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("bot_id", sa.String(255), nullable=False),
@@ -206,7 +219,7 @@ def upgrade() -> None:
     )
 
     # ProactiveKBQueue
-    op.create_table(
+    create_table_idempotent(
         "proactive_kb_queue",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("bot_id", sa.String(255), nullable=False),
@@ -223,7 +236,7 @@ def upgrade() -> None:
     )
 
     # ProactiveKBConfig
-    op.create_table(
+    create_table_idempotent(
         "proactive_kb_config",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("bot_id", sa.String(255), nullable=False),
@@ -236,7 +249,7 @@ def upgrade() -> None:
     )
 
     # BotRegistry
-    op.create_table(
+    create_table_idempotent(
         "bot_registry",
         sa.Column("bot_id", sa.String(255), nullable=False),
         sa.Column("owner_id", sa.Integer(), nullable=False),
@@ -250,7 +263,7 @@ def upgrade() -> None:
     )
 
     # Owner
-    op.create_table(
+    create_table_idempotent(
         "owners",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("telegram_id", sa.BigInteger(), unique=True, nullable=False),
@@ -267,8 +280,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     schema_arg = _schema_arg()
-    is_sqlite = op.get_bind().dialect.name == "sqlite"
-    _schema = None if is_sqlite else "father"
+    is_sqlite = _is_sqlite()
 
     op.drop_table("bot_registry", **schema_arg)
     op.drop_table("proactive_kb_config", **schema_arg)
@@ -284,4 +296,3 @@ def downgrade() -> None:
     op.drop_table("employees", **schema_arg)
     op.drop_table("services", **schema_arg)
     op.drop_table("owners", **schema_arg)
-

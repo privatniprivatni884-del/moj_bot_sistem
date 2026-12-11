@@ -21,6 +21,13 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema for SI-6/7-v1-4 Phase 1."""
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    
+    # Use SQLite-compatible types
+    numeric_type = sa.Float() if is_sqlite else sa.Numeric(20, 10)
+    json_type = sa.JSON() if is_sqlite else postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite')
+    
     # 1. Create new tables FIRST (before adding FKs that reference them)
     # 7. Create f_model_catalog table
     op.create_table('f_model_catalog',
@@ -32,11 +39,11 @@ def upgrade() -> None:
         sa.Column('route_key', sa.String(64), nullable=False),
         sa.Column('name', sa.String(255), nullable=True),
         sa.Column('description', sa.Text(), nullable=True),
-        sa.Column('capabilities', postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite'), nullable=True),
-        sa.Column('modalities', postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite'), nullable=True),
-        sa.Column('supported_parameters', postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite'), nullable=True),
-        sa.Column('pricing_prompt', sa.Numeric(20, 10), nullable=True),
-        sa.Column('pricing_completion', sa.Numeric(20, 10), nullable=True),
+        sa.Column('capabilities', json_type, nullable=True),
+        sa.Column('modalities', json_type, nullable=True),
+        sa.Column('supported_parameters', json_type, nullable=True),
+        sa.Column('pricing_prompt', numeric_type, nullable=True),
+        sa.Column('pricing_completion', numeric_type, nullable=True),
         sa.Column('api_expiration_at', sa.DateTime(timezone=True), nullable=True),
         sa.Column('first_seen_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
         sa.Column('last_seen_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
@@ -44,8 +51,14 @@ def upgrade() -> None:
         sa.Column('eligibility_reason', sa.String(255), nullable=True),
         sa.PrimaryKeyConstraint('id'),
         sa.UniqueConstraint('provider', 'provider_model_id', name='uq_f_model_catalog_provider_model'),
-        schema='father'
+        schema='father' if not is_sqlite else None
     )
+    if not is_sqlite:
+        op.create_index('ix_f_model_catalog_provider', 'f_model_catalog', ['provider'], unique=False, schema='father')
+        op.create_index('ix_f_model_catalog_eligibility', 'f_model_catalog', ['is_eligible'], unique=False, schema='father')
+    else:
+        op.create_index('ix_f_model_catalog_provider', 'f_model_catalog', ['provider'], unique=False)
+        op.create_index('ix_f_model_catalog_eligibility', 'f_model_catalog', ['is_eligible'], unique=False)
     op.create_index('ix_f_model_catalog_provider', 'f_model_catalog', ['provider'], unique=False, schema='father')
     op.create_index('ix_f_model_catalog_eligibility', 'f_model_catalog', ['is_eligible'], unique=False, schema='father')
 
