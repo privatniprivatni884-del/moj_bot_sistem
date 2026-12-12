@@ -145,12 +145,12 @@ async def dashboard_stream(request: web.Request) -> web.StreamResponse:
                 except Exception as e:
                     logger.warning("Dashboard stream data error: %s", e)
                     await response.write(f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n".encode())
-                last_data = now
+                last_data = int(now)
 
             # Send heartbeat to keep connection alive
             if now - last_heartbeat >= heartbeat_interval:
                 await response.write(b": ping\n\n")
-                last_heartbeat = now
+                last_heartbeat = int(now)
 
             await asyncio.sleep(1)
     except asyncio.CancelledError:
@@ -235,29 +235,31 @@ async def create_bot_submit(request: web.Request) -> web.Response:
     form = await request.post()
     from src.services.bot_publisher import create_bot, generate_bot_id
 
-    try:
-        owner_id = int(form.get("owner_telegram_id", form.get("owner_id", 0)) or 0)
-    except (ValueError, TypeError):
-        owner_id = 0
-    bot_id = (form.get("bot_id") or "").strip()
+    owner_id = _get_form_int(form, "owner_telegram_id")
+    if owner_id == 0:
+        owner_id = _get_form_int(form, "owner_id")
+    bot_id = _get_form_str(form, "bot_id").strip()
     if not bot_id:
-        bot_id = generate_bot_id(form.get("template", ""))
+        bot_id = generate_bot_id(_get_form_str(form, "template"))
     # Support both 'token' and 'bot_token' field names
-    bot_token = form.get("token") or form.get("bot_token", "")
+    bot_token = _get_form_str(form, "token") or _get_form_str(form, "bot_token")
     try:
         result = await create_bot(
             bot_id,
             bot_token,
             owner_id,
-            form.get("template", ""),
-            form.get("hosting", "client"),
+            _get_form_str(form, "template"),
+            _get_form_str(form, "hosting", "client"),
             db_cfg=request.app["db_cfg"],
         )
     except Exception as e:
         logger.exception("create_bot exception")
         raise web.HTTPBadRequest(text=f"Greška pri kreiranju bota: {e}")
     if result.get("success"):
-        raise web.HTTPFound(f"/profile?bot_id={result.get('bot_id') or bot_id}")
+        result_bot_id = result.get('bot_id') or bot_id
+        if isinstance(result_bot_id, bytes):
+            result_bot_id = result_bot_id.decode("utf-8")
+        raise web.HTTPFound(f"/profile?bot_id={result_bot_id}")
     raise web.HTTPBadRequest(text=result.get("error", "Nepoznata greška"))
 
 
@@ -273,28 +275,26 @@ async def publish_profile_submit(request: web.Request) -> web.Response:
     form = await request.post()
     from src.services.bot_publisher import publish_profile
 
-    try:
-        owner_id = int(form.get("owner_telegram_id", 0) or 0)
-    except (ValueError, TypeError):
-        owner_id = 0
-    bot_id = (form.get("bot_id") or "").strip()
+    owner_id = _get_form_int(form, "owner_telegram_id")
+    bot_id = _get_form_str(form, "bot_id").strip()
     employees: list[dict] = []
     tg_ids = form.getall("telegram_id", [])
     names = form.getall("employee_name", [])
     for tg_id, name in zip(tg_ids, names):
-        name = (name or "").strip()
-        if not name:
+        name_str = _get_form_str(form, "employee_name", "").strip()
+        if not name_str:
             continue
+        tg_id_str = _get_form_str(form, "telegram_id", "")
         try:
-            parsed_tg = int(tg_id) if (tg_id or "").strip() else None
+            parsed_tg = int(tg_id_str) if tg_id_str.strip() else None
         except (ValueError, TypeError):
             parsed_tg = None
-        employees.append({"telegram_id": parsed_tg, "name": name})
+        employees.append({"telegram_id": parsed_tg, "name": name_str})
     try:
         result = await publish_profile(
             bot_id,
             owner_id,
-            form.get("template", ""),
+            _get_form_str(form, "template"),
             employees,
             db_cfg=request.app["db_cfg"],
         )
@@ -302,6 +302,8 @@ async def publish_profile_submit(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest(text="Greška pri publikovanju profila.")
     if result.get("success") is False or result.get("code") in (400, 409):
         raise web.HTTPBadRequest(text=result.get("error", "Greška pri publikovanju profila."))
+    if isinstance(bot_id, bytes):
+        bot_id = bot_id.decode("utf-8")
     raise web.HTTPFound(f"/profile?bot_id={bot_id}")
 
 
@@ -359,6 +361,36 @@ routes = [
 ]
 
 routes.extend(father_ui_routes)
+
+
+def _get_form_str(form, key: str, default: str = "") -> str:
+    """Safely extract string value from form data, handling FileField and bytes."""
+    val = form.get(key, default)
+    if val is None:
+        return default
+    if isinstance(val, (bytes, bytearray)):
+        return val.decode("utf-8")
+    if hasattr(val, "file"):  # FileField
+        return ""
+    return str(val)
+
+
+def _get_form_int(form, key: str, default: int = 0) -> int:
+    """Safely extract int value from form data."""
+    val = form.get(key, default)
+    if val is None:
+        return default
+    if isinstance(val, (bytes, bytearray)):
+        try:
+            return int(val.decode("utf-8"))
+        except (ValueError, TypeError):
+            return default
+    if hasattr(val, "file"):  # FileField
+        return default
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        return default
 
 
 def _flag(form: dict, key: str, default: bool = True) -> bool:

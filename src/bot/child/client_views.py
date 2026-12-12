@@ -39,12 +39,16 @@ async def show_client_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             lines.append(f"  {day}: {sch.start_time} — {sch.end_time}")
     else:
         lines.append("🕒 Radno vreme: po dogovoru")
+    if update.message is None:
+        return
     await update.message.reply_text("\n".join(lines), reply_markup=close_markup())
 
 
 async def show_my_appointments_view(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     if not user:
+        return
+    if update.message is None:
         return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -92,6 +96,8 @@ async def show_my_appointments_view(update: Update, context: ContextTypes.DEFAUL
     buttons.append(
         [InlineKeyboardButton(BUTTON_LABELS["close"]["sr"], callback_data="sub:close")]
     )
+    if update.message is None:
+        return
     await update.message.reply_text(
         "\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons)
     )
@@ -99,6 +105,8 @@ async def show_my_appointments_view(update: Update, context: ContextTypes.DEFAUL
 
 async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
+    if update.message is None:
+        return
     if not cfg.bot.services:
         await update.message.reply_text(
             "Trenutno nema dostupnih usluga.", reply_markup=close_markup()
@@ -133,4 +141,6 @@ async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if promo_lines:
         lines.append("🎁 Aktuelne akcije:")
         lines.extend(f"  {x}" for x in promo_lines)
+    if update.message is None:
+        return
     await update.message.reply_text("\n".join(lines), reply_markup=close_markup())

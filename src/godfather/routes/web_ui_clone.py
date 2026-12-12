@@ -34,7 +34,7 @@ async def clone_plan_submit(request: web.Request) -> web.Response:
     form = await request.post()
     db_cfg = request.app["db_cfg"]
 
-    source, target = _payload(form)
+    source, target = _payload(dict(form))
     if not source or not target:
         raise web.HTTPBadRequest(text="Izvorni i ciljni bot_id su obavezni.")
     if source == target:
@@ -50,7 +50,7 @@ async def clone_bot_submit(request: web.Request) -> web.Response:
     form = await request.post()
     db_cfg = request.app["db_cfg"]
 
-    source, target = _payload(form)
+    source, target = _payload(dict(form))
     bot_token = str(form.get("bot_token") or "")
     plan_token = str(form.get("plan_token") or "")
     if not bot_token:
