@@ -73,6 +73,7 @@ def test_fresh_install_full_schema():
         "add_experiment_tables",
         "add_godfather_schema_tables",
         "add_godfather_bot_tables",
+        "20261213_server_default_boolean",  # T11: server_default na Boolean kolonama
     ]
     # Stamp na 013_human_tasks (direct parent of add_monthly_supervisor_reports)
     # Ovo preskače merge point i SI-6/7 branch, ali uključuje 013_human_tasks
@@ -89,7 +90,7 @@ def test_fresh_install_full_schema():
         from alembic.command import stamp
         stamp(cfg, STAMP_REVISION)
         
-        # 2. Upgrade samo core migracije
+        # 2. Upgrade samo core migracije + T11
         for rev in CORE_REVISIONS:
             upgrade(cfg, rev)
         tables, cols_bot_events, cols_monthly = _check_sqlite(db)
