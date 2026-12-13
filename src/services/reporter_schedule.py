@@ -93,14 +93,14 @@ async def generate_schedule_report(
         daily_data = daily_result.all()
 
         # Formiraj statistike
-        total_appointments = sum(int(row.count) for row in hourly_data)  # type: ignore[arg-type]
+        total_appointments = sum(int(row.count) for row in hourly_data)  # type: ignore[call-overload]
 
         day_names = ["Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned"]
 
         hourly_stats = []
         for row in hourly_data:
             hour = int(row.hour)
-            count = int(row.count)  # type: ignore[assignment]
+            count = int(row.count)  # type: ignore[call-overload]
             percentage = (count / total_appointments * 100) if total_appointments > 0 else 0
             hourly_stats.append(ScheduleHourStat(
                 hour=hour,
@@ -115,7 +115,7 @@ async def generate_schedule_report(
             # Python: nedelja=6, ponedeljak=0...subota=5
             day_index = (dow + 6) % 7  # Konvertuj u 0=Pon, 6=Ned
             day_name = day_names[day_index]
-            count = int(row.count)  # type: ignore[assignment]
+            count = int(row.count)  # type: ignore[call-overload]
             percentage = (count / total_appointments * 100) if total_appointments > 0 else 0
             daily_stats.append(ScheduleDayStat(
                 day_name=day_name,
