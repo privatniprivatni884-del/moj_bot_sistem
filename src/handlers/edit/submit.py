@@ -27,7 +27,11 @@ def _clear_edit_state(user_data: dict) -> None:
 
 async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -43,6 +47,7 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         from src.handlers.edit import load_config
 
+        user_data = context.user_data or {}
         proposal = {
             "appointment_id": appt_id,
             "owner_id": apt.owner_id,
@@ -50,14 +55,14 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 context.bot_data.get("_bot_id", "config")
             ).bot.owner_id,
             "client_telegram_id": apt.client_telegram_id,
-            "initiator": context.user_data.get("edit_initiator", "owner"),
-            "changes": dict(context.user_data.get("edit_changes", {})),
-            "new_date": context.user_data.get("edit_new_date"),
-            "new_start_time": context.user_data.get("edit_new_start_time"),
-            "new_end_time": context.user_data.get("edit_new_end_time"),
-            "new_service_id": context.user_data.get("edit_new_service_id"),
-            "new_employee_id": context.user_data.get("edit_new_employee_id"),
-            "reason": context.user_data.get("edit_reason", ""),
+            "initiator": user_data.get("edit_initiator", "owner"),
+            "changes": dict(user_data.get("edit_changes", {})),
+            "new_date": user_data.get("edit_new_date"),
+            "new_start_time": user_data.get("edit_new_start_time"),
+            "new_end_time": user_data.get("edit_new_end_time"),
+            "new_service_id": user_data.get("edit_new_service_id"),
+            "new_employee_id": user_data.get("edit_new_employee_id"),
+            "reason": user_data.get("edit_reason", ""),
             "old_service_id": apt.service_id,
             "old_employee_id": apt.employee_id,
             "old_date": apt.appointment_date,
@@ -162,7 +167,8 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
                 reply_markup=InlineKeyboardMarkup(kb),
             )
             await query.edit_message_text(confirm_msg)
-            _clear_edit_state(context.user_data)
+            if context.user_data is not None:
+                _clear_edit_state(context.user_data)
         except Exception:
             logger.exception("Failed to send edit notification")
             proposals.pop(appt_id, None)
@@ -171,6 +177,9 @@ async def edit_submit_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def edit_cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
-    _clear_edit_state(context.user_data)
+    if context.user_data is not None:
+        _clear_edit_state(context.user_data)
     await query.edit_message_text("Izmena termina otkazana.")

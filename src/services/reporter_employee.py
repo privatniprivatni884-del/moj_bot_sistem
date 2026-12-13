@@ -3,10 +3,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
 from src.config import DatabaseConfig
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import async_sessionmaker as AsyncSessionMakerType
+    from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionType
 
 
 @dataclass
@@ -32,7 +38,7 @@ class EmployeeReportData:
 
 
 async def generate_employee_report(
-    sm,
+    sm: "async_sessionmaker[AsyncSession] | DatabaseConfig",
     owner_id: int,
     days: int = 30,
 ) -> EmployeeReportData:
@@ -41,10 +47,12 @@ async def generate_employee_report(
         days = 365
 
     from src.models.child import Appointment, Employee
+    from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
-    if isinstance(sm, (str, DatabaseConfig)):
+    if isinstance(sm, DatabaseConfig):
         from src.database import get_sessionmaker
         sm = get_sessionmaker(sm)
+    # else: assume it's already an async_sessionmaker
 
     end_date = date.today()
     start_date = end_date - timedelta(days=days)
@@ -105,12 +113,12 @@ async def generate_employee_report(
 
         for eid, stats in emp_stats.items():
             emp = emp_map[eid]
-            total = stats["count"]
-            revenue = stats.get("revenue", 0.0)
+            total = int(stats["count"])
+            revenue = float(stats.get("revenue", 0.0))
 
-            cancellation_rate = (stats.get("cancelled", 0) / total * 100) if total > 0 else 0.0
-            attended = stats.get("completed", 0) + stats.get("no_show", 0)
-            no_show_rate = (stats.get("no_show", 0) / attended * 100) if attended > 0 else 0.0
+            cancellation_rate = (int(stats.get("cancelled", 0)) / total * 100) if total > 0 else 0.0
+            attended = int(stats.get("completed", 0)) + int(stats.get("no_show", 0))
+            no_show_rate = (int(stats.get("no_show", 0)) / attended * 100) if attended > 0 else 0.0
 
             items.append(EmployeeReportItem(
                 employee_id=eid,

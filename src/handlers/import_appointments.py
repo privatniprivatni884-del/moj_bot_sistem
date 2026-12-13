@@ -121,6 +121,8 @@ async def _send_template_json(message, context: ContextTypes.DEFAULT_TYPE) -> No
 async def handle_import_appointment_file(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    if not update.message:
+        return
     user = update.effective_user
     if not user or user.id != _get_owner_id(context):
         return
@@ -185,12 +187,13 @@ async def handle_import_appointment_file(
     max_date = max(dates) if dates else "?"
     svc_names = sorted(set(r.get("service_name", "") for r in valid if r.get("service_name")))
 
-    context.user_data["import_appointment_data"] = {
-        "rows": valid,
-        "owner_id": owner_id,
-        "filename": file_name,
-        "format": "csv" if is_csv else "json",
-    }
+    if context.user_data is not None:
+        context.user_data["import_appointment_data"] = {
+            "rows": valid,
+            "owner_id": owner_id,
+            "filename": file_name,
+            "format": "csv" if is_csv else "json",
+        }
 
     preview = (
         f"Validacija uspesna!\n\n"
@@ -210,13 +213,17 @@ async def handle_import_appointment_file(
         [InlineKeyboardButton(_label("import_action"), callback_data="import_appointment_confirm")],
         [InlineKeyboardButton(_label("cancel_action"), callback_data="import_appointment_cancel")],
     ]
-    await update.message.reply_text(
-        preview,
-        reply_markup=InlineKeyboardMarkup(keyboard),
-    )
+    if update.message:
+        await update.message.reply_text(
+            preview,
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
 
 
 async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if context.user_data is None:
+        await query.edit_message_text("Nema podataka za import. Pokreni /import_termini.")
+        return
     data = context.user_data.pop("import_appointment_data", None)
     if not data:
         await query.edit_message_text("Nema podataka za import. Pokreni /import_termini.")
@@ -270,11 +277,16 @@ async def _do_appointment_import(query, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greska: baza nije dostupna.")
         return
 
+    if update.effective_user is None:
+        await update.message.reply_text("Greska: korisnik nije pronadjen.")
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
@@ -315,6 +327,8 @@ async def cmd_appointment_import_log(update: Update, context: ContextTypes.DEFAU
 
 
 async def cmd_undo_appointment_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text(
             format_error(

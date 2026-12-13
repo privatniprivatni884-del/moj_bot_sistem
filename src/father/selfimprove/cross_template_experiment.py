@@ -77,8 +77,8 @@ async def pause_experiment_with_bridges(db_cfg, exp_id: int) -> None:
 
     async with sm() as session:
         for bridge_id in bridge_ids:
-            bridge = await session.get(CrossTemplateBridge, bridge_id)
-            if bridge and bridge.status == "draining":
+            bridge = await session.get(CrossTemplateBridge, bridge_id)  # type: ignore[assignment]
+            if bridge is not None and bridge.status == "draining":
                 bridge.status = "paused"
                 session.add(bridge)
         await session.commit()

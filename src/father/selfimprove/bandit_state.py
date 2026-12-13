@@ -61,13 +61,13 @@ async def upsert_bandit_state(
 ) -> BanditState:
     """Insert or update bandit state for a variant."""
     if session is not None:
-        state = await session.execute(
+        result = await session.execute(
             select(BanditState).where(
                 BanditState.experiment_id == experiment_id,
                 BanditState.variant_id == variant_id,
             )
         )
-        state = state.scalar_one_or_none()
+        state = result.scalar_one_or_none()
 
         if state is None:
             state = BanditState(
@@ -95,9 +95,9 @@ async def upsert_bandit_state(
         if ucb_n_pulls is not None:
             state.ucb_n_pulls = ucb_n_pulls
         if contextual_A is not None:
-            state.contextual_A = contextual_A
+            state.contextual_A = contextual_A  # type: ignore[assignment]
         if contextual_B is not None:
-            state.contextual_b = contextual_B
+            state.contextual_b = contextual_B  # type: ignore[assignment]
 
         await session.commit()
         await session.refresh(state)
@@ -105,13 +105,13 @@ async def upsert_bandit_state(
 
     sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
-        state = await session.execute(
+        result = await session.execute(
             select(BanditState).where(
                 BanditState.experiment_id == experiment_id,
                 BanditState.variant_id == variant_id,
             )
         )
-        state = state.scalar_one_or_none()
+        state = result.scalar_one_or_none()
 
         if state is None:
             state = BanditState(
@@ -139,9 +139,9 @@ async def upsert_bandit_state(
         if ucb_n_pulls is not None:
             state.ucb_n_pulls = ucb_n_pulls
         if contextual_A is not None:
-            state.contextual_A = contextual_A
+            state.contextual_A = contextual_A  # type: ignore[assignment]
         if contextual_B is not None:
-            state.contextual_b = contextual_B
+            state.contextual_b = contextual_B  # type: ignore[assignment]
 
         await session.commit()
         await session.refresh(state)

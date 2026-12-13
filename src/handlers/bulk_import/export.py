@@ -12,6 +12,8 @@ from src.models.child import Employee, EmployeeSchedule, EmployeeService, Servic
 
 
 async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     fmt = "csv"
     etype = "employees"
     if context.args:
@@ -29,6 +31,9 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     from src.handlers.bulk_import import _get_owner_db_id
 
+    if update.effective_user is None:
+        await update.message.reply_text("Greska: korisnik nije pronadjen.")
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
@@ -139,7 +144,7 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             writer.writerow(
                 [r["name"], tg, r["phone"], r["day"], r["start_time"], r["end_time"], svc]
             )
-        content = output.getvalue().encode("utf-8")
+        content_bytes = output.getvalue().encode("utf-8")
         fname = "export_employees.csv"
     else:
         grouped: dict[str, dict] = {}
@@ -161,11 +166,11 @@ async def cmd_export(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                         "end_time": r["end_time"],
                     }
                 )
-        content = json.dumps(list(grouped.values()), indent=2, ensure_ascii=False).encode("utf-8")
+        content_bytes = json.dumps(list(grouped.values()), indent=2, ensure_ascii=False).encode("utf-8")
         fname = "export_employees.json"
 
     await update.message.reply_document(
-        document=io.BytesIO(content),
+        document=io.BytesIO(content_bytes),
         filename=fname,
         caption=f"Exportovanih zaposlenih: {len(all_rows)}",
     )

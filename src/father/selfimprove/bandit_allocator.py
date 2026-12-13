@@ -42,8 +42,8 @@ AUTO_THRESHOLD = _auto_threshold()
 REVIEW_THRESHOLD = _review_threshold()
 
 
-async def _get_template_bot_count(template: str) -> int:
-    sm = src.database.get_sessionmaker(None)
+async def _get_template_bot_count(db_cfg: DatabaseConfig, template: str) -> int:
+    sm = src.database.get_sessionmaker(db_cfg)
     async with sm() as session:
         return len(
             (await session.execute(select(BotRegistry).where(BotRegistry.template == template)))
@@ -78,10 +78,11 @@ async def update_thompson_binary(
     """Update Beta-Bernoulli posterior with binary reward (0 or 1)."""
     cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
     state = await get_bandit_state(cfg, experiment_id, variant_id)
-    alpha = (state.alpha or 1.0) + reward
-    beta = (state.beta or 1.0) + (1.0 - reward)
-    pulls = (state.pulls or 0) + 1
-    rewards = (state.rewards or 0.0) + reward
+    # Handle case where state doesn't exist yet - use defaults
+    alpha = (state.alpha if state else 1.0) + reward
+    beta = (state.beta if state else 1.0) + (1.0 - reward)
+    pulls = (state.pulls if state else 0) + 1
+    rewards = (state.rewards if state else 0.0) + reward
 
     await upsert_bandit_state(
         DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
@@ -104,12 +105,13 @@ async def update_thompson_gaussian(
     cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
     state = await get_bandit_state(cfg, experiment_id, variant_id)
 
-    prior_var = state.sigma2 or 1.0
+    # Handle case where state doesn't exist yet - use defaults
+    prior_var = state.sigma2 if state else 1.0
     likelihood_var = 1.0
 
-    n_obs = (state.n_obs or 0) + 1
-    prior_mu = state.mu or 0.0
-    prior_var = state.sigma2 or 1.0
+    n_obs = (state.n_obs if state else 0) + 1
+    prior_mu = state.mu if state else 0.0
+    prior_var = state.sigma2 if state else 1.0
     likelihood_var = 1.0
 
     posterior_var = 1.0 / (1.0 / prior_var + 1.0 / likelihood_var)
@@ -136,8 +138,9 @@ async def update_ucb(
     """Update UCB statistics with observed reward."""
     cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
     state = await get_bandit_state(cfg, experiment_id, variant_id)
-    ucb_n_pulls = (state.ucb_n_pulls or 0) + 1
-    ucb_sum_rewards = (state.ucb_sum_rewards or 0.0) + reward
+    # Handle case where state doesn't exist yet - use defaults
+    ucb_n_pulls = (state.ucb_n_pulls if state else 0) + 1
+    ucb_sum_rewards = (state.ucb_sum_rewards if state else 0.0) + reward
 
     await upsert_bandit_state(
         DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father"),
@@ -159,7 +162,7 @@ async def update_contextual(
     cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
     state = await get_bandit_state(cfg, experiment_id, variant_id)
 
-    if state.contextual_A is None:
+    if state is None or state.contextual_A is None:
         a_mat = np.eye(26)
         b_vec = np.zeros(26)
     else:
@@ -175,7 +178,7 @@ async def update_contextual(
         experiment_id,
         variant_id,
         contextual_A=a_mat.tolist(),
-        contextual_b=b_vec.tolist(),
+        contextual_B=b_vec.tolist(),
     )
 
 

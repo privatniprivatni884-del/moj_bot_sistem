@@ -142,7 +142,11 @@ async def _get_available_slots(cfg, day: date, context: ContextTypes.DEFAULT_TYP
         WorkingHours(sch.day_of_week, _parse_time(sch.start_time), _parse_time(sch.end_time))
         for sch in cfg.bot.schedule
     ]
-    service = context.user_data["selected_service"]
+    if context.user_data is None:
+        return []
+    service = context.user_data.get("selected_service")
+    if not service:
+        return []
     svc_cfg = ServiceConfig(
         service.name, service.duration_minutes, service.price, getattr(service, "buffer_minutes", 0)
     )

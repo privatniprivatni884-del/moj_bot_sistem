@@ -8,6 +8,8 @@ from src.models.child import ImportLog
 
 
 async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text("Greska: baza nije dostupna.")
@@ -15,6 +17,9 @@ async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     from src.handlers.bulk_import import _get_owner_db_id
 
+    if update.effective_user is None:
+        await update.message.reply_text("Greska: korisnik nije pronadjen.")
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")
@@ -54,6 +59,8 @@ async def cmd_import_log(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def cmd_undo_import(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
         await update.message.reply_text("Koristi: /ponisti_import <id_importa>")
         return
@@ -71,6 +78,9 @@ async def cmd_undo_import(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     from src.handlers.bulk_import import _get_owner_db_id
 
+    if update.effective_user is None:
+        await update.message.reply_text("Greska: korisnik nije pronadjen.")
+        return
     owner_id = await _get_owner_db_id(sm, update.effective_user.id)
     if not owner_id:
         await update.message.reply_text("Greska: vlasnik nije pronadjen.")

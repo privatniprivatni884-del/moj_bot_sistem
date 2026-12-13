@@ -3,10 +3,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
 from src.config import DatabaseConfig
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import async_sessionmaker as AsyncSessionMakerType
+    from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionType
 
 
 @dataclass
@@ -35,7 +41,7 @@ class ServiceReportData:
 
 
 async def generate_service_report(
-    sm,
+    sm: "async_sessionmaker[AsyncSession] | DatabaseConfig",
     owner_id: int,
     days: int = 30,
 ) -> ServiceReportData:
@@ -44,10 +50,12 @@ async def generate_service_report(
         days = 365
 
     from src.models.child import Appointment, Service
+    from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
-    if isinstance(sm, (str, DatabaseConfig)):
+    if isinstance(sm, DatabaseConfig):
         from src.database import get_sessionmaker
         sm = get_sessionmaker(sm)
+    # else: assume it's already an async_sessionmaker
 
     end_date = date.today()
     start_date = end_date - timedelta(days=days)
@@ -112,12 +120,12 @@ async def generate_service_report(
 
         for sid, stats in service_stats.items():
             service = service_map[sid]
-            total = stats["count"]
-            cancelled = stats.get("cancelled", 0)
-            no_show = stats.get("no_show", 0)
+            total = int(stats["count"])
+            cancelled = int(stats.get("cancelled", 0))
+            no_show = int(stats.get("no_show", 0))
 
             cancellation_rate = (cancelled / total * 100) if total > 0 else 0.0
-            attended = stats.get("completed", 0) + stats.get("no_show", 0)
+            attended = int(stats.get("completed", 0)) + int(stats.get("no_show", 0))
             no_show_rate = (stats.get("no_show", 0) / attended * 100) if attended > 0 else 0.0
 
             items.append(ServiceReportItem(

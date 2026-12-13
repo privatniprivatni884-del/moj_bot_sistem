@@ -207,7 +207,7 @@ async def start_experiment(db_cfg, exp_id: int, actor: str | None = None) -> Non
                     a_matrix = contextual_lambda * np.eye(contextual_dim).tolist()
                     b = np.zeros(contextual_dim).tolist()
                     await upsert_bandit_state(
-                        db_cfg, exp.id, v.id, contextual_A=a_matrix, contextual_b=b, session=session
+                        db_cfg, exp.id, v.id, contextual_A=a_matrix, contextual_B=b, session=session
                     )
         await session.commit()
 

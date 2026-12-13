@@ -3,10 +3,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
 from src.config import DatabaseConfig
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import async_sessionmaker as AsyncSessionMakerType
+    from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionType
 
 
 @dataclass
@@ -38,7 +44,7 @@ class ScheduleReportData:
 
 
 async def generate_schedule_report(
-    sm,
+    sm: "async_sessionmaker[AsyncSession] | DatabaseConfig",
     owner_id: int,
     days: int = 30,
 ) -> ScheduleReportData:
@@ -47,10 +53,12 @@ async def generate_schedule_report(
         days = 365
 
     from src.models.child import Appointment
+    from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
-    if isinstance(sm, (str, DatabaseConfig)):
+    if isinstance(sm, DatabaseConfig):
         from src.database import get_sessionmaker
         sm = get_sessionmaker(sm)
+    # else: assume it's already an async_sessionmaker
 
     end_date = date.today()
     start_date = end_date - timedelta(days=days)
@@ -85,14 +93,14 @@ async def generate_schedule_report(
         daily_data = daily_result.all()
 
         # Formiraj statistike
-        total_appointments = sum(row.count for row in hourly_data)
+        total_appointments = sum(int(row.count) for row in hourly_data)  # type: ignore[arg-type]
 
         day_names = ["Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned"]
 
         hourly_stats = []
         for row in hourly_data:
             hour = int(row.hour)
-            count = row.count
+            count = int(row.count)  # type: ignore[assignment]
             percentage = (count / total_appointments * 100) if total_appointments > 0 else 0
             hourly_stats.append(ScheduleHourStat(
                 hour=hour,
@@ -107,7 +115,7 @@ async def generate_schedule_report(
             # Python: nedelja=6, ponedeljak=0...subota=5
             day_index = (dow + 6) % 7  # Konvertuj u 0=Pon, 6=Ned
             day_name = day_names[day_index]
-            count = row.count
+            count = int(row.count)  # type: ignore[assignment]
             percentage = (count / total_appointments * 100) if total_appointments > 0 else 0
             daily_stats.append(ScheduleDayStat(
                 day_name=day_name,

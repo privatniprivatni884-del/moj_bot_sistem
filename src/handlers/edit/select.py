@@ -26,16 +26,20 @@ def _get_owner_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
 
 async def edit_select_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     owner_id = _get_owner_id(context)
-    if not owner_id or update.effective_user.id != owner_id:
+    if not owner_id or update.effective_user is None or update.effective_user.id != owner_id:
         await query.edit_message_text("Nemate dozvolu za ovu akciju.")
         return
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        await query.edit_message_text("Greska: baza podataka nije dostupna.")
         return
 
     async with sm() as session:
@@ -46,32 +50,37 @@ async def edit_select_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.edit_message_text("Termin nije dostupan za izmenu.")
         return
     if apt.appointment_date < date.today():
-        await query.edit_message_text("Ne možete menjadi prošle termine.")
+        await query.edit_message_text("Ne mozete postati prosle termine.")
         return
 
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     if appt_id in proposals:
         await query.edit_message_text(
-            "Već postoji aktivni predlog izmene za ovaj termin. Sačekajte odgovor klijenta."
+            "Vec postoji aktivni predlog izmene za ovaj termin. Sacekajte odgovor klijenta."
         )
         return
 
-    context.user_data["edit_appointment_id"] = appt_id
-    context.user_data["edit_changes"] = {}
-    context.user_data["edit_new_date"] = None
-    context.user_data["edit_new_start_time"] = None
-    context.user_data["edit_new_end_time"] = None
-    context.user_data["edit_new_service_id"] = None
-    context.user_data["edit_new_employee_id"] = None
-    context.user_data["edit_reason"] = None
-    context.user_data["edit_initiator"] = "owner"
+    if context.user_data is not None:
+        context.user_data["edit_appointment_id"] = appt_id
+        context.user_data["edit_changes"] = {}
+        context.user_data["edit_new_date"] = None
+        context.user_data["edit_new_start_time"] = None
+        context.user_data["edit_new_end_time"] = None
+        context.user_data["edit_new_service_id"] = None
+        context.user_data["edit_new_employee_id"] = None
+        context.user_data["edit_reason"] = None
+        context.user_data["edit_initiator"] = "owner"
 
     await _show_what_menu(query, context, apt)
 
 
 async def edit_what_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -86,12 +95,16 @@ async def edit_what_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 async def handle_client_edit_request(update, context) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
 
     sm: async_sessionmaker[AsyncSession] | None = context.bot_data.get("_sessionmaker")
     if not sm:
-        await query.edit_message_text("Greška: baza podataka nije dostupna.")
+        await query.edit_message_text("Greska: baza podataka nije dostupna.")
         return
 
     async with sm() as session:
@@ -102,27 +115,28 @@ async def handle_client_edit_request(update, context) -> None:
         await query.edit_message_text("Termin nije dostupan za izmenu.")
         return
     if apt.appointment_date < date.today():
-        await query.edit_message_text("Ne možete menjadi prošle termine.")
+        await query.edit_message_text("Ne mozete postati prosle termine.")
         return
-    if update.effective_user.id != apt.client_telegram_id:
-        await query.edit_message_text("Ovo nije vaš termin.")
+    if update.effective_user is None or update.effective_user.id != apt.client_telegram_id:
+        await query.edit_message_text("Ovo nije vas termin.")
         return
 
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     if appt_id in proposals:
         await query.edit_message_text(
-            "Već postoji aktivni predlog izmene za ovaj termin. Sačekajte odgovor vlasnika."
+            "Vec postoji aktivni predlog izmene za ovaj termin. Sacekajte odgovor vlasnika."
         )
         return
 
-    context.user_data["edit_appointment_id"] = appt_id
-    context.user_data["edit_changes"] = {}
-    context.user_data["edit_new_date"] = None
-    context.user_data["edit_new_start_time"] = None
-    context.user_data["edit_new_end_time"] = None
-    context.user_data["edit_new_service_id"] = None
-    context.user_data["edit_new_employee_id"] = None
-    context.user_data["edit_reason"] = None
-    context.user_data["edit_initiator"] = "client"
+    if context.user_data is not None:
+        context.user_data["edit_appointment_id"] = appt_id
+        context.user_data["edit_changes"] = {}
+        context.user_data["edit_new_date"] = None
+        context.user_data["edit_new_start_time"] = None
+        context.user_data["edit_new_end_time"] = None
+        context.user_data["edit_new_service_id"] = None
+        context.user_data["edit_new_employee_id"] = None
+        context.user_data["edit_reason"] = None
+        context.user_data["edit_initiator"] = "client"
 
     await _show_what_menu(query, context, apt)

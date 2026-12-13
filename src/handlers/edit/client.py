@@ -89,7 +89,11 @@ async def _validate_and_apply(
 
 async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)
@@ -141,7 +145,11 @@ async def client_accept_handler(update: Update, context: ContextTypes.DEFAULT_TY
 
 async def owner_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)
@@ -149,7 +157,7 @@ async def owner_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
         return
 
-    if update.effective_user.id != proposal["owner_telegram_id"]:
+    if update.effective_user is None or update.effective_user.id != proposal["owner_telegram_id"]:
         await query.edit_message_text("Nedovoljne privilegije.")
         return
 
@@ -194,7 +202,11 @@ async def owner_accept_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
 async def owner_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)
@@ -202,7 +214,7 @@ async def owner_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYP
         await query.edit_message_text("Ovaj predlog izmene više nije važeći.")
         return
 
-    if update.effective_user.id != proposal["owner_telegram_id"]:
+    if update.effective_user is None or update.effective_user.id != proposal["owner_telegram_id"]:
         await query.edit_message_text("Nedovoljne privilegije.")
         return
 
@@ -221,7 +233,11 @@ async def owner_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
 async def client_reject_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     appt_id = int(query.data.split(":")[1])
     proposals = context.bot_data.get(BOT_DATA_PROPOSALS_KEY, {})
     proposal = proposals.get(appt_id)

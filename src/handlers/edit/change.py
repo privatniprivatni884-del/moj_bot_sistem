@@ -9,6 +9,7 @@ from telegram.ext import ContextTypes
 
 from src.handlers.edit.shared import _show_what_menu
 from src.models.child import Appointment, Employee
+from src.services.scheduler import Slot
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,11 @@ def _get_working_hours(cfg):
 
 async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     parts = query.data.split(":")
     action = parts[0]
     appt_id = int(parts[1])
@@ -132,14 +137,20 @@ async def edit_change_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
     parts = query.data.split(":")
     action = parts[0]
     appt_id = int(parts[1])
 
     if action == "edit_svc_pick":
-        svc_id = int(parts[2])
-        context.user_data["edit_new_service_id"] = svc_id
+        if context.user_data is None:
+            return
+        svc_id_pick = int(parts[2])
+        context.user_data["edit_new_service_id"] = svc_id_pick
         context.user_data["edit_changes"]["service"] = True
         from src.handlers.booking import _get_active_services
         from src.handlers.edit import load_config
@@ -148,7 +159,7 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         sm = context.bot_data.get("_sessionmaker")
         services = await _get_active_services(sm, cfg)
         for s in services:
-            if s.id == svc_id:
+            if s.id == svc_id_pick:
                 await query.edit_message_text(f"Usluga promenjena na: {s.name}")
                 break
         else:
@@ -162,6 +173,8 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                     await _show_what_menu(query, context, apt)
 
     elif action == "edit_date_pick":
+        if context.user_data is None:
+            return
         new_date = date.fromisoformat(parts[2])
         context.user_data["edit_new_date"] = new_date
         from src.handlers.edit import load_config
@@ -170,8 +183,8 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         from src.handlers.booking import _get_existing_slots
 
         existing = await _get_existing_slots(cfg, new_date, context, exclude_appointment_id=appt_id)
-        svc_id = context.user_data.get("edit_new_service_id")
-        if not svc_id:
+        svc_id_date: int | None = context.user_data.get("edit_new_service_id")
+        if not svc_id_date:
             sm = context.bot_data.get("_sessionmaker")
             if sm:
                 async with sm() as session:
@@ -180,9 +193,9 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                     )
                     apt = result.scalar_one_or_none()
                     if apt:
-                        svc_id = apt.service_id
+                        svc_id_date = apt.service_id
         svc_duration = 30
-        if svc_id:
+        if svc_id_date:
             from src.handlers.booking import _get_active_services
             from src.handlers.edit import load_config
 
@@ -191,7 +204,7 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 context.bot_data.get("_sessionmaker"), cfg
             )
             for s in services:
-                if s.id == svc_id:
+                if s.id == svc_id_date:
                     svc_duration = s.duration_minutes
                     break
         from src.handlers.edit import _get_working_hours
@@ -203,7 +216,7 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
         overrides = await _get_overrides(context, new_date)
         emp_id = context.user_data.get("edit_new_employee_id")
-        slots = generate_slots(
+        slots: list[Slot] = generate_slots(
             new_date, svc_cfg, wh, existing, overrides=overrides, employee_hours=None
         )
         if not slots:
@@ -219,11 +232,11 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             return
         buttons = []
         row = []
-        for s in slots:
+        for slot in slots:
             row.append(
                 InlineKeyboardButton(
-                    s.start.strftime("%H:%M"),
-                    callback_data=f"edit_slot_pick:{appt_id}:{s.start.isoformat()}",
+                    slot.start.strftime("%H:%M"),
+                    callback_data=f"edit_slot_pick:{appt_id}:{slot.start.isoformat()}",
                 )
             )
             if len(row) == 4:
@@ -243,11 +256,13 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         )
 
     elif action == "edit_slot_pick":
+        if context.user_data is None:
+            return
         new_time = time.fromisoformat(":".join(parts[2:]))
         context.user_data["edit_new_start_time"] = new_time
-        svc_id = context.user_data.get("edit_new_service_id")
+        svc_id_slot: int | None = context.user_data.get("edit_new_service_id")
         duration = 30
-        if svc_id:
+        if svc_id_slot:
             from src.handlers.booking import _get_active_services
             from src.handlers.edit import load_config
 
@@ -256,7 +271,7 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 context.bot_data.get("_sessionmaker"), cfg
             )
             for s in services:
-                if s.id == svc_id:
+                if s.id == svc_id_slot:
                     duration = s.duration_minutes
                     break
         start_dt = datetime.combine(date.today(), new_time)
@@ -275,6 +290,8 @@ async def edit_pick_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                     await _show_what_menu(query, context, apt)
 
     elif action == "edit_emp_pick":
+        if context.user_data is None:
+            return
         emp_id = int(parts[2])
         context.user_data["edit_new_employee_id"] = emp_id
         context.user_data["edit_changes"]["employee"] = True

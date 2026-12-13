@@ -26,7 +26,7 @@ async def start_appointment_calendar(
         query = getattr(update, "callback_query", None)
         if query is not None:
             await query.edit_message_text("Greška: baza nije dostupna.")
-        else:
+        elif update.message is not None:
             await update.message.reply_text("Greška: baza nije dostupna.")
         return
     today = date.today()
@@ -62,6 +62,8 @@ async def handle_appointment_day_detail(
     update: Update, context: ContextTypes.DEFAULT_TYPE, iso_date: str
 ) -> None:
     query = update.callback_query
+    if not query:
+        return
     sm = context.bot_data.get("_sessionmaker")
     owner_id = context.bot_data.get("_owner_db_id")
     if not sm or not owner_id:
@@ -87,7 +89,7 @@ async def handle_appointment_day_detail(
             emps = await session.execute(select(Employee).where(Employee.id.in_(emp_ids)))
             emp_names = {e.id: e.name for e in emps.scalars().all()}
 
-    token = context.user_data.get("calview_token", "")
+    token = context.user_data.get("calview_token", "") if context.user_data else ""
     if not apts:
         from src.bot.child.ui_labels import BUTTON_LABELS
 
@@ -129,5 +131,7 @@ async def handle_appointment_calendar_open(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
     await start_appointment_calendar(update, context)

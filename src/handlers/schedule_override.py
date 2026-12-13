@@ -36,8 +36,11 @@ logger = logging.getLogger(__name__)
 
 
 async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
-        context.user_data["calendar_action"] = "non_working_day"
+        if context.user_data is not None:
+            context.user_data["calendar_action"] = "non_working_day"
         await start_calendar(
             update, context, mode="single", title="Izaberite neradni dan:"
         )
@@ -93,8 +96,11 @@ async def cmd_non_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
-        context.user_data["calendar_action"] = "non_working_period"
+        if context.user_data is not None:
+            context.user_data["calendar_action"] = "non_working_period"
         await start_calendar(
             update,
             context,
@@ -153,8 +159,11 @@ async def cmd_non_working_period(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     if not context.args:
-        context.user_data["calendar_action"] = "working_day"
+        if context.user_data is not None:
+            context.user_data["calendar_action"] = "working_day"
         await start_calendar(
             update,
             context,
@@ -201,7 +210,7 @@ async def cmd_working_day(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def handle_schedule_time_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    mode = context.user_data.get("_await_schedule_input")
+    mode = context.user_data.get("_await_schedule_input") if context.user_data else None
     if mode == "working_day_time":
         return await _handle_working_day_time(update, context)
     if mode == "non_working_period_reason":
@@ -210,6 +219,10 @@ async def handle_schedule_time_input(update: Update, context: ContextTypes.DEFAU
 
 
 async def _handle_working_day_time(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not update.message:
+        return False
+    if context.user_data is None:
+        return False
     d = context.user_data.get("_wd_pending_date")
     if not d:
         context.user_data.pop("_await_schedule_input", None)

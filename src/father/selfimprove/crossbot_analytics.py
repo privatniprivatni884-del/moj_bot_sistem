@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, Integer
 
 from src.database import get_sessionmaker
 from src.father.selfimprove.missing_service_detector import (
@@ -37,13 +37,13 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
             start = datetime.combine(target_date, datetime.min.time(), tzinfo=timezone.utc)
             end = datetime.combine(target_date, datetime.max.time(), tzinfo=timezone.utc)
 
-            # Quality gate counts
+            # Quality gate counts - use 'status' field (not 'gate_status')
             qg = (await session.execute(
                 select(
                     func.count().label("total"),
-                    func.sum(func.cast(CrossBotQualityGate.gate_status == "auto_propagate", int)).label("auto"),
-                    func.sum(func.cast(CrossBotQualityGate.gate_status == "review", int)).label("review"),
-                    func.sum(func.cast(CrossBotQualityGate.gate_status == "failed", int)).label("failed"),
+                    func.sum(func.cast(CrossBotQualityGate.status == "auto_propagate", Integer)).label("auto"),
+                    func.sum(func.cast(CrossBotQualityGate.status == "review", Integer)).label("review"),
+                    func.sum(func.cast(CrossBotQualityGate.status == "failed", Integer)).label("failed"),
                 ).where(
                     CrossBotQualityGate.template == template,
                     CrossBotQualityGate.evaluated_at >= start,
@@ -55,8 +55,8 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
             rq = (await session.execute(
                 select(
                     func.count().label("total"),
-                    func.sum(func.cast(CrossBotReviewQueue.status == "approved", int)).label("approved"),
-                    func.sum(func.cast(CrossBotReviewQueue.status == "rejected", int)).label("rejected"),
+                    func.sum(func.cast(CrossBotReviewQueue.status == "approved", Integer)).label("approved"),
+                    func.sum(func.cast(CrossBotReviewQueue.status == "rejected", Integer)).label("rejected"),
                 ).where(
                     CrossBotReviewQueue.template == template,
                     CrossBotReviewQueue.created_at >= start,
@@ -68,8 +68,8 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
             cf = (await session.execute(
                 select(
                     func.count().label("total"),
-                    func.sum(func.cast(CrossBotConflict.resolution == "auto", int)).label("auto"),
-                    func.sum(func.cast(CrossBotConflict.resolution == "manual", int)).label("manual"),
+                    func.sum(func.cast(CrossBotConflict.resolution == "auto", Integer)).label("auto"),
+                    func.sum(func.cast(CrossBotConflict.resolution == "manual", Integer)).label("manual"),
                 ).where(
                     CrossBotConflict.template == template,
                     CrossBotConflict.created_at >= start,
@@ -77,12 +77,12 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
                 )
             )).first()
 
-            # Missing service counts
+            # Missing service counts - use 'created_at' (not 'detected_at')
             ms = (await session.execute(
                 select(func.count()).where(
                     MissingServiceCandidateModel.template == template,
-                    MissingServiceCandidateModel.detected_at >= start,
-                    MissingServiceCandidateModel.detected_at <= end,
+                    MissingServiceCandidateModel.created_at >= start,
+                    MissingServiceCandidateModel.created_at <= end,
                 )
             )).scalar()
 
@@ -90,14 +90,14 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
                 select(func.count()).where(
                     MissingServiceCandidateModel.template == template,
                     MissingServiceCandidateModel.status == "propagated",
-                    MissingServiceCandidateModel.detected_at >= start,
-                    MissingServiceCandidateModel.detected_at <= end,
+                    MissingServiceCandidateModel.created_at >= start,
+                    MissingServiceCandidateModel.created_at <= end,
                 )
             )).scalar()
 
-            # Avg confidence
+            # Avg confidence (use score from quality gate)
             avg_conf = (await session.execute(
-                select(func.avg(CrossBotQualityGate.confidence)).where(
+                select(func.avg(CrossBotQualityGate.score)).where(
                     CrossBotQualityGate.template == template,
                     CrossBotQualityGate.evaluated_at >= start,
                     CrossBotQualityGate.evaluated_at <= end,
@@ -128,7 +128,7 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
                 )
             )).first()
 
-            # Upsert analytics row
+            # Upsert analytics row - use correct model field names
             existing = (await session.execute(
                 select(CrossBotAnalyticsDaily).where(
                     CrossBotAnalyticsDaily.template == template,
@@ -142,24 +142,12 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
                 row = CrossBotAnalyticsDaily(template=template, date=target_date)
                 session.add(row)
 
-            row.patterns_mined = 0  # not tracked yet
-            row.kb_propagated = qg.total if qg else 0
-            row.kb_auto_propagated = qg.auto if qg else 0
-            row.kb_reviewed = rq.total if rq else 0
-            row.kb_approved = rq.approved if rq else 0
-            row.kb_rejected = rq.rejected if rq else 0
+            # Map to actual model fields: total_kb_entries, propagated_entries, conflicts_resolved
+            row.total_kb_entries = qg.total if qg else 0
+            row.propagated_entries = qg.auto if qg else 0
             row.conflicts_detected = cf.total if cf else 0
-            row.conflicts_auto_resolved = cf.auto if cf else 0
-            row.conflicts_manual = cf.manual if cf else 0
-            row.missing_services_detected = ms or 0
-            row.missing_services_propagated = ms_prop or 0
-            row.avg_propagation_latency_hours = None
+            row.conflicts_resolved = cf.auto if cf else 0
             row.avg_confidence = avg_conf
             row.cross_template_bridges = 0
-            row.cost_llm_tokens = cost_total[0] if cost_total and cost_total[0] else 0
-            row.cost_llm_usd = cost_total[1] if cost_total and cost_total[1] else 0.0
-            row.cost_auto_llm_tokens = cost_auto[0] if cost_auto and cost_auto[0] else 0
-            row.cost_auto_llm_usd = cost_auto[1] if cost_auto and cost_auto[1] else 0.0
-            row.ab_experiments_running = 0
 
             await session.commit()

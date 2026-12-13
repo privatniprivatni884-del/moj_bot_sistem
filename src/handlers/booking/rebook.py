@@ -10,7 +10,11 @@ from src.models.child import Appointment
 
 async def handle_rebook_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
+    if not query.data:
+        return
 
     appt_id = int(query.data.split(":", 1)[1])
     sm = context.bot_data.get("_sessionmaker")
@@ -22,7 +26,7 @@ async def handle_rebook_callback(update: Update, context: ContextTypes.DEFAULT_T
         result = await session.execute(select(Appointment).where(Appointment.id == appt_id))
         apt = result.scalar_one_or_none()
 
-    if apt is None or apt.client_telegram_id != update.effective_user.id:
+    if apt is None or update.effective_user is None or apt.client_telegram_id != update.effective_user.id:
         await query.edit_message_text("Ovo nije vaš termin.")
         return
 
@@ -35,9 +39,10 @@ async def handle_rebook_callback(update: Update, context: ContextTypes.DEFAULT_T
         await query.edit_message_text("Usluga više nije dostupna.")
         return
 
-    context.user_data["selected_service"] = service_item
-    context.user_data["selected_employee_id"] = apt.employee_id
-    context.user_data["selected_employee_name"] = None
+    if context.user_data is not None:
+        context.user_data["selected_service"] = service_item
+        context.user_data["selected_employee_id"] = apt.employee_id
+        context.user_data["selected_employee_name"] = None
 
     has_emp = apt.employee_id is not None
     locations = await _booking._get_locations_for_owner(sm, cfg)

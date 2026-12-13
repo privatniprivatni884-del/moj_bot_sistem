@@ -89,9 +89,11 @@ async def _append_promotions_text(context, text: str, role: str) -> str:
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     role = await resolve_role(update, context)
     menu = HELP_MENUS.get(role, HELP_MENUS["client"])
-    title = menu["title"]
+    title: str = menu["title"]  # type: ignore[assignment]
     if role == "client":
         title = await _append_promotions_text(context, title, role)
     from src.commands.types import get_user_language
@@ -102,7 +104,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if cb == "help_all":
             label = _HELP_ALL_LABEL.get(lang, _HELP_ALL_LABEL["sr"])
         buttons.append([InlineKeyboardButton(label, callback_data=cb)])
-    buttons.extend(close_markup().inline_keyboard)
+    buttons.extend(list(close_markup().inline_keyboard))  # type: ignore[arg-type]
     await update.message.reply_text(
         title,
         reply_markup=InlineKeyboardMarkup(buttons),
@@ -111,8 +113,12 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def handle_help_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
+    if not query:
+        return
     await query.answer()
     data = query.data
+    if not data:
+        return
 
     if data == "help_close":
         await query.edit_message_text("Pomoć zatvorena.")
@@ -227,12 +233,17 @@ async def _handle_employee_help_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
     query = update.callback_query
+    if not query:
+        return
     if action == "schedule":
         sm = context.bot_data.get("_sessionmaker")
         if not sm:
             await query.edit_message_text("Baza nije dostupna.")
             return
         async with sm() as session:
+            if update.effective_user is None:
+                await query.edit_message_text("Niste prepoznati kao zaposleni.")
+                return
             emp = await session.execute(
                 select(Employee).where(
                     Employee.telegram_id == update.effective_user.id, Employee.is_active
@@ -274,6 +285,8 @@ async def _handle_client_help_action(
     update: Update, context: ContextTypes.DEFAULT_TYPE, action: str
 ) -> None:
     query = update.callback_query
+    if not query:
+        return
     if action == "book":
         await query.edit_message_text("Pritisnite 📅 'Zakaži termin' u meniju ispod.")
     elif action == "cancel":
@@ -288,6 +301,10 @@ HELP_RATE_LIMIT = 5
 
 
 async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not update.message:
+        return False
+    if context.user_data is None:
+        return False
     used = context.user_data.get("_ai_help_count", 0)
     if used >= HELP_RATE_LIMIT:
         return False
@@ -299,6 +316,8 @@ async def _ai_guidance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bo
     try:
         from groq import AsyncGroq
 
+        if update.message is None or update.message.text is None:
+            return False
         text = update.message.text.strip()
         client = AsyncGroq(api_key=api_key)
         response = await client.chat.completions.create(

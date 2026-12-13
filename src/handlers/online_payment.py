@@ -19,6 +19,8 @@ def _label(key: str) -> str:
 
 
 async def handle_online_payment_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message:
+        return
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
 
     sm = context.bot_data.get("_sessionmaker")
@@ -93,7 +95,8 @@ async def handle_payment_choice(update: Update, context: ContextTypes.DEFAULT_TY
             "Online pla\u0107anje dolazi uskoro. Va\u0161 termin je rezervisan.\n\n"
             "Bi\u0107ete obave\u0161teni \u010dim funkcija postane dostupna."
         )
-        context.user_data["_payment_intent"] = "pending"
+        if context.user_data is not None:
+            context.user_data["_payment_intent"] = "pending"
         from src.services.feature_request import log_feature_request
 
         try:
@@ -111,7 +114,8 @@ async def handle_payment_choice(update: Update, context: ContextTypes.DEFAULT_TY
         except Exception:
             logger.warning("Failed to log payment feature request", exc_info=True)
     else:
-        context.user_data["_payment_intent"] = None
+        if context.user_data is not None:
+            context.user_data["_payment_intent"] = None
 
     from src.handlers.booking import _confirm_booking
 

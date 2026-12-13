@@ -155,7 +155,7 @@ async def handle_question_reply(update: Update, context: ContextTypes.DEFAULT_TY
     callback = update.callback_query
     if not callback or not callback.data:
         return
-    if _owner_id_from(context) is None or update.effective_user.id != _owner_id_from(context):
+    if _owner_id_from(context) is None or update.effective_user is None or update.effective_user.id != _owner_id_from(context):
         return
 
     match = _REPLY_RE.fullmatch(callback.data)
@@ -174,12 +174,13 @@ async def handle_question_reply(update: Update, context: ContextTypes.DEFAULT_TY
         if not question or question.status in ("answered", "resolved"):
             await callback.edit_message_text("Ovo pitanje više nije aktivno.")
             return
-        context.user_data["_reply_target"] = {
-            "question_id": question_id,
-            "mode": mode,
-            "expires_at": datetime.now(timezone.utc)
-            + timedelta(seconds=REPLY_SESSION_TIMEOUT_SECONDS),
-        }
+        if context.user_data is not None:
+            context.user_data["_reply_target"] = {
+                "question_id": question_id,
+                "mode": mode,
+                "expires_at": datetime.now(timezone.utc)
+                + timedelta(seconds=REPLY_SESSION_TIMEOUT_SECONDS),
+            }
 
     await callback.edit_message_text("Ukucajte odgovor klijentu.")
 
@@ -204,7 +205,7 @@ async def handle_kb_caching(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     callback = update.callback_query
     if not callback or not callback.data:
         return
-    if _owner_id_from(context) is None or update.effective_user.id != _owner_id_from(context):
+    if _owner_id_from(context) is None or update.effective_user is None or update.effective_user.id != _owner_id_from(context):
         return
 
     match = _KB_RE.fullmatch(callback.data)

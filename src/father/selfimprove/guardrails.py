@@ -256,13 +256,13 @@ async def check_bridge_guardrails(bridge_id: int, db_cfg) -> GuardrailResult:
             control_cost = 0.0
             if exp:
                 # Get control variant for this experiment
-                control_variant = await session.execute(
+                cv_result = await session.execute(
                     select(ExperimentVariant).where(
                         ExperimentVariant.experiment_id == exp.id,
                         ExperimentVariant.is_control.is_(True),
                     )
                 )
-                control_variant = control_variant.scalars().first()
+                control_variant = cv_result.scalars().first()
                 if control_variant:
                     cutoff = datetime.now(timezone.utc) - timedelta(hours=1)
                     control_cost_result = await session.scalar(
