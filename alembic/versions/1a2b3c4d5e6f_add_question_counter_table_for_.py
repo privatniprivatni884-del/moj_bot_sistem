@@ -33,14 +33,31 @@ def _table_exists(conn, table: str) -> bool:
         return False
 
 
+def _constraint_exists(conn, table: str, constraint_name: str) -> bool:
+    """Check if a unique constraint exists on the table."""
+    is_sqlite = conn.dialect.name == "sqlite"
+    insp = sa.inspect(conn)
+    try:
+        if is_sqlite:
+            indexes = insp.get_indexes(table)
+        else:
+            indexes = insp.get_indexes(table, schema=FATHER_SCHEMA)
+        return any(idx["name"] == constraint_name for idx in indexes)
+    except Exception:
+        return False
+
+
 def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
     schema_arg = {"schema": FATHER_SCHEMA} if not is_sqlite else {}
 
+    table_exists = _table_exists(conn, "f_question_counter")
+    constraint_exists = _constraint_exists(conn, "f_question_counter", "uq_question_counter")
+
     # Idempotentno: tabelu moze vec da je kreirao alignment migration (c7d8e9f0a1b2)
     # iz model metadata — preskoci ako postoji.
-    if not _table_exists(conn, "f_question_counter"):
+    if not table_exists:
         op.create_table(
             "f_question_counter",
             sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
@@ -56,6 +73,18 @@ def upgrade() -> None:
         )
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
+    elif not constraint_exists:
+        # Tabela postoji ali unique constraint fali - dodaj ga
+        op.create_unique_constraint(
+            "uq_question_counter",
+            "f_question_counter",
+            ["bot_id", "language", "intent", "normalized_question"],
+            schema=FATHER_SCHEMA if not is_sqlite else None,
+        )
+
+    # Index se kreira samo ako tabela nova (veše gore)
+    if not table_exists and not is_sqlite:
+        op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
 
 def downgrade() -> None:
