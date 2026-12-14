@@ -39,6 +39,20 @@ def _table_exists(conn, table: str) -> bool:
         return False
 
 
+def _index_exists(conn, table: str, index_name: str, schema: str | None = None) -> bool:
+    """Check if an index exists on the table."""
+    is_sqlite = conn.dialect.name == "sqlite"
+    insp = sa.inspect(conn)
+    try:
+        if is_sqlite:
+            indexes = insp.get_indexes(table)
+        else:
+            indexes = insp.get_indexes(table, schema=schema)
+        return any(idx["name"] == index_name for idx in indexes)
+    except Exception:
+        return False
+
+
 def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
@@ -63,19 +77,15 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use try/except for idempotency
+    # Add unique constraint if it doesn't exist - use raw SQL with IF NOT EXISTS
     if not is_sqlite:
         try:
-            op.create_unique_constraint(
-                "uq_question_counter",
-                "f_question_counter",
-                ["bot_id", "language", "intent", "normalized_question"],
-                schema=FATHER_SCHEMA,
-            )
-        except (ProgrammingError, OperationalError) as e:
+            # Use raw SQL with IF NOT EXISTS equivalent - catch exception if exists
+            conn.execute(sa.text(
+                'ALTER TABLE father.f_question_counter ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question)'
+            ))
+        except Exception as e:
             # Ignore if constraint already exists (idempotent)
-            # asyncpg raises DuplicateConstraintError (subclass of ProgrammingError)
-            # or asyncpg.exceptions.DuplicateConstraintError
             if "already exists" not in str(e).lower() and "duplicate" not in str(e).lower():
                 raise
     else:
@@ -84,13 +94,14 @@ def upgrade() -> None:
             conn.execute(sa.text(
                 'CREATE UNIQUE INDEX uq_question_counter ON f_question_counter (bot_id, language, intent, normalized_question)'
             ))
-        except (ProgrammingError, OperationalError) as e:
+        except Exception as e:
             if "already exists" not in str(e).lower() and "duplicate" not in str(e).lower():
                 raise
 
-    # Index se kreira samo ako tabela nova
-    if not table_exists and not is_sqlite:
-        op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
+    # Create index if it doesn't exist
+    if not is_sqlite:
+        if not _index_exists(conn, "f_question_counter", "ix_question_counter_bot", schema=FATHER_SCHEMA):
+            op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
 
 def downgrade() -> None:
