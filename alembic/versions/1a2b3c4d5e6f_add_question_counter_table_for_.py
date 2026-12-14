@@ -77,17 +77,19 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use raw SQL with IF NOT EXISTS
+    # Add unique constraint if it doesn't exist - use DO block for idempotency
     if not is_sqlite:
-        try:
-            # Use raw SQL with IF NOT EXISTS equivalent - catch exception if exists
-            conn.execute(sa.text(
-                'ALTER TABLE father.f_question_counter ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question)'
-            ))
-        except Exception as e:
-            # Ignore if constraint already exists (idempotent)
-            if "already exists" not in str(e).lower() and "duplicate" not in str(e).lower():
-                raise
+        # Use DO block for idempotent constraint creation
+        conn.execute(sa.text(f"""
+            DO $$
+            BEGIN
+                ALTER TABLE {FATHER_SCHEMA}.f_question_counter
+                ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
+            EXCEPTION
+                WHEN duplicate_object THEN
+                    -- constraint already exists, ignore
+            END $$;
+        """))
     else:
         # SQLite: use raw SQL
         try:
