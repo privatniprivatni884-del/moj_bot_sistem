@@ -77,18 +77,29 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use DO block with proper exception handling
+    # Add unique constraint if it doesn't exist - use PL/pgSQL function for idempotency
     if not is_sqlite:
+        # Create a function that adds the constraint if it doesn't exist
         conn.execute(sa.text(f"""
-            DO $$
+            CREATE OR REPLACE FUNCTION {FATHER_SCHEMA}.add_question_counter_constraint()
+            RETURNS VOID AS $$
             BEGIN
-                ALTER TABLE {FATHER_SCHEMA}.f_question_counter
-                ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
-            EXCEPTION
-                WHEN duplicate_object THEN
-                    -- constraint already exists, ignore
-            END $$;
+                -- Add unique constraint if it doesn't exist
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint
+                    WHERE conname = 'uq_question_counter'
+                    AND conrelid = '{FATHER_SCHEMA}.f_question_counter'::regclass
+                ) THEN
+                    ALTER TABLE {FATHER_SCHEMA}.f_question_counter
+                    ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
+                END IF;
+            END;
+            $$ LANGUAGE plpgsql;
         """))
+        # Call the function
+        conn.execute(sa.text(f"SELECT {FATHER_SCHEMA}.add_question_counter_constraint()"))
+        # Drop the function
+        conn.execute(sa.text(f"DROP FUNCTION {FATHER_SCHEMA}.add_question_counter_constraint()"))
     else:
         # SQLite: use raw SQL
         try:
