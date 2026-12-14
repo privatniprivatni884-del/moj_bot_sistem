@@ -38,27 +38,12 @@ def _table_exists(conn, table: str) -> bool:
         return False
 
 
-def _constraint_exists(conn, table: str, constraint_name: str) -> bool:
-    """Check if a unique constraint exists on the table."""
-    is_sqlite = conn.dialect.name == "sqlite"
-    insp = sa.inspect(conn)
-    try:
-        if is_sqlite:
-            indexes = insp.get_indexes(table)
-        else:
-            indexes = insp.get_indexes(table, schema=FATHER_SCHEMA)
-        return any(idx["name"] == constraint_name for idx in indexes)
-    except Exception:
-        return False
-
-
 def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
     schema_arg = {"schema": FATHER_SCHEMA} if not is_sqlite else {}
 
     table_exists = _table_exists(conn, "f_question_counter")
-    constraint_exists = _constraint_exists(conn, "f_question_counter", "uq_question_counter")
 
     if not table_exists:
         # Create table WITHOUT unique constraint first
@@ -76,23 +61,31 @@ def upgrade() -> None:
         )
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
-    
-    # Add unique constraint if it doesn't exist (whether table was just created or already existed)
-    if not constraint_exists:
-        if not is_sqlite:
+
+    # Add unique constraint if it doesn't exist - use try/except for idempotency
+    if not is_sqlite:
+        try:
             op.create_unique_constraint(
                 "uq_question_counter",
                 "f_question_counter",
                 ["bot_id", "language", "intent", "normalized_question"],
                 schema=FATHER_SCHEMA,
             )
-        else:
-            # SQLite: use raw SQL
+        except Exception as e:
+            # Ignore if constraint already exists (idempotent)
+            if "already exists" not in str(e).lower():
+                raise
+    else:
+        # SQLite: use raw SQL
+        try:
             conn.execute(sa.text(
                 'CREATE UNIQUE INDEX uq_question_counter ON f_question_counter (bot_id, language, intent, normalized_question)'
             ))
+        except Exception as e:
+            if "already exists" not in str(e).lower():
+                raise
 
-    # Index se kreira samo ako tabela nova (veše gore)
+    # Index se kreira samo ako tabela nova
     if not table_exists and not is_sqlite:
         op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
