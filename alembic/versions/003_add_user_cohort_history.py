@@ -21,26 +21,40 @@ JSONB_VARIANT = postgresql.JSONB().with_variant(sa.JSON(), "sqlite")
 
 
 def _is_sqlite() -> bool:
-    return op.get_context().dialect.name == "sqlite"
+    return op.get_bind().dialect.name == "sqlite"
+
+
+def _table_exists(conn, table: str, schema: str | None = None) -> bool:
+    """Check if table exists."""
+    insp = sa.inspect(op.get_bind())
+    try:
+        return table in insp.get_table_names(schema=schema)
+    except Exception:
+        return False
 
 
 def upgrade() -> None:
-    fs = None if _is_sqlite() else "father"
-    op.create_table(
-        "f_user_cohort_history",
-        sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
-        sa.Column("user_id", sa.BigInteger(), nullable=False),
-        sa.Column("old_cohort", sa.String(50), nullable=True),
-        sa.Column("new_cohort", sa.String(50), nullable=False),
-        sa.Column("reason", sa.String(100), nullable=False),
-        sa.Column("changed_by", sa.String(50), nullable=False, server_default="system"),
-        sa.Column("metadata", JSONB_VARIANT, nullable=False, server_default="{}"),
-        sa.Column("changed_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.PrimaryKeyConstraint("id"),
-        schema=fs,
-    )
-    op.create_index("ix_f_user_cohort_history_user", "f_user_cohort_history", ["user_id"], schema=fs)
-    op.create_index("ix_f_user_cohort_history_changed", "f_user_cohort_history", ["changed_at"], schema=fs)
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    fs = None if is_sqlite else "father"
+
+    # Idempotent: check if table already exists
+    if not conn.dialect.has_table("f_user_cohort_history", schema=fs):
+        op.create_table(
+            "f_user_cohort_history",
+            sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
+            sa.Column("user_id", sa.BigInteger(), nullable=False),
+            sa.Column("old_cohort", sa.String(50), nullable=True),
+            sa.Column("new_cohort", sa.String(50), nullable=False),
+            sa.Column("reason", sa.String(100), nullable=False),
+            sa.Column("changed_by", sa.String(50), nullable=False, server_default="system"),
+            sa.Column("metadata", JSONB_VARIANT, nullable=False, server_default="{}"),
+            sa.Column("changed_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.PrimaryKeyConstraint("id"),
+            schema=fs,
+        )
+        op.create_index("ix_f_user_cohort_history_user", "f_user_cohort_history", ["user_id"], schema=fs)
+        op.create_index("ix_f_user_cohort_history_changed", "f_user_cohort_history", ["changed_at"], schema=fs)
 
 
 def downgrade() -> None:
