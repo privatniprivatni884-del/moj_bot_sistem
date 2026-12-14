@@ -1,13 +1,12 @@
 """Pytest configuration and fixtures."""
 
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy import create_engine
 
 # SQLAlchemy drži mapirane klase u slabom registry-ju. Pošto conftest ispod
 # briše `src.*` iz `sys.modules`, klase koje test modul nije eksplicitno
@@ -106,5 +105,4 @@ def sync_engine(sync_db_url: str):
 @pytest.fixture
 def db_session_maker(db_engine):
     """Session maker bound to the test database engine."""
-    from sqlalchemy.ext.asyncio import async_sessionmaker
     return sessionmaker(db_engine, class_=sessionmaker, expire_on_commit=False)

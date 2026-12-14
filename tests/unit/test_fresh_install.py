@@ -54,7 +54,7 @@ def _check_sqlite(db: str) -> tuple[set[str], set[str], set[str]]:
 def test_fresh_install_full_schema():
     """Child tabele -> stamp na merge point -> upgrade samo 4 core migracije -> verifikacija.
 
-    Strategija: 
+    Strategija:
     1. Kreiraj child tabele (kao u produkciji)
     2. Stamp alembic_version na merge point (f41d791b88fb) - to preskače sve
        prethodne migracije uključujući SI-6/7 branch
@@ -68,7 +68,7 @@ def test_fresh_install_full_schema():
         pytest.skip("PG fresh-install se pokrece u CI job-u test-pg (vidi ci.yml)")
 
     # Core migracije koje kreiraju tabele koje test proverava (u redosledu)
-    CORE_REVISIONS = [
+    core_revisions = [
         "add_monthly_supervisor_reports",
         "add_experiment_tables",
         "add_godfather_schema_tables",
@@ -78,20 +78,20 @@ def test_fresh_install_full_schema():
     # Stamp na 013_human_tasks (direct parent of add_monthly_supervisor_reports)
     # Ovo preskače merge point i SI-6/7 branch, ali uključuje 013_human_tasks
     # (koji smo učinili no-op na SQLite)
-    STAMP_REVISION = "013_human_tasks"
+    stamp_revision = "013_human_tasks"
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db = f.name
     try:
         _create_child_tables(db)
         cfg = _cfg(db)
-        
+
         # 1. Stamp na 013_human_tasks - preskače merge point i SI-6/7 branch
         from alembic.command import stamp
-        stamp(cfg, STAMP_REVISION)
-        
+        stamp(cfg, stamp_revision)
+
         # 2. Upgrade samo core migracije + T11
-        for rev in CORE_REVISIONS:
+        for rev in core_revisions:
             upgrade(cfg, rev)
         tables, cols_bot_events, cols_monthly = _check_sqlite(db)
 

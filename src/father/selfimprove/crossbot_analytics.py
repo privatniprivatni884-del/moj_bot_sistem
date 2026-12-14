@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import func, select, Integer
+from sqlalchemy import Integer, func, select
 
 from src.database import get_sessionmaker
 from src.father.selfimprove.missing_service_detector import (
@@ -52,7 +52,7 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
             )).first()
 
             # Review queue counts
-            rq = (await session.execute(
+            (await session.execute(
                 select(
                     func.count().label("total"),
                     func.sum(func.cast(CrossBotReviewQueue.status == "approved", Integer)).label("approved"),
@@ -78,7 +78,7 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
             )).first()
 
             # Missing service counts - use 'created_at' (not 'detected_at')
-            ms = (await session.execute(
+            (await session.execute(
                 select(func.count()).where(
                     MissingServiceCandidateModel.template == template,
                     MissingServiceCandidateModel.created_at >= start,
@@ -86,7 +86,7 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
                 )
             )).scalar()
 
-            ms_prop = (await session.execute(
+            (await session.execute(
                 select(func.count()).where(
                     MissingServiceCandidateModel.template == template,
                     MissingServiceCandidateModel.status == "propagated",
@@ -105,7 +105,7 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
             )).scalar()
 
             # Cost aggregation: cross-bot system calls
-            cost_total = (await session.execute(
+            (await session.execute(
                 select(
                     func.sum(AiCostLog.input_tokens + AiCostLog.output_tokens),
                     func.sum(AiCostLog.cost),
@@ -116,7 +116,7 @@ async def compute_daily_analytics(db_cfg, target_date: date) -> None:
                 )
             )).first()
 
-            cost_auto = (await session.execute(
+            (await session.execute(
                 select(
                     func.sum(AiCostLog.input_tokens + AiCostLog.output_tokens),
                     func.sum(AiCostLog.cost),

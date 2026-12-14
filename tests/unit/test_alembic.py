@@ -117,7 +117,7 @@ def tmp_db():
     url = os.environ.get("DATABASE_URL", "")
     if not url.startswith("postgresql"):
         pytest.skip("Full migration chain test requires PostgreSQL (DATABASE_URL)")
-    
+
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     yield db_path

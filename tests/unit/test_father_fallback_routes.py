@@ -37,10 +37,10 @@ def _make_post_request(body: bytes, authorized: bool = True):
     headers = {"Content-Type": "application/json"}
     if authorized:
         headers["X-API-Key"] = "valid-key"
-    
+
     # Create a mock ModelRouter for the app context
     mock_model_router = MagicMock()
-    
+
     return make_mocked_request(
         method="POST",
         path="/api/fallback",
@@ -421,7 +421,7 @@ class TestFallbackEndpoint:
             kb_update=None,
         ))
         mock_guidance_cls.return_value = mock_engine
-        
+
         owner = MagicMock()
         owner.id = 1
         mock_session, sm = _mock_session_wiring(scalar_one_or_none=owner)
@@ -475,7 +475,7 @@ class TestFallbackEndpoint:
             resp = await fallback_handler(request)
         assert resp.status == 200
         # system prompt mora sadrzati ulogu u sistem delu (prvi argument)
-        system_prompt = mock_chat.call_args.args[0]
+        system_prompt = mock_guidance.call_args.args[0]
         assert "vlasnik" in system_prompt.lower() or "owner" in system_prompt.lower()
 
     @patch("src.father.routes.fallback._is_circuit_open", return_value=False)

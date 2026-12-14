@@ -6,13 +6,12 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.config import DatabaseConfig
 
 if TYPE_CHECKING:
-    from sqlalchemy.ext.asyncio import async_sessionmaker as AsyncSessionMakerType
-    from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionType
+    pass
 
 
 @dataclass
@@ -52,8 +51,8 @@ async def generate_schedule_report(
     if days > 365:
         days = 365
 
+
     from src.models.child import Appointment
-    from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
     if isinstance(sm, DatabaseConfig):
         from src.database import get_sessionmaker
