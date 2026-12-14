@@ -94,6 +94,9 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_model_discovery_run",    # uses Enum type
     "f_cohort_definition",
     "f_cohort_assignment_ttl",  # FK to f_experiments which has own migration
+    "f_cohort_health",
+    "f_user_cohort",
+    "f_user_cohort_history",
     "f_experiments",
     "f_experiment_variants",
     "f_experiment_assignments",
