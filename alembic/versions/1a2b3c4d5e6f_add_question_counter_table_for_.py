@@ -77,24 +77,25 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use robust check without regclass
+    # Add unique constraint if it doesn't exist - use robust check
     if not is_sqlite:
-        conn.execute(sa.text(f"""
-            DO $$
-            BEGIN
-                IF NOT EXISTS (
-                    SELECT 1 FROM pg_constraint c
-                    JOIN pg_class t ON c.conrelid = t.oid
-                    JOIN pg_namespace n ON t.relnamespace = n.oid
-                    WHERE c.conname = 'uq_question_counter'
-                    AND n.nspname = '{FATHER_SCHEMA}'
-                    AND t.relname = 'f_question_counter'
-                ) THEN
-                    ALTER TABLE {FATHER_SCHEMA}.f_question_counter
-                    ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
-                END IF;
-            END $$;
+        # Check if constraint exists using a robust query
+        result = conn.execute(sa.text(f"""
+            SELECT 1 FROM pg_constraint c
+            JOIN pg_class t ON c.conrelid = t.oid
+            JOIN pg_namespace n ON t.relnamespace = n.oid
+            WHERE c.conname = 'uq_question_counter'
+            AND n.nspname = '{FATHER_SCHEMA}'
+            AND t.relname = 'f_question_counter'
         """))
+        constraint_exists = result.fetchone() is not None
+
+        if not constraint_exists:
+            # Add the unique constraint
+            conn.execute(sa.text(f"""
+                ALTER TABLE {FATHER_SCHEMA}.f_question_counter
+                ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question)
+            """))
     else:
         # SQLite: use raw SQL
         try:
