@@ -53,6 +53,19 @@ def _index_exists(conn, table: str, index_name: str, schema: str | None = None) 
         return False
 
 
+def _constraint_exists(conn, table: str, constraint_name: str, schema: str | None = None) -> bool:
+    """Check if a constraint exists on the table."""
+    is_sqlite = conn.dialect.name == "sqlite"
+    insp = sa.inspect(conn)
+    try:
+        if is_sqlite:
+            return False  # SQLite constraints not checked via inspector
+        constraint_names = insp.get_unique_constraints(table, schema=schema)
+        return any(c["name"] == constraint_name for c in constraint_names)
+    except Exception:
+        return False
+
+
 def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
@@ -79,16 +92,8 @@ def upgrade() -> None:
 
     # Add unique constraint if it doesn't exist - use robust check
     if not is_sqlite:
-        # Check if constraint exists using a robust query
-        result = conn.execute(sa.text(f"""
-            SELECT 1 FROM pg_constraint c
-            JOIN pg_class t ON c.conrelid = t.oid
-            JOIN pg_namespace n ON t.relnamespace = n.oid
-            WHERE c.conname = 'uq_question_counter'
-            AND n.nspname = '{FATHER_SCHEMA}'
-            AND t.relname = 'f_question_counter'
-        """))
-        constraint_exists = result.fetchone() is not None
+        # Check if constraint exists using inspector
+        constraint_exists = _constraint_exists(conn, "f_question_counter", "uq_question_counter", schema=FATHER_SCHEMA)
 
         if not constraint_exists:
             # Add the unique constraint
