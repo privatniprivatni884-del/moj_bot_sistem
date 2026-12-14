@@ -77,9 +77,8 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use DO block for idempotency
+    # Add unique constraint if it doesn't exist - use DO block with proper exception handling
     if not is_sqlite:
-        # Use DO block for idempotent constraint creation
         conn.execute(sa.text(f"""
             DO $$
             BEGIN
