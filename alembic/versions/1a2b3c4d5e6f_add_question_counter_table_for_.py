@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from sqlalchemy.exc import ProgrammingError, OperationalError, DBAPIError
+from sqlalchemy.exc import ProgrammingError, OperationalError
 
 from alembic import op
 
@@ -77,20 +77,18 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use autocommit for idempotency
+    # Add unique constraint if it doesn't exist - use DO block with proper exception handling
     if not is_sqlite:
-        try:
-            # Use autocommit to avoid transaction abort on duplicate constraint
-            with conn.execution_options(isolation_level="AUTOCOMMIT"):
-                conn.execute(sa.text(f"""
-                    ALTER TABLE {FATHER_SCHEMA}.f_question_counter
-                    ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question)
-                """))
-        except Exception as e:
-            # Ignore if constraint already exists (idempotent)
-            err_str = str(e).lower()
-            if "already exists" not in err_str and "duplicate" not in err_str:
-                raise
+        conn.execute(sa.text(f"""
+            DO $$
+            BEGIN
+                ALTER TABLE {FATHER_SCHEMA}.f_question_counter
+                ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
+            EXCEPTION
+                WHEN duplicate_object THEN
+                    -- constraint already exists, ignore
+            END $$;
+        """))
     else:
         # SQLite: use raw SQL
         try:
@@ -101,11 +99,10 @@ def upgrade() -> None:
             if "already exists" not in str(e).lower() and "duplicate" not in str(e).lower():
                 raise
 
-    # Create index if it doesn't exist - use autocommit
+    # Create index if it doesn't exist
     if not is_sqlite:
         if not _index_exists(conn, "f_question_counter", "ix_question_counter_bot", schema=FATHER_SCHEMA):
-            with conn.execution_options(isolation_level="AUTOCOMMIT"):
-                op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
+            op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
 
 def downgrade() -> None:
