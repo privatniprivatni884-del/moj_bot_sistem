@@ -23,7 +23,7 @@ def _is_sqlite() -> bool:
 
 def _table_exists(conn, table: str, schema: str | None = None) -> bool:
     """Check if table exists."""
-    insp = sa.inspect(op.get_bind())
+    insp = sa.inspect(conn)
     try:
         return table in insp.get_table_names(schema=schema)
     except Exception:
@@ -36,7 +36,7 @@ def upgrade() -> None:
     fs = None if is_sqlite else "father"
 
     # Idempotent: check if table already exists (created by alignment migration)
-    if not op.get_bind().dialect.has_table("f_cohort_health", schema=fs):
+    if not _table_exists(conn, "f_cohort_health", schema=fs):
         op.create_table(
             "f_cohort_health",
             sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
