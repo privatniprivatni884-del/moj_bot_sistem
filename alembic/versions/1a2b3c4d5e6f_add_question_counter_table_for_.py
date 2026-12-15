@@ -77,16 +77,17 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use try/except for idempotency
+    # Add unique constraint if it doesn't exist - use autocommit for idempotency
     if not is_sqlite:
         try:
-            conn.execute(sa.text(f"""
-                ALTER TABLE {FATHER_SCHEMA}.f_question_counter
-                ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question)
-            """))
+            # Use autocommit to avoid transaction abort on duplicate constraint
+            with conn.execution_options(isolation_level="AUTOCOMMIT"):
+                conn.execute(sa.text(f"""
+                    ALTER TABLE {FATHER_SCHEMA}.f_question_counter
+                    ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question)
+                """))
         except Exception as e:
             # Ignore if constraint already exists (idempotent)
-            # Catch all exceptions and check error message
             err_str = str(e).lower()
             if "already exists" not in err_str and "duplicate" not in err_str:
                 raise
@@ -100,10 +101,11 @@ def upgrade() -> None:
             if "already exists" not in str(e).lower() and "duplicate" not in str(e).lower():
                 raise
 
-    # Create index if it doesn't exist
+    # Create index if it doesn't exist - use autocommit
     if not is_sqlite:
         if not _index_exists(conn, "f_question_counter", "ix_question_counter_bot", schema=FATHER_SCHEMA):
-            op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
+            with conn.execution_options(isolation_level="AUTOCOMMIT"):
+                op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
 
 def downgrade() -> None:
