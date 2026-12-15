@@ -76,18 +76,21 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use IF NOT EXISTS logic
+    # Add unique constraint if it doesn't exist - check both constraint and index
+    # The alignment migration creates the table with the unique constraint, which
+    # creates both a pg_constraint entry AND a unique index (pg_class entry).
+    # We need to check for the index as well because the error is about
+    # the relation (index) already existing.
     if not is_sqlite:
         conn.execute(sa.text(f"""
             DO $$
             BEGIN
                 IF NOT EXISTS (
-                    SELECT 1 FROM pg_constraint c
-                    JOIN pg_class t ON c.conrelid = t.oid
-                    JOIN pg_namespace n ON t.relnamespace = n.oid
-                    WHERE c.conname = 'uq_question_counter'
+                    SELECT 1 FROM pg_class c
+                    JOIN pg_namespace n ON c.relnamespace = n.oid
+                    WHERE c.relname = 'uq_question_counter'
                     AND n.nspname = '{FATHER_SCHEMA}'
-                    AND t.relname = 'f_question_counter'
+                    AND c.relkind = 'i'
                 ) THEN
                     ALTER TABLE {FATHER_SCHEMA}.f_question_counter
                     ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
