@@ -19,28 +19,40 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def _is_sqlite() -> bool:
-    return op.get_context().dialect.name == "sqlite"
+    return op.get_bind().dialect.name == "sqlite"
+
+
+def _table_exists(conn, table: str, schema: str | None = None) -> bool:
+    """Check if table exists."""
+    insp = sa.inspect(conn)
+    try:
+        return table in insp.get_table_names(schema=schema)
+    except Exception:
+        return False
 
 
 JSONB_VARIANT = postgresql.JSONB().with_variant(sa.JSON(), "sqlite")
 
 
 def upgrade() -> None:
-    fs = None if _is_sqlite() else "father"
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    fs = None if is_sqlite else "father"
 
-    # f_cohort_assignment_ttl
-    op.create_table(
-        "f_cohort_assignment_ttl",
-        sa.Column("experiment_id", sa.BigInteger(), nullable=False),
-        sa.Column("cohort_name", sa.String(50), nullable=False),
-        sa.Column("ttl_days", sa.Integer(), nullable=False, server_default="30"),
-        sa.Column("reeval_on_expiry", sa.Boolean(), nullable=False, server_default="true"),
-        sa.PrimaryKeyConstraint("experiment_id", "cohort_name"),
-        sa.ForeignKeyConstraint(["experiment_id"], [f"{fs}.f_experiments.id"]),
-        schema=fs,
-    )
+    # f_cohort_assignment_ttl - idempotent check
+    if not _table_exists(conn, "f_cohort_assignment_ttl", schema=fs):
+        op.create_table(
+            "f_cohort_assignment_ttl",
+            sa.Column("experiment_id", sa.BigInteger(), nullable=False),
+            sa.Column("cohort_name", sa.String(50), nullable=False),
+            sa.Column("ttl_days", sa.Integer(), nullable=False, server_default="30"),
+            sa.Column("reeval_on_expiry", sa.Boolean(), nullable=False, server_default="true"),
+            sa.PrimaryKeyConstraint("experiment_id", "cohort_name"),
+            sa.ForeignKeyConstraint(["experiment_id"], [f"{fs}.f_experiments.id"]),
+            schema=fs,
+        )
 
-    # f_experiment new columns
+    # f_experiment new columns - batch_alter_table is idempotent for add_column
     with op.batch_alter_table("f_experiments", schema=fs) as batch_op:
         batch_op.add_column(sa.Column("cohort_enabled", sa.Boolean(), nullable=False, server_default="false"))
         batch_op.add_column(sa.Column("cohort_allocation", JSONB_VARIANT, nullable=True))
@@ -48,7 +60,6 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("cohort_consistency", sa.Boolean(), nullable=False, server_default="true"))
 
     # f_experiment_assignments - extend check constraint
-    is_sqlite = op.get_bind().dialect.name == "sqlite"
     if not is_sqlite:
         # For PostgreSQL, alter the check constraint
         op.execute(

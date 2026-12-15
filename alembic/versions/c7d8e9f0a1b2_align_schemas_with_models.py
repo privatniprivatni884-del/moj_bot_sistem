@@ -82,6 +82,7 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_cross_bot_propagation_log",
     "f_cross_template_bridge_log",
     "f_cross_bot_experiment",
+    "f_cross_bot_experiment_entry",
     "f_cross_bot_rate_limit_state",
     "f_conflict_model_registry",
     "f_cross_bot_audit_log",
