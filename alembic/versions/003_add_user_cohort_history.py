@@ -26,7 +26,7 @@ def _is_sqlite() -> bool:
 
 def _table_exists(conn, table: str, schema: str | None = None) -> bool:
     """Check if table exists."""
-    insp = sa.inspect(op.get_bind())
+    insp = sa.inspect(conn)
     try:
         return table in insp.get_table_names(schema=schema)
     except Exception:
@@ -39,7 +39,7 @@ def upgrade() -> None:
     fs = None if is_sqlite else "father"
 
     # Idempotent: check if table already exists
-    if not conn.dialect.has_table("f_user_cohort_history", schema=fs):
+    if not _table_exists(conn, "f_user_cohort_history", schema=fs):
         op.create_table(
             "f_user_cohort_history",
             sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
