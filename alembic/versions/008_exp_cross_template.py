@@ -1,6 +1,6 @@
 """extend experiments with cross-template columns
 
-Revision ID: 008_extend_experiment_cross_template
+Revision ID: 008_exp_cross_template
 Revises: 007_extend_cross_bot_experiment
 Create Date: 2026-09-05
 
@@ -12,7 +12,7 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "008_extend_experiment_cross_template"
+revision: str = "008_exp_cross_template"
 down_revision: Union[str, Sequence[str], None] = "007_extend_cross_bot_experiment"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -21,7 +21,7 @@ JSONB_VARIANT = postgresql.JSONB().with_variant(sa.JSON(), "sqlite")
 
 
 def _is_sqlite() -> bool:
-    return op.get_context().dialect.name == "sqlite"
+    return op.get_bind().dialect.name == "sqlite"
 
 
 def upgrade() -> None:

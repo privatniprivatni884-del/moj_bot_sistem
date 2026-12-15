@@ -1,6 +1,6 @@
 """add cross bot experiment entry table
 
-Revision ID: 006_add_cross_bot_experiment_entry
+Revision ID: 006_cross_bot_exp_entry
 Revises: 005_add_cohort_extensions
 Create Date: 2026-09-05
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "006_add_cross_bot_experiment_entry"
+revision: str = "006_cross_bot_exp_entry"
 down_revision: Union[str, Sequence[str], None] = "005_add_cohort_extensions"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

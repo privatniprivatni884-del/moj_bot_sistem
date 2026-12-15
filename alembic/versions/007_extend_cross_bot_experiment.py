@@ -1,7 +1,7 @@
 """extend cross bot experiment with link columns
 
 Revision ID: 007_extend_cross_bot_experiment
-Revises: 006_add_cross_bot_experiment_entry
+Revises: 006_cross_bot_exp_entry
 Create Date: 2026-09-05
 
 """
@@ -12,13 +12,13 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "007_extend_cross_bot_experiment"
-down_revision: Union[str, Sequence[str], None] = "006_add_cross_bot_experiment_entry"
+down_revision: Union[str, Sequence[str], None] = "006_cross_bot_exp_entry"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def _is_sqlite() -> bool:
-    return op.get_context().dialect.name == "sqlite"
+    return op.get_bind().dialect.name == "sqlite"
 
 
 def upgrade() -> None:

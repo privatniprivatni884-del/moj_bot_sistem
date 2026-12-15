@@ -1,7 +1,7 @@
 """extend cross template bridge with capacity and guardrail columns
 
 Revision ID: 009_extend_cross_template_bridge
-Revises: 008_extend_experiment_cross_template
+Revises: 008_exp_cross_template
 Create Date: 2026-09-05
 
 """
@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "009_extend_cross_template_bridge"
-down_revision: Union[str, Sequence[str], None] = "008_extend_experiment_cross_template"
+down_revision: Union[str, Sequence[str], None] = "008_exp_cross_template"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -21,7 +21,7 @@ JSONB_VARIANT = postgresql.JSONB().with_variant(sa.JSON(), "sqlite")
 
 
 def _is_sqlite() -> bool:
-    return op.get_context().dialect.name == "sqlite"
+    return op.get_bind().dialect.name == "sqlite"
 
 
 def upgrade() -> None:
