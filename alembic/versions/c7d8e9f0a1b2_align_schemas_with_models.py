@@ -87,6 +87,7 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_cross_bot_rate_limit_state",
     "f_conflict_model_registry",
     "f_cross_bot_audit_log",
+    "evaluation_history",
     "f_prompt_versions",
     "f_optimizer_config",
     "f_optimizer_change_proposals",
