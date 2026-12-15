@@ -69,6 +69,7 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_outcome_measurements",
     "f_question_counter",
     "f_proactive_kb_queue",
+    "f_proactive_kb_config",
     "f_cross_bot_patterns",
     "f_missing_service_candidates",
     "f_cross_bot_kb_entries",
