@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from sqlalchemy.exc import ProgrammingError, OperationalError
+from sqlalchemy.exc import ProgrammingError, OperationalError, DBAPIError
 
 from alembic import op
 
@@ -84,11 +84,11 @@ def upgrade() -> None:
                 ALTER TABLE {FATHER_SCHEMA}.f_question_counter
                 ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question)
             """))
-        except (ProgrammingError, OperationalError) as e:
+        except Exception as e:
             # Ignore if constraint already exists (idempotent)
-            # asyncpg raises DuplicateConstraintError (subclass of ProgrammingError)
-            # or asyncpg.exceptions.DuplicateConstraintError
-            if "already exists" not in str(e).lower() and "duplicate" not in str(e).lower():
+            # Catch all exceptions and check error message
+            err_str = str(e).lower()
+            if "already exists" not in err_str and "duplicate" not in err_str:
                 raise
     else:
         # SQLite: use raw SQL
@@ -96,7 +96,7 @@ def upgrade() -> None:
             conn.execute(sa.text(
                 'CREATE UNIQUE INDEX uq_question_counter ON f_question_counter (bot_id, language, intent, normalized_question)'
             ))
-        except (ProgrammingError, OperationalError) as e:
+        except Exception as e:
             if "already exists" not in str(e).lower() and "duplicate" not in str(e).lower():
                 raise
 
