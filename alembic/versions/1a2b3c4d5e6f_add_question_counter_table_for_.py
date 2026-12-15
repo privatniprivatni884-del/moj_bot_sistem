@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from sqlalchemy.exc import ProgrammingError, OperationalError
 
 from alembic import op
 
@@ -77,16 +76,22 @@ def upgrade() -> None:
         if not is_sqlite:
             op.create_index("ix_question_counter_bot", "f_question_counter", ["bot_id"], schema=FATHER_SCHEMA)
 
-    # Add unique constraint if it doesn't exist - use DO block with proper exception handling
+    # Add unique constraint if it doesn't exist - use IF NOT EXISTS logic
     if not is_sqlite:
         conn.execute(sa.text(f"""
             DO $$
             BEGIN
-                ALTER TABLE {FATHER_SCHEMA}.f_question_counter
-                ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
-            EXCEPTION
-                WHEN duplicate_object THEN
-                    -- constraint already exists, ignore
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint c
+                    JOIN pg_class t ON c.conrelid = t.oid
+                    JOIN pg_namespace n ON t.relnamespace = n.oid
+                    WHERE c.conname = 'uq_question_counter'
+                    AND n.nspname = '{FATHER_SCHEMA}'
+                    AND t.relname = 'f_question_counter'
+                ) THEN
+                    ALTER TABLE {FATHER_SCHEMA}.f_question_counter
+                    ADD CONSTRAINT uq_question_counter UNIQUE (bot_id, language, intent, normalized_question);
+                END IF;
             END $$;
         """))
     else:
