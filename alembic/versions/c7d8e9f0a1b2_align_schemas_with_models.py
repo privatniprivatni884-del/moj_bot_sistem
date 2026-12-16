@@ -80,6 +80,7 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_conflict_resolution_training",
     "f_cross_bot_analytics_daily",
     "f_privacy_control",
+    "kb_review_audit",
     "f_cross_bot_propagation_log",
     "f_cross_template_bridge_log",
     "f_cross_bot_experiment",
