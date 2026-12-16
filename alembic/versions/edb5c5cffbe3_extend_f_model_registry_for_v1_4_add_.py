@@ -19,6 +19,23 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _enum_exists(conn, enum_name: str) -> bool:
+    """Check if an enum type exists in PostgreSQL."""
+    result = conn.execute(sa.text("""
+        SELECT 1 FROM pg_type t
+        JOIN pg_namespace n ON t.typnamespace = n.oid
+        WHERE t.typname = :name AND n.nspname = 'father'
+    """), {"name": enum_name})
+    return result.scalar() is not None
+
+
+def _create_enum_if_not_exists(conn, enum_name: str, *values: str) -> None:
+    """Create enum type if it doesn't exist."""
+    if not _enum_exists(conn, enum_name):
+        enum_values = ", ".join(f"'{v}'" for v in values)
+        conn.execute(sa.text(f"CREATE TYPE {enum_name} AS ENUM ({enum_values})"))
+
+
 def upgrade() -> None:
     """Upgrade schema for SI-6/7-v1-4 Phase 1."""
     conn = op.get_bind()
@@ -33,6 +50,16 @@ def upgrade() -> None:
     # Use PostgreSQL-specific types
     numeric_type = sa.Numeric(20, 10)
     json_type = postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite')
+    
+    # Create enum types if they don't exist
+    _create_enum_if_not_exists(conn, 'trigger_type_enum', 'scheduled', 'manual', 'dry_run')
+    _create_enum_if_not_exists(conn, 'discovery_status_enum', 'running', 'success', 'partial', 'failed', 'auth_unavailable', 'dry_run')
+    _create_enum_if_not_exists(conn, 'lifecycle_state_enum', 'discovered', 'shadow', 'evaluated', 'inactive', 'canary', 'active', 'deprecated', 'failed')
+    
+    # Use PostgreSQL-specific types (now using existing enum types)
+    trigger_type_enum = postgresql.ENUM('scheduled', 'manual', 'dry_run', name='trigger_type_enum', create_type=False)
+    discovery_status_enum = postgresql.ENUM('running', 'success', 'partial', 'failed', 'auth_unavailable', 'dry_run', name='discovery_status_enum', create_type=False)
+    lifecycle_state_enum = postgresql.ENUM('discovered', 'shadow', 'evaluated', 'inactive', 'canary', 'active', 'deprecated', 'failed', name='lifecycle_state_enum', create_type=False)
     
     # 1. Create new tables FIRST (before adding FKs that reference them)
     # 7. Create f_model_catalog table
@@ -67,10 +94,10 @@ def upgrade() -> None:
         sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
         sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
         sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-        sa.Column('trigger_type', sa.Enum('scheduled', 'manual', 'dry_run', name='trigger_type_enum'), nullable=False),
+        sa.Column('trigger_type', trigger_type_enum, nullable=False),
         sa.Column('started_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
         sa.Column('finished_at', sa.DateTime(timezone=True), nullable=True),
-        sa.Column('status', sa.Enum('running', 'success', 'partial', 'failed', 'auth_unavailable', 'dry_run', name='discovery_status_enum'), nullable=False, server_default='running'),
+        sa.Column('status', discovery_status_enum, nullable=False, server_default='running'),
         sa.Column('fetched', sa.Integer(), nullable=False, server_default='0'),
         sa.Column('parsed', sa.Integer(), nullable=False, server_default='0'),
         sa.Column('rejected', sa.Integer(), nullable=False, server_default='0'),
@@ -92,8 +119,8 @@ def upgrade() -> None:
         sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
         sa.Column('catalog_id', sa.Integer(), nullable=True),
         sa.Column('registry_id', sa.Integer(), nullable=True),
-        sa.Column('from_state', sa.Enum('discovered', 'shadow', 'evaluated', 'inactive', 'canary', 'active', 'deprecated', 'failed', name='lifecycle_state_enum'), nullable=True),
-        sa.Column('to_state', sa.Enum('discovered', 'shadow', 'evaluated', 'inactive', 'canary', 'active', 'deprecated', 'failed', name='lifecycle_state_enum'), nullable=False),
+        sa.Column('from_state', lifecycle_state_enum, nullable=True),
+        sa.Column('to_state', lifecycle_state_enum, nullable=False),
         sa.Column('actor', sa.String(100), nullable=True),
         sa.Column('reason', sa.Text(), nullable=True),
         sa.PrimaryKeyConstraint('id'),
