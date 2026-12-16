@@ -28,26 +28,25 @@ def _is_postgresql() -> bool:
 
 def upgrade() -> None:
     """Upgrade schema - add indexes to f_experiments and related tables."""
-    conn = op.get_bind()
-    is_sqlite = conn.dialect.name == "sqlite"
-    is_postgresql = conn.dialect.name == "postgresql"
+    is_sqlite = op.get_bind().dialect.name == "sqlite"
+    is_postgresql = op.get_bind().dialect.name == "postgresql"
     fs = None if is_sqlite else "father"
     
     # For PostgreSQL, use autocommit for CONCURRENTLY indexes
+    # CREATE INDEX CONCURRENTLY cannot run inside a transaction block
     if is_postgresql:
         # Use raw SQL with autocommit for CONCURRENTLY indexes
         # CREATE INDEX CONCURRENTLY cannot run inside a transaction block
-        with conn.execution_options(isolation_level="AUTOCOMMIT"):
-            op.execute("CREATE UNIQUE INDEX CONCURRENTLY ix_f_experiments_name ON father.f_experiments (name)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_status ON father.f_experiments (status)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_template_status ON father.f_experiments (template, status)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_status_created ON father.f_experiments (status, created_at)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_variants_exp_id ON father.f_experiment_variants (experiment_id)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_assignments_exp_id ON father.f_experiment_assignments (experiment_id)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_events_exp_created ON father.f_experiment_events (experiment_id, created_at)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_results_exp_window ON father.f_experiment_results (experiment_id, window_days)")
-            op.execute("CREATE INDEX CONCURRENTLY ix_f_bandit_state_exp_id ON father.f_bandit_state (experiment_id)")
+        op.execute(sa.text("CREATE UNIQUE INDEX CONCURRENTLY ix_f_experiments_name ON father.f_experiments (name)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_status ON father.f_experiments (status)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_template_status ON father.f_experiments (template, status)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_status_created ON father.f_experiments (status, created_at)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_variants_exp_id ON father.f_experiment_variants (experiment_id)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_assignments_exp_id ON father.f_experiment_assignments (experiment_id)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_events_exp_created ON father.f_experiment_events (experiment_id, created_at)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_results_exp_window ON father.f_experiment_results (experiment_id, window_days)").execution_options(autocommit=True))
+        op.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_bandit_state_exp_id ON father.f_bandit_state (experiment_id)").execution_options(autocommit=True))
     else:
         # SQLite: use regular op.create_index
         op.create_index("ix_f_experiments_name", "f_experiments", ["name"], unique=True, schema=fs)
