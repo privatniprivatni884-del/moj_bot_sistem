@@ -109,6 +109,13 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "f_bandit_state",
     "f_bandit_allocation_log",
     "bot_registry",
+    "bot_answers",
+    "bot_deployments",
+    "f_golden_set_metadata",
+    "kb_quality_gate_log",
+    "kb_review_config",
+    "monthly_reports",
+    "supervisor_reports",
     "human_tasks",              # godfather schema, uses JSONB, has own migration (013)
 }
 
