@@ -19,28 +19,41 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def _is_sqlite() -> bool:
-    return op.get_context().dialect.name == "sqlite"
+    return op.get_bind().dialect.name == "sqlite"
 
 
 def _is_postgresql() -> bool:
-    return op.get_context().dialect.name == "postgresql"
+    return op.get_bind().dialect.name == "postgresql"
 
 
 def upgrade() -> None:
     """Upgrade schema - add indexes to f_experiments and related tables."""
-    fs = None if _is_sqlite() else "father"
-    concurrently = _is_postgresql()
-
-    # f_experiments indexes
-    op.create_index("ix_f_experiments_name", "f_experiments", ["name"], unique=True, schema=fs, postgresql_concurrently=concurrently)
-    op.create_index("ix_f_experiments_status", "f_experiments", ["status"], schema=fs, postgresql_concurrently=concurrently)
-    op.create_index("ix_f_experiments_template_status", "f_experiments", ["template", "status"], schema=fs, postgresql_concurrently=concurrently)
-    op.create_index("ix_f_experiments_status_created", "f_experiments", ["status", "created_at"], schema=fs, postgresql_concurrently=concurrently)
-
-    # Partial index on status='running' - use raw SQL for CONCURRENTLY with WHERE clause
-    if concurrently:
-        op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'")
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    is_postgresql = conn.dialect.name == "postgresql"
+    fs = None if is_sqlite else "father"
+    
+    # For PostgreSQL, use autocommit for CONCURRENTLY indexes
+    if is_postgresql:
+        # Use raw SQL with autocommit for CONCURRENTLY indexes
+        # CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+        with conn.execution_options(isolation_level="AUTOCOMMIT"):
+            op.execute("CREATE UNIQUE INDEX CONCURRENTLY ix_f_experiments_name ON father.f_experiments (name)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_status ON father.f_experiments (status)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_template_status ON father.f_experiments (template, status)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_status_created ON father.f_experiments (status, created_at)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_variants_exp_id ON father.f_experiment_variants (experiment_id)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_assignments_exp_id ON father.f_experiment_assignments (experiment_id)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_events_exp_created ON father.f_experiment_events (experiment_id, created_at)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_experiment_results_exp_window ON father.f_experiment_results (experiment_id, window_days)")
+            op.execute("CREATE INDEX CONCURRENTLY ix_f_bandit_state_exp_id ON father.f_bandit_state (experiment_id)")
     else:
+        # SQLite: use regular op.create_index
+        op.create_index("ix_f_experiments_name", "f_experiments", ["name"], unique=True, schema=fs)
+        op.create_index("ix_f_experiments_status", "f_experiments", ["status"], schema=fs)
+        op.create_index("ix_f_experiments_template_status", "f_experiments", ["template", "status"], schema=fs)
+        op.create_index("ix_f_experiments_status_created", "f_experiments", ["status", "created_at"], schema=fs)
         op.create_index(
             "ix_f_experiments_running",
             "f_experiments",
@@ -48,26 +61,18 @@ def upgrade() -> None:
             schema=fs,
             postgresql_where=sa.text("status = 'running'"),
         )
-
-    # f_experiment_variants index
-    op.create_index("ix_f_experiment_variants_exp_id", "f_experiment_variants", ["experiment_id"], schema=fs, postgresql_concurrently=concurrently)
-
-    # f_experiment_assignments index
-    op.create_index("ix_f_experiment_assignments_exp_id", "f_experiment_assignments", ["experiment_id"], schema=fs, postgresql_concurrently=concurrently)
-
-    # f_experiment_events index
-    op.create_index("ix_f_experiment_events_exp_created", "f_experiment_events", ["experiment_id", "created_at"], schema=fs, postgresql_concurrently=concurrently)
-
-    # f_experiment_results index
-    op.create_index("ix_f_experiment_results_exp_window", "f_experiment_results", ["experiment_id", "window_days"], schema=fs, postgresql_concurrently=concurrently)
-
-    # f_bandit_state index
-    op.create_index("ix_f_bandit_state_exp_id", "f_bandit_state", ["experiment_id"], schema=fs, postgresql_concurrently=concurrently)
+        op.create_index("ix_f_experiment_variants_exp_id", "f_experiment_variants", ["experiment_id"], schema=fs)
+        op.create_index("ix_f_experiment_assignments_exp_id", "f_experiment_assignments", ["experiment_id"], schema=fs)
+        op.create_index("ix_f_experiment_events_exp_created", "f_experiment_events", ["experiment_id", "created_at"], schema=fs)
+        op.create_index("ix_f_experiment_results_exp_window", "f_experiment_results", ["experiment_id", "window_days"], schema=fs)
+        op.create_index("ix_f_bandit_state_exp_id", "f_bandit_state", ["experiment_id"], schema=fs)
 
 
 def downgrade() -> None:
     """Downgrade schema - drop indexes."""
-    fs = None if _is_sqlite() else "father"
+    conn = op.get_bind()
+    is_sqlite = conn.dialect.name == "sqlite"
+    fs = None if is_sqlite else "father"
 
     op.drop_index("ix_f_bandit_state_exp_id", table_name="f_bandit_state", schema=fs)
     op.drop_index("ix_f_experiment_results_exp_window", table_name="f_experiment_results", schema=fs)
