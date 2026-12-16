@@ -103,32 +103,29 @@ def upgrade() -> None:
                 ondelete="RESTRICT",
             )
     else:
-        # For PostgreSQL, use fully qualified table names (schema.table)
-        # to avoid dialect-specific argument issues
-        op.create_foreign_key(
-            "fk_optimizer_change_proposals_golden_set_version",
-            "f_optimizer_change_proposals",
-            f"{FATHER_SCHEMA}.f_golden_set_metadata",
-            ["golden_set_version_id"],
-            ["id"],
-            ondelete="RESTRICT",
-        )
-        op.create_foreign_key(
-            "fk_proactive_kb_queue_golden_set_version",
-            "f_proactive_kb_queue",
-            f"{FATHER_SCHEMA}.f_golden_set_metadata",
-            ["golden_set_version_id"],
-            ["id"],
-            ondelete="RESTRICT",
-        )
-        op.create_foreign_key(
-            "fk_cross_bot_review_queue_golden_set_version",
-            "f_cross_bot_review_queue",
-            f"{FATHER_SCHEMA}.f_golden_set_metadata",
-            ["golden_set_version_id"],
-            ["id"],
-            ondelete="RESTRICT",
-        )
+        # For PostgreSQL, use raw SQL to avoid dialect argument issues
+        # and to properly reference cross-schema tables
+        op.execute(sa.text(f"""
+            ALTER TABLE {FATHER_SCHEMA}.f_optimizer_change_proposals
+            ADD CONSTRAINT fk_optimizer_change_proposals_golden_set_version
+            FOREIGN KEY (golden_set_version_id)
+            REFERENCES {FATHER_SCHEMA}.f_golden_set_metadata (id)
+            ON DELETE RESTRICT
+        """))
+        op.execute(sa.text(f"""
+            ALTER TABLE {FATHER_SCHEMA}.f_proactive_kb_queue
+            ADD CONSTRAINT fk_proactive_kb_queue_golden_set_version
+            FOREIGN KEY (golden_set_version_id)
+            REFERENCES {FATHER_SCHEMA}.f_golden_set_metadata (id)
+            ON DELETE RESTRICT
+        """))
+        op.execute(sa.text(f"""
+            ALTER TABLE {FATHER_SCHEMA}.f_cross_bot_review_queue
+            ADD CONSTRAINT fk_cross_bot_review_queue_golden_set_version
+            FOREIGN KEY (golden_set_version_id)
+            REFERENCES {FATHER_SCHEMA}.f_golden_set_metadata (id)
+            ON DELETE RESTRICT
+        """))
 
 
 def downgrade() -> None:
@@ -142,21 +139,15 @@ def downgrade() -> None:
         with op.batch_alter_table("f_optimizer_change_proposals", **schema_arg) as batch_op:
             batch_op.drop_constraint("fk_optimizer_change_proposals_golden_set_version", type_="foreignkey")
     else:
-        op.drop_constraint(
-            "fk_cross_bot_review_queue_golden_set_version",
-            "f_cross_bot_review_queue",
-            type_="foreignkey",
-            **schema_arg,
-        )
-        op.drop_constraint(
-            "fk_proactive_kb_queue_golden_set_version",
-            "f_proactive_kb_queue",
-            type_="foreignkey",
-            **schema_arg,
-        )
-        op.drop_constraint(
-            "fk_optimizer_change_proposals_golden_set_version",
-            "f_optimizer_change_proposals",
-            type_="foreignkey",
-            **schema_arg,
-        )
+        op.execute(sa.text(f"""
+            ALTER TABLE {FATHER_SCHEMA}.f_cross_bot_review_queue
+            DROP CONSTRAINT IF EXISTS fk_cross_bot_review_queue_golden_set_version
+        """))
+        op.execute(sa.text(f"""
+            ALTER TABLE {FATHER_SCHEMA}.f_proactive_kb_queue
+            DROP CONSTRAINT IF EXISTS fk_proactive_kb_queue_golden_set_version
+        """))
+        op.execute(sa.text(f"""
+            ALTER TABLE {FATHER_SCHEMA}.f_optimizer_change_proposals
+            DROP CONSTRAINT IF EXISTS fk_optimizer_change_proposals_golden_set_version
+        """))
