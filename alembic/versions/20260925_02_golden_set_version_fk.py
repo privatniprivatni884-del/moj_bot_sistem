@@ -27,7 +27,7 @@ def _is_sqlite() -> bool:
 def _schema_arg() -> dict:
     if _is_sqlite():
         return {}
-    return {"postgresql_schema": FATHER_SCHEMA}
+    return {"schema": FATHER_SCHEMA}
 
 
 def upgrade() -> None:
@@ -103,33 +103,31 @@ def upgrade() -> None:
                 ondelete="RESTRICT",
             )
     else:
-        schema_arg = _schema_arg()
+        # For PostgreSQL, use fully qualified table names (schema.table)
+        # to avoid dialect-specific argument issues
         op.create_foreign_key(
             "fk_optimizer_change_proposals_golden_set_version",
             "f_optimizer_change_proposals",
-            "f_golden_set_metadata",
+            f"{FATHER_SCHEMA}.f_golden_set_metadata",
             ["golden_set_version_id"],
             ["id"],
             ondelete="RESTRICT",
-            **schema_arg,
         )
         op.create_foreign_key(
             "fk_proactive_kb_queue_golden_set_version",
             "f_proactive_kb_queue",
-            "f_golden_set_metadata",
+            f"{FATHER_SCHEMA}.f_golden_set_metadata",
             ["golden_set_version_id"],
             ["id"],
             ondelete="RESTRICT",
-            **schema_arg,
         )
         op.create_foreign_key(
             "fk_cross_bot_review_queue_golden_set_version",
             "f_cross_bot_review_queue",
-            "f_golden_set_metadata",
+            f"{FATHER_SCHEMA}.f_golden_set_metadata",
             ["golden_set_version_id"],
             ["id"],
             ondelete="RESTRICT",
-            **schema_arg,
         )
 
 
