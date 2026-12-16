@@ -27,7 +27,7 @@ def _is_sqlite() -> bool:
 def _schema_arg() -> dict:
     if _is_sqlite():
         return {}
-    return {"schema": FATHER_SCHEMA}
+    return {"postgresql_schema": FATHER_SCHEMA}
 
 
 def upgrade() -> None:
