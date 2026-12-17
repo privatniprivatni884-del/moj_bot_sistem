@@ -51,8 +51,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      DATABASE_URL: postgresql+asyncpg://bot:citest@127.0.0.1:5433/moj_bot_sistem
+    # NO DATABASE_URL for unit tests - they use SQLite with unique DB per test
     defaults:
       run:
         working-directory: .
@@ -71,10 +70,12 @@ jobs:
       - name: Ruff
         run: ruff check src/ tests/
 
-      - name: Unit + schema tests (PostgreSQL)
+      - name: Unit + schema tests (SQLite)
         run: pytest tests/unit tests/scripts -p no:cacheprovider -m "not postgres"
 
       - name: Integration tests (PostgreSQL)
+        env:
+          DATABASE_URL: postgresql+asyncpg://bot:citest@127.0.0.1:5433/moj_bot_sistem
         run: pytest tests/integration -p no:cacheprovider -m "not postgres"
 
       - name: House rules (merge)
