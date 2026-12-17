@@ -111,6 +111,10 @@ _FATHER_TABLES_WITH_OWN_MIGRATIONS = {
     "bot_registry",
     "bot_answers",
     "bot_deployments",
+    "bot_events",               # created by 20261124_000002_add_godfather_bot_tables
+    "father_registry",          # created by 20261124_000001_add_godfather_schema_tables
+    "system_reports",           # created by 20261124_000001_add_godfather_schema_tables
+    "feature_request_logs",     # created by 20261124_000001_add_godfather_schema_tables
     "f_golden_set_metadata",
     "kb_quality_gate_log",
     "kb_review_config",
