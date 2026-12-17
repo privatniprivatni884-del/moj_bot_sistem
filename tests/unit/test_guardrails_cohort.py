@@ -45,7 +45,7 @@ def _fix_metadata_keys():
 
 
 @pytest.fixture
-async def sm():
+async def sm(tmp_db_path):
     """Override conftest sm fixture with metadata fix and JSONB support.
 
     Creates ExperimentAssignment table WITHOUT the unique constraint that

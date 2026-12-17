@@ -39,7 +39,7 @@ def _fix_metadata_keys():
 
 
 @pytest.fixture
-async def sm():
+async def sm(tmp_db_path):
     """Override conftest sm fixture with metadata fix and JSONB support."""
     from src.models.base import Base
     engine = create_async_engine(tmp_db_path, echo=False)

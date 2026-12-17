@@ -1,12 +1,10 @@
 """Tests for pick_father with FOR UPDATE SKIP LOCKED."""
 from __future__ import annotations
 
-import pytest
 import pytest_asyncio
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from src.config import DatabaseConfig
 from src.godfather.orchestrator.selection import pick_father
 from src.models.godfather import FatherRegistry
 from tests.helpers import SqliteDbCfg
@@ -26,8 +24,6 @@ def _sqlite_cfg(tmp_path, schema: str) -> SqliteDbCfg:
 
 @pytest_asyncio.fixture
 async def db(tmp_path):
-    from sqlalchemy import event
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     import src.database as db_mod
 
@@ -82,9 +78,9 @@ async def db(tmp_path):
 
 
 async def seed_father(cfg, father_id, schema, bots=0, status="active"):
-    import src.database as db_mod
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     from sqlalchemy import insert
+
+    import src.database as db_mod
 
     sm = db_mod._sessionmakers.get(db_mod._engine_key(cfg))
     if sm is None:

@@ -48,7 +48,7 @@ CASE_SET_TAMPERED = {
 
 
 @pytest.fixture
-async def sm():
+async def sm(tmp_db_path):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     import src.models.father  # noqa: F401  (populates Base.metadata)

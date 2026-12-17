@@ -8,7 +8,7 @@ from src.models.father import FATHER_SCHEMA, ConflictResolutionTraining, CrossBo
 
 
 @pytest.fixture
-async def sm():
+async def sm(tmp_db_path):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from src.models.base import Base

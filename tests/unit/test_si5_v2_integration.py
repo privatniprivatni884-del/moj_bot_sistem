@@ -52,8 +52,6 @@ def _bind(sm, monkeypatch):
 
 async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
     """Test complete bandit experiment lifecycle: create -> start -> assign -> reward -> conclude."""
-    from datetime import timezone
-    from unittest.mock import MagicMock
 
     # 1. Create experiment with bandit config
     exp = await create_experiment(db_cfg, {

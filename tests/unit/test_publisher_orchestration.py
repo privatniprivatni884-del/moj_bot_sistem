@@ -4,9 +4,7 @@ from __future__ import annotations
 import importlib
 import os
 from pathlib import Path
-from unittest.mock import AsyncMock
 
-import pytest
 import pytest_asyncio
 import toml as toml_mod
 from sqlalchemy import event, text
@@ -98,7 +96,7 @@ async def db(tmp_path, monkeypatch):
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
     monkeypatch.setattr(selection_runtime, "_gf_cfg", lambda: fake)
-    yield
+    yield father_path
 
     await engine.dispose()
 
@@ -120,9 +118,9 @@ async def test_create_bot_writes_to_father_schema(tmp_path, monkeypatch, db):
     # Proveri da je BotRegistry upisan u father šemu (ATTACH-ovana baza)
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-    from src.models.godfather import FatherRegistry
 
     # Koristi istu bazu koju je `db` fixture kreirao
+    father_path = tmp_path / "t_father.db"
     check_engine = create_async_engine(f"sqlite+aiosqlite:///{father_path}")
     sm = async_sessionmaker(check_engine, expire_on_commit=False)
     async with check_engine.begin() as conn:

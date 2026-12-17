@@ -26,7 +26,7 @@ def db_cfg():
 
 
 @pytest.fixture
-async def sm():
+async def sm(tmp_db_path):
     from src.models.base import Base
 
     engine = create_async_engine(tmp_db_path, echo=False)

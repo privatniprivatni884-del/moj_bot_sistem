@@ -12,7 +12,7 @@ from src.services.serialization import json_loads
 
 
 @pytest_asyncio.fixture
-async def engine():
+async def engine(tmp_db_path):
     """Kreira test engine sa svežom in-memory bazom."""
     engine = create_async_engine(tmp_db_path)
     async with engine.begin() as conn:
