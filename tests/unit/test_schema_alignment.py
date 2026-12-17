@@ -83,7 +83,7 @@ def test_godfather_model_columns_exist_after_upgrade():
         os.unlink(db)
 
 
-def test_child_tables_columns_align_with_create_all():
+def test_child_tables_columns_align_with_create_all(tmp_db_path):
     """Child tabele (per-bot, schema=None) moraju imati sve model kolone
     nakon create_all — runtime izvor istine za dinamičke per-bot sheme."""
 

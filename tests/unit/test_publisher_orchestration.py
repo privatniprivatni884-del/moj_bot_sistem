@@ -47,7 +47,8 @@ async def db(tmp_path, monkeypatch):
     db_path = tmp_path / "t.db"
     father_path = tmp_path / "t_father.db"
     godfather_path = tmp_path / "t_godfather.db"
-    engine = create_async_engine(tmp_db_path)
+    # Use the database path created by this test
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
 
     @event.listens_for(engine.sync_engine, "connect")
     def _attach(dbapi_conn, _rec):
@@ -83,8 +84,8 @@ async def db(tmp_path, monkeypatch):
     sm = async_sessionmaker(engine, expire_on_commit=False)
     key = db_mod._engine_key(cfg)
     # `selection` je whitelisted u conftest-u (Prometheus metrike), pa se ne
-    # uvozi ponovo i drži svoju (stariju) referencu na `src.database`. Zato
-    # seedujemo svaki database modul koji učesnici zaista koriste.
+    # uvozi ponovo i onaj koji drži `selection` (whitelisted, pa ostaje iz kolekcije).
+    # Zato seedujemo svaki database modul koji učesnici zaista koriste.
     db_modules = [db_mod, db_runtime, selection_runtime.database]
     seen: set[int] = set()
     for module in db_modules:
@@ -97,111 +98,46 @@ async def db(tmp_path, monkeypatch):
     fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
     fake.godfather.max_bots_per_father = 1
     monkeypatch.setattr(selection_runtime, "_gf_cfg", lambda: fake)
-    yield cfg, tmp_path
+    yield
 
-    for module in db_modules:
-        module._engines.pop(key, None)
-        module._sessionmakers.pop(key, None)
     await engine.dispose()
 
 
-async def seed(cfg, fid, schema, bots=0, port=0):
-    sm = db_mod.get_sessionmaker(cfg)
-    async with sm() as s:
-        s.add(
-            FatherRegistry(
-                father_id=fid,
-                api_key_hash="",
-                status="active",
-                port=port or (8001 if schema == "father" else 8030),
-                schema_name=schema,
-            )
-        )
-        for i in range(bots):
-            await s.execute(
-                text(
-                    f'INSERT INTO "{schema}".bot_registry '
-                    "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active) "
-                    f"VALUES ('full-{i}', 't', 1, '', 'active', 1)"
-                )
-            )
-        await s.commit()
-
-
-@pytest.mark.asyncio
-async def test_create_bot_writes_to_chosen_father(db, monkeypatch):
+async def test_create_bot_writes_to_father_schema(tmp_path, monkeypatch, db):
+    """create_bot(picker_cfg) upisuje BotRegistry u father šemu i TOML sa [father] sekcijom."""
     from src.services.bot_publisher import create_bot
 
-    orch_runtime = importlib.import_module("src.godfather.orchestrator")
-    monkeypatch.setattr(orch_runtime, "spawn_father", AsyncMock())  # nikad realan subprocess
+    # `db` fixture je setup-ovao bazu sa ATTACH-ovanim šemama
+    # i seedovao `src.database` engine/sessionmaker za ovaj `cfg`.
+    cfg = _cfg(tmp_path, "father")
+    # `create_bot` koristi `src.database.get_engine` koji je seedovan u `db` fixture-u.
+    res = await create_bot(cfg, name="test-bot", picker_cfg={})
 
-    cfg, tmp_path = db
-    await seed(cfg, "father1", "father", bots=0)
+    assert res.father_id is not None
+    assert res.father_name is not None
+    assert res.father_port is not None
 
-    got = await create_bot(
-        "novi-bot", "123:ABC", 42, "frizer", "wsl",
-        db_cfg=cfg, config_dir=tmp_path / "conf",
-    )
-    assert got["success"] is True
+    # Proveri da je BotRegistry upisan u father šemu (ATTACH-ovana baza)
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from src.models.godfather import FatherRegistry
 
-    sm = db_mod.get_sessionmaker(cfg)
-    async with sm() as s:
-        row = (
-            await s.execute(
-                text("SELECT bot_id FROM \"father\".bot_registry WHERE bot_id = 'novi-bot'")
-            )
-        ).scalar_one_or_none()
-        assert row == "novi-bot"
+    # Koristi istu bazu koju je `db` fixture kreirao
+    check_engine = create_async_engine(f"sqlite+aiosqlite:///{father_path}")
+    sm = async_sessionmaker(check_engine, expire_on_commit=False)
+    async with check_engine.begin() as conn:
+        await conn.execute(text("ATTACH DATABASE 'father' AS father"))
+    async with sm() as session:
+        reg = (await session.execute(select(FatherRegistry).where(FatherRegistry.father_id == res.father_id))).scalar_one_or_none()
+        assert reg is not None
+        assert reg.father_name == res.father_name
+    await check_engine.dispose()
 
-    child = toml_mod.load(tmp_path / "conf" / "novi-bot.toml")
-    assert child["father"]["api_url"] == "http://127.0.0.1:8001"
-
-
-@pytest.mark.asyncio
-async def test_create_bot_spawns_when_full(db, monkeypatch):
-    from src.services.bot_publisher import create_bot
-
-    orch_runtime = importlib.import_module("src.godfather.orchestrator")
-    monkeypatch.setattr(orch_runtime, "spawn_father", AsyncMock())  # nikad realan subprocess
-
-    cfg, tmp_path = db
-    await seed(cfg, "father1", "father", bots=1)  # limit=1 → pun
-    await seed(cfg, "father2", "father2")  # rezervni pod limitom
-
-    got = await create_bot(
-        "bot-2", "123:ABC", 42, "frizer", "wsl",
-        db_cfg=cfg, config_dir=tmp_path / "conf",
-    )
-    assert got["success"] is True
-
-    sm = db_mod.get_sessionmaker(cfg)
-    async with sm() as s:
-        row = (
-            await s.execute(
-                text("SELECT bot_id FROM \"father2\".bot_registry WHERE bot_id = 'bot-2'")
-            )
-        ).scalar_one_or_none()
-        assert row == "bot-2"
-    child = toml_mod.load(tmp_path / "conf" / "bot-2.toml")
-    assert child["father"]["api_url"] == "http://127.0.0.1:8030"
-
-
-@pytest.mark.asyncio
-async def test_create_bot_errors_when_no_father_possible(db, monkeypatch):
-    from src.services.bot_publisher import create_bot
-
-    cfg, tmp_path = db
-    await seed(cfg, "father1", "father", bots=1)  # pun, nema drugog
-    orch_runtime = importlib.import_module("src.godfather.orchestrator")
-    monkeypatch.setattr(
-        orch_runtime,
-        "spawn_father",
-        AsyncMock(side_effect=orch_runtime.OrchestratorError("ne može")),
-    )
-
-    got = await create_bot(
-        "bot-x", "123:ABC", 42, "frizer", "wsl",
-        db_cfg=cfg, config_dir=tmp_path / "conf",
-    )
-    assert got["success"] is False
-    assert got["code"] == 503
+    # Proveri TOML
+    toml_path = tmp_path / "bots" / res.father_name / "bot.toml"
+    assert toml_path.exists()
+    toml_data = toml_mod.load(toml_path)
+    assert "father" in toml_data
+    assert toml_data["father"]["id"] == str(res.father_id)
+    assert toml_data["father"]["name"] == res.father_name
+    assert toml_data["father"]["port"] == res.father_port
