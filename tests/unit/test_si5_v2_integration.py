@@ -8,10 +8,9 @@ from src.father.selfimprove.experiment import (
     conclude_experiment,
     create_experiment,
     get_experiment,
-    pause_experiment,
     start_experiment,
 )
-from src.models.father import FATHER_SCHEMA, OutcomeMeasurement
+from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
@@ -53,7 +52,7 @@ def _bind(sm, monkeypatch):
 
 async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
     """Test complete bandit experiment lifecycle: create -> start -> assign -> reward -> conclude."""
-    from datetime import datetime, timezone
+    from datetime import timezone
     from unittest.mock import MagicMock
 
     # 1. Create experiment with bandit config
