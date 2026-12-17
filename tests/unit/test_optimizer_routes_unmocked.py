@@ -30,7 +30,7 @@ async def sm(monkeypatch):
     import src.database as database
     from src.models.base import Base
 
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    engine = create_async_engine(tmp_db_path, echo=False)
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:

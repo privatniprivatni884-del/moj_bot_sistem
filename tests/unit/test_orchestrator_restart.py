@@ -39,7 +39,7 @@ async def restart_db(tmp_path):
     father_path = tmp_path / "father.db"
     godfather_path = tmp_path / "godfather.db"
 
-    engine = db_mod.create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/restart.db")
+    engine = db_mod.create_async_engine(tmp_db_path)
 
     from sqlalchemy import event
 

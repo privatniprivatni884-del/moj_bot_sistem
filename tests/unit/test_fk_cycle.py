@@ -9,10 +9,10 @@ from src.models.child import Base
 
 
 class TestDropRecurringRuleAppointmentId:
-    async def test_sqlite_is_noop(self):
+    async def test_sqlite_is_noop(self, tmp_db_path):
         from sqlalchemy.ext.asyncio import create_async_engine
 
-        engine = create_async_engine("sqlite+aiosqlite://")
+        engine = create_async_engine(tmp_db_path)
         async with engine.begin() as conn:
             await drop_recurring_rule_appointment_id(conn, "public")
         await engine.dispose()
@@ -58,6 +58,12 @@ class TestDropRecurringRuleAppointmentId:
 
         class FakeConn:
             dialect = FakeDialect()
+
+            class _Preparer:
+                def quote_schema(self, schema: str) -> str:
+                    return schema
+
+            identifier_preparer = _Preparer()
 
             def __init__(self, scalar_value):
                 self._scalar_value = scalar_value

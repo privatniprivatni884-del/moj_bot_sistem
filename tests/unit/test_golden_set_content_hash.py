@@ -54,7 +54,7 @@ async def sm():
     import src.models.father  # noqa: F401  (populates Base.metadata)
     from src.models.base import Base
 
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    engine = create_async_engine(tmp_db_path, echo=False)
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:

@@ -193,7 +193,7 @@ class TestChildHealthServer:
 
         from src.bot.child.health import create_health_app, health_handler
 
-        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        engine = create_async_engine(tmp_db_path)
         sessionmaker = async_sessionmaker(engine)
 
         app = create_health_app(

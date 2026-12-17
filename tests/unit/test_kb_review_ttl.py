@@ -9,11 +9,11 @@ from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
 
 
 @pytest.fixture
-async def sm():
+async def sm(tmp_db_path):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from src.models.base import Base
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    engine = create_async_engine(tmp_db_path, echo=False)
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:

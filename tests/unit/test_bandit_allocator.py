@@ -11,11 +11,11 @@ from src.models.father import FATHER_SCHEMA, BanditState
 
 
 @pytest.fixture
-async def sm():
+async def sm(tmp_db_path):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from src.models.base import Base
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    engine = create_async_engine(tmp_db_path, echo=False)
     orig = {}
     for t in Base.metadata.tables.values():
         if t.schema:
@@ -118,7 +118,7 @@ async def test_build_context_vector():
     from src.config import DatabaseConfig
     from src.models.base import Base
 
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    engine = create_async_engine(tmp_db_path, echo=False)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         # Seed bot registry

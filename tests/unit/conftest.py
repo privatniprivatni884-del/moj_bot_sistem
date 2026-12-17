@@ -60,8 +60,8 @@ def _undo_integration_conftest_pollution():
 
 
 @pytest.fixture
-async def sm():
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+async def sm(tmp_db_path):
+    engine = create_async_engine(tmp_db_path, echo=False)
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:

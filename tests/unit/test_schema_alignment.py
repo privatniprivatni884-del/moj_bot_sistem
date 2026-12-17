@@ -92,7 +92,7 @@ def test_child_tables_columns_align_with_create_all():
     from src.models.child import Base as ChildBase
 
     async def _run() -> None:
-        engine = create_async_engine("sqlite+aiosqlite://")
+        engine = create_async_engine(tmp_db_path)
         child_tables = [t for t in ChildBase.metadata.sorted_tables if t.schema is None]
         async with engine.begin() as conn:
             await conn.run_sync(

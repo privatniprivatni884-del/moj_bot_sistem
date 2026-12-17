@@ -34,7 +34,7 @@ async def db(tmp_path):
     db_path = tmp_path / "t.db"
     father_path = tmp_path / "t_father.db"
     godfather_path = tmp_path / "t_godfather.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    engine = create_async_engine(tmp_db_path)
 
     @event.listens_for(engine.sync_engine, "connect")
     def _attach(dbapi_conn, _rec):

@@ -49,7 +49,7 @@ def _fix_metadata_keys():
 
 @pytest.fixture
 async def sm():
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    engine = create_async_engine(tmp_db_path, echo=False)
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:

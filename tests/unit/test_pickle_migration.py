@@ -14,7 +14,7 @@ from src.services.serialization import json_loads
 @pytest_asyncio.fixture
 async def engine():
     """Kreira test engine sa svežom in-memory bazom."""
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = create_async_engine(tmp_db_path)
     async with engine.begin() as conn:
         tables_no_schema = [t for t in Base.metadata.sorted_tables if not t.schema]
         if tables_no_schema:

@@ -38,7 +38,7 @@ def _child_tables():
 
 @pytest_asyncio.fixture
 async def child_cm():
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+    engine = create_async_engine(tmp_db_path, echo=False)
     async with engine.begin() as conn:
         for table in _child_tables():
             await conn.run_sync(table.create)
