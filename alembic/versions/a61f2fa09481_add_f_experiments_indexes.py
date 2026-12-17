@@ -8,7 +8,7 @@ Create Date: 2026-10-04 18:06:39.475274
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 
 from alembic import op
 
@@ -27,33 +27,49 @@ def _is_postgresql() -> bool:
     return op.get_bind().dialect.name == "postgresql"
 
 
+def _table_exists(conn, table_name: str, schema: str | None = None) -> bool:
+    """Check if table exists."""
+    insp = inspect(conn)
+    return table_name in insp.get_table_names(schema=schema)
+
+
 def upgrade() -> None:
     """Upgrade schema - add indexes to f_experiments and related tables."""
     is_sqlite = op.get_bind().dialect.name == "sqlite"
     is_postgresql = op.get_bind().dialect.name == "postgresql"
     fs = None if is_sqlite else "father"
 
+    # Check if f_experiments table exists before creating indexes
+    conn = op.get_bind()
+    if not _table_exists(conn, "f_experiments", schema=fs):
+        # Table doesn't exist yet - skip index creation (will be created by later migration or on next run)
+        if is_postgresql:
+            # Still need to commit any pending transaction
+            pass
+        return
+
     if is_postgresql:
         # CREATE INDEX CONCURRENTLY cannot run inside a transaction block.
         # Get the database URL and create a separate connection with autocommit.
-        conn = op.get_bind()
         db_url = conn.engine.url.render_as_string(hide_password=False)
         
         # Create a separate engine with autocommit for CONCURRENTLY indexes
         # This avoids the transaction block issue
         autocommit_engine = create_engine(db_url, isolation_level="AUTOCOMMIT")
         try:
-            with autocommit_engine.connect() as conn:
-                conn.execute(sa.text("CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_name ON father.f_experiments (name)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_status ON father.f_experiments (status)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_template_status ON father.f_experiments (template, status)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_status_created ON father.f_experiments (status, created_at)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_variants_exp_id ON father.f_experiment_variants (experiment_id)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_assignments_exp_id ON father.f_experiment_assignments (experiment_id)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_events_exp_created ON father.f_experiment_events (experiment_id, created_at)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_results_exp_window ON father.f_experiment_results (experiment_id, window_days)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_bandit_state_exp_id ON father.f_bandit_state (experiment_id)"))
+            with autocommit_engine.connect() as autocommit_conn:
+                # Check again with autocommit connection
+                if _table_exists(autocommit_conn, "f_experiments", schema=fs):
+                    autocommit_conn.execute(sa.text("CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_name ON father.f_experiments (name)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_status ON father.f_experiments (status)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_template_status ON father.f_experiments (template, status)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_status_created ON father.f_experiments (status, created_at)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_variants_exp_id ON father.f_experiment_variants (experiment_id)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_assignments_exp_id ON father.f_experiment_assignments (experiment_id)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_events_exp_created ON father.f_experiment_events (experiment_id, created_at)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_results_exp_window ON father.f_experiment_results (experiment_id, window_days)"))
+                    autocommit_conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_bandit_state_exp_id ON father.f_bandit_state (experiment_id)"))
         finally:
             autocommit_engine.dispose()
     else:
