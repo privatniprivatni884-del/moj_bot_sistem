@@ -2,17 +2,6 @@
   "$schema": "https://opencode.ai/config.json",
   "instructions": [
     "AGENTS.md",
-    "docs/KUCNI-RED.md",
-    ".opencode/rules/ecc/CODING-STYLE.md",
-    ".opencode/rules/ecc/SECURITY.md",
-    ".opencode/rules/ecc/TESTING.md",
-    ".opencode/rules/ecc/GIT-WORKFLOW.md",
-    ".opencode/rules/ecc/PATTERNS.md",
-    ".opencode/rules/ecc-python/CODING-STYLE.md",
-    ".opencode/rules/ecc-python/PATTERNS.md",
-    ".opencode/RADNI-PROCES.md"
-  ],
-  "skills": {
-    "paths": [".opencode/skills"]
-  }
+    "docs/KUCNI-RED.md"
+  ]
 }
