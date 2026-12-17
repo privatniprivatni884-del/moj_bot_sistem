@@ -8,6 +8,7 @@ Create Date: 2026-10-04 18:06:39.475274
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+from sqlalchemy import create_engine
 
 from alembic import op
 
@@ -34,24 +35,27 @@ def upgrade() -> None:
 
     if is_postgresql:
         # CREATE INDEX CONCURRENTLY cannot run inside a transaction block.
-        # Must commit the current transaction first, then run in autocommit mode.
-        op.execute(sa.text("COMMIT"))
+        # Get the database URL and create a separate connection with autocommit.
+        conn = op.get_bind()
+        db_url = conn.engine.url.render_as_string(hide_password=False)
+        
+        # Create a separate engine with autocommit for CONCURRENTLY indexes
+        # This avoids the transaction block issue
+        autocommit_engine = create_engine(db_url, isolation_level="AUTOCOMMIT")
         try:
-            conn = op.get_bind()
-            with conn.execution_options(isolation_level="AUTOCOMMIT"):
-                conn.execute(sa.text("CREATE UNIQUE INDEX CONCURRENTLY ix_f_experiments_name ON father.f_experiments (name)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_status ON father.f_experiments (status)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_template_status ON father.f_experiments (template, status)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_status_created ON father.f_experiments (status, created_at)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_variants_exp_id ON father.f_experiment_variants (experiment_id)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_assignments_exp_id ON father.f_experiment_assignments (experiment_id)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_events_exp_created ON father.f_experiment_events (experiment_id, created_at)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_experiment_results_exp_window ON father.f_experiment_results (experiment_id, window_days)"))
-                conn.execute(sa.text("CREATE INDEX CONCURRENTLY ix_f_bandit_state_exp_id ON father.f_bandit_state (experiment_id)"))
+            with autocommit_engine.connect() as conn:
+                conn.execute(sa.text("CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_name ON father.f_experiments (name)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_status ON father.f_experiments (status)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_template_status ON father.f_experiments (template, status)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_status_created ON father.f_experiments (status, created_at)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiments_running ON father.f_experiments (status) WHERE status = 'running'"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_variants_exp_id ON father.f_experiment_variants (experiment_id)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_assignments_exp_id ON father.f_experiment_assignments (experiment_id)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_events_exp_created ON father.f_experiment_events (experiment_id, created_at)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_experiment_results_exp_window ON father.f_experiment_results (experiment_id, window_days)"))
+                conn.execute(sa.text("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_f_bandit_state_exp_id ON father.f_bandit_state (experiment_id)"))
         finally:
-            # Start a new transaction for alembic to continue
-            op.execute(sa.text("BEGIN"))
+            autocommit_engine.dispose()
     else:
         # SQLite: use regular op.create_index
         op.create_index("ix_f_experiments_name", "f_experiments", ["name"], unique=True, schema=fs)
