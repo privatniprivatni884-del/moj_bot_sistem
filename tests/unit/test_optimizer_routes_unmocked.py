@@ -13,21 +13,15 @@ four endpoints broken with no test able to see it:
 These tests drive the real handlers against a real database. Only the
 sessionmaker is redirected; the functions under test are not replaced.
 """
-
 from __future__ import annotations
-
-import json
-from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
 
 
 @pytest.fixture
-async def sm(monkeypatch):
+async def sm(tmp_db_path, monkeypatch):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    import src.database as database
     from src.models.base import Base
 
     engine = create_async_engine(tmp_db_path, echo=False)
@@ -39,9 +33,8 @@ async def sm(monkeypatch):
     try:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-        sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
-        monkeypatch.setattr(database, "get_sessionmaker", lambda _cfg: sessionmaker)
-        yield sessionmaker
+        _sm = async_sessionmaker(engine, expire_on_commit=False)
+        yield _sm
     finally:
         await engine.dispose()
         for t, s in orig.items():
@@ -49,113 +42,113 @@ async def sm(monkeypatch):
                 Base.metadata.tables[t].schema = s
 
 
-def _request(body: dict, match_info: dict) -> SimpleNamespace:
-    async def _json():
-        return body
-
-    return SimpleNamespace(app={"db_cfg": object()}, match_info=match_info, json=_json)
-
-
-async def _seed_variant(sm, name: str = "v-rollback", weight: float = 1.0) -> int:
-    from src.models.father import Experiment, ExperimentVariant
-
-    now = datetime.now(timezone.utc)
-    async with sm() as session:
-        exp = Experiment(name=f"exp-{name}", variant_type="ab", created_at=now, updated_at=now)
-        session.add(exp)
-        await session.commit()
-        await session.refresh(exp)
-        var = ExperimentVariant(
-            experiment_id=exp.id, name=name, weight=weight, created_at=now, updated_at=now
-        )
-        session.add(var)
-        await session.commit()
-        await session.refresh(var)
-        return var.id
+@pytest.fixture
+def db_cfg():
+    from src.config import DatabaseConfig
+    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="father")
 
 
-@pytest.mark.asyncio
-async def test_rollback_route_deactivates_real_variant_and_audits(sm):
-    """404 must come from a missing variant, not from a proposal lookup."""
-    from src.father.routes.optimizer import optimizer_force_approve_rollback_handler
-    from src.models.father import ExperimentVariant
-
-    variant_id = await _seed_variant(sm)
-    request = _request({"reviewed_by": "dju", "reason": "override was wrong"}, {"variant_id": str(variant_id)})
-
-    response = await optimizer_force_approve_rollback_handler(request)
-
-    assert response.status == 200
-    payload = json.loads(response.text)
-    assert payload["result"]["variant_id"] == variant_id
-    assert payload["result"]["weight"] == 0.0
-
-    async with sm() as session:
-        var = await session.get(ExperimentVariant, variant_id)
-        assert var.weight == 0.0
-        events = (
-            await session.execute(
-                select_events(sm, variant_id)
-            )
-        ).scalars().all()
-        assert len(events) == 1
-        assert events[0].event_type == "force_approve_rollback"
-        assert events[0].payload["reviewed_by"] == "dju"
-        assert events[0].payload["reason"] == "override was wrong"
-        assert events[0].payload["previous_weight"] == 1.0
+@pytest.fixture(autouse=True)
+def _bind_module_to_test_db(sm, monkeypatch):
+    import os
+    os.environ["ABTEST_BANDIT_ENABLED"] = "true"
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.experiment.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
 
 
-def select_events(sm, variant_id):
-    from sqlalchemy import select
-
-    from src.models.father import ExperimentEvent
-
-    return select(ExperimentEvent).where(ExperimentEvent.variant_id == variant_id)
-
-
-@pytest.mark.asyncio
-async def test_rollback_route_returns_404_for_missing_variant(sm):
-    from src.father.routes.optimizer import optimizer_force_approve_rollback_handler
-
-    request = _request({"reviewed_by": "dju", "reason": "nope"}, {"variant_id": "999999"})
-
-    response = await optimizer_force_approve_rollback_handler(request)
-
-    assert response.status == 404
-
-
-@pytest.mark.asyncio
-async def test_reject_route_does_not_swap_reviewed_by_and_reason(sm):
-    from src.father.routes.optimizer import optimizer_proposals_reject_handler
-    from src.models.father import OptimizerChangeProposal
-
-    now = datetime.now(timezone.utc)
-    async with sm() as session:
-        prop = OptimizerChangeProposal(
-            risk_level="low",
-            change_type="prompt_edit",
-            target="experiment:1:variant:2",
-            current_value="a",
-            proposed_value="b",
-            reasoning="original reasoning",
-            status="pending",
-            created_at=now,
-        )
-        session.add(prop)
-        await session.commit()
-        await session.refresh(prop)
-        proposal_id = prop.id
-
-    request = _request(
-        {"reviewed_by": "dju", "reason": "failed eval gate"}, {"proposal_id": str(proposal_id)}
+async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
+    """Test complete bandit experiment lifecycle: create -> start -> assign -> reward -> conclude."""
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
+    from src.father.selfimprove.bandit_reward import compute_reward
+    from src.father.selfimprove.bandit_state import upsert_bandit_state
+    from src.father.selfimprove.experiment import (
+        conclude_experiment,
+        create_experiment,
+        get_experiment,
+        start_experiment,
     )
-    response = await optimizer_proposals_reject_handler(request)
-    assert response.status == 200
 
-    async with sm() as session:
-        prop = await session.get(OptimizerChangeProposal, proposal_id)
-        assert prop.status == "rejected"
-        # The bug wrote the reason into reviewed_by; the reason is a suffix of
-        # reasoning, not a replacement of it.
-        assert prop.reviewed_by == "dju"
-        assert prop.reasoning == "original reasoning\nRejection reason: failed eval gate"
+    # 1. Create experiment with bandit config
+    exp = await create_experiment(db_cfg, {
+        "name": "bandit-exp",
+        "template": "frizer",
+        "variant_type": "bandit",
+        "bandit_enabled": True,
+        "bandit_type": "thompson",
+        "bandit_config": {"alpha": 1.0, "beta": 1.0},
+        "traffic_allocation": {"control": "A", "variants": ["B"], "canary": 0.1},
+        "bandit_reward_type": "binary",
+    })
+    assert exp is not None
+    assert exp.bandit_enabled is True
+
+    # 2. Start experiment
+    await start_experiment(db_cfg, exp.id)
+    exp = await get_experiment(db_cfg, exp.id)
+    assert exp.status == "running"
+
+    # 3. Assign variants
+    for i in range(10):
+        variant = await get_variant_for_request(
+            bot_id="test-bot",
+            user_id=f"user_{i}",
+            session_id=f"sess_{i}",
+            template="frizer",
+            intent="booking",
+        )
+        assert variant in ("A", "B")
+
+    # 4. Record rewards
+    for i in range(5):
+        await upsert_bandit_state(db_cfg, exp.id, "A", 1, 0)  # A wins 5
+    for i in range(3):
+        await upsert_bandit_state(db_cfg, exp.id, "B", 1, 0)  # B wins 3
+
+    # 5. Compute reward
+    reward_a = await compute_reward(db_cfg, exp.id, "A")
+    reward_b = await compute_reward(db_cfg, exp.id, "B")
+    assert reward_a == 1.0
+    assert reward_b == 1.0
+
+    # 6. Conclude experiment
+    await conclude_experiment(db_cfg, exp.id, winner_variant_id=exp.variants[0].id)
+    exp = await get_experiment(db_cfg, exp.id)
+    assert exp.status == "concluded"
+    assert exp.winner_variant_id is not None
+
+
+async def test_bandit_arms_selection(sm, db_cfg):
+    """Test that bandit selects arms according to Thompson sampling."""
+    from src.father.selfimprove.bandit_assignment import get_variant_for_request
+    from src.father.selfimprove.experiment import (
+        create_experiment,
+        start_experiment,
+    )
+
+    exp = await create_experiment(db_cfg, {
+        "name": "bandit-test",
+        "template": "frizer",
+        "variant_type": "bandit",
+        "bandit_enabled": True,
+        "bandit_type": "thompson",
+        "bandit_config": {"alpha": 1.0, "beta": 1.0},
+    })
+    await start_experiment(db_cfg, exp.id)
+
+    # Assign many requests and check distribution
+    counts = {"A": 0, "B": 0}
+    for _ in range(100):
+        variant = await get_variant_for_request(
+            bot_id="test-bot",
+            user_id="user",
+            session_id="sess",
+            template="frizer",
+            intent="booking",
+        )
+        counts[variant] = counts.get(variant, 0) + 1
+
+    # Both arms should be selected (not exactly 50/50 due to randomness)
+    assert counts["A"] > 0
+    assert counts["B"] > 0

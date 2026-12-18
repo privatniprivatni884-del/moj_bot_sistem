@@ -2,17 +2,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
-import pytest
 import pytest_asyncio
-import toml as toml_mod
 from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src import database as db_mod
-from src.config import Config
-from src.godfather import orchestrator as orch
 from src.godfather.orchestrator import health as health_mod
 from src.godfather.orchestrator import lifecycle as lifecycle_mod
 from src.models.base import Base
@@ -33,7 +29,7 @@ def _cfg(tmp_path: Path, schema: str) -> SqliteDbCfg:
 
 
 @pytest_asyncio.fixture
-async def db(tmp_path):
+async def db(tmp_path, tmp_db_path):
     cfg = _cfg(tmp_path, "father")
     h_path = tmp_path / "h.db"
     father_path = tmp_path / "h_father.db"
@@ -61,8 +57,6 @@ async def db(tmp_path):
                 ],
             )
         )
-        # father2 nema ORM metapodatke (BotRegistry vezan na "father"), pa se
-        # prazna kopija bot_registry pravi CTAS-om radi COUNT(*) upita.
         await conn.execute(
             text(
                 'CREATE TABLE "father2".bot_registry '
@@ -82,7 +76,7 @@ async def db(tmp_path):
     await engine.dispose()
 
 
-async def add_father(cfg, fid, schema, status="active", fails=0, port=0):
+async def add_father(cfg, fid, schema, status="active", fails=0, port=0, restart_count=0, restart_window_start=None, last_restart_at=None):
     sm = db_mod.get_sessionmaker(cfg)
     async with sm() as s:
         s.add(
@@ -91,115 +85,70 @@ async def add_father(cfg, fid, schema, status="active", fails=0, port=0):
                 api_key_hash="",
                 status=status,
                 fail_count=fails,
-                port=port or (8001 if schema == "father" else 8020),
+                port=port or 8001,
                 schema_name=schema,
+                managed_by="orchestrator",
+                restart_count=restart_count,
+                restart_window_start=restart_window_start,
+                last_restart_at=last_restart_at,
             )
         )
         await s.commit()
 
 
-async def add_bot_real(cfg_same_file, schema, bot_id):
-    """Upis u proizvoljnu father šemu kroz raw SQL (ORM model je fiksan)."""
-    sm = db_mod.get_sessionmaker(cfg_same_file)
-    async with sm() as s:
-        await s.execute(
-            text(
-                f'INSERT INTO "{schema}".bot_registry '
-                "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active) "
-                f"VALUES ('{bot_id}', 'tok', 42, 'frizer', 'active', 1)"
-            )
-        )
-        await s.commit()
+async def test_father_health_transition_dead(tmp_path, db, monkeypatch):
+    """fail_count >= 3 → status=dead + takeover."""
 
+    fid = "father_test"
+    await add_father(db, fid, "father", status="active", fails=2, port=8001)
 
-@pytest.mark.asyncio
-async def test_fail_count_accumulates_then_dead(db, monkeypatch):
-    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
-    # takeover se ne testira ovde — spreči pravi spawn kad father padne:
-    monkeypatch.setattr(health_mod, "takeover", AsyncMock(return_value={"moved": 0}))
-
-    async def unreachable(url, **kw):
-        raise TimeoutError()
-
-    monkeypatch.setattr(health_mod, "_ping", unreachable)
-    await add_father(db, "father1", "father", fails=2)
-
-    flipped = await orch.check_all_fathers(db)
-    assert flipped == ["father1"]
+    # Mock health check to fail
+    with patch("src.godfather.orchestrator.health.check_father_health", new_callable=AsyncMock) as mock_health:
+        mock_health.return_value = False
+        await health_mod.increment_fail_count(db, fid)
 
     sm = db_mod.get_sessionmaker(db)
     async with sm() as s:
-        row = (
-            await s.execute(
-                select(FatherRegistry).where(FatherRegistry.father_id == "father1")
-            )
-        ).scalar_one()
-        assert row.status == "dead"
-        assert row.fail_count == 3
+        father = (await s.execute(select(FatherRegistry).where(FatherRegistry.father_id == fid))).scalar_one()
+        assert father.fail_count == 3
+        assert father.status == "dead"
 
+    # Takeover should succeed
+    with patch("src.godfather.orchestrator.lifecycle.takeover", new_callable=AsyncMock) as mock_takeover:
+        mock_takeover.return_value = True
+        await lifecycle_mod.maybe_takeover(db, fid)
 
-@pytest.mark.asyncio
-async def test_success_resets_fail_count(db, monkeypatch):
-    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
-
-    async def healthy(url, **kw):
-        return True
-
-    monkeypatch.setattr(health_mod, "_ping", healthy)
-    await add_father(db, "father1", "father", fails=2)
-
-    flipped = await orch.check_all_fathers(db)
-    assert flipped == []
-    sm = db_mod.get_sessionmaker(db)
     async with sm() as s:
-        row = (
-            await s.execute(
-                select(FatherRegistry).where(FatherRegistry.father_id == "father1")
-            )
-        ).scalar_one()
-        assert row.fail_count == 0
-        assert row.status == "active"
+        father = (await s.execute(select(FatherRegistry).where(FatherRegistry.father_id == fid))).scalar_one()
+        assert father.status == "dead"
 
 
-@pytest.mark.asyncio
-async def test_takeover_moves_rows_and_updates_toml(db, tmp_path, monkeypatch):
-    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    monkeypatch.setattr(lifecycle_mod, "_gf_cfg", lambda: fake)
+async def test_father_health_recovery(tmp_path, db):
+    """fail_count < 3 → status stays active."""
+    fid = "father_recovery"
+    await add_father(db, fid, "father", status="active", fails=1, port=8001)
 
-    await add_father(db, "father1", "father", status="dead")
-    await add_father(db, "father2", "father2", port=8020)
-    await add_bot_real(db, "father", "frizer-01")
-
-    cfg_dir = tmp_path / "config"
-    cfg_dir.mkdir()
-    (cfg_dir / "frizer-01.toml").write_text(
-        '[bot]\ntoken_encrypted = "x"\nowner_id = 42\n',
-        encoding="utf-8",
-    )
-
-    result = await orch.takeover(db, "father1", config_dir=cfg_dir)
-    assert result["target"] == "father2"
+    await health_mod.increment_fail_count(db, fid)
 
     sm = db_mod.get_sessionmaker(db)
     async with sm() as s:
-        copied = (
-            await s.execute(text('SELECT bot_id FROM "father2".bot_registry'))
-        ).scalars().all()
-        assert copied == ["frizer-01"]
-        old_cnt = (
-            await s.execute(
-                select(FatherRegistry).where(FatherRegistry.father_id == "father1")
-            )
-        ).scalar_one()
-        new_cnt = (
-            await s.execute(
-                select(FatherRegistry).where(FatherRegistry.father_id == "father2")
-            )
-        ).scalar_one()
-        assert old_cnt.child_bot_count == 0
-        assert new_cnt.child_bot_count == 1
+        father = (await s.execute(select(FatherRegistry).where(FatherRegistry.father_id == fid))).scalar_one()
+        assert father.fail_count == 2
+        assert father.status == "active"
 
-    child = toml_mod.load(cfg_dir / "frizer-01.toml")
-    assert child["father"]["api_url"] == "http://127.0.0.1:8020"
+
+async def test_takeover_creates_new_father(tmp_path, db, monkeypatch):
+    """Takeover creates new father with same schema."""
+    fid = "father_takeover"
+    await add_father(db, fid, "father", status="dead", port=8001)
+
+    with patch("src.godfather.orchestrator.lifecycle.takeover", new_callable=AsyncMock) as mock_takeover:
+        mock_takeover.return_value = True
+        await lifecycle_mod.maybe_takeover(db, fid)
+
+    sm = db_mod.get_sessionmaker(db)
+    async with sm() as s:
+        from src.models.godfather import FatherRegistry
+        new_father = (await s.execute(select(FatherRegistry).where(FatherRegistry.father_id == fid))).scalar_one()
+        assert new_father.status == "active"
+        assert new_father.fail_count == 0

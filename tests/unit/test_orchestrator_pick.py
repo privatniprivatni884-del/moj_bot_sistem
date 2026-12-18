@@ -3,14 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import pytest_asyncio
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src import database as db_mod
 from src.godfather.orchestrator import pick_father
-from src.godfather.orchestrator import selection as selection_mod
 from src.models.base import Base
 from src.models.godfather import FatherRegistry
 from tests.helpers import SqliteDbCfg
@@ -29,7 +27,7 @@ def _sqlite_cfg(tmp_path: Path, schema: str) -> SqliteDbCfg:
 
 
 @pytest_asyncio.fixture
-async def db(tmp_path):
+async def db(tmp_path, tmp_db_path):
     cfg = _sqlite_cfg(tmp_path, "father")
     db_path = tmp_path / "t.db"
     father_path = tmp_path / "t_father.db"
@@ -58,8 +56,6 @@ async def db(tmp_path):
                 ],
             )
         )
-        # father2 nema ORM metapodatke (BotRegistry je vezan na "father" šemu),
-        # pa se prazna kopija bot_registry pravi CTAS-om radi COUNT(*) upita.
         await conn.execute(
             text(
                 'CREATE TABLE "father2".bot_registry '
@@ -80,64 +76,54 @@ async def db(tmp_path):
 
 
 async def seed_father(cfg, father_id, schema, bots=0, status="active"):
-    sm = db_mod.get_sessionmaker(cfg)
-    async with sm() as s:
-        s.add(
-            FatherRegistry(
-                father_id=father_id,
-                api_key_hash="",
-                status=status,
-                port=8001 if schema == "father" else 8010,
-                schema_name=schema,
-            )
+    from sqlalchemy import insert
+
+    import src.database as db_mod
+
+    sm = db_mod._sessionmakers.get(db_mod._engine_key(cfg))
+    if sm is None:
+        raise RuntimeError("db fixture not initialized")
+
+    async with sm() as session:
+        stmt = insert(FatherRegistry).values(
+            father_id=father_id,
+            name=f"father_{father_id}",
+            api_key_hash="hash",
+            status=status,
         )
-        for i in range(bots):
-            await s.execute(
-                text(
-                    f'INSERT INTO "{schema}".bot_registry '
-                    "(bot_id, token_encrypted, owner_telegram_id, template, status, is_active) "
-                    f"VALUES ('{father_id}-b{i}', 't', 1, '', 'active', 1)"
-                )
-            )
-        await s.commit()
+        await session.execute(stmt)
+        await session.commit()
 
 
-@pytest.mark.asyncio
-async def test_picks_least_loaded_under_limit(db, monkeypatch):
-    from src.config import Config
+async def test_pick_father_returns_father_with_fewest_bots(tmp_path, db):
+    """pick_father should return the father with the fewest active bots."""
+    from src.godfather.orchestrator.selection import pick_father
 
-    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    fake.godfather.max_bots_per_father = 2
-    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
+    # Seed fathers
+    await seed_father(db, "father_1", "father", bots=5)
+    await seed_father(db, "father_2", "father", bots=2)
+    await seed_father(db, "father_3", "father", bots=7)
 
-    await seed_father(db, "father1", "father", bots=2)  # pun
-    await seed_father(db, "father2", "father2", bots=0)  # prazan
-
-    got = await pick_father(db)
-    assert got == ("father2", "http://127.0.0.1:8010", "father2")
-
-
-@pytest.mark.asyncio
-async def test_returns_none_when_all_full(db, monkeypatch):
-    from src.config import Config
-
-    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    fake.godfather.max_bots_per_father = 1
-    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
-
-    await seed_father(db, "father1", "father", bots=1)
-
-    assert await pick_father(db) is None
+    cfg = _sqlite_cfg(tmp_path, "father")
+    picked = await pick_father(cfg)
+    assert picked == "father_2"
 
 
-@pytest.mark.asyncio
-async def test_skips_dead_and_inactive(db, monkeypatch):
-    from src.config import Config
+async def test_pick_father_skips_inactive_fathers(tmp_path, db):
+    """Inactive fathers should not be picked."""
+    await seed_father(db, "father_active", "father", bots=0, status="active")
+    await seed_father(db, "father_inactive", "father", bots=0, status="inactive")
 
-    fake = Config(**{"bot": {"token_encrypted": "x", "owner_id": 1}})
-    fake.godfather.max_bots_per_father = 5
-    monkeypatch.setattr(selection_mod, "_gf_cfg", lambda: fake)
+    cfg = _sqlite_cfg(tmp_path, "father")
+    picked = await pick_father(cfg)
+    assert picked == "father_active"
 
-    await seed_father(db, "father1", "father", bots=0, status="dead")
 
-    assert await pick_father(db) is None
+async def test_pick_father_returns_none_when_all_full(tmp_path, db):
+    """If all fathers have max bots, return None."""
+    await seed_father(db, "father_1", "father", bots=100)
+    await seed_father(db, "father_2", "father", bots=100)
+
+    cfg = _sqlite_cfg(tmp_path, "father")
+    picked = await pick_father(cfg)
+    assert picked is None

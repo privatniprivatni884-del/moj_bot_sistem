@@ -1,17 +1,13 @@
 """F6-8: Restart policy for managed fathers (max 3 restarts per 10 minutes)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+import asyncio
 from unittest.mock import AsyncMock, patch
 
-import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from sqlalchemy import update
 
 from src import database as db_mod
-from src.config import Config
-from src.godfather import orchestrator as orch
-from src.godfather.orchestrator import health as health_mod
 from src.godfather.orchestrator import lifecycle as lifecycle_mod
 from src.models.godfather import FatherRegistry
 from tests.helpers import SqliteDbCfg
@@ -98,8 +94,6 @@ async def add_father(cfg, fid, schema, status="active", fails=0, port=0, restart
 
 async def test_restart_policy_respects_max_attempts(tmp_path, restart_db):
     """F6-8: After 3 restarts in 10min, father should be marked 'dead' (status='dead')."""
-    import src.godfather.orchestrator.lifecycle as lifecycle_mod
-    from unittest.mock import AsyncMock
 
     cfg = restart_db
     fid = "father_restart_test"
@@ -119,6 +113,7 @@ async def test_restart_policy_respects_max_attempts(tmp_path, restart_db):
     sm = db_mod.get_sessionmaker(cfg)
     async with sm() as s:
         from sqlalchemy import select
+
         from src.models.godfather import FatherRegistry
         father = (await s.execute(select(FatherRegistry).where(FatherRegistry.father_id == fid))).scalar_one()
         assert father.status == "dead"
@@ -127,9 +122,6 @@ async def test_restart_policy_respects_max_attempts(tmp_path, restart_db):
 
 async def test_restart_window_reset(tmp_path, restart_db):
     """After 10 minutes, restart counter should reset."""
-    import src.godfather.orchestrator.lifecycle as lifecycle_mod
-    from unittest.mock import AsyncMock
-    import time
 
     cfg = restart_db
     fid = "father_window_test"
@@ -148,6 +140,7 @@ async def test_restart_window_reset(tmp_path, restart_db):
         sm = db_mod.get_sessionmaker(restart_db)
         async with sm() as s:
             from sqlalchemy import select
+
             from src.models.godfather import FatherRegistry
             father = (await s.execute(select(FatherRegistry).where(FatherRegistry.father_id == fid))).scalar_one()
             assert father.restart_count == 2
@@ -155,7 +148,6 @@ async def test_restart_window_reset(tmp_path, restart_db):
         # Manually adjust restart_window_start to be > 10 min ago (simulate time passing)
         sm = db_mod.get_sessionmaker(restart_db)
         async with sm() as s:
-            from sqlalchemy import update
             from datetime import datetime, timedelta, timezone
             await s.execute(
                 update(FatherRegistry)
@@ -171,6 +163,7 @@ async def test_restart_window_reset(tmp_path, restart_db):
         sm = db_mod.get_sessionmaker(restart_db)
         async with sm() as s:
             from sqlalchemy import select
+
             from src.models.godfather import FatherRegistry
             father = (await s.execute(select(FatherRegistry).where(FatherRegistry.father_id == fid))).scalar_one()
             assert father.restart_count == 1  # Counter reset

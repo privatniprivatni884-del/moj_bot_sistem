@@ -90,3 +90,4 @@ async def test_migration_partial_failure(engine):
             if key != "bad:data":
                 obj = json_loads(data)
                 assert obj is not None
+
