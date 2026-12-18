@@ -15,7 +15,6 @@ The normative edges from §7.1 are:
 plus a manual override to `inactive` from any non-terminal state, and a failed
 route that may be retried only after a new catalog version or a new evaluation.
 """
-
 from __future__ import annotations
 
 import pytest
@@ -81,7 +80,7 @@ async def sm(tmp_db_path):
                 )
             )
         _sm = async_sessionmaker(engine, expire_on_commit=False)
-        key = "sqlite+aiosqlite://|"
+        key = tmp_db_path
         _engines[key] = engine
         _sessionmakers[key] = _sm
         yield _sm
@@ -134,7 +133,8 @@ async def _seed_golden_set_version(db_cfg, *, case_set=CASE_SET, version=GOLDEN_
 
     from src.father.selfimprove.golden_set_metadata import GoldenSetMetadataRow
 
-    engine = create_async_engine(db_cfg.url)
+    # Use the same database as the test fixture
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     sm = async_sessionmaker(engine, expire_on_commit=False)
     async with sm() as session:
         existing = await session.execute(
