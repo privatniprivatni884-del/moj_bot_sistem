@@ -14,31 +14,8 @@ from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    orig = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            orig[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        yield async_sessionmaker(engine, expire_on_commit=False)
-    finally:
-        await engine.dispose()
-        for t, s in orig.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
@@ -48,7 +25,6 @@ def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.experiment.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
-
 
 async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
     """Test complete bandit experiment lifecycle: create -> start -> assign -> reward -> conclude."""
@@ -100,7 +76,6 @@ async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
     exp = await get_experiment(db_cfg, exp.id)
     assert exp.status == "concluded"
     assert exp.winner_variant_id is not None
-
 
 async def test_bandit_arms_selection(sm, db_cfg):
     """Test that bandit selects arms according to Thompson sampling."""

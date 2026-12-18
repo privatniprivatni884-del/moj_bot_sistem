@@ -1,30 +1,6 @@
-import pytest
 from sqlalchemy import select
 
 from src.models.father import ProactiveKBConfig, ProactiveKBQueue
-
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
 
 
 async def test_proactive_kb_config_model(sm):
@@ -37,7 +13,6 @@ async def test_proactive_kb_config_model(sm):
         assert row.bot_id == "bot-1"
         assert row.config == {"threshold": 5}
         assert row.enabled is True
-
 
 async def test_queue_next_retry_at_column(sm):
     async with sm() as session:

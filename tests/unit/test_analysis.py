@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
 from src.father.selfimprove.outcome_tracker import OutcomeMeasurement
@@ -21,7 +20,6 @@ from src.models.base import Base
 def _compile_jsonb_sqlite(type_, compiler_, **kw):
     return compiler_.visit_JSON(type_)
 
-
 def _fix_metadata_keys():
     exp_tables = {
         "f_experiments",
@@ -35,44 +33,12 @@ def _fix_metadata_keys():
             new_key = key.replace("father.", "", 1)
             Base.metadata._add_table(new_key, table.schema, table)
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    _fix_metadata_keys()
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(
-                Base.metadata.create_all,
-                tables=[
-                    Experiment.__table__,
-                    ExperimentVariant.__table__,
-                    ExperimentResult.__table__,
-                    AiCostLog.__table__,
-                    AiDecision.__table__,
-                ],
-            )
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
 @pytest.fixture
 def patched_analysis(sm, monkeypatch):
     import src.father.selfimprove.analysis as analysis_mod
 
     monkeypatch.setattr(analysis_mod, "get_sessionmaker", lambda _: sm)
     return sm
-
 
 def _outcome(decision_id, value, p_value, status, before=10, after=5):
     return OutcomeMeasurement(
@@ -87,7 +53,6 @@ def _outcome(decision_id, value, p_value, status, before=10, after=5):
         outcome_status=status,
         details="{}",
     )
-
 
 async def _seed_experiment(sm):
     async with sm() as session:
@@ -165,7 +130,6 @@ async def _seed_experiment(sm):
         }
     return ids
 
-
 @pytest.mark.asyncio
 async def test_compute_variant_metrics_aggregates_cost_tokens_and_outcome(
     sm, patched_analysis, monkeypatch
@@ -204,7 +168,6 @@ async def test_compute_variant_metrics_aggregates_cost_tokens_and_outcome(
     # 1 of 2 cost logs succeeded
     assert metrics.success_rate == pytest.approx(0.5)
 
-
 @pytest.mark.asyncio
 async def test_compute_variant_metrics_insufficient_data(sm, patched_analysis, monkeypatch):
     from src.father.selfimprove import analysis
@@ -220,7 +183,6 @@ async def test_compute_variant_metrics_insufficient_data(sm, patched_analysis, m
     assert metrics.sample_size == 0
     assert metrics.question_reduction_rate is None
     assert metrics.outcome_status in ("insufficient_data", None)
-
 
 @pytest.mark.asyncio
 async def test_aggregate_results_per_variant(sm, patched_analysis, monkeypatch):
@@ -239,7 +201,6 @@ async def test_aggregate_results_per_variant(sm, patched_analysis, monkeypatch):
     assert len(results.variants) == 2
     by_name = {v.variant_name: v for v in results.variants}
     assert "control" in by_name and "variant_a" in by_name
-
 
 @pytest.mark.asyncio
 async def test_persist_results_upserts_on_unique_constraint(sm, patched_analysis):
@@ -284,7 +245,6 @@ async def test_persist_results_upserts_on_unique_constraint(sm, patched_analysis
     async with sm() as session:
         rows = (await session.execute(select(ExperimentResult))).scalars().all()
         assert len(rows) == 1
-
 
 @pytest.mark.asyncio
 async def test_cost_per_interaction_uses_cost_count_when_no_outcome(

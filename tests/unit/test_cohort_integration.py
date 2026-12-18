@@ -1,43 +1,12 @@
 """Integration tests for full cohort experiment lifecycle."""
 
-
 import pytest
 
 from src.config import DatabaseConfig
-from src.database import _engines, _sessionmakers
 from src.father.selfimprove.assignment import get_variant_for_request
 from src.father.selfimprove.cohort_registry import assign_user_cohort
 from src.models.child import Owner
 from src.models.father import CohortDefinition, Experiment, ExperimentVariant
-
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        # Register in global cache so get_sessionmaker(db_cfg) uses this engine
-        key = tmp_db_path
-        _engines[key] = engine
-        _sessionmakers[key] = _sm
-        yield _sm
-    finally:
-        await engine.dispose()
-        _engines.pop(key, None)
-        _sessionmakers.pop(key, None)
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
 
 
 @pytest.fixture
@@ -51,7 +20,6 @@ def db_cfg():
     # Use empty schema to match sm fixture cache key
     return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
-
 @pytest.fixture(autouse=True)
 def _bind_sessionmaker(sm, monkeypatch):
     """Bind all get_sessionmaker calls to the test's sessionmaker."""
@@ -62,14 +30,12 @@ def _bind_sessionmaker(sm, monkeypatch):
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
 
-
 async def mock_build_user_profile(user_id):
     if user_id == 1:
         return {"tenure_days": 5, "value_tier": 100}
     elif user_id == 2:
         return {"tenure_days": 100, "value_tier": 15000}
     return {}
-
 
 async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
     """Full lifecycle: create cohort def → assign users → run experiment → segmented results."""

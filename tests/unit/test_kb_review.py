@@ -24,37 +24,12 @@ from src.models.father import (
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.kb_review.get_sessionmaker", lambda _cfg: sm)
-
 
 async def _seed(sm):
     async with sm() as session:
@@ -68,25 +43,21 @@ async def _seed(sm):
         ))
         await session.commit()
 
-
 async def test_review_approve(sm, db_cfg):
     await _seed(sm)
     status = await review_approve(db_cfg, 1, edited_answer="Bojenje 1200 RSD")
     assert status == "approved"
-
 
 async def test_review_reject(sm, db_cfg):
     await _seed(sm)
     status = await review_reject(db_cfg, 1)
     assert status == "rejected"
 
-
 async def test_build_digest_lists_review_items(sm, db_cfg):
     await _seed(sm)
     digest = await build_digest(db_cfg)
     assert digest["stats"]["review_pending"] == 1
     assert len(digest["review_queue"]) == 1
-
 
 def test_sla_badge():
     from datetime import datetime, timedelta, timezone
@@ -97,7 +68,6 @@ def test_sla_badge():
     overdue = datetime.now(timezone.utc) - timedelta(hours=1)
     assert get_sla_status(overdue) == "red"
 
-
 def test_sla_badge_thresholds():
     now = datetime.now(timezone.utc)
     assert get_sla_status(now + timedelta(hours=12), sla_hours=24) == "green"
@@ -105,7 +75,6 @@ def test_sla_badge_thresholds():
     assert get_sla_status(now - timedelta(hours=2), sla_hours=24) == "red"
     assert get_sla_status(now - timedelta(hours=26), sla_hours=24) == "expired"
     assert get_sla_status(None) == "green"
-
 
 async def _seed_reviewers(sm):
     async with sm() as session:
@@ -126,14 +95,12 @@ async def _seed_reviewers(sm):
         ))
         await session.commit()
 
-
 async def test_assign_reviewer_least_loaded(sm):
     await _seed_reviewers(sm)
     async with sm() as session:
         owner = await assign_reviewer("bot-1", session)
         assert owner is not None
         assert owner.telegram_id == 1001
-
 
 async def test_assign_reviewer_default_owner(sm):
     async with sm() as session:
@@ -148,11 +115,9 @@ async def test_assign_reviewer_default_owner(sm):
         assert owner is not None
         assert owner.telegram_id == 3001
 
-
 async def test_assign_reviewer_no_owner(sm):
     async with sm() as session:
         assert await assign_reviewer("bot-missing", session) is None
-
 
 async def test_review_helpers_set_timestamps(sm):
     async with sm() as session:
@@ -182,14 +147,12 @@ async def test_review_helpers_set_timestamps(sm):
         assert record.old_values == {"answer": "Odgovor"}
         assert record.new_values == {"answer": "Odgovor"}
 
-
 def test_compute_review_diff():
     from src.father.selfimprove.kb_review import compute_review_diff
 
     assert compute_review_diff("old", "new", "EDITED") == {
         "old": "old", "new": "new", "action": "EDITED",
     }
-
 
 async def test_audit_trail_logs_diff(sm):
     from src.father.selfimprove.kb_review import log_review_action

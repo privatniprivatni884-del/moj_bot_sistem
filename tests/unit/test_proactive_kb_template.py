@@ -11,39 +11,14 @@ from src.models.father import FATHER_SCHEMA, BotRegistry, ProactiveKBQueue
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.proactive_kb_pipeline.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.routes.fallback.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.counter.get_sessionmaker", lambda _cfg: sm)
-
 
 async def _seed_registry(sm):
     async with sm() as session:
@@ -54,7 +29,6 @@ async def _seed_registry(sm):
         ))
         await session.commit()
 
-
 async def test_enqueue_stores_template(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
     monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "1")
@@ -63,7 +37,6 @@ async def test_enqueue_stores_template(sm, db_cfg, monkeypatch):
     async with sm() as session:
         row = (await session.execute(select(ProactiveKBQueue))).scalar_one()
         assert row.template == "frizer"
-
 
 async def test_hook_passes_template_from_registry(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")

@@ -6,31 +6,8 @@ from src.models.father import FATHER_SCHEMA, Experiment, ExperimentVariant
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    orig = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            orig[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        yield async_sessionmaker(engine, expire_on_commit=False)
-    finally:
-        await engine.dispose()
-        for t, s in orig.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
@@ -39,7 +16,6 @@ def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.assignment.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.cohort_registry.get_sessionmaker", lambda _cfg: sm)
-
 
 async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):
     """Test that v1 assignment is used when bandit is globally disabled."""
@@ -72,7 +48,6 @@ async def test_v1_assignment_when_bandit_disabled(sm, db_cfg, monkeypatch):
     # Should use v1 assignment (weight-based) when bandit disabled
     assert variant is not None
 
-
 async def test_bandit_assignment_when_enabled(sm, db_cfg):
     """Test that bandit assignment is used when enabled."""
     from src.models.father import Experiment, ExperimentVariant
@@ -100,7 +75,6 @@ async def test_bandit_assignment_when_enabled(sm, db_cfg):
     )
     # Should use bandit assignment (not weight-based)
     assert variant is not None
-
 
 async def test_bandit_bypasses_v1_weights(sm, db_cfg):
     """Test that bandit experiment ignores variant weights."""
@@ -130,7 +104,6 @@ async def test_bandit_bypasses_v1_weights(sm, db_cfg):
     assert variant is not None
     # The bandit should not deterministically pick the higher weight variant
 
-
 async def test_holdout_respected_in_bandit(sm, db_cfg):
     """Test that holdout group is respected in bandit experiments."""
     from src.models.father import Experiment
@@ -156,7 +129,6 @@ async def test_holdout_respected_in_bandit(sm, db_cfg):
     )
     # Just verify it doesn't crash
     assert variant is not None or True
-
 
 async def test_ramp_up_respected_in_bandit(sm, db_cfg):
     """Test that ramp-up config is respected in bandit experiments."""

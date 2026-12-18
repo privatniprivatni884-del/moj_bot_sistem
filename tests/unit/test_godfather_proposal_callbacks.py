@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from telegram.ext import ConversationHandler, MessageHandler
 
 from src.crews.godfather.db import update_decision_status
@@ -24,29 +23,6 @@ def db_cfg():
     from src.models.father import FATHER_SCHEMA
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    from src.models.base import Base
-
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
 def _mk_update(callback_data: str | None = None, text: str | None = None, user_id: int = 123):
     update = MagicMock()
     update.effective_user = MagicMock()
@@ -61,7 +37,6 @@ def _mk_update(callback_data: str | None = None, text: str | None = None, user_i
     update.message.reply_text = AsyncMock()
     return update
 
-
 def _mk_context():
     app = MagicMock()
     app.bot_data = {"owner_id": 123, "db_cfg": MagicMock()}
@@ -69,7 +44,6 @@ def _mk_context():
     context.application = app
     context.user_data = {}
     return context
-
 
 def _decision() -> dict:
     return {
@@ -82,7 +56,6 @@ def _decision() -> dict:
         "status": "pending",
         "source_bot_id": "frizer-1",
     }
-
 
 @pytest.mark.asyncio
 async def test_approve_applies_and_updates_status():
@@ -122,7 +95,6 @@ async def test_approve_applies_and_updates_status():
     update.callback_query.message.reply_text.assert_awaited()
     update.callback_query.answer.assert_awaited_once()
 
-
 @pytest.mark.asyncio
 async def test_approve_conflict_marks_rejected_and_logs_conflict():
     update = _mk_update(callback_data="gap_approve:5")
@@ -151,7 +123,6 @@ async def test_approve_conflict_marks_rejected_and_logs_conflict():
 
     assert mock_status.await_args.args[2] == "rejected"
     assert mock_log.await_args.args[2] == "conflict"
-
 
 @pytest.mark.asyncio
 async def test_approve_failed_apply_keeps_pending_for_edit_retry():
@@ -185,7 +156,6 @@ async def test_approve_failed_apply_keeps_pending_for_edit_retry():
     assert "nedostaje cena" in text
     assert "izmenite" in text.lower()
 
-
 @pytest.mark.asyncio
 async def test_approve_decision_not_found():
     update = _mk_update(callback_data="gap_approve:99")
@@ -207,7 +177,6 @@ async def test_approve_decision_not_found():
     mock_apply.assert_not_awaited()
     text = update.callback_query.message.reply_text.await_args.args[0]
     assert "ne postoji" in text.lower()
-
 
 @pytest.mark.asyncio
 async def test_reject_logs_rejected():
@@ -235,7 +204,6 @@ async def test_reject_logs_rejected():
     text = update.callback_query.message.reply_text.await_args.args[0]
     assert "odbijeno" in text.lower()
 
-
 @pytest.mark.asyncio
 async def test_approve_non_owner_handled_gracefully():
     update = _mk_update(callback_data="gap_approve:5", user_id=999)
@@ -260,7 +228,6 @@ async def test_approve_non_owner_handled_gracefully():
     update.callback_query.message.reply_text.assert_awaited()
     update.callback_query.answer.assert_awaited_once()
 
-
 @pytest.mark.asyncio
 async def test_edit_sets_user_data_and_asks():
     update = _mk_update(callback_data="gap_edit:5")
@@ -272,7 +239,6 @@ async def test_edit_sets_user_data_and_asks():
     assert context.user_data["gap_edit_id"] == 5
     text = update.callback_query.message.reply_text.await_args.args[0]
     assert "izmenu" in text.lower()
-
 
 @pytest.mark.asyncio
 async def test_edit_text_revalidates_and_updates():
@@ -303,7 +269,6 @@ async def test_edit_text_revalidates_and_updates():
     assert "1500" in text
     assert "gap_edit_id" not in context.user_data
 
-
 @pytest.mark.asyncio
 async def test_edit_text_rejects_invalid_price():
     update = _mk_update(text="bojenje abc 45")
@@ -323,7 +288,6 @@ async def test_edit_text_rejects_invalid_price():
     text = update.message.reply_text.await_args.args[0]
     assert "cena" in text.lower()
 
-
 @pytest.mark.asyncio
 async def test_edit_text_rejects_non_positive_values():
     update = _mk_update(text="bojenje 0 45")
@@ -341,7 +305,6 @@ async def test_edit_text_rejects_non_positive_values():
 
     mock_update.assert_not_awaited()
     update.message.reply_text.assert_awaited()
-
 
 @pytest.mark.asyncio
 async def test_edit_text_without_active_edit():
@@ -361,7 +324,6 @@ async def test_edit_text_without_active_edit():
     text = update.message.reply_text.await_args.args[0]
     assert "izmene" in text.lower()
 
-
 def test_gap_handlers_registered():
     from src.godfather.telegram import register_handlers
 
@@ -375,7 +337,6 @@ def test_gap_handlers_registered():
     assert gap_reject_handler in cb_set
     assert gap_edit_handler in cb_set
     assert gap_edit_text_handler in cb_set
-
 
 def test_gap_text_handler_registered_after_conversation_handlers():
     """PTB runs only ONE handler per group (break in process_update).
@@ -402,7 +363,6 @@ def test_gap_text_handler_registered_after_conversation_handlers():
     assert msg_indexes[0] > max(conv_indexes), (
         "gap_edit_text_handler mora biti registrovan POSLE svih ConversationHandler-a"
     )
-
 
 @pytest.mark.asyncio
 async def test_approve_already_processed_not_reapplied():
@@ -438,7 +398,6 @@ async def test_approve_already_processed_not_reapplied():
     text = update.callback_query.message.reply_text.await_args.args[0]
     assert "ve\u0107 obra\u0111en" in text
 
-
 @pytest.mark.asyncio
 async def test_approve_notified_pending_still_applies():
     update = _mk_update(callback_data="gap_approve:5")
@@ -469,7 +428,6 @@ async def test_approve_notified_pending_still_applies():
 
     mock_apply.assert_awaited_once()
     assert mock_status.await_args.args[2] == "applied"
-
 
 @pytest.mark.asyncio
 async def test_update_decision_details_recomputes_gap_key(sm, monkeypatch):
@@ -513,7 +471,6 @@ async def test_update_decision_details_recomputes_gap_key(sm, monkeypatch):
         assert json.loads(dec.details)["name"] == "farbanje"
         assert dec.gap_key == "frizer-1:service:farbanje"
 
-
 @pytest.mark.asyncio
 async def test_update_decision_status_sets_executed_at_on_applied(sm, monkeypatch):
     """update_decision_status should set executed_at when status becomes 'applied'."""
@@ -543,7 +500,6 @@ async def test_update_decision_status_sets_executed_at_on_applied(sm, monkeypatc
         assert row.executed_at is not None
         # SQLite doesn't preserve tzinfo; in production (PostgreSQL) it would be timezone-aware
         # assert row.executed_at.tzinfo is not None
-
 
 @pytest.mark.asyncio
 async def test_update_decision_status_no_executed_at_on_rejected(sm, monkeypatch):

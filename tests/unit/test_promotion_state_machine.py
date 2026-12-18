@@ -21,7 +21,6 @@ import pytest
 from sqlalchemy import select
 
 from src.config import DatabaseConfig
-from src.database import _engines, _sessionmakers
 from src.father.selfimprove.golden_set_metadata import (
     compute_case_set_hash,
 )
@@ -52,47 +51,6 @@ CASE_SET_TAMPERED = {
     ],
 }
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            wanted = {
-                "f_model_registry",
-                "f_model_catalog",
-                "f_model_lifecycle_event",
-                "f_golden_set_metadata",
-            }
-            await conn.run_sync(
-                lambda sync_conn: Base.metadata.create_all(
-                    sync_conn,
-                    tables=[t for t in Base.metadata.sorted_tables if t.name in wanted],
-                )
-            )
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        key = tmp_db_path
-        _engines[key] = engine
-        _sessionmakers[key] = _sm
-        yield _sm
-    finally:
-        await engine.dispose()
-        _engines.pop(key, None)
-        _sessionmakers.pop(key, None)
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
 @pytest.fixture
 def db_cfg():
     class TestDatabaseConfig(DatabaseConfig):
@@ -101,7 +59,6 @@ def db_cfg():
             return "sqlite+aiosqlite://"
 
     return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
-
 
 async def _seed(sm, *, state: str, route_key: str = "r1", **extra):
     async with sm() as session:
@@ -119,13 +76,11 @@ async def _seed(sm, *, state: str, route_key: str = "r1", **extra):
         await session.refresh(row)
         return row.id
 
-
 async def _fetch(sm, route_id: int) -> ModelRegistryRow:
     async with sm() as session:
         return (await session.execute(
             select(ModelRegistryRow).where(ModelRegistryRow.id == route_id)
         )).scalar_one()
-
 
 async def _seed_golden_set_version(sm, *, case_set=CASE_SET, version=GOLDEN_SET_VERSION):
     """Create the version row that authorizes promotion (§7.2)."""
@@ -149,7 +104,6 @@ async def _seed_golden_set_version(sm, *, case_set=CASE_SET, version=GOLDEN_SET_
         session.add(row)
         await session.commit()
 
-
 async def test_discovered_to_shadow(sm, db_cfg):
     await _seed_golden_set_version(sm)
     pid = await _seed(sm, state="discovered")
@@ -158,7 +112,6 @@ async def test_discovered_to_shadow(sm, db_cfg):
     await pipeline.promote()
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "shadow"
-
 
 async def test_shadow_to_evaluated(sm, db_cfg):
     await _seed_golden_set_version(sm)
@@ -169,7 +122,6 @@ async def test_shadow_to_evaluated(sm, db_cfg):
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "evaluated"
 
-
 async def test_shadow_to_failed(sm, db_cfg):
     await _seed_golden_set_version(sm)
     pid = await _seed(sm, state="shadow")
@@ -178,7 +130,6 @@ async def test_shadow_to_failed(sm, db_cfg):
     await pipeline.promote()
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "failed"
-
 
 async def test_evaluated_to_canary(sm, db_cfg):
     await _seed_golden_set_version(sm)
@@ -189,7 +140,6 @@ async def test_evaluated_to_canary(sm, db_cfg):
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "canary"
 
-
 async def test_canary_to_active(sm, db_cfg):
     await _seed_golden_set_version(sm)
     pid = await _seed(sm, state="canary")
@@ -198,7 +148,6 @@ async def test_canary_to_active(sm, db_cfg):
     await pipeline.promote()
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "active"
-
 
 async def test_canary_to_evaluated_on_failure(sm, db_cfg):
     await _seed_golden_set_version(sm)
@@ -209,7 +158,6 @@ async def test_canary_to_evaluated_on_failure(sm, db_cfg):
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "evaluated"
 
-
 async def test_active_to_deprecated(sm, db_cfg):
     await _seed_golden_set_version(sm)
     pid = await _seed(sm, state="active")
@@ -218,7 +166,6 @@ async def test_active_to_deprecated(sm, db_cfg):
     await pipeline.promote()
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "deprecated"
-
 
 async def test_manual_override_to_inactive(sm, db_cfg):
     await _seed_golden_set_version(sm)
@@ -237,7 +184,6 @@ async def test_manual_override_to_inactive(sm, db_cfg):
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "inactive"
 
-
 async def test_failed_route_retried_after_new_version(sm, db_cfg):
     await _seed_golden_set_version(sm)
     pid = await _seed(sm, state="shadow")
@@ -253,7 +199,6 @@ async def test_failed_route_retried_after_new_version(sm, db_cfg):
     await pipeline.promote()
     row = await _fetch(sm, pid)
     assert row.lifecycle_state == "evaluated"
-
 
 async def test_terminal_states_not_retried(sm, db_cfg):
     await _seed_golden_set_version(sm)

@@ -4,33 +4,10 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.config import DatabaseConfig
 from src.crews.godfather.db import get_pending_escalations
 from src.models.father import AiDecision
-
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    from src.models.base import Base
-
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
 
 
 @pytest.mark.asyncio
@@ -53,7 +30,6 @@ async def test_pending_escalations_include_bot_id(sm, monkeypatch):
     assert pending and "bot_id" in pending[0]
     assert pending[0]["bot_id"] == "BOT-123"
     assert pending[0]["decision_type"] == "content_gap"
-
 
 @pytest.mark.asyncio
 async def test_strategist_log_call_receives_bot_id():
@@ -88,7 +64,6 @@ async def test_strategist_log_call_receives_bot_id():
     call_kwargs = cost_tracker.log_call.call_args.kwargs
     assert call_kwargs["bot_id"] == "BOT-123"
     assert call_kwargs["agent_role"] == "strategist"
-
 
 @pytest.mark.asyncio
 async def test_analyst_log_call_receives_bot_id():

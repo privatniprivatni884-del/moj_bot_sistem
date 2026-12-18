@@ -9,33 +9,10 @@ from src.models.father import Experiment, ExperimentVariant
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    orig = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            orig[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        yield async_sessionmaker(engine, expire_on_commit=False)
-    finally:
-        await engine.dispose()
-        for t, s in orig.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
-@pytest.fixture
 def db_cfg():
     from src.config import DatabaseConfig
     from src.models.father import FATHER_SCHEMA
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
@@ -44,7 +21,6 @@ def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.assignment.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.cohort_registry.get_sessionmaker", lambda _cfg: sm)
-
 
 async def _setup_bandit_experiment(sm, bandit_type="thompson_binary", bandit_config=None, burn_in_pulls=20):
     """Create a bandit experiment with variants."""
@@ -78,7 +54,6 @@ async def _setup_bandit_experiment(sm, bandit_type="thompson_binary", bandit_con
         v1_id = v1.id
         v2_id = v2.id
     return exp_id, v1_id, v2_id
-
 
 class TestUCB1Select:
     """Tests for UCB1 selection."""
@@ -130,7 +105,6 @@ class TestUCB1Select:
         assert chosen is not None
         assert chosen.id == v2_id
 
-
 class TestUCBTunedSelect:
     """Tests for UCB-Tuned selection."""
 
@@ -158,7 +132,6 @@ class TestUCBTunedSelect:
         # Both have same mean, but v1 has fewer pulls so higher exploration bonus
         # UCB-tuned uses empirical variance which should be similar
         assert chosen is not None
-
 
 class TestThompsonGaussianSelect:
     """Tests for Thompson Sampling Gaussian (continuous rewards)."""
@@ -197,7 +170,6 @@ class TestThompsonGaussianSelect:
         # v1 should win significantly more (true mean 0.8 vs 0.3)
         assert v1_wins > 60
 
-
 class TestContextualSelect:
     """Tests for Contextual bandit selection."""
 
@@ -235,7 +207,6 @@ class TestContextualSelect:
         assert chosen is not None
         # v2 has higher b vector, should be preferred
         assert chosen.id == v2_id
-
 
 class TestBurnInEnforcement:
     """Tests for burn-in period enforcement."""
@@ -306,7 +277,6 @@ class TestBurnInEnforcement:
 
         # v1 should win significantly more
         assert v1_wins > 60
-
 
 class TestGuardrailIntegration:
     """Tests for guardrail integration with bandit."""

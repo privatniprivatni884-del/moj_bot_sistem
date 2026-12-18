@@ -13,37 +13,13 @@ from src.models.father import FATHER_SCHEMA, Experiment, ExperimentVariant
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    orig = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            orig[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        yield async_sessionmaker(engine, expire_on_commit=False)
-    finally:
-        await engine.dispose()
-        for t, s in orig.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.experiment.get_sessionmaker", lambda _cfg: sm)
-
 
 async def test_create_experiment_with_bandit_config(sm, db_cfg):
     """Test creating experiment with valid bandit config."""
@@ -64,7 +40,6 @@ async def test_create_experiment_with_bandit_config(sm, db_cfg):
     assert exp.bandit_config == {"alpha": 1.0, "beta": 1.0}
     assert exp.bandit_reward_type == "binary"
 
-
 async def test_create_experiment_invalid_bandit_type(sm, db_cfg):
     """Test that invalid bandit_type is rejected."""
 
@@ -78,7 +53,6 @@ async def test_create_experiment_invalid_bandit_type(sm, db_cfg):
             "bandit_config": {},
             "bandit_reward_type": "binary",
         })
-
 
 async def test_start_experiment_activates_bandit(sm, db_cfg):
     """Test that starting experiment activates bandit allocation."""
@@ -102,7 +76,6 @@ async def test_start_experiment_activates_bandit(sm, db_cfg):
         assert exp.status == "running"
         assert exp.bandit_enabled is True
 
-
 async def test_pause_experiment_pauses_bandit(sm, db_cfg):
     """Test that pausing experiment pauses bandit allocation."""
     from sqlalchemy import select
@@ -125,7 +98,6 @@ async def test_pause_experiment_pauses_bandit(sm, db_cfg):
             select(Experiment).where(Experiment.id == 1)
         )).scalar_one()
         assert exp.status == "paused"
-
 
 async def test_conclude_experiment_stops_bandit(sm, db_cfg):
     """Test that concluding experiment stops bandit allocation."""
@@ -160,7 +132,6 @@ async def test_conclude_experiment_stops_bandit(sm, db_cfg):
         )).scalar_one()
         assert exp.status == "concluded"
 
-
 async def test_validate_bandit_config(sm, db_cfg):
     """Test bandit config validation."""
 
@@ -178,7 +149,6 @@ async def test_validate_bandit_config(sm, db_cfg):
     # Invalid reward_type
     with pytest.raises(ValueError, match="Invalid bandit_reward_type"):
         await validate_bandit_config("thompson_binary", {"alpha": 1.0, "beta": 1.0}, "invalid_reward")
-
 
 async def test_create_experiment_sets_created_by(sm, db_cfg):
     """Test that create_experiment sets created_by audit field."""
@@ -199,7 +169,6 @@ async def test_create_experiment_sets_created_by(sm, db_cfg):
             select(Experiment).where(Experiment.id == exp.id)
         )).scalar_one()
         assert exp_db.created_by == "test-user"
-
 
 async def test_start_experiment_sets_started_audit(sm, db_cfg):
     """Test that start_experiment sets started_by and started_at audit fields."""
@@ -229,7 +198,6 @@ async def test_start_experiment_sets_started_audit(sm, db_cfg):
         assert exp.started_at is not None
         assert isinstance(exp.started_at, datetime)
 
-
 async def test_pause_experiment_sets_paused_audit(sm, db_cfg):
     """Test that pause_experiment sets paused_by and paused_at audit fields."""
     from datetime import datetime
@@ -258,7 +226,6 @@ async def test_pause_experiment_sets_paused_audit(sm, db_cfg):
         assert exp.paused_by == "test-user"
         assert exp.paused_at is not None
         assert isinstance(exp.paused_at, datetime)
-
 
 async def test_resume_experiment_preserves_started_audit(sm, db_cfg):
     """Test that resume_experiment preserves started_by/started_at and doesn't reset them."""
@@ -293,7 +260,6 @@ async def test_resume_experiment_preserves_started_audit(sm, db_cfg):
         # paused_by should be from pause
         assert exp.paused_by == "user-2"
         assert exp.paused_at is not None
-
 
 async def test_conclude_experiment_sets_concluded_audit(sm, db_cfg):
     """Test that conclude_experiment sets concluded_by and concluded_at audit fields."""
@@ -331,7 +297,6 @@ async def test_conclude_experiment_sets_concluded_audit(sm, db_cfg):
         assert exp.concluded_by == "test-user"
         assert exp.concluded_at is not None
         assert isinstance(exp.concluded_at, datetime)
-
 
 async def test_experiment_api_includes_all_bandit_fields(sm, db_cfg):
     """Test that experiment API returns all bandit config fields including burn_in_pulls and exploitation_threshold."""
@@ -373,7 +338,6 @@ async def test_experiment_api_includes_all_bandit_fields(sm, db_cfg):
     assert exp_list.bandit_enabled is True
     assert exp_list.bandit_type == "thompson_binary"
     # list_experiments may not return all fields, but should at least return these two
-
 
 class TestExperimentAPISerialization:
     """Tests for experiment API handlers serialization of bandit fields."""

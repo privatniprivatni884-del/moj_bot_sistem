@@ -9,7 +9,6 @@ import pytest
 from sqlalchemy import select, update
 
 from src.config import DatabaseConfig
-from src.database import _engines, _sessionmakers
 from src.father.selfimprove.golden_set_metadata import (
     create_golden_set_version,
 )
@@ -25,7 +24,6 @@ CANARY_COLUMNS = (
     "canary_p99_ms",
     "canary_expires_at",
 )
-
 
 GOLDEN_SET_NAME = "booking_v1"
 GOLDEN_SET_VERSION = "1.0.0"
@@ -46,46 +44,6 @@ CASE_SET_TAMPERED = {
     ],
 }
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            # Only the table under test: a shared in-memory SQLite can already
-            # hold unrelated tables from earlier tests in the session.
-            await conn.run_sync(
-                lambda sync_conn: Base.metadata.create_all(
-                    sync_conn,
-                    tables=[
-                        t for t in Base.metadata.sorted_tables
-                        if t.name == "f_model_registry"
-                    ],
-                )
-            )
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        key = tmp_db_path
-        _engines[key] = engine
-        _sessionmakers[key] = _sm
-        yield _sm
-    finally:
-        await engine.dispose()
-        _engines.pop(key, None)
-        _sessionmakers.pop(key, None)
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
 @pytest.fixture
 def db_cfg():
     class TestDatabaseConfig(DatabaseConfig):
@@ -94,7 +52,6 @@ def db_cfg():
             return "sqlite+aiosqlite://"
 
     return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
-
 
 class TestCanaryColumns:
     def test_registry_model_declares_canary_columns(self):
@@ -306,7 +263,6 @@ class TestCanaryColumns:
             "version": version,
             "case_set": case_set or CASE_SET,
         })
-
 
 GOLDEN_SET_NAME = "booking_v1"
 GOLDEN_SET_VERSION = "1.0.0"

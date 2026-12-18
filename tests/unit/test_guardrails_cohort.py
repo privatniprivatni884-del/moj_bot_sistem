@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
 from src.father.selfimprove.guardrails import check_cohort_guardrails
@@ -25,7 +23,6 @@ from src.models.base import Base
 def _compile_jsonb_sqlite(type_, compiler_, **kw):
     return compiler_.visit_JSON(type_)
 
-
 def _fix_metadata_keys():
     """Fix metadata keys after schema stripping for guardrail tables only."""
     exp_tables = {
@@ -43,55 +40,6 @@ def _fix_metadata_keys():
             new_key = key.replace("father.", "", 1)
             Base.metadata._add_table(new_key, table.schema, table)
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    """Override conftest sm fixture with metadata fix and JSONB support.
-
-    Creates ExperimentAssignment table WITHOUT the unique constraint that
-    prevents multiple variants per cohort (schema bug workaround for tests).
-    """
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    _fix_metadata_keys()
-
-    # Remove unique constraint from ExperimentAssignment for testing
-    # (allows multiple variants per cohort)
-    exp_assignment_table = Base.metadata.tables.get("f_experiment_assignments")
-    if exp_assignment_table is not None:
-        constraints_to_remove = [
-            c for c in exp_assignment_table.constraints
-            if isinstance(c, UniqueConstraint) and c.name == "uq_exp_assignment"
-        ]
-        for c in constraints_to_remove:
-            exp_assignment_table.constraints.remove(c)
-
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(
-                Base.metadata.create_all,
-                tables=[
-                    Experiment.__table__,
-                    ExperimentVariant.__table__,
-                    ExperimentAssignment.__table__,
-                    ExperimentResult.__table__,
-                    AiCostLog.__table__,
-                    AiDecision.__table__,
-                ],
-            )
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
 @pytest.fixture
 def patched_guardrails(sm, monkeypatch):
     """Point all get_sessionmaker at the in-memory sessionmaker."""
@@ -108,7 +56,6 @@ def patched_guardrails(sm, monkeypatch):
     db_mod._engines.clear()
     db_mod._sessionmakers.clear()
     return sm
-
 
 @pytest.fixture
 def mock_measure_outcome(monkeypatch):
@@ -175,7 +122,6 @@ def mock_measure_outcome(monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.outcome_tracker.measure_outcome", _mock_measure_outcome)
     return _mock_measure_outcome
 
-
 async def _create_cohort_experiment(
     sm, *, guardrail_config=None, status="running"
 ) -> tuple[int, int, int]:
@@ -204,7 +150,6 @@ async def _create_cohort_experiment(
         await session.commit()
         return exp.id, control.id, treatment.id
 
-
 async def _add_cohort_assignment(sm, exp_id: int, variant_id: int, cohort_name: str) -> None:
     async with sm() as session:
         session.add(
@@ -216,7 +161,6 @@ async def _add_cohort_assignment(sm, exp_id: int, variant_id: int, cohort_name: 
             )
         )
         await session.commit()
-
 
 async def _add_cost_log(sm, exp_id: int, variant_id: int, cost: float) -> None:
     async with sm() as session:
@@ -231,7 +175,6 @@ async def _add_cost_log(sm, exp_id: int, variant_id: int, cost: float) -> None:
             )
         )
         await session.commit()
-
 
 async def _add_experiment_result(
     sm,
@@ -254,7 +197,6 @@ async def _add_experiment_result(
         )
         await session.commit()
 
-
 async def _add_ai_decisions(
     sm, exp_id: int, variant_id: int, decision_ids: list[int]
 ) -> None:
@@ -271,7 +213,6 @@ async def _add_ai_decisions(
                 )
             )
         await session.commit()
-
 
 @pytest.mark.asyncio
 async def test_check_cohort_guardrails_cost_breach(
@@ -297,7 +238,6 @@ async def test_check_cohort_guardrails_cost_breach(
     assert result.variant_id == treatment_id
     assert result.cohort_name == "new_users"
 
-
 @pytest.mark.asyncio
 async def test_check_cohort_guardrails_outcome_worsened(
     patched_guardrails, mock_measure_outcome,
@@ -320,7 +260,6 @@ async def test_check_cohort_guardrails_outcome_worsened(
     assert result.variant_id == treatment_id
     assert result.cohort_name == "new_users"
 
-
 @pytest.mark.asyncio
 async def test_check_cohort_guardrails_no_breach(
     patched_guardrails, mock_measure_outcome,
@@ -341,7 +280,6 @@ async def test_check_cohort_guardrails_no_breach(
     assert result.paused is False
     assert result.reason == ""
     assert result.cohort_name == "new_users"
-
 
 @pytest.mark.asyncio
 async def test_check_cohort_guardrails_improved_not_breached(
@@ -364,7 +302,6 @@ async def test_check_cohort_guardrails_improved_not_breached(
     assert result.paused is False
     assert result.cohort_name == "new_users"
 
-
 @pytest.mark.asyncio
 async def test_check_cohort_guardrails_disabled(
     patched_guardrails, mock_measure_outcome,
@@ -385,7 +322,6 @@ async def test_check_cohort_guardrails_disabled(
     assert result.paused is False
     assert result.cohort_name == "new_users"
 
-
 @pytest.mark.asyncio
 async def test_check_cohort_guardrails_not_running(
     patched_guardrails, mock_measure_outcome,
@@ -405,7 +341,6 @@ async def test_check_cohort_guardrails_not_running(
     result = await check_cohort_guardrails(exp_id, "new_users")
     assert result.paused is False
     assert result.cohort_name == "new_users"
-
 
 @pytest.mark.asyncio
 async def test_check_cohort_guardrails_missing_experiment_raises(

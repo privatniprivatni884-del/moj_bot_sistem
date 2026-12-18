@@ -16,32 +16,8 @@ from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
@@ -49,12 +25,10 @@ def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.routes.fallback.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.counter.get_sessionmaker", lambda _cfg: sm)
 
-
 async def _seed_owner(sm):
     async with sm() as session:
         session.add(Owner(telegram_id=123, name="Vlasnik"))
         await session.commit()
-
 
 async def test_increment_counter_atomic(sm, db_cfg):
     await _seed_owner(sm)
@@ -63,7 +37,6 @@ async def test_increment_counter_atomic(sm, db_cfg):
     assert count1 == 1
     assert count2 == 2
 
-
 async def test_counter_separate_by_language(sm, db_cfg):
     await _seed_owner(sm)
     c1 = await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
@@ -71,14 +44,12 @@ async def test_counter_separate_by_language(sm, db_cfg):
     assert c1 == 1
     assert c2 == 1
 
-
 async def test_counter_separate_by_intent(sm, db_cfg):
     await _seed_owner(sm)
     c1 = await increment_question_counter("bot-1", "koliko kosta sisanje?", "price", "sr", db_cfg)
     c2 = await increment_question_counter("bot-1", "gde se nalazite?", "location", "sr", db_cfg)
     assert c1 == 1
     assert c2 == 1
-
 
 async def test_enqueue_when_threshold_reached(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "2")
@@ -97,7 +68,6 @@ async def test_enqueue_when_threshold_reached(sm, db_cfg, monkeypatch):
         assert item.language == "sr"
         assert item.occurrence_count == 2
 
-
 async def test_enqueue_deduplicates(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "2")
     await _seed_owner(sm)
@@ -111,7 +81,6 @@ async def test_enqueue_deduplicates(sm, db_cfg, monkeypatch):
         count = (await session.execute(select(ProactiveKBQueue))).scalars().all()
         assert len(count) == 1
 
-
 async def test_generate_answer_context_first(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,llm,empty")
     await _seed_owner(sm)
@@ -121,14 +90,12 @@ async def test_generate_answer_context_first(sm, db_cfg, monkeypatch):
     assert result is not None
     assert "500" in result
 
-
 async def test_generate_answer_llm_fallback(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_STRATEGY", "context,llm,empty")
 
     with patch("src.father.selfimprove.answer_generators.chat_completion", AsyncMock(return_value="CONFIDENCE: 0.9\nBojenje 1000 RSD")):
         result = await generate_answer("koliko kosta bojenje?", "price", "Usluge: šišanje 500 RSD", "context,llm,empty")
     assert result == "Bojenje 1000 RSD"
-
 
 async def test_process_queue_creates_kb(sm, db_cfg, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
@@ -169,7 +136,6 @@ async def test_process_queue_creates_kb(sm, db_cfg, monkeypatch):
         assert kb.answer == "Usluga šišanje kosta 500 RSD, trajanje 30 min"
         assert kb.proactive_source is True
         assert kb.answered is True
-
 
 async def test_fallback_run_detection_enqueues_proactive_kb(sm, db_cfg, monkeypatch):
     """End-to-end: fallback _run_detection increments counter and enqueues proactive KB when threshold reached."""
@@ -267,7 +233,6 @@ async def test_quality_gate_review_branch(sm, db_cfg, monkeypatch):
         assert item.confidence == 0.5
         assert item.generated_answer == "Bojenje kosta 1000 RSD"
 
-
 async def test_process_queue_skips_disabled_bot(sm, db_cfg, monkeypatch):
     """Queue item for disabled bot should stay pending, not be processed."""
     monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
@@ -299,7 +264,6 @@ async def test_process_queue_skips_disabled_bot(sm, db_cfg, monkeypatch):
     async with sm() as session:
         item = (await session.execute(select(ProactiveKBQueue))).scalar_one()
         assert item.status == "pending"
-
 
 async def test_quality_gate_blocks_low_quality(sm, db_cfg, monkeypatch):
     """With quality gates enabled, low-quality answer goes to review and stores gate result."""

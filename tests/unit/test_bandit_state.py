@@ -10,36 +10,12 @@ from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    orig = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            orig[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        yield async_sessionmaker(engine, expire_on_commit=False)
-    finally:
-        await engine.dispose()
-        for t, s in orig.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
-
 
 async def test_upsert_and_get(sm, db_cfg):
     state = await upsert_bandit_state(
@@ -70,14 +46,12 @@ async def test_upsert_and_get(sm, db_cfg):
     assert retrieved.alpha == 2.5
     assert retrieved.beta == 1.5
 
-
 async def test_upsert_updates_existing(sm, db_cfg):
     await upsert_bandit_state(db_cfg, 2, 2, alpha=1.0, beta=1.0)
     state = await upsert_bandit_state(db_cfg, 2, 2, alpha=3.0, beta=2.0, pulls=5)
     assert state.alpha == 3.0
     assert state.beta == 2.0
     assert state.pulls == 5
-
 
 async def test_get_all_by_experiment(sm, db_cfg):
     await upsert_bandit_state(db_cfg, 10, 1, alpha=1.0)

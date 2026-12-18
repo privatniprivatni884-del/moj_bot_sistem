@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
 from src.models import (
@@ -31,7 +30,6 @@ from tests.fixtures.fixtures_abtest import (
 def _compile_jsonb_sqlite(type_, compiler_, **kw):
     return compiler_.visit_JSON(type_)
 
-
 def _fix_metadata_keys():
     exp_tables = {
         "f_experiments",
@@ -46,37 +44,6 @@ def _fix_metadata_keys():
             new_key = key.replace("father.", "", 1)
             Base.metadata._add_table(new_key, table.schema, table)
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    _fix_metadata_keys()
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(
-                Base.metadata.create_all,
-                tables=[
-                    Experiment.__table__,
-                    ExperimentVariant.__table__,
-                    ExperimentResult.__table__,
-                    AiCostLog.__table__,
-                    AiDecision.__table__,
-                ],
-            )
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
 @pytest.fixture(autouse=True)
 def _reset_sequential_state():
     from src.father.selfimprove.sequential_test import reset_sequential_state
@@ -84,7 +51,6 @@ def _reset_sequential_state():
     reset_sequential_state()
     yield
     reset_sequential_state()
-
 
 @pytest.fixture
 def patched_modules(sm, monkeypatch):
@@ -101,7 +67,6 @@ def patched_modules(sm, monkeypatch):
     # guardrails module imports get_sessionmaker from src.database inside functions,
     # so patching src.database.get_sessionmaker covers it.
     return sm
-
 
 async def _create_experiment(
     sm,
@@ -134,7 +99,6 @@ async def _create_experiment(
         await session.commit()
         return exp.id, control.id, treatment.id
 
-
 async def _add_cost_log(sm, exp_id: int, variant_id: int, cost: float) -> None:
     async with sm() as session:
         session.add(
@@ -150,7 +114,6 @@ async def _add_cost_log(sm, exp_id: int, variant_id: int, cost: float) -> None:
         )
         await session.commit()
 
-
 async def _add_decisions(sm, exp_id: int, variant_id: int, count: int = 5) -> None:
     async with sm() as session:
         for i in range(count):
@@ -164,7 +127,6 @@ async def _add_decisions(sm, exp_id: int, variant_id: int, count: int = 5) -> No
                 )
             )
         await session.commit()
-
 
 class TestRunExperimentCron:
     async def test_cron_aggregates_before_guardrails_and_pauses_on_relative_cost(
@@ -305,7 +267,6 @@ class TestRunExperimentCron:
             reloaded = await session.get(Experiment, exp_id)
             assert reloaded.status == "running"
 
-
 class TestControlRelativeCost:
     async def test_no_control_variant_skips(self, sm, patched_modules):
         from src.father.selfimprove.experiment_scheduler import _check_control_relative_cost
@@ -347,7 +308,6 @@ class TestControlRelativeCost:
         assert result is not None
         assert result.paused is True
         assert result.variant_id == treatment_id
-
 
 class TestAbtestApi:
     @pytest.fixture
@@ -446,7 +406,6 @@ class TestAbtestApi:
 
         resp = await client.get("/abtest/experiments/99999/results")
         assert resp.status == 404
-
 
 class TestFullLifecycle:
     """End-to-end: create -> start -> assign -> execute -> measure -> guardrail -> conclude."""

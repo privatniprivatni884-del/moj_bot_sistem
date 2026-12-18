@@ -12,38 +12,13 @@ from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 def test_normalize_tokenized():
     result = _normalize_question_tokenized("koliko kosta sisanje?")
     assert "kosta" in result
     assert "sisanje" in result
-
 
 async def test_find_similar_matches_existing_kb(sm):
     async with sm() as session:
@@ -62,7 +37,6 @@ async def test_find_similar_matches_existing_kb(sm):
         result = await find_similar_kb("bot-1", "koliko kosta sisanje?", "price", session)
     assert result is not None
     assert result.question == "koliko kosta sisanje?"
-
 
 async def test_merge_fields_completes_partial(sm):
     async with sm() as session:

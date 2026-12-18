@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
 from src.models.base import Base
@@ -18,7 +17,6 @@ from src.models.base import Base
 @compiles(JSONB, "sqlite")
 def _compile_jsonb_sqlite(type_, compiler_, **kw):
     return compiler_.visit_JSON(type_)
-
 
 def _fix_metadata_keys():
     """Fix metadata keys after schema stripping for experiment tables only."""
@@ -38,40 +36,16 @@ def _fix_metadata_keys():
             new_key = key.replace("father.", "", 1)
             Base.metadata._add_table(new_key, table.schema, table)
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    """Test sessionmaker with metadata fix and JSONB support."""
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t, s in original_schemas.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
 @pytest.fixture
 def db_cfg():
     from src.config import DatabaseConfig
     from src.models.father import FATHER_SCHEMA
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
 
-
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.cross_template_experiment.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.cross_template.get_sessionmaker", lambda _cfg: sm)
-
 
 @pytest.mark.asyncio
 async def test_propagate_winning_variant_skips_non_cross_template(sm, db_cfg):
@@ -89,7 +63,6 @@ async def test_propagate_winning_variant_skips_non_cross_template(sm, db_cfg):
 
     result = await propagate_winning_variant(db_cfg, 1, 1)
     assert result is None
-
 
 @pytest.mark.asyncio
 async def test_retract_returns_counts(sm, db_cfg):
@@ -131,7 +104,6 @@ async def test_retract_returns_counts(sm, db_cfg):
         assert entry.propagation_active is False
         assert "retracted_at" in entry.confidence_breakdown
 
-
 @pytest.mark.asyncio
 async def test_start_experiment_with_bridges_activates_canary(sm, db_cfg):
     """start_experiment_with_bridges should activate canary for matching paused bridges."""
@@ -165,7 +137,6 @@ async def test_start_experiment_with_bridges_activates_canary(sm, db_cfg):
         assert bridge.ab_experiments_running == 1
         assert bridge.current_experiments == 1
 
-
 @pytest.mark.asyncio
 async def test_pause_experiment_with_bridges_drains(sm, db_cfg):
     """pause_experiment_with_bridges should set bridges to draining, wait, then pause."""
@@ -196,7 +167,6 @@ async def test_pause_experiment_with_bridges_drains(sm, db_cfg):
         bridge = await session.get(CrossTemplateBridge, 1)
         assert bridge.status == "paused"
 
-
 @pytest.mark.asyncio
 async def test_resume_experiment_with_bridges_resumes_canary(sm, db_cfg):
     """resume_experiment_with_bridges should set paused bridges to canary."""
@@ -225,7 +195,6 @@ async def test_resume_experiment_with_bridges_resumes_canary(sm, db_cfg):
         bridge = await session.get(CrossTemplateBridge, 1)
         assert bridge.status == "canary"
 
-
 @pytest.mark.asyncio
 async def test_conclude_experiment_with_bridges_calls_propagate(sm, db_cfg):
     """conclude_experiment_with_bridges should call propagate_winning_variant."""
@@ -234,7 +203,6 @@ async def test_conclude_experiment_with_bridges_calls_propagate(sm, db_cfg):
     with patch("src.father.selfimprove.cross_template_experiment.propagate_winning_variant", new_callable=AsyncMock) as mock_propagate:
         await conclude_experiment_with_bridges(db_cfg, 1, 42)
         mock_propagate.assert_called_once_with(db_cfg, 1, 42)
-
 
 @pytest.mark.asyncio
 async def test_propagate_winning_variant_creates_kb_entries(sm, db_cfg):
@@ -305,7 +273,6 @@ async def test_propagate_winning_variant_creates_kb_entries(sm, db_cfg):
         assert exp_entry.template == "tgt"
         assert exp_entry.variant_id == variant_id
 
-
 @pytest.mark.asyncio
 async def test_drain_bridge_in_flight_waits_and_exits(sm, db_cfg):
     """_drain_bridge_in_flight should exit immediately when no in-flight entries."""
@@ -314,7 +281,6 @@ async def test_drain_bridge_in_flight_waits_and_exits(sm, db_cfg):
     # No in-flight entries for bridge 1 - should return immediately
     await _drain_bridge_in_flight(1, db_cfg, timeout_seconds=30)
     # If we get here without timeout, test passes
-
 
 @pytest.mark.asyncio
 async def test_drain_bridge_in_flight_timeout_logs_warning(sm, db_cfg):

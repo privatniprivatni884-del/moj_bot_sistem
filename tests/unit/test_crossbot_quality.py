@@ -5,31 +5,8 @@ from src.models.father import FATHER_SCHEMA, CrossBotKBEntry
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    orig = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            orig[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        yield async_sessionmaker(engine, expire_on_commit=False)
-    finally:
-        await engine.dispose()
-        for t, s in orig.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
@@ -37,7 +14,6 @@ def _bind(sm, monkeypatch):
     monkeypatch.setenv("CROSS_BOT_QUALITY_GATES", "true")
     monkeypatch.setenv("CROSS_BOT_AUTO_THRESHOLD", "0.7")
     monkeypatch.setenv("CROSS_BOT_REVIEW_THRESHOLD", "0.4")
-
 
 def _entry(conf=0.8, vol=800, unique=9):
     e = CrossBotKBEntry(
@@ -47,10 +23,8 @@ def _entry(conf=0.8, vol=800, unique=9):
     )
     return e
 
-
 async def _async_return(val):
     return val
-
 
 async def test_high_confidence_auto_propagate():
     import src.father.selfimprove.crossbot_quality as cq
@@ -60,13 +34,11 @@ async def test_high_confidence_auto_propagate():
     assert res["confidence"] >= 0.7
     assert "source_conf" in res["breakdown"]
 
-
 async def test_low_confidence_fails():
     import src.father.selfimprove.crossbot_quality as cq
     cq._get_template_bot_count = lambda t, db: _async_return(10)
     res = await cq.evaluate_propagation_candidate(_entry(conf=0.2, vol=0, unique=1))
     assert res["status"] == "failed"
-
 
 async def test_review_threshold():
     import src.father.selfimprove.crossbot_quality as cq

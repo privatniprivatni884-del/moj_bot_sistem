@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
 
 from src.father.selfimprove.experiment import (
@@ -22,7 +21,6 @@ from src.models.base import Base
 def _compile_jsonb_sqlite(type_, compiler_, **kw):
     return compiler_.visit_JSON(type_)
 
-
 def _fix_metadata_keys():
     """Fix metadata keys after schema stripping for experiment tables only."""
     exp_tables = {
@@ -37,40 +35,15 @@ def _fix_metadata_keys():
             new_key = key.replace("father.", "", 1)
             Base.metadata._add_table(new_key, table.schema, table)
 
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    """Override conftest sm fixture with metadata fix and JSONB support."""
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t, s in original_schemas.items():
-            if t in Base.metadata.tables:
-                Base.metadata.tables[t].schema = s
-
-
 @pytest.fixture
 def db_cfg():
     from src.config import DatabaseConfig
     from src.models.father import FATHER_SCHEMA
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
 
-
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
     monkeypatch.setattr("src.father.selfimprove.experiment.get_sessionmaker", lambda _cfg: sm)
-
 
 async def test_create_experiment(sm, db_cfg):
     """Test creating experiment with bandit config."""
@@ -85,7 +58,6 @@ async def test_create_experiment(sm, db_cfg):
         "config": {},
     })
     assert exp.name == "test_get"
-
 
 async def test_start_experiment(sm, db_cfg):
 
@@ -111,7 +83,6 @@ async def test_start_experiment(sm, db_cfg):
         )).scalar_one()
         assert exp.status == "running"
 
-
 async def test_pause_experiment(sm, db_cfg):
     from src.models.father import Experiment
 
@@ -136,7 +107,6 @@ async def test_pause_experiment(sm, db_cfg):
             select(Experiment).where(Experiment.id == 1)
         )).scalar_one()
         assert exp.status == "paused"
-
 
 async def test_conclude_experiment(sm, db_cfg):
     from src.models.father import Experiment, ExperimentVariant
@@ -169,7 +139,6 @@ async def test_conclude_experiment(sm, db_cfg):
         )).scalar_one()
         assert exp.status == "concluded"
 
-
 async def test_get_experiment(sm, db_cfg):
     from src.models.father import Experiment
 
@@ -180,7 +149,6 @@ async def test_get_experiment(sm, db_cfg):
 
     exp = await get_experiment(db_cfg, exp_id=1)
     assert exp.name == "test"
-
 
 async def test_list_experiments(sm, db_cfg):
     from src.models.father import Experiment

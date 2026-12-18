@@ -10,32 +10,8 @@ from src.models.father import FATHER_SCHEMA, BotRegistry, ProactiveKBQueue
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
-
-
-@pytest.fixture
 def db_cfg():
     return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
-
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):
@@ -44,7 +20,6 @@ def _bind(sm, monkeypatch):
     monkeypatch.setenv("PROACTIVE_KB_ENABLED", "true")
     monkeypatch.setenv("PROACTIVE_KB_THRESHOLD", "2")
     monkeypatch.setenv("PROACTIVE_KB_ELIGIBLE_INTENTS", "price,location,schedule,other")
-
 
 async def _seed_staleness(sm):
     """Seed owner, bot registry, and a stale KB entry."""
@@ -81,7 +56,6 @@ async def _seed_staleness(sm):
         ))
         await session.commit()
 
-
 async def test_kb_staleness_check_requeues_expired(sm, db_cfg):
     await _seed_staleness(sm)
 
@@ -97,7 +71,6 @@ async def test_kb_staleness_check_requeues_expired(sm, db_cfg):
         assert items[0].question_text == "koliko kosta sisanje?"
         assert items[0].intent == "other"
         assert items[0].occurrence_count == 999
-
 
 async def test_invalidate_on_price_change(sm, db_cfg):
     async with sm() as session:

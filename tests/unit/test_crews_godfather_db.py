@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.config import DatabaseConfig
 from src.crews.godfather.db import (
@@ -18,28 +17,6 @@ from src.crews.godfather.db import (
     update_decision_status,
 )
 from src.models.father import AiCostLog
-
-
-@pytest.fixture
-async def sm(tmp_db_path):
-    from src.models.base import Base
-
-    engine = create_async_engine(tmp_db_path, echo=False)
-    original_schemas = {}
-    for t in Base.metadata.tables.values():
-        if t.schema:
-            original_schemas[t.name] = t.schema
-            t.schema = None
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        _sm = async_sessionmaker(engine, expire_on_commit=False)
-        yield _sm
-    finally:
-        await engine.dispose()
-        for t in Base.metadata.tables.values():
-            if t.name in original_schemas:
-                t.schema = original_schemas[t.name]
 
 
 @pytest.mark.asyncio
@@ -70,7 +47,6 @@ async def test_mark_proposal_notified(sm, monkeypatch):
         assert details["notified_verdict"] == "risk"
         assert dec.status == "pending"
 
-
 @pytest.mark.asyncio
 async def test_get_pending_escalations():
     db_cfg = MagicMock(spec=DatabaseConfig)
@@ -85,7 +61,6 @@ async def test_get_pending_escalations():
         result = await get_pending_escalations(db_cfg)
 
     assert isinstance(result, list)
-
 
 @pytest.mark.asyncio
 async def test_update_decision_status():
@@ -102,7 +77,6 @@ async def test_update_decision_status():
 
     session.commit.assert_awaited_once()
 
-
 @pytest.mark.asyncio
 async def test_get_decisions_for_weekly_review():
     db_cfg = MagicMock(spec=DatabaseConfig)
@@ -117,7 +91,6 @@ async def test_get_decisions_for_weekly_review():
         result = await get_decisions_for_weekly_review(db_cfg)
 
     assert isinstance(result, list)
-
 
 @pytest.mark.asyncio
 async def test_save_cost_log():
@@ -140,7 +113,6 @@ async def test_save_cost_log():
 
     session.add.assert_called_once()
     session.commit.assert_awaited_once()
-
 
 @pytest.mark.asyncio
 async def test_save_cost_log_persists_bot_id(sm, monkeypatch):
@@ -168,7 +140,6 @@ async def test_save_cost_log_persists_bot_id(sm, monkeypatch):
         assert row.cost == 0.01
         assert row.duration_ms == 200
 
-
 @pytest.mark.asyncio
 async def test_weekly_review_uses_datetime_not_string():
     db_cfg = MagicMock(spec=DatabaseConfig)
@@ -192,7 +163,6 @@ async def test_weekly_review_uses_datetime_not_string():
     assert mock_dt.now.return_value.strftime.call_count == 0
     assert mock_dt.now.return_value.replace.call_count >= 1
 
-
 @pytest.mark.asyncio
 async def test_has_weekly_review_run_this_week_returns_true_when_found():
     db_cfg = MagicMock(spec=DatabaseConfig)
@@ -208,7 +178,6 @@ async def test_has_weekly_review_run_this_week_returns_true_when_found():
         result = await has_weekly_review_run_this_week(db_cfg)
 
     assert result is True
-
 
 @pytest.mark.asyncio
 async def test_has_weekly_review_run_this_week_returns_false_when_missing():
