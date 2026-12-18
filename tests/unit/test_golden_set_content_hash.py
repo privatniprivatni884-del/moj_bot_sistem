@@ -14,7 +14,6 @@ from src.father.selfimprove.golden_set_metadata import (
     create_golden_set_version,
     verify_case_set_hash,
 )
-from src.models.father import GoldenSetMetadata
 
 CASE_SET_A = {
     "name": "booking_v1",
@@ -122,20 +121,20 @@ async def test_create_golden_set_version(db_cfg):
 
 
 async def test_verify_case_set_hash_match(db_cfg):
-    v = await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
+    await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
     assert verify_case_set_hash(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
 
 
 async def test_verify_case_set_hash_mismatch(db_cfg):
-    v = await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
+    await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
     assert not verify_case_set_hash(db_cfg, "booking_v1", "1.0.0", CASE_SET_TAMPERED)
 
 
 async def test_verify_reordered_cases(db_cfg):
-    v = await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
+    await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
     assert verify_case_set_hash(db_cfg, "booking_v1", "1.0.0", CASE_SET_REORDERED_CASES)
 
 
 async def test_verify_reordered_fields(db_cfg):
-    v = await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
+    await create_golden_set_version(db_cfg, "booking_v1", "1.0.0", CASE_SET_A)
     assert verify_case_set_hash(db_cfg, "booking_v1", "1.0.0", CASE_SET_A_REORDERED)

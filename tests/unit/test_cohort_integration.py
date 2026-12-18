@@ -63,6 +63,14 @@ def _bind_sessionmaker(sm, monkeypatch):
     monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
 
 
+async def mock_build_user_profile(user_id):
+    if user_id == 1:
+        return {"tenure_days": 5, "value_tier": 100}
+    elif user_id == 2:
+        return {"tenure_days": 100, "value_tier": 15000}
+    return {}
+
+
 async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
     """Full lifecycle: create cohort def → assign users → run experiment → segmented results."""
     # 1. Create cohort definitions
@@ -99,27 +107,12 @@ async def test_full_cohort_experiment_lifecycle(sm, db_cfg, monkeypatch):
     await assign_user_cohort(2, "vip", db_cfg)
 
     # 3. Mock profile builder to return correct cohort for each user
-    async def mock_build_user_profile(user_id):
-        if user_id == 1:
-            return {"tenure_days": 5, "value_tier": 100}
-        elif user_id == 2:
-            return {"tenure_days": 100, "value_tier": 15000}
-        return {}
-
     import src.father.selfimprove.cohort_criteria as cc
     import src.father.selfimprove.cohort_registry as cr
-    monkeypatch.setattr(cc, "_build_user_profile", lambda uid: mock_build_user_profile(uid))
-    monkeypatch.setattr(cr, "_build_user_profile", lambda uid: mock_build_user_profile(uid))
-
-    def mock_build_user_profile(uid):
-        if uid == 1:
-            return {"tenure_days": 5, "value_tier": 100}
-        elif uid == 2:
-            return {"tenure_days": 100, "value_tier": 15000}
-        return {}
+    monkeypatch.setattr(cc, "_build_user_profile", mock_build_user_profile)
+    monkeypatch.setattr(cr, "_build_user_profile", mock_build_user_profile)
 
     # 3. Assign variants to users
-    from src.father.selfimprove.assignment import get_variant_for_request
 
     v1 = await get_variant_for_request("bot1", "user1", "sess1", "frizer", "booking")
     v2 = await get_variant_for_request("bot1", "user2", "sess2", "frizer", "booking")

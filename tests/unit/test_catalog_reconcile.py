@@ -6,22 +6,19 @@ non-existent columns or non-existent methods surface as runtime errors.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import select
 
 from src.config import DatabaseConfig
 from src.database import _engines, _sessionmakers
 from src.father.selfimprove.model_catalog_service import ModelCatalogService
-from src.models.father import ModelLifecycleEventRow, ModelRegistryRow
+from src.models.base import Base
+from src.models.father import ModelRegistryRow
 
 
 @pytest.fixture
 async def sm(tmp_db_path):
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
 
     engine = create_async_engine(tmp_db_path, echo=False)
     original_schemas = {}
@@ -80,8 +77,6 @@ async def _seed_route(
     provider: str = "openrouter",
     provider_model_id: str | None = None,
 ):
-    from src.models.father import ModelRegistryRow
-    from sqlalchemy import insert
 
     async with sm() as session:
         row = ModelRegistryRow(
@@ -100,11 +95,12 @@ async def _seed_route(
 
 async def test_reconcile_creates_catalog_entry(sm, db_cfg):
     """New route_key gets a catalog entry."""
-    pid = await _seed_route(sm, route_key="r1", state="active")
+    await _seed_route(sm, route_key="r1", state="active")
     svc = ModelCatalogService(db_cfg, sm)
     await svc.reconcile()
-    from src.models.father import ModelCatalogRow
     from sqlalchemy import select
+
+    from src.models.father import ModelCatalogRow
 
     async with sm() as session:
         cat = (await session.execute(
@@ -117,17 +113,17 @@ async def test_reconcile_creates_catalog_entry(sm, db_cfg):
 async def test_reconcile_updates_existing(sm, db_cfg):
     """Existing catalog entry gets updated."""
     from src.models.father import ModelCatalogRow
-    from sqlalchemy import insert
 
     async with sm() as session:
         session.add(ModelCatalogRow(route_key="r1", name="Old", is_eligible=True))
         await session.commit()
-    pid = await _seed_route(sm, route_key="r1", state="active")
+    await _seed_route(sm, route_key="r1", state="active")
     svc = ModelCatalogService(db_cfg, sm)
     await svc.reconcile()
 
-    from src.models.father import ModelCatalogRow
     from sqlalchemy import select
+
+    from src.models.father import ModelCatalogRow
 
     async with sm() as session:
         cat = (await session.execute(
@@ -139,19 +135,19 @@ async def test_reconcile_updates_existing(sm, db_cfg):
 async def test_reconcile_preserves_manual_override(sm, db_cfg):
     """manual_override=True prevents reconcile from reverting changes."""
     from src.models.father import ModelCatalogRow
-    from sqlalchemy import insert
 
     async with sm() as session:
         session.add(ModelCatalogRow(
             route_key="r1", name="Manual", is_eligible=False, manual_override=True
         ))
         await session.commit()
-    pid = await _seed_route(sm, route_key="r1", state="active")
+    await _seed_route(sm, route_key="r1", state="active")
     svc = ModelCatalogService(db_cfg, sm)
     await svc.reconcile()
 
-    from src.models.father import ModelCatalogRow
     from sqlalchemy import select
+
+    from src.models.father import ModelCatalogRow
 
     async with sm() as session:
         cat = (await session.execute(
@@ -163,12 +159,13 @@ async def test_reconcile_preserves_manual_override(sm, db_cfg):
 
 async def test_reconcile_skips_ineligible(sm, db_cfg):
     """inactive/failure routes don't get catalog entries."""
-    pid = await _seed_route(sm, route_key="r1", state="failed")
+    await _seed_route(sm, route_key="r1", state="failed")
     svc = ModelCatalogService(db_cfg, sm)
     await svc.reconcile()
 
-    from src.models.father import ModelCatalogRow
     from sqlalchemy import select
+
+    from src.models.father import ModelCatalogRow
 
     async with sm() as session:
         cat = (await session.execute(

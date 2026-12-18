@@ -91,8 +91,6 @@ async def test_assign_user_cohort(sm, db_cfg):
 
 
 async def test_get_user_cohort_creates_history(sm, db_cfg):
-    from src.models.father import UserCohortHistory
-    from sqlalchemy import select
 
     await _seed_cohort_defs(sm)
     await assign_user_cohort(456, "new", db_cfg)
@@ -110,6 +108,7 @@ async def test_get_user_cohort_creates_history(sm, db_cfg):
 async def _get_sm():
     """Helper to get a fresh sessionmaker for direct queries."""
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
     from src.models.base import Base
 
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)

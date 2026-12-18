@@ -1,19 +1,13 @@
 """Tests for CohortScheduler: re-evaluation + health monitoring cron jobs."""
 
-import os
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import select
 
 from src.config import DatabaseConfig
 from src.database import _engines, _sessionmakers
-from src.father.selfimprove.cohort_scheduler import cron_cohort_health, cron_cohort_reeval
 from src.models.father import (
     CohortDefinition,
-    CohortHealth,
-    UserCohort,
-    UserCohortHistory,
 )
 
 
