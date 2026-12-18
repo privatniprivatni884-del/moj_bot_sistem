@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.config import DatabaseConfig
+from src.database import _engines, _sessionmakers
 from src.father.selfimprove.detect import GapProposal
 from src.father.selfimprove.proposals import create_or_bump_proposal
 from src.models.base import Base
@@ -23,9 +24,15 @@ async def sm(tmp_db_path):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         _sm = async_sessionmaker(engine, expire_on_commit=False)
+        # Register in global cache so get_sessionmaker(db_cfg) uses this engine
+        key = tmp_db_path
+        _engines[key] = engine
+        _sessionmakers[key] = _sm
         yield _sm
     finally:
         await engine.dispose()
+        _engines.pop(key, None)
+        _sessionmakers.pop(key, None)
         for t in Base.metadata.tables.values():
             if t.name in original_schemas:
                 t.schema = original_schemas[t.name]
@@ -33,9 +40,12 @@ async def sm(tmp_db_path):
 
 @pytest.fixture
 def db_cfg():
-    return DatabaseConfig(
-        host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA
-    )
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return "sqlite+aiosqlite://"
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 
 @pytest.fixture(autouse=True)

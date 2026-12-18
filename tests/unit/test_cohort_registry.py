@@ -96,22 +96,10 @@ async def test_get_user_cohort_creates_history(sm, db_cfg):
     await assign_user_cohort(456, "new", db_cfg)
     await assign_user_cohort(456, "vip", db_cfg)
 
-    async with (await _get_sm())() as session:
+    async with sm() as session:
         history = (await session.execute(
             select(UserCohortHistory).where(UserCohortHistory.user_id == 456)
         )).scalars().all()
         assert len(history) == 2
         assert history[0].old_cohort == "new"
         assert history[1].old_cohort == "vip"
-
-
-async def _get_sm():
-    """Helper to get a fresh sessionmaker for direct queries."""
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    from src.models.base import Base
-
-    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    return async_sessionmaker(engine, expire_on_commit=False)
