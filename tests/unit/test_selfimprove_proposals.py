@@ -9,7 +9,7 @@ from src.database import _engines, _sessionmakers
 from src.father.selfimprove.detect import GapProposal
 from src.father.selfimprove.proposals import create_or_bump_proposal
 from src.models.base import Base
-from src.models.father import FATHER_SCHEMA, AiDecision
+from src.models.father import AiDecision
 
 
 @pytest.fixture
@@ -39,11 +39,11 @@ async def sm(tmp_db_path):
 
 
 @pytest.fixture
-def db_cfg():
+def db_cfg(tmp_db_path):
     class TestDatabaseConfig(DatabaseConfig):
         @property
         def url(self) -> str:
-            return "sqlite+aiosqlite://"
+            return tmp_db_path
 
     return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
@@ -65,10 +65,7 @@ def _make_proposal(name="bojenje") -> GapProposal:
     )
 
 
-async def test_creates_new_proposal(sm):
-    db_cfg = DatabaseConfig(
-        host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA
-    )
+async def test_creates_new_proposal(sm, db_cfg):
     decision_id = await create_or_bump_proposal(db_cfg, "test-123", _make_proposal())
     assert decision_id is not None
     async with sm() as session:

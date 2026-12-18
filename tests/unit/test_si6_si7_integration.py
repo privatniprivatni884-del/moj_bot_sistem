@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import src.database as database
+from src.config import DatabaseConfig
 from src.father.selfimprove.model_registry import DEFAULT_MODELS
 from src.father.selfimprove.optimizer_assignment import select_optimizer_variant
 from src.father.selfimprove.optimizer_config import invalidate_config_cache
@@ -22,28 +23,37 @@ from src.father.selfimprove.prompt_versioning import (
 
 
 @pytest.fixture
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
+
+
+@pytest.fixture
 def patched_sm(sm, monkeypatch):
     monkeypatch.setattr(database, "get_sessionmaker", lambda cfg: sm)
     return sm
 
 
-async def test_full_flow(patched_sm):
-    cfg = None
+async def test_full_flow(patched_sm, db_cfg):
     invalidate_config_cache()
 
     # --- (a) Prompt version lineage ---
     pv = await create_prompt_version(
-        cfg, template="frizer", intent="booking", prompt_text="v0",
+        db_cfg, template="frizer", intent="booking", prompt_text="v0",
     )
     assert pv.id is not None
 
     child = await create_prompt_version(
-        cfg, template="frizer", intent="booking", prompt_text="v1",
+        db_cfg, template="frizer", intent="booking", prompt_text="v1",
         parent_version_id=pv.id,
     )
     assert child.parent_version_id == pv.id
 
-    active = await get_active_prompt_version_info(cfg, "frizer", "booking")
+    active = await get_active_prompt_version_info(db_cfg, "frizer", "booking")
     assert active is not None
     assert active["prompt_text"] == "v1"
     assert active["version_id"] == child.id
@@ -62,16 +72,16 @@ async def test_full_flow(patched_sm):
         outcome_status="worsened",
     )
 
-    r_good = compute_optimizer_reward(cfg, good, cost=0.005, latency_ms=500)
-    r_bad = compute_optimizer_reward(cfg, bad, cost=0.09, latency_ms=4500)
+    r_good = compute_optimizer_reward(db_cfg, good, cost=0.005, latency_ms=500)
+    r_bad = compute_optimizer_reward(db_cfg, bad, cost=0.09, latency_ms=4500)
     assert r_good > r_bad
 
     # Guardrail breach → negative
-    r_breach = compute_optimizer_reward(cfg, good, cost=0.5, latency_ms=1000)
+    r_breach = compute_optimizer_reward(db_cfg, good, cost=0.5, latency_ms=1000)
     assert r_breach < 0
 
     # --- (c) Change proposal lifecycle ---
-    proposal = await create_change_proposal(cfg, {
+    proposal = await create_change_proposal(db_cfg, {
         "change_type": "prompt_tweak",
         "target": "frizer:booking",
         "proposed_value": "v1",
@@ -80,14 +90,14 @@ async def test_full_flow(patched_sm):
     assert proposal.risk_level == "low"
     assert proposal.status == "pending"
 
-    pending = await list_pending_proposals(cfg)
+    pending = await list_pending_proposals(db_cfg)
     assert any(p.id == proposal.id for p in pending)
 
-    result = await approve_proposal(cfg, proposal.id, reviewed_by="human")
+    result = await approve_proposal(db_cfg, proposal.id, reviewed_by="human")
     assert result["ok"] is True
 
     # --- (d) Optimizer assignment ---
-    variant = await select_optimizer_variant(cfg, None, "frizer", "booking")
+    variant = await select_optimizer_variant(db_cfg, None, "frizer", "booking")
     assert variant["model"] in DEFAULT_MODELS
     assert variant["prompt_version_id"] == child.id
     assert variant["prompt_text"] == "v1"
@@ -95,7 +105,7 @@ async def test_full_flow(patched_sm):
     assert "confidence_cutoff" in variant["heuristic_params"]
 
 
-async def test_golden_set_eval_gate_flow(patched_sm):
+async def test_golden_set_eval_gate_flow(patched_sm, db_cfg):
     """Integration test: create proposal -> approve -> reject -> verify rollback history."""
     from src.father.selfimprove.optimizer_config import invalidate_config_cache
     from src.father.selfimprove.optimizer_ops import (
@@ -103,11 +113,10 @@ async def test_golden_set_eval_gate_flow(patched_sm):
         reject_proposal,
     )
 
-    cfg = None
     invalidate_config_cache()
 
     # (1) Create a proposal with golden_set reference
-    proposal = await create_change_proposal(cfg, {
+    proposal = await create_change_proposal(db_cfg, {
         "change_type": "prompt_tweak",
         "target": "frizer:booking",
         "proposed_value": "v2",
@@ -118,17 +127,17 @@ async def test_golden_set_eval_gate_flow(patched_sm):
     assert proposal.risk_level == "low"
 
     # (2) Approve the proposal (triggers eval gate)
-    result = await approve_proposal(cfg, proposal.id, reviewed_by="human")
+    result = await approve_proposal(db_cfg, proposal.id, reviewed_by="human")
     assert result["ok"] is True
 
     # (3) Reject the proposal
-    result = await reject_proposal(cfg, proposal.id, reviewed_by="test_user", reason="failed eval gate")
+    result = await reject_proposal(db_cfg, proposal.id, reviewed_by="test_user", reason="failed eval gate")
     assert result["ok"] is True
     assert result["status"] == "rejected"
     assert result["proposal_id"] == proposal.id
 
     # (4) Verify rollback history includes the rejection
-    history = await get_rollback_history(cfg, page=1, limit=10, experiment_id=None)
+    history = await get_rollback_history(db_cfg, page=1, limit=10, experiment_id=None)
     assert history["total"] >= 1
 
     # Find our rejected proposal in history
