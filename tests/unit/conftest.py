@@ -61,10 +61,13 @@ def _undo_integration_conftest_pollution():
 
 @pytest.fixture
 async def sm(tmp_db_path):
-    from src.database import _engines, _sessionmakers
+    from src.config import DatabaseConfig
+    from src.database import _engine_key, _engines, _sessionmakers
 
     engine = create_async_engine(tmp_db_path, echo=False)
-    key = tmp_db_path
+    # Use the same key format as _engine_key() to ensure cache lookup works
+    test_cfg = DatabaseConfig(host="", port=1, user="", password="", database="", db_schema="", url_override=tmp_db_path)
+    key = _engine_key(test_cfg)
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
