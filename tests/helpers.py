@@ -8,6 +8,7 @@ mogu da rade na privremenoj SQLite bazi bez PostgreSQL-a. Definisan je ovde
 from __future__ import annotations
 
 from src.config import DatabaseConfig
+from src.models.base import Base
 
 
 class SqliteDbCfg(DatabaseConfig):
@@ -18,3 +19,8 @@ class SqliteDbCfg(DatabaseConfig):
     @property
     def url(self) -> str:
         return self.url_override or super().url
+
+
+def _child_tables():
+    """Vraća listu child tabela (tabele bez šeme) iz Base.metadata."""
+    return [t for t in Base.metadata.sorted_tables if t.schema is None]
