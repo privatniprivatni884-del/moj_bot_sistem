@@ -15,6 +15,7 @@ from src.models.father import FATHER_SCHEMA, AiDecision
 @pytest.fixture
 async def sm(tmp_db_path):
     engine = create_async_engine(tmp_db_path, echo=False)
+    key = tmp_db_path
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
@@ -25,7 +26,6 @@ async def sm(tmp_db_path):
             await conn.run_sync(Base.metadata.create_all)
         _sm = async_sessionmaker(engine, expire_on_commit=False)
         # Register in global cache so get_sessionmaker(db_cfg) uses this engine
-        key = tmp_db_path
         _engines[key] = engine
         _sessionmakers[key] = _sm
         yield _sm

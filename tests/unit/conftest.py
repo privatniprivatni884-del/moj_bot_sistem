@@ -61,7 +61,10 @@ def _undo_integration_conftest_pollution():
 
 @pytest.fixture
 async def sm(tmp_db_path):
+    from src.database import _engines, _sessionmakers
+
     engine = create_async_engine(tmp_db_path, echo=False)
+    key = tmp_db_path
     original_schemas = {}
     for t in Base.metadata.tables.values():
         if t.schema:
@@ -76,9 +79,14 @@ async def sm(tmp_db_path):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         _sm = async_sessionmaker(engine, expire_on_commit=False)
+        # Register in global cache so get_sessionmaker(db_cfg) uses this engine
+        _engines[key] = engine
+        _sessionmakers[key] = _sm
         yield _sm
     finally:
         await engine.dispose()
+        _engines.pop(key, None)
+        _sessionmakers.pop(key, None)
         for t in Base.metadata.tables.values():
             if t.name in original_schemas:
                 t.schema = original_schemas[t.name]
