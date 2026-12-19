@@ -60,6 +60,7 @@ async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
             session_id=f"sess_{i}",
             template="frizer",
             intent="booking",
+            db_cfg=db_cfg,
         )
         assert variant in ("A", "B")
 
@@ -102,6 +103,7 @@ async def test_bandit_arms_selection(sm, db_cfg):
             session_id="sess",
             template="frizer",
             intent="booking",
+            db_cfg=db_cfg,
         )
         counts[variant] = counts.get(variant, 0) + 1
 
