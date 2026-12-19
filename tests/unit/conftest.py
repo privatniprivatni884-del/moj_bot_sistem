@@ -60,7 +60,7 @@ def _undo_integration_conftest_pollution():
 
 
 @pytest.fixture
-async def sm(tmp_db_path):
+async def sm(tmp_db_path, monkeypatch):
     from src.config import DatabaseConfig
     from src.database import _engine_key, _engines, _sessionmakers
 
@@ -85,6 +85,8 @@ async def sm(tmp_db_path):
         # Register in global cache so get_sessionmaker(db_cfg) uses this engine
         _engines[key] = engine
         _sessionmakers[key] = _sm
+        # Also patch get_engine to return our engine for any cache misses
+        monkeypatch.setattr("src.database.get_engine", lambda cfg: engine)
         yield _sm
     finally:
         await engine.dispose()
