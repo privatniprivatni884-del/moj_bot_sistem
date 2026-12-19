@@ -25,12 +25,11 @@ def db_cfg(tmp_db_path):
 def _bind(sm, monkeypatch):
     import os
     os.environ["ABTEST_BANDIT_ENABLED"] = "true"
-    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.experiment.database.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.bandit_assignment.database.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.bandit_reward.database.get_sessionmaker", lambda _cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.bandit_state.database.get_sessionmaker", lambda _cfg: sm)
     monkeypatch.setattr("src.father.selfimprove.experiment.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.bandit_assignment.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.bandit_reward.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.bandit_state.get_sessionmaker", lambda _cfg: sm)
+    monkeypatch.setattr("src.database.get_sessionmaker", lambda _cfg: sm)
 
 async def test_full_bandit_experiment_lifecycle(sm, db_cfg):
     """Test complete bandit experiment lifecycle: create -> start -> assign -> reward -> conclude."""

@@ -35,13 +35,13 @@ def db_cfg(tmp_db_path):
 @pytest.fixture
 def patched_sm(sm, monkeypatch):
     # Patch all known modules that import get_sessionmaker
+    monkeypatch.setattr("src.father.selfimprove.prompt_versioning.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.optimizer_ops.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.optimizer_reward.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.optimizer_config.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.optimizer_assignment.get_sessionmaker", lambda cfg: sm)
+    monkeypatch.setattr("src.father.selfimprove.model_registry.get_sessionmaker", lambda cfg: sm)
     monkeypatch.setattr("src.database.get_sessionmaker", lambda cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.prompt_versioning.database.get_sessionmaker", lambda cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.optimizer_ops.database.get_sessionmaker", lambda cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.optimizer_reward.database.get_sessionmaker", lambda cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.optimizer_config.database.get_sessionmaker", lambda cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.optimizer_assignment.database.get_sessionmaker", lambda cfg: sm)
-    monkeypatch.setattr("src.father.selfimprove.model_registry.database.get_sessionmaker", lambda cfg: sm)
     monkeypatch.setattr(database, "get_sessionmaker", lambda cfg: sm)
     return sm
 
