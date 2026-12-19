@@ -80,7 +80,15 @@ async def sm(tmp_db_path, monkeypatch):
     print(f"[SM FIXTURE] After stripping: bot_registry schema = {schema_val}")
     try:
         async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+            # Use checkfirst=True (default) and catch "table already exists"
+            # which can happen if multiple fixtures try to create tables on same DB
+            try:
+                await conn.run_sync(Base.metadata.create_all, checkfirst=True)
+            except Exception as e:
+                # Ignore "table already exists" errors which can occur if
+                # create_all is called multiple times on the same database
+                if "already exists" not in str(e).lower():
+                    raise
         _sm = async_sessionmaker(engine, expire_on_commit=False)
         # Register in global cache so get_sessionmaker(db_cfg) uses this engine
         _engines[key] = engine
