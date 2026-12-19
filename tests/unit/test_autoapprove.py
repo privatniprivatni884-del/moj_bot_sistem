@@ -14,7 +14,7 @@ from src.father.selfimprove.autoapprove import (
     is_valid,
 )
 from src.models.child import Owner, Service
-from src.models.father import FATHER_SCHEMA, AiDecision, AiDecisionLog
+from src.models.father import AiDecision, AiDecisionLog
 
 
 def test_eligible_gap_types_exclude_schedule():
@@ -48,8 +48,13 @@ def test_is_valid_service_positive_numerics():
     assert is_valid({"gap_type": "service", "price": "abc", "duration_minutes": 30}) is False
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind_to_test_db(sm, monkeypatch):

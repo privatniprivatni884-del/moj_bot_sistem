@@ -3,15 +3,19 @@ import pytest
 from src.config import DatabaseConfig
 from src.father.selfimprove.bandit_assignment import get_variant_for_request
 from src.models.father import (
-    FATHER_SCHEMA,
     Experiment,
     ExperimentVariant,
 )
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):

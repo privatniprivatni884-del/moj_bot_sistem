@@ -4,15 +4,19 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
+from src.config import DatabaseConfig
 from src.father.selfimprove.bandit_state import upsert_bandit_state
 from src.models.father import Experiment, ExperimentVariant
 
 
 @pytest.fixture
-def db_cfg():
-    from src.config import DatabaseConfig
-    from src.models.father import FATHER_SCHEMA
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):

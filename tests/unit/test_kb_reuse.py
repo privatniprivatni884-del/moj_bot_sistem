@@ -8,12 +8,16 @@ from src.father.selfimprove.proactive_kb import (
     merge_fields,
 )
 from src.models.child import KnowledgeBase, Owner
-from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 def test_normalize_tokenized():
     result = _normalize_question_tokenized("koliko kosta sisanje?")

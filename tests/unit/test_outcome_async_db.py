@@ -9,14 +9,17 @@ from sqlalchemy import select
 from src.config import DatabaseConfig
 from src.father.selfimprove.feedback import store_feedback
 from src.father.selfimprove.outcome_tracker import backfill_all, measure_outcome
-from src.models.father import FATHER_SCHEMA, AiDecision, OutcomeMeasurement, QuestionLog
+from src.models.father import AiDecision, OutcomeMeasurement, QuestionLog
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(
-        host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA
-    )
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind_get_sessionmaker(sm, monkeypatch):

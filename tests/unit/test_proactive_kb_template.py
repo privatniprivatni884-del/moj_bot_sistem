@@ -7,12 +7,17 @@ from src.config import DatabaseConfig
 from src.father.selfimprove.hooks import run_fallback_detection
 from src.father.selfimprove.proactive_kb import enqueue_proactive_kb
 from src.models.child import Owner
-from src.models.father import FATHER_SCHEMA, BotRegistry, ProactiveKBQueue
+from src.models.father import BotRegistry, ProactiveKBQueue
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):

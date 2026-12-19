@@ -23,10 +23,15 @@ from src.father.selfimprove.power_agent import (
 
 
 @pytest.fixture
-def mock_db_cfg():
+def mock_db_cfg(tmp_db_path):
     from src.config import DatabaseConfig
-    from src.models.father import FATHER_SCHEMA
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 
 @pytest.fixture(autouse=True)

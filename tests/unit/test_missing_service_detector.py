@@ -8,14 +8,17 @@ from src.father.selfimprove.missing_service_detector import (
     extract_service_request,
 )
 from src.models.child import Owner
-from src.models.father import FATHER_SCHEMA, BotRegistry, QuestionLog
+from src.models.father import BotRegistry, QuestionLog
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(
-        host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA
-    )
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 
 def test_extract_service_request_price_intent():

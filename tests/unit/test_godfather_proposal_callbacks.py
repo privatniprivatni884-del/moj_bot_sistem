@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 from telegram.ext import ConversationHandler, MessageHandler
 
+from src.config import DatabaseConfig
 from src.crews.godfather.db import update_decision_status
 from src.godfather.telegram.proposal_callbacks import (
     gap_approve_handler,
@@ -18,10 +19,13 @@ from src.models.father import AiDecision
 
 
 @pytest.fixture
-def db_cfg():
-    from src.config import DatabaseConfig
-    from src.models.father import FATHER_SCHEMA
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 def _mk_update(callback_data: str | None = None, text: str | None = None, user_id: int = 123):
     update = MagicMock()

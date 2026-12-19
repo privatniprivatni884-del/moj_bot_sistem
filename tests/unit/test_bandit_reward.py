@@ -2,12 +2,17 @@ import pytest
 
 from src.config import DatabaseConfig
 from src.father.selfimprove.bandit_reward import compute_reward
-from src.models.father import FATHER_SCHEMA, ExperimentVariant, OutcomeMeasurement
+from src.models.father import ExperimentVariant, OutcomeMeasurement
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 
 @pytest.fixture

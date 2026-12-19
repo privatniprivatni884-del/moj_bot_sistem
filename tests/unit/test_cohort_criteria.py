@@ -4,12 +4,16 @@ from src.config import DatabaseConfig
 from src.father.selfimprove.cohort_criteria import (
     _matches_criteria,
 )
-from src.models.father import FATHER_SCHEMA
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 def test_matches_criteria_intent():
     profile = {"intent": "price", "template": "beauty", "tenure_days": 10, "value_tier": 500, "min_appointments": 2, "geo": "RS"}

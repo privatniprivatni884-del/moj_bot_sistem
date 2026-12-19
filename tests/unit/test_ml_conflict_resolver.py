@@ -4,12 +4,17 @@ from src.config import DatabaseConfig
 from src.father.selfimprove.ml_conflict_resolver import (
     persist_resolution_outcome,
 )
-from src.models.father import FATHER_SCHEMA, ConflictResolutionTraining, CrossBotConflict
+from src.models.father import ConflictResolutionTraining, CrossBotConflict
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):

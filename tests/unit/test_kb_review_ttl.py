@@ -5,12 +5,17 @@ from sqlalchemy import select
 
 from src.config import DatabaseConfig
 from src.father.selfimprove.proactive_kb import expire_old_reviews
-from src.models.father import FATHER_SCHEMA, ProactiveKBQueue
+from src.models.father import ProactiveKBQueue
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):

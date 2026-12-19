@@ -15,7 +15,6 @@ from src.father.selfimprove.kb_review import (
 )
 from src.models.child import Owner
 from src.models.father import (
-    FATHER_SCHEMA,
     BotRegistry,
     KBReviewAudit,
     KBReviewConfig,
@@ -24,8 +23,13 @@ from src.models.father import (
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):

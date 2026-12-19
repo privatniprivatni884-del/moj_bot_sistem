@@ -5,12 +5,17 @@ from src.father.selfimprove.cross_template import (
     activate_bridge_canary,
     build_template_bridges,
 )
-from src.models.father import FATHER_SCHEMA, BotRegistry, CrossBotKBEntry, CrossTemplateBridge
+from src.models.father import BotRegistry, CrossBotKBEntry, CrossTemplateBridge
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 @pytest.fixture(autouse=True)
 def _bind(sm, monkeypatch):

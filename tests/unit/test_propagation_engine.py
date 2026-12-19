@@ -6,14 +6,17 @@ from src.father.selfimprove.propagation_engine import (
     propagate_kb_answer,
 )
 from src.models.child import Owner
-from src.models.father import FATHER_SCHEMA, BotRegistry
+from src.models.father import BotRegistry
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(
-        host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA
-    )
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 
 def test_question_hash_deterministic():

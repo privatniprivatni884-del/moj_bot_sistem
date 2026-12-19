@@ -3,12 +3,17 @@ import pytest
 from src.config import DatabaseConfig
 from src.father.selfimprove.cohort_assignment import get_cohort_variant
 from src.models.child import Owner
-from src.models.father import FATHER_SCHEMA, Experiment, ExperimentVariant
+from src.models.father import Experiment, ExperimentVariant
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 async def _seed_experiment(sm):
     async with sm() as session:

@@ -11,14 +11,19 @@ from aiohttp import web
 from sqlalchemy import select
 
 from src.config import DatabaseConfig
-from src.models.father import FATHER_SCHEMA, KBReviewAudit, ProactiveKBQueue
+from src.models.father import KBReviewAudit, ProactiveKBQueue
 
 API_KEY = "valid-key"
 
 
 @pytest.fixture
-def db_cfg():
-    return DatabaseConfig(host="", port=1, user="", password="", database="", db_schema=FATHER_SCHEMA)
+def db_cfg(tmp_db_path):
+    class TestDatabaseConfig(DatabaseConfig):
+        @property
+        def url(self) -> str:
+            return tmp_db_path
+
+    return TestDatabaseConfig(host="", port=1, user="", password="", database="", db_schema="")
 
 
 async def _seed_queue(sm, **kwargs) -> int:
