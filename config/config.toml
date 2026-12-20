@@ -1,5 +1,13 @@
 log_level = "INFO"
 
+[database]
+host = "10.88.0.2"
+port = 5432
+user = "bot"
+password = "change_me"
+database = "moj_bot_sistem"
+db_schema = "public"
+
 [bot]
 token_encrypted = ""
 owner_id = 5718409587

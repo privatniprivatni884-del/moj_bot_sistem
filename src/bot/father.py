@@ -343,6 +343,39 @@ def create_app(
     app["experiment_abtest_enabled"] = True
     app["bandit_enabled"] = True
     app["cross_template_enabled"] = True
+
+    # Uvez route modula da se izvrše @routes dekoratori i rute budu dostupne
+    # (bez ovoga /health i ostale father rute vraćaju 404).
+    from src.father.routes import (  # noqa: E402
+        abtest_api,
+        abtest_common,
+        abtest_power_api,
+        analytics,
+        botops_dashboard,
+        bots,
+        client_assist,
+        client_metrics,
+        cohort_api,
+        cost_dashboard,
+        cron_cross_bot,
+        cron_proactive_kb,
+        cross_template_api,
+        crossbot,
+        events,
+        experiment,
+        fallback,
+        fallback_helpers,
+        feature_requests,
+        forwarder,
+        health,
+        human_tasks,
+        kb_review,
+        optimizer,
+        outcomes,
+        publisher,
+        visit_metrics,
+    )
+
     app.add_routes(routes)
     app.on_startup.append(_init_db)
     app.on_startup.append(_start_background_tasks)
