@@ -115,6 +115,23 @@ async def create_bot(
             }
     father_id, father_url, father_schema = father
 
+    # Validate Telegram token by calling getMe API
+    import aiohttp
+    token_valid = False
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                f"https://api.telegram.org/bot{token}/getMe",
+                timeout=aiohttp.ClientTimeout(total=5),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    token_valid = data.get("ok", False)
+    except Exception:
+        logger.warning("Token validation failed for %s", token)
+    if not token_valid:
+        return {"success": False, "error": "neispravan Telegram token", "code": 400}
+
     path = create_config(
         bot_id, token, owner_id, template, config_dir,
         extra_sections={"father": {"api_url": father_url}},
@@ -161,7 +178,21 @@ async def create_bot(
         logger.exception("publish_profile failed after create_bot")
         return {"success": False, "error": f"child schema init failed: {exc}", "code": 500}
 
-    return {"success": True, "bot_id": bot_id, "config_path": str(path), "hosting": hosting}
+    # Get template info for success message
+    from src.templates import load_template
+    try:
+        tpl = load_template(template)
+        svc_count = len(tpl.get("bot", {}).get("services", []))
+    except Exception:
+        svc_count = 0
+
+    return {
+        "success": True,
+        "bot_id": bot_id,
+        "config_path": str(path),
+        "hosting": hosting,
+        "message": f"Bot {bot_id} successfully created! Template: {template}, Services: {svc_count}",
+    }
 
 
 async def _upsert_owner(session, cfg: Config, owner_telegram_id: int) -> Owner:
