@@ -148,6 +148,19 @@ async def create_bot(
         )
         await session.commit()
 
+    # Initialize child schema and tables (owners, services, schedule, locations)
+    try:
+        await publish_profile(
+            bot_id=bot_id,
+            owner_telegram_id=owner_id,
+            template=template,
+            employees=None,
+            db_cfg=db_cfg,
+        )
+    except Exception as exc:
+        logger.exception("publish_profile failed after create_bot")
+        return {"success": False, "error": f"child schema init failed: {exc}", "code": 500}
+
     return {"success": True, "bot_id": bot_id, "config_path": str(path), "hosting": hosting}
 
 
