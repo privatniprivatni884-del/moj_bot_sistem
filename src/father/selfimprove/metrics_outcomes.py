@@ -131,15 +131,20 @@ def format_outcome_summary(data: dict) -> str:
 
 def _load_father_db_cfg() -> DatabaseConfig:
     from src.config import load_config
+    from src.models.father.utils import rebind_father_schema
 
     default_cfg = load_config("config")
+    # Rebind all father model tables to the active schema (father1) so queries
+    # resolve correctly regardless of the original model __table_args__ schema.
+    rebind_father_schema("father1")
+    # The father bot runs with --schema father1; metrics queries must use the same schema.
     return DatabaseConfig(
         host=default_cfg.database.host,
         port=default_cfg.database.port,
         user=default_cfg.database.user,
         password=default_cfg.database.password,
         database=default_cfg.database.database,
-        db_schema=FATHER_SCHEMA,
+        db_schema="father1",
     )
 
 

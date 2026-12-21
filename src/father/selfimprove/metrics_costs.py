@@ -148,13 +148,15 @@ async def get_cost_summary(
 
 def _load_father_db_cfg() -> DatabaseConfig:
     from src.config import load_config
+    from src.models.father.utils import rebind_father_schema
 
     default_cfg = load_config("config")
+    rebind_father_schema("father1")
     return DatabaseConfig(
         host=default_cfg.database.host,
         port=default_cfg.database.port,
         user=default_cfg.database.user,
         password=default_cfg.database.password,
         database=default_cfg.database.database,
-        db_schema=FATHER_SCHEMA,
+        db_schema="father1",
     )

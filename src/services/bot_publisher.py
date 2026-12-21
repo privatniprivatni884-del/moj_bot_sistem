@@ -86,7 +86,20 @@ async def create_bot(
 ) -> dict:
     if not is_valid_bot_id(bot_id):
         return {"success": False, "error": "neispravan bot_id", "code": 400}
-    db_cfg = db_cfg or _load_father_db_cfg()
+    
+    # Use father db_cfg as base, but we'll ensure child schema is set up later
+    # by publish_profile which needs the correct database connection
+    if db_cfg is None:
+        from src.config import load_config
+        default_cfg = load_config("config")
+        db_cfg = DatabaseConfig(
+            host=default_cfg.database.host,
+            port=default_cfg.database.port,
+            user=default_cfg.database.user,
+            password=default_cfg.database.password,
+            database=default_cfg.database.database,
+            db_schema=FATHER_SCHEMA,
+        )
     config_path = config_dir / f"{bot_id}.toml"
     if config_path.exists():
         return {"success": False, "error": "bot_id već postoji", "code": 409}

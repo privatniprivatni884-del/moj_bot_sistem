@@ -24,7 +24,6 @@ outcome_routes = web.RouteTableDef()
 
 
 @require_web_session
-@aiohttp_jinja2.template("outcomes_overview_partial.html")
 @outcome_routes.get("/dashboard/outcomes/{bot_id}")
 async def handle_outcomes_overview(request: web.Request):
     bot_id = request.match_info["bot_id"]
@@ -34,18 +33,19 @@ async def handle_outcomes_overview(request: web.Request):
     except Exception:
         logger.exception("Outcome overview failed for %s", bot_id)
         raise web.HTTPInternalServerError()
-    return {"bot_id": bot_id, "summary": summary, "recent": recent}
+    return aiohttp_jinja2.render_template(
+        "outcomes_overview_partial.html", request,
+        {"bot_id": bot_id, "summary": summary, "recent": recent},
+    )
 
 
 @require_web_session
-@aiohttp_jinja2.template("outcomes_overview_partial.html")
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/overview")
 async def handle_outcomes_overview_detail(request: web.Request):
     return await handle_outcomes_overview(request)
 
 
 @require_web_session
-@aiohttp_jinja2.template("outcomes_trending_partial.html")
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/trending")
 async def handle_outcomes_trending(request: web.Request):
     bot_id = request.match_info["bot_id"]
@@ -58,11 +58,13 @@ async def handle_outcomes_trending(request: web.Request):
     except Exception:
         logger.exception("Outcome trending failed for %s", bot_id)
         raise web.HTTPInternalServerError()
-    return {"bot_id": bot_id, "days": days, "data": data}
+    return aiohttp_jinja2.render_template(
+        "outcomes_trending_partial.html", request,
+        {"bot_id": bot_id, "days": days, "data": data},
+    )
 
 
 @require_web_session
-@aiohttp_jinja2.template("outcomes_cost_partial.html")
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/cost")
 async def handle_outcomes_cost(request: web.Request):
     bot_id = request.match_info["bot_id"]
@@ -76,11 +78,13 @@ async def handle_outcomes_cost(request: web.Request):
     except Exception:
         logger.exception("Outcome cost failed for %s", bot_id)
         raise web.HTTPInternalServerError()
-    return {"bot_id": bot_id, "days": days, "cost": cost, "cost_summary": cost_summary}
+    return aiohttp_jinja2.render_template(
+        "outcomes_cost_partial.html", request,
+        {"bot_id": bot_id, "days": days, "cost": cost, "cost_summary": cost_summary},
+    )
 
 
 @require_web_session
-@aiohttp_jinja2.template("outcomes_experiments_partial.html")
 @outcome_routes.get("/dashboard/outcomes/{bot_id}/experiments")
 async def handle_outcomes_experiments(request: web.Request):
     bot_id = request.match_info["bot_id"]
@@ -94,7 +98,10 @@ async def handle_outcomes_experiments(request: web.Request):
     except Exception:
         logger.exception("Outcome experiments failed for %s", bot_id)
         raise web.HTTPInternalServerError()
-    return {"bot_id": bot_id, "experiments": experiments}
+    return aiohttp_jinja2.render_template(
+        "outcomes_experiments_partial.html", request,
+        {"bot_id": bot_id, "experiments": experiments},
+    )
 
 
 @require_web_session
