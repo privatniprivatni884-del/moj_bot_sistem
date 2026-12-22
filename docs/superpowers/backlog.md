@@ -23,6 +23,8 @@
 
 
 
+| TECH-2 | **Spec `2026-12-22-token-db-first-design.md`: 13 redova >200 karaktera** (header l5–7, mapping tabela A1–A10 l84–93), max 896 — design-gap-review dimenzija 10, nalaz #7 (evidentiran 22.12). **Fix:** reflow — mapping tabela → podsekcije po odluci, header → listići; jedan namjerni prolaz. | Nizak | Otvoreno | Vlasnikova odluka 22.12: backlog za kasnije (NE reflow sada); uraditi kad spec bude odobren/komitan. Mjerenje: `grep -cE '.{201,}' <spec>` |
+
 ## Faza: Self-Improving Bot System (Sledeća velika faza)
 
 Cilj: Bots koji **upravljaju, analiziraju i se sami unapređuju** bez ručnog intervencije.
