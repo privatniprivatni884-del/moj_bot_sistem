@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import sys
 
@@ -46,6 +47,8 @@ from src.handlers.questions import kb_caching_handler, question_reply_handler
 from src.handlers.schedule_override import _schedule_time_guard
 from src.handlers.schedule_period import handle_period_confirm_callback
 
+logger = logging.getLogger(__name__)
+
 
 async def _dispatch_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from src.handlers.bulk_import import handle_import_file
@@ -69,12 +72,58 @@ def _force_ipv4_enabled() -> bool:
     )
 
 
+def _eager_token_touch(cfg, bot_id: str) -> None:
+    """Eager decrypt — fail-fast sa GR-9 hintom umesto dubokog PTB traceback-a."""
+    try:
+        _ = cfg.bot.token
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(
+            f"Bot token za {bot_id!r} ne može da se dešifruje "
+            f"({type(exc).__name__}: {exc}) — proveri BOT_MASTER_KEY; "
+            "rotacija tokena: GR-9/runbook"
+        ) from exc
+
+
+def _resolve_startup_token(cfg, bot_id: str) -> None:
+    """Prioritet tokena: env > DB > toml(WARNING) > SystemExit (F1.2; spec A3/GR-5).
+
+    env override (BOT_TOKEN/BOT_TOKEN_ENCRYPTED) već je primenio load_config;
+    ovdje se bez env-a pita DB (father.bot_registry), pa toml fallback uz
+    WARNING (planirano uklanjanje u F3), pa glasan fail ako nigdje.
+    """
+    if os.environ.get("BOT_TOKEN") or os.environ.get("BOT_TOKEN_ENCRYPTED"):
+        _eager_token_touch(cfg, bot_id)
+        return
+
+    from src.services.token_resolver import resolve_token_encrypted_sync
+
+    db_token = resolve_token_encrypted_sync(bot_id)
+    if db_token:
+        cfg.bot.token_encrypted = db_token
+    elif cfg.bot.token_encrypted:
+        logger.warning(
+            "Bot %s: token iz TOML-a (DB red nije pronađen) — fallback, "
+            "planirano uklanjanje u F3",
+            bot_id,
+        )
+    else:
+        raise SystemExit(
+            f"Bot token nije dostupan za bot_id={bot_id!r} "
+            "(nema DB reda ni u config toml-u) — "
+            "kreiraj bot preko godfather/create_bot"
+        )
+    _eager_token_touch(cfg, bot_id)
+
+
 def build_app(bot_id: str) -> Application:
     from src.commands.spec_data import MENU_LABELS
     from src.commands.wiring import register_commands, register_unknown_command
     from src.persistence import DBPersistence
 
     cfg = _child.load_config(bot_id)
+    _resolve_startup_token(cfg, bot_id)
 
     async def _startup_with_bot_id(app: Application) -> None:
         app.bot_data["_bot_id"] = bot_id
