@@ -62,7 +62,7 @@
 
 ## FAZA F1 — Token u DB
 
-### Task F1.1: Token resolver modul
+### Task 1 (F1.1): Token resolver modul
 
 **Files:**
 - Create: `src/services/token_resolver.py`
@@ -94,7 +94,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 4: Run oba testa → PASS**; `pytest tests/unit/test_config.py -q` → zelen (nema diranja).
 - [ ] **Step 5: Commit** — `git add src/services/token_resolver.py tests/unit/test_token_resolver.py tests/postgres/test_token_resolver_postgres.py && git commit -m "feat(father): token resolver DB-first (F1.1)"`
 
-### Task F1.2: build_app wiring — env > DB > toml(WARNING) > glasan error
+### Task 2 (F1.2): build_app wiring — env > DB > toml(WARNING) > glasan error
 
 **Files:**
 - Modify: `src/bot/child/main.py` — `build_app`, odmah posle `cfg = _child.load_config(bot_id)` (~linija 77)
@@ -116,7 +116,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 4: Run → PASS** + `pytest tests/unit/test_config.py -q` zelen (review focus #2).
 - [ ] **Step 5: Commit** — `feat(child): build_app token rezolucija env>DB>toml (F1.2)`
 
-### Task F1.3: create_bot — token ne ide u toml
+### Task 3 (F1.3): create_bot — token ne ide u toml
 
 **Files:**
 - Modify: `scripts/create_bot.py` — `create_config(...)` (+`write_token: bool = True`; kad `False` → `token_encrypted=""`)
@@ -133,7 +133,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 4: Run → PASS.**
 - [ ] **Step 5: Commit** — `feat(publisher): create_bot ne upisuje token u toml (F1.3)`
 
-### Task F1.4: update_bot_token → DB
+### Task 4 (F1.4): update_bot_token → DB
 
 **Files:**
 - Modify: `scripts/update_bot_token.py`
@@ -149,7 +149,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 4: Run → PASS.**
 - [ ] **Step 5: Commit** — `feat(scripts): update_bot_token piše u DB (F1.4)`
 
-### Task F1.5: create_bot.py = thin client (child mod)
+### Task 5 (F1.5): create_bot.py = thin client (child mod)
 
 **Files:**
 - Modify: `scripts/create_bot.py` — `main()` template-mod: umesto lokalnog `create_config` → `POST {godfather}/api/bot`
@@ -165,7 +165,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 4: Run → PASS.**
 - [ ] **Step 5: Commit** — `feat(scripts): create_bot thin client preko godfather REST (F1.5)`
 
-### Task F1.6: Migracija + operativna verifikacija (frizer-e276ed25)
+### Task 6 (F1.6): Migracija + operativna verifikacija (frizer-e276ed25)
 
 **Files:**
 - Create: `scripts/migrate_tokens_to_db.py` (`--dry-run` default; `--apply`)
@@ -182,7 +182,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 
 ## FAZA F2 — Poslovni config iz DB, ukidanje `<bot_id>.toml`
 
-### Task F2.1: Owner kolone za settings
+### Task 7 (F2.1): Owner kolone za settings
 
 **Files:**
 - Modify: `src/models/child.py` — `Owner` +6 kolona: `booking_type: str = "fixed"`, `buffer_minutes: int = 0`, `booking_horizon_days: int = 30`, `cancel_deadline_min: int = 120`, `base_currency: str = "RSD"`, `display_currency: str = "RSD"` (defaulti = BotConfig/toml vrednosti)
@@ -193,7 +193,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 2: Run → FAIL. Step 3: Implementirati. Step 4: Run → PASS.**
 - [ ] **Step 5: Commit** — `feat(models): Owner settings kolone (F2.1)`
 
-### Task F2.2: DB→Config assembly
+### Task 8 (F2.2): DB→Config assembly
 
 **Files:**
 - Create: `src/config/db_source.py`
@@ -208,7 +208,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 4: Run → PASS.**
 - [ ] **Step 5: Commit** — `feat(config): DB→Config assembly (F2.2)`
 
-### Task F2.3: load_config(bot_id) — cache + fallback
+### Task 9 (F2.3): load_config(bot_id) — cache + fallback
 
 **Files:**
 - Modify: `src/config/__init__.py` — bot put `load_config` + cache API
@@ -222,7 +222,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 2: Run → FAIL. Step 3: Implementirati. Step 4: Run → PASS** + `tests/unit/test_config.py` zelen.
 - [ ] **Step 5: Commit** — `feat(config): bot config cache + invalidacija (F2.3)`
 
-### Task F2.4: Startup rewiring + glasan bot_id error
+### Task 10 (F2.4): Startup rewiring + glasan bot_id error
 
 **Files:**
 - Modify: `src/bot/child/startup.py` — `_on_startup`: umesto `sync_config_to_db` → `refresh_bot_config_cache` (assembly puni cache; `sm` i dalje iz `_setup_db`); owner podaci iz cache-ovanog Config-a
@@ -234,7 +234,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 2: Run → FAIL. Step 3: Implementirati. Step 4: Run → PASS.**
 - [ ] **Step 5: Commit** — `feat(child): startup DB assembly + glasan bot_id (F2.4)`
 
-### Task F2.5: create_bot bez toml-a
+### Task 11 (F2.5): create_bot bez toml-a
 
 **Files:**
 - Modify: `src/services/bot_publisher.py` — ukloniti `create_config` poziv + toml read-back; `encrypted = encrypt_token(token)` direktno u INSERT
@@ -245,7 +245,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 - [ ] **Step 2: Run → FAIL. Step 3: Implementirati. Step 4: Run → PASS** (F1.3 test i dalje zelen — toml sad ne nastaje ni za create_bot putanju; uskladiti asercije).
 - [ ] **Step 5: Commit** — `feat(publisher): create_bot bez toml-a (F2.5)`
 
-### Task F2.6: Backfill + ukidanje frizer toml-a (operativa)
+### Task 12 (F2.6): Backfill + ukidanje frizer toml-a (operativa)
 
 **Files:**
 - Create: `scripts/backfill_owner_settings.py` (čita stare toml-ove `[bot]` settings → UPDATE Owner kolona; `--dry-run` default)
@@ -260,39 +260,39 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 
 ## FAZA F3 — Infra zapisi + uklanjanje fallbacka (gate: 1 ciklus posle F2)
 
-### Task F3.1: Ukidanje `_update_main_config_*` (GR-3)
+### Task 13 (F3.1): Ukidanje `_update_main_config_*` (GR-3)
 - Modify: `scripts/create_bot.py` (ukloniti obe funkcije + pozive); Modify: `docs/ops/runbook.md` (ručni postupak ažuriranja `[father] api_url`)
 - Test: unit — `hasattr(create_bot_mod, "_update_main_config_father") == False`
 - Steps: test FAIL → implement → PASS → commit `refactor(scripts): bez runtime pisanja u config.toml (F3.1, GR-3)`
 
-### Task F3.2: Godfather TG token → .env (GR-6/GR-8) + template sync
+### Task 14 (F3.2): Godfather TG token → .env (GR-6/GR-8) + template sync
 - **Prerequisite (vlasnik, GR-6 k1):** @BotFather → provjera @GRFthrBot / Revoke + izdaj novi token.
 - Modify: `.env` (vlasnik upisuje `GODFATHER_BOT_TOKEN=<novi>`); `.env.example` (+`GODFATHER_BOT_TOKEN=`, +`DB_HOST=`, komentar defaulta DB_PORT/DB_USER/DB_NAME, +`BOT_TOKEN` legacy napomena); `config/godfather.toml` + `config.toml` — mrtvi 62-znak artefakti → `""` (GR-6 k5); `docs/ops/runbook.md` — GR-6 koraci 3–4 (restart + verifikacija "Application started", `/start`)
 - Test: `tests/unit/test_env_example.py` — `.env.example` sadrži ključeve `GODFATHER_BOT_TOKEN`, `DB_HOST`, `DB_PASSWORD`, `BOT_MASTER_KEY` (GR-8 DoD)
 - Steps: test FAIL → ažurirati template → owner koraci (upis u .env, restart godfather, verifikacija TG) → čišćenje artefakata → commit `chore(security): godfather token u .env + template sync (F3.2, GR-6/GR-8)`
 
-### Task F3.3: Restart detekcija + runbook rotacija (GR-9)
+### Task 15 (F3.3): Restart detekcija + runbook rotacija (GR-9)
 - Modify: `scripts/update_bot_token.py` (dopuna F1.4: `systemctl --user is-system-running` check → ispis ručnog postupka, exit 0); `docs/ops/runbook.md` (sekcija "Token rotacija (DB doba)" — 5 koraka iz spec §9)
 - Test: unit — simulirani systemd-outage → izlaz sadrži "ručni postupak"/nohup komandu
 - Commit `fix(scripts): restart detekcija bez systemd-a (F3.3, GR-9)`
 
-### Task F3.4: Cleanup mrtvog koda (GR-10)
+### Task 16 (F3.4): Cleanup mrtvog koda (GR-10)
 - Modify: `scripts/create_bot.py` — ukloniti `create_father_config`/`create_godfather_config` + modovi → error poruka "koristite godfather Web UI / REST"; runbook napomena "father NEMA TG token"
 - Test: unit — atributi ne postoje; postojeci testovi create_bot-a zeleni
 - Commit `refactor(scripts): cleanup mrtvog koda (F3.4, GR-10)`
 
-### Task F3.5: Uklanjanje fallbacka (GATE: owner potvrđuje 1 ciklus posle F2)
+### Task 17 (F3.5): Uklanjanje fallbacka (GATE: owner potvrđuje 1 ciklus posle F2)
 - Modify: `src/config/__init__.py` — bot put: toml grana ODLAZI (cache miss → `FileNotFoundError` sa porukom "DB assembly nije pokrenut"); Modify: `src/bot/child/main.py` — toml fallback WARNING grana odlaži (DB/env only); operativa: sweep `token_encrypted` polja u preostalim `config/*.toml` → `""`
 - Test: `tests/unit/test_config.py` — toml-priority testovi za bot put USKLAĐENI/ugašeni (env-priority testovi OSTAJU — GR-11/infra); `tests/unit/test_child_build_app_token.py` — (c) test zamenjen asercijom "nema toml fallbacka"
 - Commit `feat(config): fallback uklonjen (F3.5, A3 ciklus istekao)`
 
-### Task F3.6: house-rules proširenje + ecc beleška (GR-2)
+### Task 18 (F3.6): house-rules proširenje + ecc beleška (GR-2)
 - Modify: `scripts/check_house_rules.sh` — provera: `git ls-files` ne sadrži `*.tgz`/`*.sql.gz` (inače FAIL)
 - Test: ručna verifikacija — `bash scripts/check_house_rules.sh quick` zelen; fake-scenario u tmp git repo (optional)
 - Napomena (backlog kandidat, izvan opsega): ecc pravila žive SAMO u arhivi (`.opencode/rules/ecc/`) — restaurirati u klon (KUCNI-RED faza 1) = zasebna odluka
 - Commit `chore(hooks): house-rules backup artefakti (F3.6, GR-2)`
 
-### Task F3.7: Spec reflow (TECH-2, GR-7)
+### Task 19 (F3.7): Spec reflow (TECH-2, GR-7)
 - Modify: `docs/superpowers/specs/2026-12-22-token-db-first-design.md` — mapping tabela → podsekcije po odluci; header → listići; SVE linije ≤200
 - Verifikacija: `grep -cE '.{201,}' <spec>` → 0; `awk` max → ≤200
 - Commit `docs(specs): reflow 2026-12-22 (TECH-2)`
@@ -303,7 +303,7 @@ Async fetch: `select(BotRegistry.token_encrypted).where(BotRegistry.bot_id == bo
 
 ## FAZA F4 — Rescue arhivskog rada (POSLE SVIH FAZA — zahtev vlasnika 22.12)
 
-### Task F4.1: `rescue/archive-2026-12` grana
+### Task 20 (F4.1): `rescue/archive-2026-12` grana
 - Source: `/home/dju/ai-workspace/development/moj_bot_sistem_ARCHIVE_2026-12-21` + `/home/dju/backups/moj_bot_sistem_old_2026-12-21.tar.gz`
 - [ ] **Step 1:** U arhivi: `git bundle create /home/dju/backups/archive-branches.bundle --all` + `git bundle verify` → "looks good"
 - [ ] **Step 2:** Ekstraktovati stash-ove: za `N in 0..5`: `git -C ARCHIVE stash show -p "stash@{$N}" > /home/dju/backups/rescue-patches/stash-$N.patch` (6 patch-eva; `git stash list` prvo — Potvrditi 6)
