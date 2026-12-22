@@ -190,6 +190,52 @@ def _update_main_config_godfather(port: int) -> None:
         toml.dump(cfg, f)
 
 
+def _godfather_url() -> str:
+    """env GODFATHER_API_URL ili config [godfather] port → default 8002 (F1.5)."""
+    url = os.environ.get("GODFATHER_API_URL", "").strip()
+    if url:
+        return url.rstrip("/")
+    port = 8002
+    try:
+        from src.config import load_config
+
+        port = (
+            getattr(getattr(load_config("config"), "godfather", None), "port", None)
+            or 8002
+        )
+    except Exception:
+        pass
+    return f"http://127.0.0.1:{port}"
+
+
+async def _create_bot_via_rest(payload: dict) -> tuple[int, dict]:
+    """POST {godfather}/api/bot (X-API-Key = BOT_MASTER_KEY) → (status, body)."""
+    import aiohttp
+
+    api_key = os.environ.get("BOT_MASTER_KEY", "")
+    url = f"{_godfather_url()}/api/bot"
+    timeout = aiohttp.ClientTimeout(total=15)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.post(
+            url, json=payload, headers={"X-API-Key": api_key}
+        ) as resp:
+            try:
+                body = await resp.json(content_type=None)
+            except Exception:
+                body = {}
+            return resp.status, body
+
+
+def _child_start_hint(bot_id: str | None) -> str:
+    """--start posle remote kreiranja: ručni postupak (nema systemd-a; GR-9)."""
+    bot_id = bot_id or "child"
+    return (
+        "Ručni start (nema systemd-a; ROLLBACK dokument DOPUNA 3):\n"
+        "  cd /home/dju/moj_bot_sistem && set -a && . ./.env && set +a && unset BOT_TOKEN\n"
+        f"  nohup python3 -m src.bot.child.main {bot_id} > /tmp/child-{bot_id}.log 2>&1 &"
+    )
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Create a new Telegram bot")
 
@@ -235,6 +281,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.father:
         # Father flow
+        print(
+            "⚠️ DEPRECATION: --father mod se ukida u F3.4 — "
+            "kreiranje father-a preko godfather Web UI (create_father) / REST",
+            file=sys.stderr,
+        )
         father_id = args.father_id or "father1"
         port = args.port or 8001
         schema = args.schema or _get_next_father_schema(config_dir)
@@ -283,6 +334,11 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.godfather:
         # Godfather flow
+        print(
+            "⚠️ DEPRECATION: --godfather mod se ukida u F3.4 — "
+            "kreiranje godfather-a preko godfather Web UI / REST",
+            file=sys.stderr,
+        )
         port = args.port or 8002
 
         # Singleton check
@@ -312,23 +368,33 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     else:
-        # Child (existing logic)
-        bot_id = args.bot_id or generate_bot_id(args.template)
-        config_path = create_config(
-            bot_id=bot_id,
-            token=token,
-            owner_id=args.owner_id,
-            template=args.template,
-            config_dir=config_dir,
-        )
-        print(f"Bot created: {config_path}")
-
-        if args.start:
-            print(f"Starting bot {bot_id}...")
-            from src.bot.child import main as child_main
-            return child_main([bot_id])
-
-        return 0
+        # Child mod = thin client (F1.5): guvernanost jedinstvena preko
+        # godfather REST-a (spec A4); lokalni create_config put ostaje samo
+        # za father/godfather modove (uklanjaju se u F3.4).
+        payload = {
+            "token": token,
+            "owner_id": args.owner_id,
+            "template": args.template,
+            "hosting": "client",
+        }
+        if args.bot_id:
+            payload["bot_id"] = args.bot_id
+        try:
+            status, body = asyncio.run(_create_bot_via_rest(payload))
+        except Exception as exc:
+            print(
+                f"❌ godfather nije dostupan ({type(exc).__name__}: {exc}) — "
+                "proveri da li godfather radi (:8002) ili postavi GODFATHER_API_URL",
+                file=sys.stderr,
+            )
+            return 1
+        if status == 201 and body.get("success"):
+            print(f"✅ {body.get('message', 'Bot kreiran')}")
+            if args.start:
+                print(_child_start_hint(body.get("bot_id") or args.bot_id))
+            return 0
+        print(f"❌ Greška ({status}): {body.get('error', body)}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
