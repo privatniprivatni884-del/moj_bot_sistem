@@ -5,7 +5,7 @@ import os
 import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from src.config import FATHER_SCHEMA
+from src.models.father import FATHER_SCHEMA
 from src.models.father.experiment_models import Base as FatherBase
 from src.models.father.experiment_models import Experiment
 
