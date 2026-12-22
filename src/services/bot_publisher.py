@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
-import toml
 from sqlalchemy import select, text
 
 from scripts.create_bot import create_config, generate_bot_id
@@ -12,8 +12,11 @@ from src.father.validation import is_valid_bot_id
 from src.models.child import Employee, Owner, Service
 from src.models.father import FATHER_SCHEMA, BotRegistry
 from src.profile_loader import apply_template_to_config
+from src.security import encrypt_token
 from src.services.onboarding import _sync_locations, _sync_schedules
 from src.templates import load_template
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "create_config",
@@ -75,6 +78,28 @@ def _build_config(owner_telegram_id: int, template: str, template_data: dict) ->
     return Config(**cfg)
 
 
+async def _validate_telegram_token(token: str) -> bool:
+    """getMe validacija (fix NameError regresije iz 5e73c91, 20.12).
+
+    Mrežna greška -> False + WARNING (token se NE loguje — curenje popravljeno).
+    """
+    import aiohttp
+
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                f"https://api.telegram.org/bot{token}/getMe",
+                timeout=aiohttp.ClientTimeout(total=5),
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    return bool(data.get("ok", False))
+                return False
+    except Exception as exc:
+        logger.warning("Token validation failed (%s)", type(exc).__name__)
+        return False
+
+
 async def create_bot(
     bot_id: str,
     token: str,
@@ -128,29 +153,16 @@ async def create_bot(
             }
     father_id, father_url, father_schema = father
 
-    # Validate Telegram token by calling getMe API
-    import aiohttp
-    token_valid = False
-    try:
-        async with aiohttp.ClientSession() as session:
-            async with session.get(
-                f"https://api.telegram.org/bot{token}/getMe",
-                timeout=aiohttp.ClientTimeout(total=5),
-            ) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    token_valid = data.get("ok", False)
-    except Exception:
-        logger.warning("Token validation failed for %s", token)
-    if not token_valid:
+    # Telegram token validacija (F1.3: helper — testabilno, bez NameError, bez curenja tokena)
+    if not await _validate_telegram_token(token):
         return {"success": False, "error": "neispravan Telegram token", "code": 400}
 
     path = create_config(
         bot_id, token, owner_id, template, config_dir,
+        write_token=False,
         extra_sections={"father": {"api_url": father_url}},
     )
-    raw = toml.load(path)
-    encrypted = raw["bot"]["token_encrypted"]
+    encrypted = encrypt_token(token)
 
     async with sm() as session:
         await session.execute(

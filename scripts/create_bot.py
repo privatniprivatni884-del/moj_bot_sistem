@@ -25,10 +25,12 @@ def create_config(
     template: str,
     config_dir: Path = Path("config"),
     extra_sections: dict | None = None,
+    write_token: bool = True,
 ) -> Path:
     config_dir.mkdir(parents=True, exist_ok=True)
 
-    encrypted = encrypt_token(token)
+    # F1.3 (spec A1): write_token=False -> token NE ide u toml (DB izvor istine)
+    encrypted = encrypt_token(token) if write_token else ""
 
     template_data = load_template(template)
     cfg = {
