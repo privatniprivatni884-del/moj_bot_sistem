@@ -1,6 +1,6 @@
 # Token DB-First: tokeni u bazi + kreiranje botova preko godfather-a — Design Specification
 
-**Status**: Draft → For Review
+**Status**: ODOBREN — 22.12.2026 (vlasnik); gap-review GR-1…GR-11 uključeni; sledeći korak: implementacioni plan (writing-plans)
 **Created**: 2026-12-22
 **Related**: Backlog F6-10 (sekreti van git-a), F5-12 (godfather TG token), F5-9 (create_bot.py modovi), F6-8 (father orchestracija); incident 21–22.12.2026 (revoked token + neuspela obnova iz fajla — `backups/ROLLBACK_2026-12-21.md`, DOPUNA 3)
 **Odluke vlasnika (22.12.2026)**: (1) "sve što se upisuje u fajlove treba skloniti"; (2) kanonska tabela = `father.bot_registry` + routing; (3) fallback tačno jedan ciklus pa uklanjanje; (4) kreiranje preko Web UI **i** REST (oba); (5) `create_bot.py` = tanki client; rescue arhivskog rada = F4, posle svih faza.
