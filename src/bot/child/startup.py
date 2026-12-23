@@ -43,6 +43,14 @@ async def _setup_db(cfg):
             ("knowledge_base", "quality_gate_score", "DOUBLE PRECISION"),
             ("knowledge_base", "calibrated_confidence", "DOUBLE PRECISION"),
             ("f_optimizer_change_proposals", "golden_set_version_id", "INTEGER"),
+            # F2.1: Owner poslovni settings (defaulti = BotConfig/toml);
+            # DEFAULT u ALTER-u daje vrednosti POSTOJEĆIM redovima odmah
+            ("owners", "booking_type", "VARCHAR(20) DEFAULT 'fixed'"),
+            ("owners", "buffer_minutes", "INTEGER DEFAULT 0"),
+            ("owners", "booking_horizon_days", "INTEGER DEFAULT 30"),
+            ("owners", "cancel_deadline_min", "INTEGER DEFAULT 120"),
+            ("owners", "base_currency", "VARCHAR(10) DEFAULT 'RSD'"),
+            ("owners", "display_currency", "VARCHAR(10) DEFAULT 'RSD'"),
         ):
             column_exists = await conn.scalar(
                 sa_text(

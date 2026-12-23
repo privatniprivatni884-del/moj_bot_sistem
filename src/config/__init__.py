@@ -76,6 +76,10 @@ class BotConfig(BaseModel):
     location: str = ""
     buffer_minutes: int = 0
     booking_horizon_days: int = 30
+    # Ruling (F2.1 pre-flight): field ranije NIJE bio deklarisan → toml vrednost
+    # (cancel_deadline_min = 120) se tiho gubila (pydantic extra=ignore), a
+    # cancel.py getattr(...,0) → otkazivanje uvek dozvoljeno. Deklarisan sad.
+    cancel_deadline_min: int = 120
     services: List[ServiceItem] = Field(default_factory=list)
     schedule: List[ScheduleItem] = Field(default_factory=list)
     locations: dict[str, dict] = Field(default_factory=dict)

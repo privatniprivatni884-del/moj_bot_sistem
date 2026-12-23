@@ -73,6 +73,27 @@ class Owner(Base, IdentifiedMixin, TimestampMixin):
     is_worker: Mapped[bool] = mapped_column(Boolean, default=False)
     onboarding_complete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # F2.1: poslovni settings iz DB (defaulti = BotConfig/toml vrednosti);
+    # server_default DRŽI DDL create_all-a i ALTER-a identičnim
+    booking_type: Mapped[str] = mapped_column(
+        String(20), default="fixed", server_default="fixed"
+    )
+    buffer_minutes: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0"
+    )
+    booking_horizon_days: Mapped[int] = mapped_column(
+        Integer, default=30, server_default="30"
+    )
+    cancel_deadline_min: Mapped[int] = mapped_column(
+        Integer, default=120, server_default="120"
+    )
+    base_currency: Mapped[str] = mapped_column(
+        String(10), default="RSD", server_default="RSD"
+    )
+    display_currency: Mapped[str] = mapped_column(
+        String(10), default="RSD", server_default="RSD"
+    )
+
     services = relationship("Service", back_populates="owner", cascade="all, delete-orphan")
     employees = relationship("Employee", back_populates="owner", cascade="all, delete-orphan")
 
