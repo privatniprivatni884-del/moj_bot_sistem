@@ -111,7 +111,7 @@ async def create_bot(
 ) -> dict:
     if not is_valid_bot_id(bot_id):
         return {"success": False, "error": "neispravan bot_id", "code": 400}
-    
+
     # Use father db_cfg as base, but we'll ensure child schema is set up later
     # by publish_profile which needs the correct database connection
     if db_cfg is None:

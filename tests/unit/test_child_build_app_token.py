@@ -38,8 +38,8 @@ def _clean_env(monkeypatch):
 
 def test_env_token_skips_resolver(monkeypatch):
     """(a) env BOT_TOKEN set -> resolver NE pozvan (review focus #2)."""
-    import src.services.token_resolver as tr
     import src.bot.child.main as child_main
+    import src.services.token_resolver as tr
 
     calls = []
     monkeypatch.setattr(
@@ -57,8 +57,8 @@ def test_env_token_skips_resolver(monkeypatch):
 def test_db_token_used(monkeypatch, bot_master_key):
     """(b) bez env + resolver vrati ciphertext -> cfg.bot.token_encrypted == DB."""
     import src.bot.child.main as child_main
-    from src.security import encrypt_token
     import src.services.token_resolver as tr
+    from src.security import encrypt_token
 
     cipher = encrypt_token("123:ABC")
     monkeypatch.setattr(tr, "resolve_token_encrypted_sync", lambda bid: cipher)
@@ -72,8 +72,8 @@ def test_db_token_used(monkeypatch, bot_master_key):
 def test_toml_fallback_warns(monkeypatch, caplog, bot_master_key):
     """(c) resolver None + cfg ima token -> WARNING sadrži 'F3' (A3 ciklus)."""
     import src.bot.child.main as child_main
-    from src.security import encrypt_token
     import src.services.token_resolver as tr
+    from src.security import encrypt_token
 
     cipher = encrypt_token("123:toml")
     monkeypatch.setattr(tr, "resolve_token_encrypted_sync", lambda bid: None)

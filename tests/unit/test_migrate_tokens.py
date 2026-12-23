@@ -5,7 +5,6 @@ artefakt (62 znaka, ne-dešifrujući ni jednim ključem) dokazuje da je slučaj
 realan; slijepo ubacivanje garbage-a u registry bilo bi gore od prijave.
 """
 
-import pytest
 
 
 def _write_toml(tmp_path, bot_id, token_encrypted):
@@ -26,7 +25,6 @@ def _write_toml(tmp_path, bot_id, token_encrypted):
 
 def test_plan_insert_when_no_db_row(tmp_path, monkeypatch):
     import src.security as sec_mod
-
     from scripts import migrate_tokens_to_db as mt
 
     # OBJECT-patch (NE string-target): root conftest clear_module_cache

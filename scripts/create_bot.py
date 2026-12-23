@@ -203,8 +203,11 @@ def _godfather_url() -> str:
             getattr(getattr(load_config("config"), "godfather", None), "port", None)
             or 8002
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        print(
+            f"⚠️  GODFATHER_URL: config load nije uspeo ({exc}) — default 8002",
+            file=sys.stderr,
+        )
     return f"http://127.0.0.1:{port}"
 
 

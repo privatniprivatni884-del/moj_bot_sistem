@@ -109,6 +109,12 @@ async def _apply_inserts(items: list[PlanItem], db_cfg, config_dir: Path) -> int
             cfg = toml.load(config_dir / f"{item.bot_id}.toml")
             bot = cfg.get("bot") or {}
             enc = bot.get("token_encrypted", "")
+            owner_id = int(bot.get("owner_id") or 0)
+            if owner_id <= 0:
+                raise ValueError(
+                    f"migrate: {item.bot_id} — owner_id nedostaje/neispravan u "
+                    "toml-u (fail-fast; odbijam insert sa sentinelom 0)"
+                )
             existing = (
                 await session.execute(
                     select(BotRegistry).where(BotRegistry.bot_id == item.bot_id)
@@ -120,7 +126,7 @@ async def _apply_inserts(items: list[PlanItem], db_cfg, config_dir: Path) -> int
                 BotRegistry(
                     bot_id=item.bot_id,
                     token_encrypted=enc,
-                    owner_telegram_id=int(bot.get("owner_id") or 0),
+                    owner_telegram_id=owner_id,
                     template=bot.get("template", ""),
                     status="active",
                     is_active=True,
