@@ -36,6 +36,13 @@ async def _setup_db(cfg):
             ("child_bot_questions", "reply_expires_at", "TIMESTAMPTZ"),
             ("child_bot_questions", "answered_to_client_at", "TIMESTAMPTZ"),
             ("child_bot_questions", "reminded_at", "TIMESTAMPTZ"),
+            # 23.12 drift fix: SI-3-v2 quality kolone — alembic 20260922 dirao je
+            # samo aktivnu šemu (schema=None), per-bot šeme propuštene → father
+            # /api/fallback je 500-ovao na knowledge_base.quality_gate_result
+            ("knowledge_base", "quality_gate_result", "VARCHAR(20)"),
+            ("knowledge_base", "quality_gate_score", "DOUBLE PRECISION"),
+            ("knowledge_base", "calibrated_confidence", "DOUBLE PRECISION"),
+            ("f_optimizer_change_proposals", "golden_set_version_id", "INTEGER"),
         ):
             column_exists = await conn.scalar(
                 sa_text(
