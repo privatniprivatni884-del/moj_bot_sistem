@@ -10,7 +10,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.config import load_config
-from src.models.child import Employee, Location, Owner, Schedule, Service
+from src.models.child import Employee, Location, Owner
 from src.profile_loader import atomic_toml_write, merge_template_additive
 from src.services.guidance import end_guidance, start_guidance
 from src.services.onboarding import sync_config_to_db
@@ -96,22 +96,22 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
     if not dur_str.isdigit() or not price_str.replace(".", "", 1).isdigit():
         await update.message.reply_text("Trajanje mora biti broj (minuti), cena broj.")
         return True
+    from src.handlers.guidance_wizard_db import insert_service
     from src.services.currency import convert_to_base
 
     cfg = load_config(context.bot_data.get("_bot_id", "config"))
     base_price = await convert_to_base(float(price_str), cfg)
-    guidance = context.user_data.get("guidance")
-    if guidance:
-        guidance.data.setdefault("services", []).append(
-            {
-                "name": name,
-                "duration": int(dur_str),
-                "price": base_price,
-            }
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text(
+            "Greška: baza podataka nije dostupna — usluga NIJE dodata."
         )
-    await update.message.reply_text(
-        f"Dodato: {name} ({dur_str}min, {price_str} RSD)\nPošaljite sledeću uslugu ili *gotovo*."
+        return True
+    # B1: immediate commit — in-memory staging se gubi na restartu/network grešci
+    status, msg = await insert_service(
+        sm, cfg.bot.owner_id, name, int(dur_str), base_price
     )
+    await update.message.reply_text(f"{msg}\nPošaljite sledeću uslugu ili *gotovo*.")
     return True
 
 
@@ -166,30 +166,10 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if not session:
         return False
     step = session.step
-    data = session.data
     text = update.message.text.strip().lower()
 
     if step == "add_service":
-        sm = context.bot_data.get("_sessionmaker")
-        if sm and data.get("services"):
-            cfg = load_config(context.bot_data.get("_bot_id", "config"))
-            async with sm() as db_session:
-                owner = await db_session.execute(
-                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-                )
-                owner_obj = owner.scalar_one_or_none()
-                if owner_obj:
-                    for svc in data["services"]:
-                        db_session.add(
-                            Service(
-                                owner_id=owner_obj.id,
-                                name=svc["name"],
-                                duration_minutes=svc["duration"],
-                                price=svc["price"],
-                            )
-                        )
-                    await db_session.commit()
-
+        # B1: usluge su već committ-ovane pojedinačno u _wizard_add_service
         session.step = "ask_employees"
         await update.message.reply_text("Želite li da dodate zaposlene? (da/ne)")
         return True
@@ -211,27 +191,8 @@ async def _wizard_next_step(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return True
 
     if step == "set_hours":
-        sm = context.bot_data.get("_sessionmaker")
-        if sm and data.get("hours"):
-            cfg = load_config(context.bot_data.get("_bot_id", "config"))
-            async with sm() as db_session:
-                owner = await db_session.execute(
-                    select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
-                )
-                owner_obj = owner.scalar_one_or_none()
-                if owner_obj:
-                    day_map = {"pon": 0, "uto": 1, "sre": 2, "čet": 3, "pet": 4, "sub": 5, "ned": 6}
-                    for h in data["hours"]:
-                        day_name, start_str, end_str = h
-                        db_session.add(
-                            Schedule(
-                                owner_id=owner_obj.id,
-                                day_of_week=day_map[day_name],
-                                start_time=time.fromisoformat(start_str),
-                                end_time=time.fromisoformat(end_str),
-                            )
-                        )
-                    await db_session.commit()
+        # B1: sati su već committ-ovani pojedinačno u _wizard_set_hours
+        # (batch blok uklonjen — in-memory staging se gubio na network grešci)
         session.step = "ask_locations"
         if update.message:
             await update.message.reply_text("Imate li više lokacija? (da/ne)")
@@ -322,11 +283,20 @@ async def _wizard_set_hours(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             await update.message.reply_text("Početno vreme mora biti pre završnog.")
         return True
 
-    guidance = context.user_data.get("guidance")
-    if guidance:
-        guidance.data.setdefault("hours", []).append((day, start_str, end_str))
+    from src.handlers.guidance_wizard_db import insert_schedule
+
+    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        await update.message.reply_text(
+            "Greška: baza podataka nije dostupna — radno vreme NIJE dodato."
+        )
+        return True
+    day_map = {"pon": 0, "uto": 1, "sre": 2, "čet": 3, "pet": 4, "sub": 5, "ned": 6}
+    # B1: immediate commit — isti razlog kao za usluge (network greška jede staging)
+    status, msg = await insert_schedule(sm, cfg.bot.owner_id, day_map[day], start, end)
     if update.message:
-        await update.message.reply_text(f"Dodato: {day} {start_str}-{end_str}\nJoš jedan ili *gotovo*.")
+        await update.message.reply_text(f"{msg}\nJoš jedan ili *gotovo*.")
     return True
 
 

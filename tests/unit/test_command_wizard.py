@@ -473,3 +473,27 @@ async def test_wizard_callback_wizard_non_owner_denied():
         await handle_wizard_callback(update, context)
     mock_start.assert_not_awaited()
     query.answer.assert_awaited_once_with("Nedovoljne privilegije.")
+
+
+async def test_wizard_callback_query_answer_timeout_does_not_raise():
+    """B3: query.answer network greška NE sme da sruši handler (inkident 11:03:
+    TimedOut u handle_wizard_callback → wizard sesija izgubljena → usluga upisana
+    samo u memoriji → korisnik video 'Dodato' ali DB red nikad nije committ-ovan)."""
+    from telegram.error import TimedOut
+
+    from src.handlers.command_wizard import handle_wizard_callback
+
+    update = MagicMock()
+    query = MagicMock()
+    query.answer = AsyncMock(side_effect=TimedOut("timeout"))
+    query.data = "cmdw:cancel"
+    query.edit_message_text = AsyncMock()
+    update.callback_query = query
+    context = MagicMock()
+    context.user_data = {}
+    with patch(
+        "src.handlers.command_wizard.resolve_role",
+        new=AsyncMock(return_value="owner"),
+    ):
+        await handle_wizard_callback(update, context)
+    query.edit_message_text.assert_awaited_once()

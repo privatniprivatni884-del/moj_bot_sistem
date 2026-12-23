@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import logging
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import TelegramError
 
 from src.services.guidance import resolve_role
+
+logger = logging.getLogger(__name__)
 
 STATE_KEY = "cmdw"
 
@@ -167,7 +172,14 @@ async def handle_wizard_callback(update, context) -> None:
     if query.data.startswith("cmdw:exec:") and query.message is None:
         await query.answer("Komanda nije dostupna ovde.")
         return
-    await query.answer()
+    try:
+        await query.answer()
+    except TelegramError as exc:
+        # B3 (inkident 23.12): network/timeout na ack NE sme da sruši handler —
+        # callback je mrtav za korisnika, ali akcija nastavlja (sesija se čuva).
+        logger.warning(
+            "query.answer failed (%s) — nastavljam bez ack-a", type(exc).__name__
+        )
     if query.data == "cmdw:cancel":
         context.user_data.pop(STATE_KEY, None)
         await query.edit_message_text("Odustano.")
