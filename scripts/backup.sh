@@ -16,7 +16,19 @@ TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 BASE="$BACKUP_DIR/${DB_NAME}_${TIMESTAMP}"
 
 echo "=== 1/2: PostgreSQL dump ==="
-podman exec -t "$CONTAINER" pg_dump -U bot "$DB_NAME" --clean --if-exists > "$BASE.sql"
+# Guard (inkident 23.12 00:00: crun state loss → pg_dump nije radio → 0-byte
+# .sql je ostao u backups/ i rotacija ga nije dirala): i neuspjela komanda i
+# prazan output znače NEUSTANAK backupa — očisti i javi grešku.
+if ! podman exec -t "$CONTAINER" pg_dump -U bot "$DB_NAME" --clean --if-exists > "$BASE.sql"; then
+    rm -f "$BASE.sql"
+    echo "  GREŠKA: pg_dump nije uspio (kontejner/crun?) — backup NIJE uspeo" >&2
+    exit 1
+fi
+if [ ! -s "$BASE.sql" ]; then
+    rm -f "$BASE.sql"
+    echo "  GREŠKA: pg_dump je producirao prazan fajl — backup NIJE uspeo" >&2
+    exit 1
+fi
 gzip "$BASE.sql"
 echo "  PG backup: ${BASE}.sql.gz"
 
