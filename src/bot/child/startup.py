@@ -128,17 +128,28 @@ async def _on_startup(app: Application) -> None:
 
         from src.services.registry_client import register_with_father
 
-        try:
-            await register_with_father(
-                bot_id, base_cfg.bot, cfg.database, father_api_url=father_api_url
+        if cached is not None:
+            try:
+                await register_with_father(
+                    bot_id, base_cfg.bot, cfg.database,
+                    father_api_url=father_api_url,
+                )
+                _child.logger.info("Registered with father successfully")
+            except Exception as e:
+                _child.logger.error("Failed to register with father: %s", e)
+                if child_degradation:
+                    _child.logger.warning("Running in degraded mode - father registration failed")
+                else:
+                    raise
+        else:
+            # Final-review finding (c): degraded put (nema DB redova) NE SME
+            # slati infra/toml bot-a fatheru — bots.py:46 prebrisuje
+            # token_encrypted postojećeg registry reda.
+            _child.logger.warning(
+                "Registration skipped with father — no DB config for bot %s "
+                "(degraded; infra/toml bot ne sme do registry-a)",
+                bot_id,
             )
-            _child.logger.info("Registered with father successfully")
-        except Exception as e:
-            _child.logger.error("Failed to register with father: %s", e)
-            if child_degradation:
-                _child.logger.warning("Running in degraded mode - father registration failed")
-            else:
-                raise
 
         from src.services.registry_client import event_flush_loop, init_event_queue
 

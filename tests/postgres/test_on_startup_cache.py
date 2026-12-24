@@ -34,8 +34,12 @@ CHILD_TABLES = [
 ]
 
 
-@pytest_asyncio.fixture
-async def loud_bot_env(pg_url, father_session, tmp_path, monkeypatch):
+@pytest_asyncio.fixture(params=[True, False], ids=["with_toml", "no_toml"])
+async def loud_bot_env(request, pg_url, father_session, tmp_path, monkeypatch):
+    """Seed okruženja; params=[True, False] → test se TWOJ PUT: sa bot toml-om
+    i BEZ njega (spec §7 F2 "start bez toml-a"; production shape: infra
+    config.toml uvek postoji u CWD-u, bot toml opcion)."""
+    write_bot_toml = request.param
     engine = create_async_engine(pg_url)
     try:
         async with engine.begin() as conn:
@@ -75,21 +79,25 @@ async def loud_bot_env(pg_url, father_session, tmp_path, monkeypatch):
         u = urlparse(pg_url)
         cfg_dir = tmp_path / "config"
         cfg_dir.mkdir()
-        with open(cfg_dir / f"{BOT_ID}.toml", "w") as f:
-            toml.dump(
-                {
-                    "bot": {"owner_id": OWNER_TG, "template": "frizer"},
-                    "database": {
-                        "host": u.hostname or "127.0.0.1",
-                        "port": u.port or 5432,
-                        "user": u.username or "bot",
-                        "password": u.password or "",
-                        "database": (u.path or "/moj_bot_sistem_test").lstrip("/"),
-                        "db_schema": SCHEMA,
+        db_section = {
+            "host": u.hostname or "127.0.0.1",
+            "port": u.port or 5432,
+            "user": u.username or "bot",
+            "password": u.password or "",
+            "database": (u.path or "/moj_bot_sistem_test").lstrip("/"),
+        }
+        # infra config.toml — production shape (repo root ga uvek ima)
+        with open(cfg_dir / "config.toml", "w") as f:
+            toml.dump({"database": {**db_section, "db_schema": "public"}}, f)
+        if write_bot_toml:
+            with open(cfg_dir / f"{BOT_ID}.toml", "w") as f:
+                toml.dump(
+                    {
+                        "bot": {"owner_id": OWNER_TG, "template": "frizer"},
+                        "database": {**db_section, "db_schema": SCHEMA},
                     },
-                },
-                f,
-            )
+                    f,
+                )
         monkeypatch.chdir(tmp_path)
         yield
     finally:

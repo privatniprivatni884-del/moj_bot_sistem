@@ -198,9 +198,16 @@ async def test_on_startup_uses_convention_schema_and_db_bot_for_registration():
     assert app.bot_data["_owner_db_id"] == 7
 
 
-async def test_on_startup_degraded_refresh_none_still_uses_convention_schema():
-    """refresh → None (nema DB redova): register dobija cfg.bot (fallback),
-    ali _setup_db I DALJE konvencija šeme; owner keys se ne postavljaju."""
+async def test_on_startup_degraded_refresh_none_still_uses_convention_schema(
+    caplog,
+):
+    """refresh → None (nema DB redova): _setup_db I DALJE konvencija šeme;
+    owner keys se ne postavljaju; register_with_father se PRESKAČE —
+    final-review finding (c): infra cfg.bot (možda star token) NE SME do
+    father registry (bots.py:46 prebrisuje token_encrypted za postojeći red).
+    """
+    import logging
+
     import src.bot.child.startup as startup_mod
 
     app = MagicMock()
@@ -215,6 +222,8 @@ async def test_on_startup_degraded_refresh_none_still_uses_convention_schema():
     _mock_sm, fake_setup, fake_refresh, fake_register = _startup_harness(
         infra_cfg, None, captured
     )
+
+    caplog.set_level(logging.WARNING, logger="src.bot.child")
 
     with (
         patch.object(startup_mod._child, "load_config", return_value=infra_cfg),
@@ -235,6 +244,13 @@ async def test_on_startup_degraded_refresh_none_still_uses_convention_schema():
         await startup_mod._on_startup(app)
 
     assert captured["setup_db_schema"] == "test_bot"
-    assert captured["register_bot_cfg"] is infra_cfg.bot
+    assert "register_bot_cfg" not in captured, (
+        "degraded put NE SME zvati register_with_father (infra bot → registry "
+        "overwrite rizik, final review finding (c))"
+    )
     assert "_owner_id" not in app.bot_data
     assert app.bot_data["_owner_is_worker"] is False
+    assert any(
+        "registracija" in r.message.lower() or "registration" in r.message.lower()
+        for r in caplog.records
+    ), f"GLASAN warning o preskočenoj registraciji očekivan: {[r.message for r in caplog.records]}"
