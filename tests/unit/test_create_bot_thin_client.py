@@ -87,32 +87,9 @@ def test_api_error_exit1(monkeypatch, capsys):
     assert "owner_id mora biti > 0" in err
 
 
-def test_father_mode_deprecation_warning(monkeypatch, capsys):
-    """(d) --father → DEPRECATION warning na stderr (mod i dalje radi do F3.4)."""
-    from scripts import create_bot as cb
-
-    def _stop(*a, **k):
-        raise RuntimeError("STOP-HERE")
-
-    monkeypatch.setattr(cb, "create_father_config", _stop)
-
-    with pytest.raises(RuntimeError, match="STOP-HERE"):
-        cb.main(["--father", "--owner-id", "1", "--token", "1:x:y"])
-
-    err = capsys.readouterr().err
-    assert "DEPRECATION" in err
-    assert "F3.4" in err
-
-
-def test_godfather_mode_deprecation_warning(capsys):
-    """(d2) --godfather → DEPRECATION warning (singleton error usled posle)."""
-    from scripts import create_bot as cb
-
-    rc = cb.main(["--godfather", "--owner-id", "1", "--token", "1:x:y"])
-
-    assert rc == 1  # singleton check: [godfather] već u config.toml
-    err = capsys.readouterr().err
-    assert "DEPRECATION" in err
+# (d)/(d2) DEPRECATION testovi (F1.5) OBRISANI u F3.4 (GR-10): modovi više ne
+# "rade do F3.4" — vraćaju korisnu error poruku. Pokriveno jače u
+# tests/unit/test_create_bot.py (rc=1 + "godfather Web UI / REST" + bez nuspojava).
 
 
 def test_start_prints_manual_hint(monkeypatch, capsys):

@@ -117,6 +117,11 @@ Migracioni postupak (owner koraci **bold**):
 5. Posle verifikacije: mrtvi 62-znak artefakt u `config/godfather.toml` →
    `token_encrypted = ""` (GR-6 k5) + restart po potrebi.
 
+Napomena (GR-10/F3.4): **father NEMA TG token** — father je HTTP-only servis;
+TG bot postoji samo na godfather-u. `create_bot.py` više nema `--father`/
+`--godfather` modove (flagovi vraćaju error poruku: koristite godfather Web UI
+/ REST); kreiranje father/godfather instance je jedinstveno preko godfather-a.
+
 ## Token rotacija (DB era) — GR-9 (F3.3)
 
 Izvor istine za token = `father.bot_registry` (DB); config toml više nije dom
