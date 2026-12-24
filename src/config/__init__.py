@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import List, Literal, Optional
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 # Load .env file
 load_dotenv()
@@ -164,9 +167,51 @@ class Config(BaseModel):
     transport: TransportConfig = Field(default_factory=TransportConfig)
 
 
+# ---------------------------------------------------------------------------
+# F2.3: bot config cache (DB-izvor). Keš PUNI se samo iz DB (set/refresh);
+# toml miss put KEŠ NE puni (fallback ostaje vidljiv + nema curenja između
+# testova koji koriste isti bot_id s različitim sadržajem). Infra "config"
+# put i env override-ovi netaknuti (GR-4).
+# ---------------------------------------------------------------------------
+_BOT_CONFIG_CACHE: dict[str, Config] = {}
+
+
+def set_bot_config_cache(bot_id: str, cfg: Config) -> None:
+    _BOT_CONFIG_CACHE[bot_id] = cfg
+
+
+def get_bot_config_cache(bot_id: str) -> Config | None:
+    return _BOT_CONFIG_CACHE.get(bot_id)
+
+
+def invalidate_bot_config_cache(bot_id: str) -> None:
+    _BOT_CONFIG_CACHE.pop(bot_id, None)
+
+
+async def refresh_bot_config_cache(
+    bot_id: str, db_cfg: DatabaseConfig
+) -> Config | None:
+    """DB→Config assembly + keš. Vraća Config ili None (nema DB redova)."""
+    from src.config.db_source import assemble_bot_config
+
+    cfg = await assemble_bot_config(bot_id, db_cfg)
+    if cfg is not None:
+        set_bot_config_cache(bot_id, cfg)
+    return cfg
+
+
 def load_config(bot_id: str) -> Config:
     """Load configuration from TOML file."""
     import toml
+
+    # F2.3: bot put — DB keš prvo (hit BEZ file I/O); infra "config" netaknut.
+    if bot_id != "config":
+        cached = _BOT_CONFIG_CACHE.get(bot_id)
+        if cached is not None:
+            return cached
+        logger.warning(
+            "DB cache prazan za bot_id=%s — toml fallback (F2 ciklus)", bot_id
+        )
 
     # Determine config file path - use current working directory's config folder
     config_dir = Path.cwd() / "config"
