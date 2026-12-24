@@ -135,6 +135,16 @@ else
     fi
 fi
 
+# 9. Backup artefakti nikad u git-u (GR-2/F3.6) — config.tgz nosi .env u
+#    plaintext-u, sql.gz šifrovane tokene; backups/ je gitignore-ovan, ova
+#    provera hvta slučajni `git add -f` ili kopiju artefakta u tree.
+BACKUP_ARTIFACTS=$(git ls-files 2>/dev/null | grep -E '\.(tgz|sql\.gz)$' | head -5 | tr '\n' ' ' || true)
+if [ -z "$BACKUP_ARTIFACTS" ]; then
+    check "Backup artefakti nisu u git-u (*.tgz/*.sql.gz)" "yes"
+else
+    check "Backup artefakti nisu u git-u (*.tgz/*.sql.gz)" "no" "$BACKUP_ARTIFACTS"
+fi
+
 echo ""
 echo "=== Rezultat: PASS=$PASS FAIL=$FAIL ==="
 if [ "$FAIL" -gt 0 ]; then
