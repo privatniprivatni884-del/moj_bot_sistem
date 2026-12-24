@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Update bot token in config TOML file.
+Update bot token in DB (father.bot_registry) — F3.5: DB-only, nula pisanja u toml.
 
 Usage:
     python scripts/update_bot_token.py <bot_id> <new_token> [--restart]
@@ -17,8 +17,6 @@ import asyncio
 import subprocess
 import sys
 from pathlib import Path
-
-import toml
 
 # Load .env automatically
 try:
@@ -104,56 +102,11 @@ def _handle_restart(bot_id: str) -> None:
         print(f"   Run manually: systemctl --user reset-failed {service_name} && systemctl --user start {service_name}")
 
 
-def update_token(bot_id: str, new_token: str, config_dir: Path = Path("config"), restart: bool = False) -> Path:
-    config_path = config_dir / f"{bot_id}.toml"
-    if not config_path.exists():
-        raise FileNotFoundError(f"Config not found: {config_path}")
-
-    # Encrypt new token
-    encrypted = encrypt_token(new_token)
-
-    # Load existing config, update token, preserve everything else
-    with open(config_path, "r", encoding="utf-8") as f:
-        cfg = toml.load(f)
-
-    if "bot" not in cfg:
-        raise ValueError(f"Config {config_path} has no [bot] section")
-
-    cfg["bot"]["token_encrypted"] = encrypted
-
-    # Write back
-    with open(config_path, "w", encoding="utf-8") as f:
-        toml.dump(cfg, f)
-
-    print(f"✅ Updated token_encrypted in {config_path}")
-    print(f"   Encrypted length: {len(encrypted)} chars")
-
-    if restart:
-        service_name = f"child-bot@{bot_id}"
-        print(f"🔄 Restarting {service_name}...")
-        result = subprocess.run(
-            ["systemctl", "--user", "reset-failed", service_name],
-            capture_output=True, text=True
-        )
-        result = subprocess.run(
-            ["systemctl", "--user", "restart", service_name],
-            capture_output=True, text=True
-        )
-        if result.returncode == 0:
-            print(f"✅ Service {service_name} restarted")
-        else:
-            print(f"⚠️  Restart failed: {result.stderr}")
-            print(f"   Run manually: systemctl --user reset-failed {service_name} && systemctl --user start {service_name}")
-
-    return config_path
-
-
 def main():
-    parser = argparse.ArgumentParser(description="Update bot token in config TOML")
+    parser = argparse.ArgumentParser(description="Update bot token in DB (father.bot_registry)")
     parser.add_argument("bot_id", help="Bot ID (e.g., frizer-e276ed25)")
     parser.add_argument("token", help="New plaintext token from BotFather (e.g., 123456789:ABCdef...)")
-    parser.add_argument("--config-dir", default="config", help="Config directory (default: config)")
-    parser.add_argument("--restart", action="store_true", help="Also restart the systemd service")
+    parser.add_argument("--restart", action="store_true", help="Also restart the bot (systemd if available, else manual procedure)")
     args = parser.parse_args()
 
     # Validate token format (basic check)
@@ -166,10 +119,7 @@ def main():
         asyncio.run(update_token_in_db(args.bot_id, args.token, db_cfg))
         print(f"✅ Token ažuriran u DB (father.bot_registry) za {args.bot_id}")
 
-        # Transition: toml se dodiruje SAMO ako još postoji (F3.5 uklanja ovu granu)
-        config_path = Path(args.config_dir) / f"{args.bot_id}.toml"
-        if config_path.exists():
-            update_token(args.bot_id, args.token, Path(args.config_dir))
+        # F3.5/A7/G2: transition grana (pisanje u toml) je UKLONJENA — DB only.
 
         if args.restart:
             _handle_restart(args.bot_id)

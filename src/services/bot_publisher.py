@@ -157,8 +157,8 @@ async def create_bot(
         return {"success": False, "error": "neispravan Telegram token", "code": 400}
 
     # F2.5: toml se NE piše — DB je izvor (registry red ispod + child šema
-    # preko publish_profile). create_config ostaje samo za father/godfather
-    # modove u scripts/create_bot.py (do F3.4).
+    # preko publish_profile). (F3.4/GR-10: create_config + father/godfather
+    # modovi u scripts/create_bot.py su uklonjeni.)
     encrypted = encrypt_token(token)
 
     async with sm() as session:

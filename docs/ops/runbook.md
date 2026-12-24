@@ -43,6 +43,12 @@ Templates: depilacija, fitness_trener, frizer, kozmeticki_salon, manikir_pedikir
 2. `config/*.toml` + `.env` (tokeni + tajne) u `*.config.tgz`.
 Rotacija: 14 dana. Bez `.env`/`config` restore nije moguć (BOT_MASTER_KEY).
 
+**⚠️ Backup-i su OSETLJIVI (GR-2)**: `*.sql.gz` sadrži šifrovane tokene,
+`*.config.tgz` sadrži `.env` u plaintext-u. Nikad u git (kućni red provera
+#9: `git ls-files` ne sme sadržati `*.tgz`/`*.sql.gz`), ne deliti bez
+potrebe, `backups/` dir pod chmod 700. Restore zahteva `BOT_MASTER_KEY`
+(iz `.env`).
+
 Restore baze:
 ```bash
 podman exec -i <container> psql -U bot <db> < <backup>.sql.gz
