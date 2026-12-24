@@ -172,24 +172,6 @@ async def _insert_father_registry(bot_id: str, schema: str, port: int, db_cfg) -
         await session.commit()
 
 
-def _update_main_config_father(father_id: str, port: int) -> None:
-    """Ažurira config.toml sa father api_url."""
-    config_path = Path("config") / "config.toml"
-    cfg = toml.load(config_path) if config_path.exists() else {}
-    cfg.setdefault("father", {})["api_url"] = f"http://127.0.0.1:{port}"
-    with open(config_path, "w") as f:
-        toml.dump(cfg, f)
-
-
-def _update_main_config_godfather(port: int) -> None:
-    """Ažurira config.toml sa godfather port."""
-    config_path = Path("config") / "config.toml"
-    cfg = toml.load(config_path) if config_path.exists() else {}
-    cfg.setdefault("godfather", {})["port"] = port
-    with open(config_path, "w") as f:
-        toml.dump(cfg, f)
-
-
 def _godfather_url() -> str:
     """env GODFATHER_API_URL ili config [godfather] port → default 8002 (F1.5)."""
     url = os.environ.get("GODFATHER_API_URL", "").strip()
@@ -325,8 +307,12 @@ def main(argv: list[str] | None = None) -> int:
             asyncio.run(_insert_father_registry(father_id, schema, port, db_cfg))
         print(f"Father '{father_id}' registered in Godfather DB")
 
-        # Update main config.toml with father api_url
-        _update_main_config_father(father_id, port)
+        # GR-3 (F3.1): runtime pisanje u config.toml je ukinuto — ručni korak:
+        print(
+            f"⚠️  RUČNO (runbook): config/config.toml → [father] "
+            f"api_url = \"http://127.0.0.1:{port}\"",
+            file=sys.stderr,
+        )
 
         if args.start:
             print(f"Starting father {father_id} on port {port}...")
@@ -360,8 +346,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"Godfather config created: {config_path}")
 
-        # Update main config.toml
-        _update_main_config_godfather(port)
+        # GR-3 (F3.1): runtime pisanje u config.toml je ukinuto — ručni korak:
+        print(
+            f"⚠️  RUČNO (runbook): config/config.toml → [godfather] "
+            f"port = {port}",
+            file=sys.stderr,
+        )
 
         if args.start:
             print("Starting godfather...")

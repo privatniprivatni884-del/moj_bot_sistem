@@ -88,6 +88,21 @@ python -m src.bot.child.main frizer-novi
 - Per-bot child šeme: runtime `create_all` + guarded ALTER (dinamične).
 - Drift-test: `tests/unit/test_schema_alignment.py`; fresh-install: `tests/unit/test_fresh_install.py`.
 
+## [father] api_url / [godfather] port — ručno ažuriranje (GR-3, F3.1)
+
+`scripts/create_bot.py` **ne piše više** u `config/config.toml` u runtime-u
+(F3.1/GR-3 — runtime pisanje u config je ukinuto). Nakon kreiranja father/godfather
+instance, potrošači koji čitaju main config ažuriraju se RUČNO:
+
+1. Otvori `config/config.toml`.
+2. `[father]` sekcija: `api_url = "http://127.0.0.1:<port>"` (port iz create_bot
+   izlaza; default `8001` — ako je na defaultu, sekcija nije ni potrebna).
+3. `[godfather]` sekcija: `port = <port>` (default `8002`).
+4. Restartuj potrošače (child bot-ovi čitaju config pri startu).
+
+Alternativa za godfather URL bez diranja config-a: env `GODFATHER_API_URL`
+(full URL, ima prednost nad config port-om).
+
 ## SI-3 v2 — Proactive KB Quality Gates
 
 Env varijable za kontrolu feature flagova (default `false`):

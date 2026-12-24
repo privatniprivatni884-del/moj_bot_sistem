@@ -126,3 +126,16 @@ def test_start_prints_manual_hint(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "nohup" in out
     assert "tst-cli" in out
+
+
+def test_no_runtime_main_config_writes():
+    """GR-3 (F3.1): create_bot NE piše u config.toml u runtime-u — ručni
+    postupak za [father] api_url živi u docs/ops/runbook.md."""
+    from scripts import create_bot as cb
+
+    assert not hasattr(cb, "_update_main_config_father"), (
+        "GR-3: runtime pisanje u config.toml je ukinuto (F3.1)"
+    )
+    assert not hasattr(cb, "_update_main_config_godfather"), (
+        "GR-3: runtime pisanje u config.toml je ukinuto (F3.1)"
+    )
