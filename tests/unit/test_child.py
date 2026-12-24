@@ -393,12 +393,16 @@ class TestOnStartup:
         child_mod._REMINDER_TASKS.clear()
 
     async def test_success_path(self):
+        """F2.4 contract: refresh puni keš; owner iz DB query-a (ne iz sync-a)."""
         app = MagicMock()
         app.bot_data = {"_bot_id": "test_bot"}
 
         mock_cfg = MagicMock()
         mock_cfg.database.db_schema = "public"
         mock_cfg.bot.locations = {}
+
+        mock_cached = MagicMock()
+        mock_cached.bot.owner_id = 999
 
         mock_owner = MagicMock()
         mock_owner.telegram_id = 999
@@ -412,22 +416,38 @@ class TestOnStartup:
         mock_engine.begin.return_value.__aexit__ = AsyncMock()
 
         mock_session = AsyncMock()
-        mock_session.execute = AsyncMock()
+        mock_query_result = MagicMock()
+        mock_query_result.scalar_one_or_none.return_value = mock_owner
+        mock_session.execute = AsyncMock(return_value=mock_query_result)
 
         mock_sm = MagicMock()
         mock_sm.return_value.__aenter__.return_value = mock_session
 
         mock_task = MagicMock()
 
+        # Ruling (Task 10): string-target patchevi na src.bot.child su LATENTNI
+        # trap — conftest clear_module_cache mezi testovima osveži modul, ali
+        # startup._child binding ostaje star (isti mehanizam kao Task 6 DGR
+        # ruling). Object-patch na startup_mod._child + poziv startup_mod.
+        # _on_startup = robustno (isti objekat koji kod referencira).
+        import src.bot.child.startup as startup_mod
+
         with (
-            patch("src.bot.child.load_config", return_value=mock_cfg),
+            patch.object(
+                startup_mod._child, "load_config", return_value=mock_cfg
+            ),
             patch("src.database.get_engine", return_value=mock_engine),
             patch("src.database.init_schema", AsyncMock()),
-            patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
-            patch(
-                "src.bot.child.sync_config_to_db",
-                AsyncMock(return_value=mock_owner),
+            patch.object(
+                startup_mod._child, "get_sessionmaker", return_value=mock_sm
             ),
+            patch(
+                "src.config.refresh_bot_config_cache",
+                AsyncMock(return_value=mock_cached),
+            ),
+            patch.object(
+                startup_mod._child, "sync_config_to_db", AsyncMock()
+            ) as mock_sync,
             patch(
                 "src.services.registry_client.register_with_father",
                 AsyncMock(return_value=True),
@@ -441,13 +461,14 @@ class TestOnStartup:
             patch("src.services.reporter.daily_report_loop") as mock_dr,
             patch("src.bot.child.asyncio.create_task", return_value=mock_task),
         ):
-            await _on_startup(app)
+            await startup_mod._on_startup(app)
 
         mock_conn.run_sync.assert_awaited_once()
         assert app.bot_data["_sessionmaker"] is mock_sm
         assert app.bot_data["_owner_id"] == 999
         assert app.bot_data["_owner_db_id"] == 42
         assert app.bot_data["_owner_is_worker"] is True
+        mock_sync.assert_not_awaited()  # F2.4: sync više nije startup put
         mock_rl.assert_called_once_with(app)
         mock_ns.assert_called_once_with(app)
         mock_dr.assert_called_once_with(app)
@@ -480,7 +501,10 @@ class TestOnStartup:
             patch("src.database.get_engine", return_value=mock_engine),
             patch("src.database.init_schema", AsyncMock()),
             patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
-            patch("src.bot.child.sync_config_to_db", AsyncMock(return_value=None)),
+            # F2.4: refresh vraća None (nema DB redova) → owner se ne postavlja
+            patch(
+                "src.config.refresh_bot_config_cache", AsyncMock(return_value=None)
+            ),
             patch(
                 "src.services.registry_client.register_with_father",
                 AsyncMock(),
@@ -982,7 +1006,13 @@ async def test_handle_bot_answer():
     sm = MagicMock(return_value=session)
 
     context = MagicMock()
-    context.bot_data = {"_sessionmaker": sm, "_owner_id": 12345, "_owner_db_id": 1}
+    # F2.4 (GR-4): _bot_id je obavezan — glasna RuntimeError ako nedostaje
+    context.bot_data = {
+        "_sessionmaker": sm,
+        "_owner_id": 12345,
+        "_owner_db_id": 1,
+        "_bot_id": "test-bot",
+    }
     context.user_data = {}
 
     result = await handle_bot_answer(update, context)
@@ -1106,7 +1136,13 @@ async def test_handle_bot_answer_skips_escalation_without_target():
     sm = MagicMock(return_value=session)
 
     context = MagicMock()
-    context.bot_data = {"_sessionmaker": sm, "_owner_id": 12345, "_owner_db_id": 1}
+    # F2.4 (GR-4): _bot_id je obavezan — glasna RuntimeError ako nedostaje
+    context.bot_data = {
+        "_sessionmaker": sm,
+        "_owner_id": 12345,
+        "_owner_db_id": 1,
+        "_bot_id": "test-bot",
+    }
     context.user_data = {}
 
     result = await handle_bot_answer(update, context)

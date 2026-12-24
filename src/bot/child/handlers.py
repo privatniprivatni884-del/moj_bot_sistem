@@ -98,6 +98,9 @@ async def on_start_wizard_click(update: Update, context: ContextTypes.DEFAULT_TY
 async def _activate_employee_invite(
     update: Update, context: ContextTypes.DEFAULT_TYPE, code: str
 ) -> None:
+    bot_id = context.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise RuntimeError("bot_id nije postavljen")
     sm = context.bot_data.get("_sessionmaker")
     user = update.effective_user
     if not sm or not user:
@@ -116,13 +119,16 @@ async def _activate_employee_invite(
         employee_name = emp.name
 
     await send_event_to_father(
-        context.bot_data.get("_bot_id", "config"),
+        bot_id,
         "employee_invite_activated",
         {"employee_name": employee_name, "telegram_id": user.id},
     )
 
 
 async def _send_client_visit_event(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    bot_id = context.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise RuntimeError("bot_id nije postavljen")
     user = update.effective_user
     if not user or user.id is None:
         return
@@ -132,7 +138,7 @@ async def _send_client_visit_event(update: Update, context: ContextTypes.DEFAULT
     if context.user_data:
         context.user_data["_client_visit_date"] = today
     await send_event_to_father(
-        context.bot_data.get("_bot_id", "config"),
+        bot_id,
         "client_visit",
         {
             "client_telegram_id": user.id,
@@ -143,7 +149,10 @@ async def _send_client_visit_event(update: Update, context: ContextTypes.DEFAULT
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
+    bot_id = context.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise RuntimeError("bot_id nije postavljen")
+    cfg = _child.load_config(bot_id)
     owner_id = context.bot_data.get("_owner_id") or cfg.bot.owner_id
     scope = _get_scope(update, owner_id)
     _store_scope(context, scope)

@@ -14,7 +14,10 @@ DAY_NAMES_REVERSE = {0: "pon", 1: "uto", 2: "sre", 3: "čet", 4: "pet", 5: "sub"
 
 
 async def show_client_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
+    bot_id = context.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise RuntimeError("bot_id nije postavljen")
+    cfg = _child.load_config(bot_id)
     lines = ["ℹ️ Informacije o salonu:", ""]
     if cfg.bot.location:
         lines.append(f"📍 Adresa: {cfg.bot.location}")
@@ -104,7 +107,10 @@ async def show_my_appointments_view(update: Update, context: ContextTypes.DEFAUL
 
 
 async def show_services(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    cfg = _child.load_config(context.bot_data.get("_bot_id", "config"))
+    bot_id = context.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise RuntimeError("bot_id nije postavljen")
+    cfg = _child.load_config(bot_id)
     if update.message is None:
         return
     if not cfg.bot.services:

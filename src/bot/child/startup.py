@@ -68,7 +68,12 @@ async def _setup_db(cfg):
 
 
 async def _on_startup(app: Application) -> None:
-    bot_id = app.bot_data.get("_bot_id", "config")
+    bot_id = app.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise SystemExit(
+            "bot_id nije postavljen — child bot se pokreće kao "
+            "'python -m src.bot.child.main <bot_id>' (GR-4, bez 'config' fallbacka)"
+        )
     try:
         cfg = _child.load_config(bot_id)
 
@@ -76,10 +81,26 @@ async def _on_startup(app: Application) -> None:
         child_degradation = cfg.father.features.phase2_child_degradation
 
         sm = await _setup_db(cfg)
-
-        async with sm() as session:
-            owner = await _child.sync_config_to_db(cfg, session)
         app.bot_data["_sessionmaker"] = sm
+
+        # F2.4: DB assembly puni config keš (umesto toml→DB sync_config_to_db)
+        from src.config import refresh_bot_config_cache
+
+        cached = await refresh_bot_config_cache(bot_id, cfg.database)
+        owner = None
+        if cached is not None:
+            from sqlalchemy import select
+
+            from src.models.child import Owner
+
+            async with sm() as session:
+                owner = (
+                    await session.execute(
+                        select(Owner).where(
+                            Owner.telegram_id == cached.bot.owner_id
+                        )
+                    )
+                ).scalar_one_or_none()
         if owner:
             app.bot_data["_owner_id"] = owner.telegram_id
             app.bot_data["_owner_db_id"] = owner.id
@@ -90,7 +111,9 @@ async def _on_startup(app: Application) -> None:
         else:
             app.bot_data["_owner_is_worker"] = False
         _child.logger.info(
-            "Database synced for bot %s (owner %s)", bot_id, owner.telegram_id if owner else "?"
+            "Config assembled from DB for bot %s (owner %s)",
+            bot_id,
+            owner.telegram_id if owner else "?",
         )
 
         from src.services.registry_client import register_with_father
@@ -233,7 +256,9 @@ async def handle_bot_answer(update, context) -> bool:
     owner_id = context.bot_data.get("_owner_id")
     owner_db_id = context.bot_data.get("_owner_db_id")
     sm = context.bot_data.get("_sessionmaker")
-    bot_id = context.bot_data.get("_bot_id", "config")
+    bot_id = context.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise RuntimeError("bot_id nije postavljen")
     if not owner_id or not owner_db_id or not sm:
         return False
     if update.effective_user.id != owner_id:

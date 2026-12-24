@@ -19,6 +19,14 @@ from src.templates import list_templates, load_template
 logger = logging.getLogger(__name__)
 
 
+def _require_bot_id(context: ContextTypes.DEFAULT_TYPE) -> str:
+    """GR-4 (F2.4): eksplicitan bot_id — bez tihog 'config' fallbacka."""
+    bot_id = context.bot_data.get("_bot_id")
+    if bot_id is None:
+        raise RuntimeError("bot_id nije postavljen")
+    return bot_id
+
+
 async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.user_data:
         return
@@ -99,7 +107,7 @@ async def _wizard_add_service(update: Update, context: ContextTypes.DEFAULT_TYPE
     from src.handlers.guidance_wizard_db import insert_service
     from src.services.currency import convert_to_base
 
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    cfg = load_config(_require_bot_id(context))
     base_price = await convert_to_base(float(price_str), cfg)
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
@@ -151,7 +159,7 @@ async def _wizard_apply_template(update: Update, context: ContextTypes.DEFAULT_T
         raw["bot"]["template"] = name
         atomic_toml_write(path, raw)
         async with sm() as db_session:
-            await sync_config_to_db(load_config(context.bot_data.get("_bot_id", "config")), db_session)
+            await sync_config_to_db(load_config(_require_bot_id(context)), db_session)
     session.step = "ask_employees"
     await update.message.reply_text(
         f"✅ Šablon '{name}' učitan. Sada zaposleni.\nŽelite li da dodate zaposlene? (da/ne)"
@@ -229,7 +237,7 @@ async def _wizard_add_employee(update: Update, context: ContextTypes.DEFAULT_TYP
     text = update.message.text.strip()
     sm = context.bot_data.get("_sessionmaker")
     if sm:
-        cfg = load_config(context.bot_data.get("_bot_id", "config"))
+        cfg = load_config(_require_bot_id(context))
         async with sm() as db_session:
             owner = await db_session.execute(
                 select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
@@ -285,7 +293,7 @@ async def _wizard_set_hours(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
     from src.handlers.guidance_wizard_db import insert_schedule
 
-    cfg = load_config(context.bot_data.get("_bot_id", "config"))
+    cfg = load_config(_require_bot_id(context))
     sm = context.bot_data.get("_sessionmaker")
     if not sm:
         await update.message.reply_text(
@@ -325,7 +333,7 @@ async def _wizard_add_location(update: Update, context: ContextTypes.DEFAULT_TYP
         guidance.data.setdefault("locations", []).append(text)
     sm = context.bot_data.get("_sessionmaker")
     if sm:
-        cfg = load_config(context.bot_data.get("_bot_id", "config"))
+        cfg = load_config(_require_bot_id(context))
         async with sm() as db_session:
             owner = await db_session.execute(
                 select(Owner).where(Owner.telegram_id == cfg.bot.owner_id)
@@ -349,7 +357,7 @@ async def _wizard_done(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     # Postavi flag u DB
     sm = context.bot_data.get("_sessionmaker")
-    bot_id = context.bot_data.get("_bot_id", "config")
+    bot_id = _require_bot_id(context)
     if sm:
         cfg = load_config(bot_id)
         async with sm() as session:
