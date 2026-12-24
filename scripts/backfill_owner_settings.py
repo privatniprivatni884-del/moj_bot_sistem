@@ -15,10 +15,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 from pathlib import Path
 
 import toml
 from sqlalchemy import text
+
+# Ensure project root in path (kućni pattern, migrate_tokens_to_db.py)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 SETTINGS_KEYS = (
     "booking_type",
@@ -131,6 +135,37 @@ async def _apply_updates(items: list[dict], db_cfg) -> int:
     return count
 
 
+async def _backfill(
+    db_cfg, toml_settings: dict, do_apply: bool
+) -> tuple[list[dict], int]:
+    """JEDAN event loop (DGR-48): engine keš u src.database vezuje se za loop
+    — dva asyncio.run poziva pucaju 'Future attached to a different loop'
+    (isti razlog kao token_resolver.py dizajn-napomena)."""
+    db_owners = await _db_owners(db_cfg, list(toml_settings))
+    items = plan_backfill(toml_settings, db_owners)
+
+    print(f"=== Backfill Owner settings ({len(items)} bot-ova) ===")
+    for item in items:
+        mark = "UPDATE" if item["status"] == "update" else "SKIP (nema Owner reda)"
+        s = item["settings"]
+        print(
+            f"  {item['bot_id']}: {mark} — owner_id={item['owner_id']}, "
+            f"booking_type={s['booking_type']}, buffer={s['buffer_minutes']}, "
+            f"horizon={s['booking_horizon_days']}, "
+            f"cancel_deadline={s['cancel_deadline_min']}, "
+            f"base={s['base_currency']}, display={s['display_currency']}"
+        )
+
+    count = 0
+    if do_apply:
+        count = await _apply_updates(items, db_cfg)
+        print(f"=== --apply: UPDATE commits na {count} red-ova ===")
+    else:
+        n_update = sum(1 for i in items if i["status"] == "update")
+        print(f"(dry-run) update kandidata: {n_update} — za upis koristi --apply")
+    return items, count
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Backfill Owner settings iz toml-ova (F2.6)"
@@ -159,29 +194,7 @@ def main() -> int:
     from src.config import load_config
 
     db_cfg = load_config("config").database
-    db_owners = asyncio.run(_db_owners(db_cfg, list(toml_settings)))
-    items = plan_backfill(toml_settings, db_owners)
-
-    print(f"=== Backfill Owner settings ({len(items)} bot-ova) ===")
-    for item in items:
-        mark = "UPDATE" if item["status"] == "update" else "SKIP (nema Owner reda)"
-        s = item["settings"]
-        print(
-            f"  {item['bot_id']}: {mark} — owner_id={item['owner_id']}, "
-            f"booking_type={s['booking_type']}, buffer={s['buffer_minutes']}, "
-            f"horizon={s['booking_horizon_days']}, "
-            f"cancel_deadline={s['cancel_deadline_min']}, "
-            f"base={s['base_currency']}, display={s['display_currency']}"
-        )
-
-    n_update = sum(1 for i in items if i["status"] == "update")
-    if args.apply:
-        count = asyncio.run(_apply_updates(items, db_cfg))
-        print(f"=== --apply: UPDATE commits na {count} red-ova ===")
-    else:
-        print(
-            f"(dry-run) update kandidata: {n_update} — za upis koristi --apply"
-        )
+    asyncio.run(_backfill(db_cfg, toml_settings, args.apply))
     return 0
 
 
