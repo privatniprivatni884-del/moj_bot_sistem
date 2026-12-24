@@ -2,9 +2,30 @@
 
 **Status**: ODOBREN — 22.12.2026 (vlasnik); gap-review GR-1…GR-11 uključeni; sledeći korak: implementacioni plan (writing-plans)
 **Created**: 2026-12-22
-**Related**: Backlog F6-10 (sekreti van git-a), F5-12 (godfather TG token), F5-9 (create_bot.py modovi), F6-8 (father orchestracija); incident 21–22.12.2026 (revoked token + neuspela obnova iz fajla — `backups/ROLLBACK_2026-12-21.md`, DOPUNA 3)
-**Odluke vlasnika (22.12.2026)**: (1) "sve što se upisuje u fajlove treba skloniti"; (2) kanonska tabela = `father.bot_registry` + routing; (3) fallback tačno jedan ciklus pa uklanjanje; (4) kreiranje preko Web UI **i** REST (oba); (5) `create_bot.py` = tanki client; rescue arhivskog rada = F4, posle svih faza.
-**Gap-review amandmi**: GR-1 (#1 — owner: opcija a + invariant ".env nikad u git"), GR-2 (#2 — owner: opcija a; chmod 700 IZVEDENO 22.12; opcija b deferred), GR-3 (#3 — owner: statično sada + OTVORENA OBAVEZA budućeg rješenja), GR-4 (#4 — owner: prihvatio (i) — opseg ograničen na `load_config(<bot_id>)`), GR-5 (#5 — owner: prihvatio (i) — Test impact sekcija + baseline-first gate), GR-6 (#6 — owner: (i) — procedura + invariant; token re-issue = user prerequisite), GR-7 (#7 — owner: (i) — TECH-2 backlog), GR-8 (#8 — owner: (i) — template sync F3 task), GR-9 (#9 — owner: (i) — rotacija sekcija §9 + F3 runbook), GR-10 (#10 — owner: (i) — F3 cleanup mrtvog koda), GR-11 (#11 — owner: (i) — dimenzija 9 N/A obrazloženo).
+**Related**:
+- Backlog: F6-10 (sekreti van git-a), F5-12 (godfather TG token), F5-9 (create_bot.py modovi), F6-8 (father orchestracija)
+- Incident 21–22.12.2026 (revoked token + neuspela obnova iz fajla — `backups/ROLLBACK_2026-12-21.md`, DOPUNA 3)
+
+**Odluke vlasnika (22.12.2026)**:
+1. "sve što se upisuje u fajlove treba skloniti"
+2. kanonska tabela = `father.bot_registry` + routing
+3. fallback tačno jedan ciklus pa uklanjanje
+4. kreiranje preko Web UI **i** REST (oba)
+5. `create_bot.py` = tanki client
+6. rescue arhivskog rada = F4, posle svih faza
+
+**Gap-review amandmi** (detalji u sekciji ispod):
+- GR-1 (#1 — owner: opcija a + invariant ".env nikad u git")
+- GR-2 (#2 — owner: opcija a; chmod 700 IZVEDENO 22.12; opcija b deferred)
+- GR-3 (#3 — owner: statično sada + OTVORENA OBAVEZA budućeg rješenja)
+- GR-4 (#4 — owner: prihvatio (i) — opseg ograničen na `load_config(<bot_id>)`)
+- GR-5 (#5 — owner: prihvatio (i) — Test impact sekcija + baseline-first gate)
+- GR-6 (#6 — owner: (i) — procedura + invariant; token re-issue = user prerequisite)
+- GR-7 (#7 — owner: (i) — TECH-2 backlog)
+- GR-8 (#8 — owner: (i) — template sync F3 task)
+- GR-9 (#9 — owner: (i) — rotacija sekcija §9 + F3 runbook)
+- GR-10 (#10 — owner: (i) — F3 cleanup mrtvog koda)
+- GR-11 (#11 — owner: (i) — dimenzija 9 N/A obrazloženo)
 
 ---
 
@@ -79,18 +100,110 @@ uz `create_bot.py` kao tanki client.
 Načelni dizajn: `plan.md` (arhiva: pogl. 1 Arhitektura, pogl. 7 Backup+DR) i
 `context.md` (arhiva: vizija, tri nivoa, template sistem, Father REGISTAR/PREUZIMANJE).
 
-| # | Odluka | (a) Načelni dizajn | (b) Postojeća arhitektura/kod | (c) Obrazloženje | Status |
-|---|--------|--------------------|-------------------------------|------------------|--------|
-| A1 | Token kanonski u `<father_schema>.bot_registry` | plan.md tech linija: "Token storage: AES256 u config.toml" **ALI** data model Father: "BotRegistry: Registar child botova: **token**, status, last_report_at"; context.md: Father "REGISTAR I BACKUP (spisak svih child botova (token...))" + "PREUZIMANJE — preuzima njegov token" | `BotRegistry` model (`token_encrypted`); `/api/register` upsert (start bota); `create_bot` INSERT; čitaoci: `crews/father/monitor.py`, `services/monthly_report.py`, silent-check, father GET API | Incident 21–22.12: fajl je bio single point of failure; DB kopija je već postojala i već je čitaju potrošači; Manje kopija = manja površina napada; usklađuje implementaciju sa NAMEROM načelnog dizajna (BotRegistry + takeover podrazumevaju father nivo sa tokenima) | **AMANDMAN-1** (menja tech liniju "config.toml" → DB; rešava unutrašnju tenziju načelnog dizajna) |
-| A2 | Routing: `bot_registry.father_id` + `godfather.father_registry.schema_name` | plan.md tri nivoa (Father do 20 child botova, N father-a); context.md Godfather "FATHER BOT ORKESTRACIJA... Preuzima Father-a ako padne (ima pristup njegovim tokenima)" | `pick_father`/`spawn_father` (orchestrator), `lifecycle.takeover` kopira `(bot_id, token_encrypted, owner, template, status)` između father šema (lifecycle.py:298–334), `BotRegistry.father_id` kolona | Više father-a je predviđeno; routing već postoji u kodu; nema centralne tabele | Nije amandman (implementira postojeću nameru) |
-| A3 | Fallback read iz toml-a = 1 ciklus + WARNING, pa brisanje | — (novo) | `load_config` toml putanja ostaje privremeno | Bot ionako traži DB na startu (onboarding/registracija) → fallback pokriva samo ivicu "DB radi, red nedostaje"; migraciona sigurnost | Nije amandman (nova odluka, vlasnik potvrđeno #3) |
-| A4 | Kreiranje: godfather Web UI + REST (primarni); `create_bot.py` = tanki client (REST `/api/bot`) | context.md: "Kreiranje bota po template-u" (`scripts/create_bot.sh` kao primary UX) + "Ti odobravaš, Godfather izvršava" | `godfather/routes/api_bots.py` (`POST /api/bot`, X-API-Key), `godfather/routes/web_ui.py` (`create_bot.html`, `create_bot_submit`), TG wizard; svi → `bot_publisher.create_bot` (orchestrator + DB + getMe) | Odluka vlasnika #4 (oba kanala); jedna guvernanost; script kao client zadržava CLI za headless/operativne slučajeve (inkident 21–22.12. je pokazao vrednost CLI puta) | **AMANDMAN-2** (primarni UX kreiranja: skripta → godfather) |
-| A5 | Godfather TG token → `.env` `GODFATHER_BOT_TOKEN` | plan.md tech: "Master ključ u `BOT_MASTER_KEY` env" (isti pattern); backlog F5-12: "config.toml — runtime, ne kod" | `src/config/__init__.py:203`: `GODFATHER_BOT_TOKEN` env override ** Već podržan** | Root secret = env; nema runtime zapisa u fajl (G2) | **AMANDMAN-3** (blagi: F5-12 config.toml → env) |
-| A6 | `.env` jedini fajl sa tajnama; DB nosi per-bot sekrete (AES-GCM) | SECURITY.md: "Uvek .env ili config.toml sa AES256 enkripcijom" | `.env` gitignore-ovan; `DB_PASSWORD` env override (config/__init__.py:193–194) | Root-of-trust cikli; manje kopija; DB backup (.sql.gz) sadrži šifrovane tokene → backup-i su osetljivi (gitignore-ovani, rotacija 14 dana) | **AMANDMAN-4** (blagi: SECURITY.md "env ili config.toml" → "env ili DB (AES-GCM)"; follow-up: ažurirati ecc pravila u arhivi) |
-| A7 | `config/config.toml` = statična infra konfig, read-only; runtime pisanja se ukidaju | plan.md pogl. 7: "Config fajlovi → Git (dev)" ( Već u kontradikciji sa .gitignore `config/*.toml`) | `create_bot.py::_update_main_config_father/_update_main_config_godfather` pišu api_url/port u config.toml | G2 (nula runtime zapisa); api_url/port su izvedivi iz `godfather.father_registry` | **AMANDMAN-5**: pisanje u config.toml se ukida |
-| A8 | Poslovni config na startu iz child šeme (DB) | context.md data model (Owner/Service/Schedule/Appointment...) + "Bot upravlja rasporedom" | `publish_profile` (child šema init pri kreiranju), `onboarding.sync_config_to_db` (toml→DB sync na startu), `DBPersistence` | Jedan izvor za poslovne podatke; toml se gasi (F2) | Nije amandman (proširuje postojeće) |
-| A9 | DR rotacija tokena → DB update umesto "ažuriraj config" | plan.md pogl. 7: "Token procuri: 2. Novi token kod @BotFather 3. Ažuriran config (enkriptovan) 4. Restart" | `update_bot_token.py` (F1 prelazi na DB) | Konzistentno sa A1 | **AMANDMAN-6** (blagi: DR korak "config" → "DB") |
-| A10 | Rescue arhivskog rada (21 necomitovan fajl + 6 stash + nepushovane grane) u git granu `rescue/archive-2026-12` | — | — | Vlasnik 22.12: "zabeleži kao deo plana... posle svih ovih akcija" | Nije amandman (F4, follow-up) |
+Svaka odluka mapirana na: (a) relevantni pasus načelnog dizajna, (b) postojeću
+arhitekturu/uzorak u kodu, (c) obrazloženje. Odluke koje MENJAJU ranije odobreni
+dizajn eksplicitno su označene **AMANDMAN** ( kućno pravilo).
+
+### A1 — Token kanonski u `<father_schema>.bot_registry`
+
+- **(a) Načelni dizajn**: plan.md tech linija: "Token storage: AES256 u config.toml"
+  **ALI** data model Father: "BotRegistry: Registar child botova: **token**, status,
+  last_report_at"; context.md: Father "REGISTAR I BACKUP (spisak svih child botova
+  (token...))" + "PREUZIMANJE — preuzima njegov token"
+- **(b) Postojeća arhitektura/kod**: `BotRegistry` model (`token_encrypted`);
+  `/api/register` upsert (start bota); `create_bot` INSERT; čitaoci:
+  `crews/father/monitor.py`, `services/monthly_report.py`, silent-check, father GET API
+- **(c) Obrazloženje**: Incident 21–22.12: fajl je bio single point of failure;
+  DB kopija je već postojala i već je čitaju potrošači; Manje kopija = manja
+  površina napada; usklađuje implementaciju sa NAMEROM načelnog dizajna
+  (BotRegistry + takeover podrazumevaju father nivo sa tokenima)
+- **Status**: **AMANDMAN-1** (menja tech liniju "config.toml" → DB;
+  rešava unutrašnju tenziju načelnog dizajna)
+
+### A2 — Routing: `bot_registry.father_id` + `godfather.father_registry.schema_name`
+
+- **(a) Načelni dizajn**: plan.md tri nivoa (Father do 20 child botova, N father-a);
+  context.md Godfather "FATHER BOT ORKESTRACIJA... Preuzima Father-a ako padne
+  (ima pristup njegovim tokenima)"
+- **(b) Postojeća arhitektura/kod**: `pick_father`/`spawn_father` (orchestrator),
+  `lifecycle.takeover` kopira `(bot_id, token_encrypted, owner, template, status)`
+  između father šema (lifecycle.py:298–334), `BotRegistry.father_id` kolona
+- **(c) Obrazloženje**: Više father-a je predviđeno; routing već postoji u kodu;
+  nema centralne tabele
+- **Status**: Nije amandman (implementira postojeću nameru)
+
+### A3 — Fallback read iz toml-a = 1 ciklus + WARNING, pa brisanje
+
+- **(a) Načelni dizajn**: — (novo)
+- **(b) Postojeća arhitektura/kod**: `load_config` toml putanja ostaje privremeno
+- **(c) Obrazloženje**: Bot ionako traži DB na startu (onboarding/registracija) →
+  fallback pokriva samo ivicu "DB radi, red nedostaje"; migraciona sigurnost
+- **Status**: Nije amandman (nova odluka, vlasnik potvrđeno #3)
+
+### A4 — Kreiranje: godfather Web UI + REST (primarni); `create_bot.py` = tanki client (REST `/api/bot`)
+
+- **(a) Načelni dizajn**: context.md: "Kreiranje bota po template-u"
+  (`scripts/create_bot.sh` kao primary UX) + "Ti odobravaš, Godfather izvršava"
+- **(b) Postojeća arhitektura/kod**: `godfather/routes/api_bots.py` (`POST /api/bot`,
+  X-API-Key), `godfather/routes/web_ui.py` (`create_bot.html`, `create_bot_submit`),
+  TG wizard; svi → `bot_publisher.create_bot` (orchestrator + DB + getMe)
+- **(c) Obrazloženje**: Odluka vlasnika #4 (oba kanala); jedna guvernanost; script
+  kao client zadržava CLI za headless/operativne slučajeve (inkident 21–22.12. je
+  pokazao vrednost CLI puta)
+- **Status**: **AMANDMAN-2** (primarni UX kreiranja: skripta → godfather)
+
+### A5 — Godfather TG token → `.env` `GODFATHER_BOT_TOKEN`
+
+- **(a) Načelni dizajn**: plan.md tech: "Master ključ u `BOT_MASTER_KEY` env"
+  (isti pattern); backlog F5-12: "config.toml — runtime, ne kod"
+- **(b) Postojeća arhitektura/kod**: `src/config/__init__.py:203`:
+  `GODFATHER_BOT_TOKEN` env override **Već podržan**
+- **(c) Obrazloženje**: Root secret = env; nema runtime zapisa u fajl (G2)
+- **Status**: **AMANDMAN-3** (blagi: F5-12 config.toml → env)
+
+### A6 — `.env` jedini fajl sa tajnama; DB nosi per-bot sekrete (AES-GCM)
+
+- **(a) Načelni dizajn**: SECURITY.md: "Uvek .env ili config.toml sa AES256 enkripcijom"
+- **(b) Postojeća arhitektura/kod**: `.env` gitignore-ovan; `DB_PASSWORD` env override
+  (config/__init__.py:193–194)
+- **(c) Obrazloženje**: Root-of-trust cikli; manje kopija; DB backup (.sql.gz) sadrži
+  šifrovane tokene → backup-i su osetljivi (gitignore-ovani, rotacija 14 dana)
+- **Status**: **AMANDMAN-4** (blagi: SECURITY.md "env ili config.toml" →
+  "env ili DB (AES-GCM)"; follow-up: ažurirati ecc pravila u arhivi)
+
+### A7 — `config/config.toml` = statična infra konfig, read-only; runtime pisanja se ukidaju
+
+- **(a) Načelni dizajn**: plan.md pogl. 7: "Config fajlovi → Git (dev)"
+  (Već u kontradikciji sa .gitignore `config/*.toml`)
+- **(b) Postojeća arhitektura/kod**: `create_bot.py::_update_main_config_father/
+  _update_main_config_godfather` pišu api_url/port u config.toml
+- **(c) Obrazloženje**: G2 (nula runtime zapisa); api_url/port su izvedivi iz
+  `godfather.father_registry`
+- **Status**: **AMANDMAN-5**: pisanje u config.toml se ukida
+
+### A8 — Poslovni config na startu iz child šeme (DB)
+
+- **(a) Načelni dizajn**: context.md data model (Owner/Service/Schedule/Appointment...)
+  + "Bot upravlja rasporedom"
+- **(b) Postojeća arhitektura/kod**: `publish_profile` (child šema init pri kreiranju),
+  `onboarding.sync_config_to_db` (toml→DB sync na startu), `DBPersistence`
+- **(c) Obrazloženje**: Jedan izvor za poslovne podatke; toml se gasi (F2)
+- **Status**: Nije amandman (proširuje postojeće)
+
+### A9 — DR rotacija tokena → DB update umesto "ažuriraj config"
+
+- **(a) Načelni dizajn**: plan.md pogl. 7: "Token procuri: 2. Novi token kod
+  @BotFather 3. Ažuriran config (enkriptovan) 4. Restart"
+- **(b) Postojeća arhitektura/kod**: `update_bot_token.py` (F1 prelazi na DB)
+- **(c) Obrazloženje**: Konzistentno sa A1
+- **Status**: **AMANDMAN-6** (blagi: DR korak "config" → "DB")
+
+### A10 — Rescue arhivskog rada u git granu `rescue/archive-2026-12`
+
+- **(a) Načelni dizajn**: — (21 necomitovan fajl + 6 stash + nepushovane grane)
+- **(b) Postojeća arhitektura/kod**: —
+- **(c) Obrazloženje**: Vlasnik 22.12: "zabeleži kao deo plana... posle svih ovih akcija"
+- **Status**: Nije amandman (F4, follow-up)
 
 ### Gap-review amandmi (odobrio vlasnik, 22.12.2026)
 
