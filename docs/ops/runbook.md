@@ -103,6 +103,20 @@ instance, potrošači koji čitaju main config ažuriraju se RUČNO:
 Alternativa za godfather URL bez diranja config-a: env `GODFATHER_API_URL`
 (full URL, ima prednost nad config port-om).
 
+## GR-6 — Godfather TG token → .env (F3.2)
+
+Migracioni postupak (owner koraci **bold**):
+
+1. **@BotFather → provera @GRFthrBot / revoke starog tokena + izdaj novi.**
+2. **Upis u `.env`: `GODFATHER_BOT_TOKEN=<novi token>`** (`.env` se nikad ne
+   commit-uje; ključ je dokumentovan u `.env.example`).
+3. **Restart godfather-a** (setsid postupak):
+   `setsid nohup bash -c 'cd /home/dju/moj_bot_sistem && set -a && . ./.env && set +a && exec python3 -m src.bot.godfather' > /tmp/godfather.log 2>&1 < /dev/null &`
+4. Verifikacija: log `Application started` (bez token grešaka) + godfather TG
+   `/start` odgovara.
+5. Posle verifikacije: mrtvi 62-znak artefakt u `config/godfather.toml` →
+   `token_encrypted = ""` (GR-6 k5) + restart po potrebi.
+
 ## SI-3 v2 — Proactive KB Quality Gates
 
 Env varijable za kontrolu feature flagova (default `false`):
