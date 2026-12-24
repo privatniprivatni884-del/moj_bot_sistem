@@ -4,6 +4,11 @@
 
 set -uo pipefail
 
+# WSL: crun state kontejnera živi u XDG_RUNTIME_DIR (wslg); cron NEMA XDG →
+# podman gleda /run/user/1000 (prazan) → "crun: container does not exist" →
+# neuspjeli dump (inkident 23./24.12 00:00). Default na wslg dir ako nije setovan.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/mnt/wslg/runtime-dir}"
+
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
 
