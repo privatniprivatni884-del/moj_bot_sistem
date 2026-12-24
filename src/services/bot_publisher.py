@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import select, text
 
-from scripts.create_bot import create_config, generate_bot_id
+from scripts.create_bot import generate_bot_id
 from src.config import Config, DatabaseConfig
 from src.database import child_session, get_sessionmaker
 from src.father.validation import is_valid_bot_id
@@ -19,7 +19,6 @@ from src.templates import load_template
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "create_config",
     "generate_bot_id",
     "create_bot",
     "publish_profile",
@@ -157,11 +156,9 @@ async def create_bot(
     if not await _validate_telegram_token(token):
         return {"success": False, "error": "neispravan Telegram token", "code": 400}
 
-    path = create_config(
-        bot_id, token, owner_id, template, config_dir,
-        write_token=False,
-        extra_sections={"father": {"api_url": father_url}},
-    )
+    # F2.5: toml se NE piše — DB je izvor (registry red ispod + child šema
+    # preko publish_profile). create_config ostaje samo za father/godfather
+    # modove u scripts/create_bot.py (do F3.4).
     encrypted = encrypt_token(token)
 
     async with sm() as session:
@@ -214,7 +211,6 @@ async def create_bot(
     return {
         "success": True,
         "bot_id": bot_id,
-        "config_path": str(path),
         "hosting": hosting,
         "message": f"Bot {bot_id} successfully created! Template: {template}, Services: {svc_count}",
     }
