@@ -35,7 +35,9 @@ def mock_update() -> MagicMock:
 def mock_context() -> MagicMock:
     ctx = MagicMock()
     ctx.args = []
-    ctx.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None}
+    # F3.5 alignment: "_bot_id" infra ("config") — bot put čita SAMO DB keš
+    # (toml fallback uklonjen); ovi testi ne testiraju bot config put.
+    ctx.bot_data = {"_bot_id": "config", "_sessionmaker": None}
     ctx.user_data = {}
     return ctx
 
@@ -306,7 +308,7 @@ class TestResolveRole:
         sm.return_value.__aenter__.return_value = session_mock
 
         context = MagicMock()
-        context.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        context.bot_data = {"_bot_id": "config", "_sessionmaker": sm}
 
         update = MagicMock()
         update.effective_user.id = 456
@@ -328,7 +330,7 @@ class TestResolveRole:
         sm.return_value.__aenter__.return_value = session_mock
 
         context = MagicMock()
-        context.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        context.bot_data = {"_bot_id": "config", "_sessionmaker": sm}
 
         update = MagicMock()
         update.effective_user.id = 456
@@ -396,7 +398,7 @@ class TestOwnerHelpActionServices:
         sm = MagicMock()
         sm.return_value.__aenter__.return_value = session_mock
         ctx = MagicMock()
-        ctx.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        ctx.bot_data = {"_bot_id": "config", "_sessionmaker": sm}
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")
@@ -420,7 +422,7 @@ class TestOwnerHelpActionServices:
         sm = MagicMock()
         sm.return_value.__aenter__.return_value = session_mock
         ctx = MagicMock()
-        ctx.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        ctx.bot_data = {"_bot_id": "config", "_sessionmaker": sm}
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")
@@ -454,7 +456,7 @@ class TestOwnerHelpActionServices:
         sm = MagicMock()
         sm.return_value.__aenter__.return_value = session_mock
         ctx = MagicMock()
-        ctx.bot_data = {"_bot_id": "test", "_sessionmaker": sm}
+        ctx.bot_data = {"_bot_id": "config", "_sessionmaker": sm}
         from src.handlers.guidance import _handle_owner_help_action
 
         await _handle_owner_help_action(query, ctx, "services")

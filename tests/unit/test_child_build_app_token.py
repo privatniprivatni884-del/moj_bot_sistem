@@ -1,6 +1,7 @@
-"""build_app token rezolucija — env > DB > toml(WARNING) > SystemExit (F1.2).
+"""build_app token rezolucija — env > DB > SystemExit (F1.2; F3.5: toml
+fallback UKLONJEN — WARNING grana više ne postoji).
 
-Review focus #1: DB red + toml obe nedostaju -> glasan SystemExit sa bot_id.
+Review focus #1: DB red ne postoji -> glasan SystemExit sa bot_id.
 Review focus #2: env override (legacy `:` diskriminator) i dalje pobedjuje.
 Review focus #3: InvalidTag -> SystemExit sa uputstvom rotacije (GR-9).
 
@@ -69,8 +70,9 @@ def test_db_token_used(monkeypatch, bot_master_key):
     assert cfg.bot.token_encrypted == cipher
 
 
-def test_toml_fallback_warns(monkeypatch, caplog, bot_master_key):
-    """(c) resolver None + cfg ima token -> WARNING sadrži 'F3' (A3 ciklus)."""
+def test_no_toml_fallback_system_exit(monkeypatch, caplog, bot_master_key):
+    """(c→F3.5) resolver None + cfg ima 'token' -> SystemExit (toml fallback
+    je UKLONJEN; nema više WARNING 'F3' grane — replaced per brief)."""
     import src.bot.child.main as child_main
     import src.services.token_resolver as tr
     from src.security import encrypt_token
@@ -80,13 +82,14 @@ def test_toml_fallback_warns(monkeypatch, caplog, bot_master_key):
     caplog.set_level(logging.WARNING)
 
     cfg = _cfg(cipher)
-    child_main._resolve_startup_token(cfg, "tst-frizer")
+    with pytest.raises(SystemExit) as ei:
+        child_main._resolve_startup_token(cfg, "tst-frizer")
 
-    assert cfg.bot.token_encrypted == cipher
-    assert any(
+    assert "tst-frizer" in str(ei.value)
+    assert not any(
         r.levelno >= logging.WARNING and "F3" in r.getMessage()
         for r in caplog.records
-    )
+    ), "WARNING toml-fallback grane ne sme postojati (F3.5)"
 
 
 def test_no_token_exits(monkeypatch):
@@ -113,10 +116,13 @@ def test_invalid_tag_rotation_hint(monkeypatch):
         raise InvalidTag
 
     monkeypatch.setattr(src.security, "decrypt_token", _raise)
-    # resolver mockovan: unit test NE smije dirati pravu DB
-    monkeypatch.setattr(tr, "resolve_token_encrypted_sync", lambda bid: None)
+    # resolver mockovan: unit test NE smije dirati pravu DB; F3.5: "loš
+    # šifrat" dolazi iz DB (env/toml fallback putanja više ne postoji)
+    monkeypatch.setattr(
+        tr, "resolve_token_encrypted_sync", lambda bid: "stari-sifrat-bez-dvotacke"
+    )
 
-    cfg = _cfg("stari-sifrat-bez-dvotacke")  # bez ':' -> decrypt putanja
+    cfg = _cfg("")
     with pytest.raises(SystemExit) as ei:
         child_main._resolve_startup_token(cfg, "tst-frizer")
 

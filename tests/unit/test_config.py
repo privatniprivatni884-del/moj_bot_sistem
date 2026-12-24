@@ -66,17 +66,25 @@ class TestLoadConfig:
                 "template": "frizer",
             },
         }
-        cfg_path = config_dir / "mybot.toml"
+        cfg_path = config_dir / "config.toml"
         with open(cfg_path, "w") as f:
             toml.dump(cfg_data, f)
 
-        result = load_config("mybot")
+        # F3.5: bot put ne čita više toml — toml parsing pokriven infra putem
+        result = load_config("config")
         assert result.bot.owner_id == 42
         assert result.bot.template == "frizer"
         assert result.log_level == "INFO"
 
     def test_uses_env_token_over_file(self, monkeypatch, tmp_path):
+        """F3.5/GR-11: env priority ostaje na infra putu.
+
+        dotenv BOT_TOKEN neutralisan — pre-existing dug (Task 7 finding:
+        load_dotenv() na importu src.config uvlači repo .env BOT_TOKEN koji
+        na load_config:188 pobedi BOT_TOKEN_ENCRYPTED).
+        """
         monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("BOT_TOKEN", raising=False)  # dotenv leak guard
         config_dir = tmp_path / "config"
         config_dir.mkdir()
         cfg_data = {
@@ -85,15 +93,18 @@ class TestLoadConfig:
                 "owner_id": 1,
             },
         }
-        cfg_path = config_dir / "bot.toml"
+        cfg_path = config_dir / "config.toml"
         with open(cfg_path, "w") as f:
             toml.dump(cfg_data, f)
 
         monkeypatch.setenv("BOT_TOKEN_ENCRYPTED", "env_token")
-        result = load_config("bot")
+        result = load_config("config")
         assert result.bot.token_encrypted == "env_token"
 
-    def test_fallback_to_config_toml(self, monkeypatch, tmp_path):
+    def test_bot_path_no_toml_fallback(self, monkeypatch, tmp_path):
+        """F3.5: bot put NE pada na config.toml — cache miss →
+        FileNotFoundError 'DB assembly nije pokrenut' (čak i kad config.toml
+        postoji; toml fallback je uklonjen)."""
         monkeypatch.chdir(tmp_path)
         config_dir = tmp_path / "config"
         config_dir.mkdir()
@@ -107,8 +118,8 @@ class TestLoadConfig:
         with open(cfg_path, "w") as f:
             toml.dump(cfg_data, f)
 
-        result = load_config("nonexistent")
-        assert result.bot.owner_id == 99
+        with pytest.raises(FileNotFoundError, match="DB assembly"):
+            load_config("nonexistent")
 
     def test_raises_if_no_config_found(self, monkeypatch, tmp_path):
         monkeypatch.chdir(tmp_path)
@@ -178,11 +189,12 @@ class TestLoadConfig:
                 ],
             },
         }
-        cfg_path = config_dir / "bot.toml"
+        cfg_path = config_dir / "config.toml"
         with open(cfg_path, "w") as f:
             toml.dump(cfg_data, f)
 
-        result = load_config("bot")
+        # F3.5: toml parsing infra putem (bot services = DB, vidi test_db_source)
+        result = load_config("config")
         assert len(result.bot.services) == 2
         assert result.bot.services[0].name == "Šišanje"
         assert result.bot.services[0].duration_minutes == 30
@@ -202,11 +214,12 @@ class TestLoadConfig:
                 ],
             },
         }
-        cfg_path = config_dir / "bot.toml"
+        cfg_path = config_dir / "config.toml"
         with open(cfg_path, "w") as f:
             toml.dump(cfg_data, f)
 
-        result = load_config("bot")
+        # F3.5: toml parsing infra putem (bot schedule = DB, vidi test_db_source)
+        result = load_config("config")
         assert len(result.bot.schedule) == 2
         assert result.bot.schedule[0].day_of_week == 1
         assert result.bot.schedule[0].start_time == "09:00"
@@ -238,7 +251,8 @@ class TestGodfatherConfig:
             toml.dump(cfg_data, f)
 
         monkeypatch.setenv("BOT_MASTER_KEY", "secret-key")
-        result = load_config("x")
+        # F3.5: godfather sekcija kroz infra put (bot path = DB keš only)
+        result = load_config("config")
 
         assert result.godfather.api_url == "http://127.0.0.1:9000"
         assert result.godfather.api_key == "secret-key"
@@ -256,7 +270,8 @@ class TestGodfatherConfig:
             toml.dump(cfg_data, f)
 
         monkeypatch.delenv("BOT_MASTER_KEY", raising=False)
-        result = load_config("x")
+        # F3.5: godfather sekcija kroz infra put (bot path = DB keš only)
+        result = load_config("config")
 
         assert result.godfather.api_key == "file-key"
         assert result.godfather.api_url == "http://127.0.0.1:8002"

@@ -81,7 +81,10 @@ async def test_startup_does_not_call_sync_config_to_db():
         patch("src.services.registry_client.init_event_queue"),
         patch("src.bot.child.asyncio.create_task", return_value=MagicMock()),
     ):
-        await startup_mod._on_startup(app)
+        # F3.5: refresh None → SystemExit (bot nije provisioned) — sync put
+        # i dalje NE sme biti pozvan (spy dokaz).
+        with pytest.raises(SystemExit):
+            await startup_mod._on_startup(app)
 
     sync_spy.assert_not_awaited()
 
@@ -198,16 +201,11 @@ async def test_on_startup_uses_convention_schema_and_db_bot_for_registration():
     assert app.bot_data["_owner_db_id"] == 7
 
 
-async def test_on_startup_degraded_refresh_none_still_uses_convention_schema(
-    caplog,
-):
-    """refresh → None (nema DB redova): _setup_db I DALJE konvencija šeme;
-    owner keys se ne postavljaju; register_with_father se PRESKAČE —
-    final-review finding (c): infra cfg.bot (možda star token) NE SME do
-    father registry (bots.py:46 prebrisuje token_encrypted za postojeći red).
-    """
-    import logging
-
+async def test_on_startup_degraded_refresh_none_exits():
+    """F3.5: refresh None (DB redovi nedostaju) → SystemExit — bot nije
+    provisioned; toml fallback više ne postoji. _setup_db/register NE dostižu
+    (task 16 register-skip grana zamenjena jačim guardom — isti sigurnosni
+    cilj: infra bot ne sme do father registry-a)."""
     import src.bot.child.startup as startup_mod
 
     app = MagicMock()
@@ -223,8 +221,6 @@ async def test_on_startup_degraded_refresh_none_still_uses_convention_schema(
         infra_cfg, None, captured
     )
 
-    caplog.set_level(logging.WARNING, logger="src.bot.child")
-
     with (
         patch.object(startup_mod._child, "load_config", return_value=infra_cfg),
         patch.object(startup_mod, "_setup_db", side_effect=fake_setup),
@@ -233,24 +229,11 @@ async def test_on_startup_degraded_refresh_none_still_uses_convention_schema(
             "src.services.registry_client.register_with_father",
             side_effect=fake_register,
         ),
-        patch("src.services.reminders.reminder_loop", AsyncMock()),
-        patch("src.services.client_history.no_show_loop", AsyncMock()),
-        patch("src.services.reporter.daily_report_loop", AsyncMock()),
-        patch.object(startup_mod, "questions_loop", AsyncMock()),
-        patch("src.services.registry_client.event_flush_loop", AsyncMock()),
-        patch("src.services.registry_client.init_event_queue"),
-        patch("src.bot.child.asyncio.create_task", return_value=MagicMock()),
     ):
-        await startup_mod._on_startup(app)
+        with pytest.raises(SystemExit) as ei:
+            await startup_mod._on_startup(app)
 
-    assert captured["setup_db_schema"] == "test_bot"
-    assert "register_bot_cfg" not in captured, (
-        "degraded put NE SME zvati register_with_father (infra bot → registry "
-        "overwrite rizik, final review finding (c))"
-    )
+    assert "test-bot" in str(ei.value)
+    assert "register_bot_cfg" not in captured, "register NE SME biti dostignut"
+    assert "setup_db_schema" not in captured, "_setup_db NE SME biti dostignut"
     assert "_owner_id" not in app.bot_data
-    assert app.bot_data["_owner_is_worker"] is False
-    assert any(
-        "registracija" in r.message.lower() or "registration" in r.message.lower()
-        for r in caplog.records
-    ), f"GLASAN warning o preskočenoj registraciji očekivan: {[r.message for r in caplog.records]}"

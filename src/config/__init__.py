@@ -204,13 +204,18 @@ def load_config(bot_id: str) -> Config:
     """Load configuration from TOML file."""
     import toml
 
-    # F2.3: bot put — DB keš prvo (hit BEZ file I/O); infra "config" netaknut.
+    # F3.5: bot put = DB keš ONLY (hit BEZ file I/O). toml fallback je
+    # UKLONJEN: miss = "DB assembly nije pokrenut" (refresh_bot_config_cache
+    # puni keš u _on_startup PRE handlera). Infra "config" put i env
+    # override-ovi netaknuti (GR-4/GR-11).
     if bot_id != "config":
         cached = _BOT_CONFIG_CACHE.get(bot_id)
         if cached is not None:
             return cached
-        logger.warning(
-            "DB cache prazan za bot_id=%s — toml fallback (F2 ciklus)", bot_id
+        raise FileNotFoundError(
+            f"DB assembly nije pokrenut za bot_id={bot_id} — "
+            "pozovi refresh_bot_config_cache pre load_config "
+            "(F3.5: toml fallback je uklonjen)"
         )
 
     # Determine config file path - use current working directory's config folder

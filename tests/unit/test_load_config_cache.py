@@ -7,8 +7,6 @@ dok refresh ne odradi, task 10) i ne curi između testova (test_config.py
 koristi isti bot_id s različitim tmp sadržajem).
 """
 
-import logging
-
 import pytest
 import toml
 
@@ -54,25 +52,16 @@ def test_hit_returns_cached_without_file_io(tmp_path, monkeypatch):
     assert result is cached
 
 
-def test_miss_with_toml_logs_warning_and_does_not_cache(
-    tmp_path, monkeypatch, caplog
-):
-    """(b) miss + toml → WARNING 'DB cache prazan — toml fallback (F2 ciklus)'.
-
-    Ruling: miss NE puni keš (keš = DB-izvor; toml fallback ostaje vidljiv).
+def test_miss_with_toml_raises_no_fallback(tmp_path, monkeypatch):
+    """(b→F3.5) miss + toml POSTOJI → FileNotFoundError 'DB assembly nije
+    pokrenut' — toml fallback je UKLONJEN (bez WARNING-a, bez čitanja toml-a).
     """
     monkeypatch.chdir(tmp_path)
     _write_bot_toml(tmp_path, timezone="Europe/Belgrade")
-    caplog.set_level(logging.WARNING, logger="src.config")
 
-    result = load_config("cachedbot")
+    with pytest.raises(FileNotFoundError, match="DB assembly"):
+        load_config("cachedbot")
 
-    assert result.bot.owner_id == 7
-    assert result.bot.timezone == "Europe/Belgrade"
-    assert any(
-        "DB cache prazan" in r.message and "toml fallback" in r.message
-        for r in caplog.records
-    ), f"WARNING nedostaje: {[r.message for r in caplog.records]}"
     assert get_bot_config_cache("cachedbot") is None, "miss ne sme puniti keš"
 
 
@@ -93,9 +82,9 @@ def test_invalidate_causes_miss_next(tmp_path, monkeypatch, caplog):
     invalidate_bot_config_cache("cachedbot")
     assert get_bot_config_cache("cachedbot") is None
 
-    caplog.set_level(logging.WARNING, logger="src.config")
-    load_config("cachedbot")
-    assert any("DB cache prazan" in r.message for r in caplog.records)
+    # F3.5: miss posle invalidacije → FileNotFoundError (toml fallback uklonjen)
+    with pytest.raises(FileNotFoundError, match="DB assembly"):
+        load_config("cachedbot")
 
 
 def test_infra_config_path_never_cached(tmp_path, monkeypatch):

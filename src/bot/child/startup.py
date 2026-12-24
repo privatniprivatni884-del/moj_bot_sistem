@@ -75,42 +75,47 @@ async def _on_startup(app: Application) -> None:
             "'python -m src.bot.child.main <bot_id>' (GR-4, bez 'config' fallbacka)"
         )
     try:
-        cfg = _child.load_config(bot_id)
+        # F3.5: infra "config" put za DB vezu/flagove — bot config živi u DB
+        # kešu (refresh ispod); bot-toml put je uklonjen iz load_config.
+        cfg = _child.load_config("config")
 
         # Check feature flag for child degradation
         child_degradation = cfg.father.features.phase2_child_degradation
         father_api_url = cfg.father.api_url
 
-        # F2.4 + fix (a) (Task 12 plan-defect): bez bot toml-a load_config pada
-        # na infra config.toml (db_schema="public", tuđi [bot]) → refresh PRE
-        # _setup_db/register; _setup_db dobija bot_id KONVENCIJU šeme (isti
-        # izvor koristi child_session); register payload je keširani (DB) bot —
-        # infra bot sa eventualno praznim tokenom NE SME do fathera (registry
-        # prebrisivanja rizik).
+        # F2.4 + fix (a): refresh PRE _setup_db/register; _setup_db dobija
+        # bot_id KONVENCIJU šeme (isti izvor koristi child_session).
         from src.config import refresh_bot_config_cache
 
         cached = await refresh_bot_config_cache(bot_id, cfg.database)
-        base_cfg = cached if cached is not None else cfg
+        if cached is None:
+            # F3.5: DB je jedini izvor — nema redova = bot nije provisioned.
+            # Glasan exit (toml fallback ne postoji; task 16 register-skip
+            # grana zamenjena jačim guardom — bots.py:46 overwrite rizik).
+            raise SystemExit(
+                f"DB assembly None za bot_id={bot_id} — bot nije provisioned "
+                "(father.bot_registry/Owner red nedostaje; F3.5: toml fallback "
+                "je uklonjen)"
+            )
+        base_cfg = cached
 
         setup_cfg = base_cfg.model_copy(deep=True)
         setup_cfg.database.db_schema = bot_id.replace("-", "_")
         sm = await _setup_db(setup_cfg)
         app.bot_data["_sessionmaker"] = sm
 
-        owner = None
-        if cached is not None:
-            from sqlalchemy import select
+        from sqlalchemy import select
 
-            from src.models.child import Owner
+        from src.models.child import Owner
 
-            async with sm() as session:
-                owner = (
-                    await session.execute(
-                        select(Owner).where(
-                            Owner.telegram_id == cached.bot.owner_id
-                        )
+        async with sm() as session:
+            owner = (
+                await session.execute(
+                    select(Owner).where(
+                        Owner.telegram_id == base_cfg.bot.owner_id
                     )
-                ).scalar_one_or_none()
+                )
+            ).scalar_one_or_none()
         if owner:
             app.bot_data["_owner_id"] = owner.telegram_id
             app.bot_data["_owner_db_id"] = owner.id
@@ -128,28 +133,18 @@ async def _on_startup(app: Application) -> None:
 
         from src.services.registry_client import register_with_father
 
-        if cached is not None:
-            try:
-                await register_with_father(
-                    bot_id, base_cfg.bot, cfg.database,
-                    father_api_url=father_api_url,
-                )
-                _child.logger.info("Registered with father successfully")
-            except Exception as e:
-                _child.logger.error("Failed to register with father: %s", e)
-                if child_degradation:
-                    _child.logger.warning("Running in degraded mode - father registration failed")
-                else:
-                    raise
-        else:
-            # Final-review finding (c): degraded put (nema DB redova) NE SME
-            # slati infra/toml bot-a fatheru — bots.py:46 prebrisuje
-            # token_encrypted postojećeg registry reda.
-            _child.logger.warning(
-                "Registration skipped with father — no DB config for bot %s "
-                "(degraded; infra/toml bot ne sme do registry-a)",
-                bot_id,
+        try:
+            await register_with_father(
+                bot_id, base_cfg.bot, cfg.database,
+                father_api_url=father_api_url,
             )
+            _child.logger.info("Registered with father successfully")
+        except Exception as e:
+            _child.logger.error("Failed to register with father: %s", e)
+            if child_degradation:
+                _child.logger.warning("Running in degraded mode - father registration failed")
+            else:
+                raise
 
         from src.services.registry_client import event_flush_loop, init_event_queue
 

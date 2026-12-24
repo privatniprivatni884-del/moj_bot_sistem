@@ -54,7 +54,12 @@ class TestGetScope:
         update.effective_user.first_name = "Milena"
         context = MagicMock()
         context.args = []
-        context.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None, "_owner_id": 123}
+        # F3.5 alignment: "_bot_id" infra ("config") — bot put čita SAMO DB
+        # keš (toml fallback uklonjen); @patch("src.bot.child.load_config") na
+        # ove testove nikad nije delovao (module-trap, Task 6 ruling) — padali
+        # su zahvaljujući toml fallbacku; infra put vraća pre-F3.5 stanje.
+        # Dublja hermetizacija (object-patch + handlers_mod.start) = backlog.
+        context.bot_data = {"_bot_id": "config", "_sessionmaker": None, "_owner_id": 123}
         context.user_data = {}
         return update, context
 
@@ -501,7 +506,9 @@ class TestOnStartup:
             patch("src.database.get_engine", return_value=mock_engine),
             patch("src.database.init_schema", AsyncMock()),
             patch("src.bot.child.get_sessionmaker", return_value=mock_sm),
-            # F2.4: refresh vraća None (nema DB redova) → owner se ne postavlja
+            # F2.4/F3.5: refresh vraća None (nema DB redova) → SystemExit
+            # (bot nije provisioned; toml fallback uklonjen — stari
+            # "degraded continued" kontrakt ukinut, vidi task 17)
             patch(
                 "src.config.refresh_bot_config_cache", AsyncMock(return_value=None)
             ),
@@ -514,11 +521,12 @@ class TestOnStartup:
             patch("src.services.reporter.daily_report_loop"),
             patch("src.bot.child.asyncio.create_task", return_value=mock_task),
         ):
-            await _on_startup(app)
+            with pytest.raises(SystemExit):
+                await _on_startup(app)
 
         assert "_owner_id" not in app.bot_data
         assert "_owner_db_id" not in app.bot_data
-        assert app.bot_data["_owner_is_worker"] is False
+        assert "_owner_is_worker" not in app.bot_data
 
     async def test_handles_exception_gracefully(self):
         """Hermetic: object-patch umesto string-target (module-trap, Task 6/10

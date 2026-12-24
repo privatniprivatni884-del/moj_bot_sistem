@@ -87,11 +87,11 @@ def _eager_token_touch(cfg, bot_id: str) -> None:
 
 
 def _resolve_startup_token(cfg, bot_id: str) -> None:
-    """Prioritet tokena: env > DB > toml(WARNING) > SystemExit (F1.2; spec A3/GR-5).
+    """Prioritet tokena: env > DB > SystemExit (F1.2; spec A3/GR-5).
 
-    env override (BOT_TOKEN/BOT_TOKEN_ENCRYPTED) već je primenio load_config;
-    ovdje se bez env-a pita DB (father.bot_registry), pa toml fallback uz
-    WARNING (planirano uklanjanje u F3), pa glasan fail ako nigdje.
+    F3.5: toml fallback (WARNING grana) je UKLONJEN — env override
+    (BOT_TOKEN/BOT_TOKEN_ENCRYPTED) već je primenio load_config (infra put);
+    bez env-a pita se DB (father.bot_registry), pa glasan fail ako nigdje.
     """
     if os.environ.get("BOT_TOKEN") or os.environ.get("BOT_TOKEN_ENCRYPTED"):
         _eager_token_touch(cfg, bot_id)
@@ -102,16 +102,10 @@ def _resolve_startup_token(cfg, bot_id: str) -> None:
     db_token = resolve_token_encrypted_sync(bot_id)
     if db_token:
         cfg.bot.token_encrypted = db_token
-    elif cfg.bot.token_encrypted:
-        logger.warning(
-            "Bot %s: token iz TOML-a (DB red nije pronađen) — fallback, "
-            "planirano uklanjanje u F3",
-            bot_id,
-        )
     else:
         raise SystemExit(
             f"Bot token nije dostupan za bot_id={bot_id!r} "
-            "(nema DB reda ni u config toml-u) — "
+            "(env prazan, DB red ne postoji; F3.5: toml fallback uklonjen) — "
             "kreiraj bot preko godfather/create_bot"
         )
     _eager_token_touch(cfg, bot_id)
@@ -122,7 +116,9 @@ def build_app(bot_id: str) -> Application:
     from src.commands.wiring import register_commands, register_unknown_command
     from src.persistence import DBPersistence
 
-    cfg = _child.load_config(bot_id)
+    # F3.5: bot config živi u DB kešu (puni se u post_init/_on_startup);
+    # build_app uzima infra "config" put (token env>DB, transport/db defaulti).
+    cfg = _child.load_config("config")
     _resolve_startup_token(cfg, bot_id)
 
     async def _startup_with_bot_id(app: Application) -> None:
@@ -201,12 +197,18 @@ def build_app(bot_id: str) -> Application:
             "Bot %s IPv4 override disabled (TELEGRAM_FORCE_IPV4=false)", bot_id
         )
 
+    # F3.5: DBPersistence DRŽI bot-šemu konvencije — user_data redovi
+    # (persistence_entry) žive u bot šemi, ne u infra "public" (5 redova
+    # production user_data ne smiju biti orphans-ovani).
+    persistence_db_cfg = cfg.database.model_copy(deep=True)
+    persistence_db_cfg.db_schema = bot_id.replace("-", "_")
+
     app_builder = (
         Application.builder()
         .token(cfg.bot.token)
         .post_init(_startup_with_bot_id)
         .post_shutdown(_child._on_shutdown)
-        .persistence(DBPersistence(db_cfg=cfg.database))
+        .persistence(DBPersistence(db_cfg=persistence_db_cfg))
     )
     if request_obj is not None:
         app_builder = app_builder.request(request_obj)

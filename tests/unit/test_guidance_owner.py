@@ -22,7 +22,9 @@ def mock_update() -> MagicMock:
 def mock_context() -> MagicMock:
     ctx = MagicMock()
     ctx.args = []
-    ctx.bot_data = {"_bot_id": "test_bot", "_sessionmaker": None}
+    # F3.5 alignment: "_bot_id" infra ("config") — bot put čita SAMO DB keš
+    # (toml fallback uklonjen); ovi testi ne testiraju bot config put.
+    ctx.bot_data = {"_bot_id": "config", "_sessionmaker": None}
     ctx.user_data = {}
     return ctx
 
