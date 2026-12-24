@@ -117,6 +117,29 @@ Migracioni postupak (owner koraci **bold**):
 5. Posle verifikacije: mrtvi 62-znak artefakt u `config/godfather.toml` →
    `token_encrypted = ""` (GR-6 k5) + restart po potrebi.
 
+## Token rotacija (DB era) — GR-9 (F3.3)
+
+Izvor istine za token = `father.bot_registry` (DB); config toml više nije dom
+tokena (F1–F3). Postupak (spec §9):
+
+1. **@BotFather**: revoke starog + izdaj novi token (stari = kompromitovan).
+2. **DB update**: `python3 scripts/update_bot_token.py <bot_id> <novi_token>`
+   (DB upis; toml se dodiruje SAMO ako još postoji — transition grana, ukida
+   je F3.5) ili godfather REST (`POST /api/bot`).
+3. **Restart bota** — DB update NE putuje u živi bot (token živi u RAM-u).
+   Ova mašina NEMA systemd: `update_bot_token.py --restart` detektuje
+   odsustvo i ispisuje ručni postupak. Izvođenje:
+   - interaktivni terminal (job control → golo `nohup` je OK):
+     `pkill -f 'python3 -m src.bot.child.main <bot_id>'` pa
+     `cd /home/dju/moj_bot_sistem && set -a && . ./.env && set +a && unset BOT_TOKEN && nohup python3 -m src.bot.child.main <bot_id> > /tmp/child-<bot_id>.log 2>&1 &`
+   - neinteraktivno (agent/CI — golo `nohup` biva reap-ovano): `setsid nohup
+     bash -c '...' &` (tačan postupak: ROLLBACK dokument DOPUNA 7).
+4. **Verifikacija**: getMe (novi token) + log "Application started" +
+   health :81XX (child) / :8001/:8002 (father/godfather).
+5. **Detekcija**: monitor/silent-check mora flag-ovati Unauthorized/crash-ovane
+   botove (child error_handler → father signal) — inače se 21–22.12 scenario
+   ponavlja.
+
 ## SI-3 v2 — Proactive KB Quality Gates
 
 Env varijable za kontrolu feature flagova (default `false`):
