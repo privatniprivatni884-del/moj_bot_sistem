@@ -79,14 +79,24 @@ async def _on_startup(app: Application) -> None:
 
         # Check feature flag for child degradation
         child_degradation = cfg.father.features.phase2_child_degradation
+        father_api_url = cfg.father.api_url
 
-        sm = await _setup_db(cfg)
-        app.bot_data["_sessionmaker"] = sm
-
-        # F2.4: DB assembly puni config keš (umesto toml→DB sync_config_to_db)
+        # F2.4 + fix (a) (Task 12 plan-defect): bez bot toml-a load_config pada
+        # na infra config.toml (db_schema="public", tuđi [bot]) → refresh PRE
+        # _setup_db/register; _setup_db dobija bot_id KONVENCIJU šeme (isti
+        # izvor koristi child_session); register payload je keširani (DB) bot —
+        # infra bot sa eventualno praznim tokenom NE SME do fathera (registry
+        # prebrisivanja rizik).
         from src.config import refresh_bot_config_cache
 
         cached = await refresh_bot_config_cache(bot_id, cfg.database)
+        base_cfg = cached if cached is not None else cfg
+
+        setup_cfg = base_cfg.model_copy(deep=True)
+        setup_cfg.database.db_schema = bot_id.replace("-", "_")
+        sm = await _setup_db(setup_cfg)
+        app.bot_data["_sessionmaker"] = sm
+
         owner = None
         if cached is not None:
             from sqlalchemy import select
@@ -120,7 +130,7 @@ async def _on_startup(app: Application) -> None:
 
         try:
             await register_with_father(
-                bot_id, cfg.bot, cfg.database, father_api_url=cfg.father.api_url
+                bot_id, base_cfg.bot, cfg.database, father_api_url=father_api_url
             )
             _child.logger.info("Registered with father successfully")
         except Exception as e:

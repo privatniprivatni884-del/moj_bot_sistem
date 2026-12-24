@@ -521,14 +521,25 @@ class TestOnStartup:
         assert app.bot_data["_owner_is_worker"] is False
 
     async def test_handles_exception_gracefully(self):
+        """Hermetic: object-patch umesto string-target (module-trap, Task 6/10
+        ruling). String patch je PROPAO patch-ovati load_config → test je
+        prošao u pravu _on_startup sa infra config.toml i dirao PRODUKCIJU
+        (inkident 24.12: 'test_bot' schema + 38 tabela u produkciji,
+        verifikovano prazna → obrisana). ValueError → warning, bez I/O."""
+        import src.bot.child.startup as startup_mod
+
         app = MagicMock()
         app.bot_data = {"_bot_id": "test_bot"}
 
         with (
-            patch("src.bot.child.load_config", side_effect=ValueError("bad config")),
-            patch("src.bot.child.logger") as mock_logger,
+            patch.object(
+                startup_mod._child,
+                "load_config",
+                side_effect=ValueError("bad config"),
+            ),
+            patch.object(startup_mod._child, "logger") as mock_logger,
         ):
-            await _on_startup(app)
+            await startup_mod._on_startup(app)
 
         mock_logger.warning.assert_called_once()
 
