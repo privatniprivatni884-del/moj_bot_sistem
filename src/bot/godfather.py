@@ -138,6 +138,27 @@ async def _telegram_error_handler(update, context) -> None:
             logger.exception("Slanje poruke o greski nije uspelo")
 
 
+def _tg_request_obj():
+    """HTTPXRequest sa IPv4 transportom (kućni pattern, v. child build_app)
+    ili None ako je TELEGRAM_FORCE_IPV4 isključen.
+
+    Inkident 25.12: default httpx transport → TimedOut ka api.telegram.org
+    (mašina bez funkcionalnog IPv6) → polling retry u beskonačnost (10s),
+    TG bot ne odgovara. Isti ugovor kao child main._force_ipv4_enabled.
+    """
+    import os
+
+    from httpx import AsyncHTTPTransport
+    from telegram.request import HTTPXRequest
+
+    force = os.environ.get("TELEGRAM_FORCE_IPV4", "true").strip().lower()
+    if force in ("0", "false", "no", "off"):
+        return None
+    return HTTPXRequest(
+        httpx_kwargs={"transport": AsyncHTTPTransport(local_address="0.0.0.0")}
+    )
+
+
 async def _telegram_bot_task(app: web.Application) -> None:
     from telegram.error import InvalidToken
     from telegram.ext import Application as TGApplication
@@ -145,8 +166,12 @@ async def _telegram_bot_task(app: web.Application) -> None:
     from src.godfather.telegram import register_handlers
 
     token = app["_telegram_token"]
+    request_obj = _tg_request_obj()
     try:
-        application = TGApplication.builder().token(token).build()
+        builder = TGApplication.builder().token(token)
+        if request_obj is not None:
+            builder = builder.request(request_obj)
+        application = builder.build()
     except InvalidToken:
         logger.error("Invalid Telegram token — bot not started")
         app["_telegram_token"] = None
