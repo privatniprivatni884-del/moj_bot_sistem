@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-import re, json, os, sys
+import json
+import re
 
 with open('hermes_output.txt', 'r') as f:
     content = f.read()

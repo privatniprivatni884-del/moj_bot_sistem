@@ -50,7 +50,7 @@ def upgrade() -> None:
     conn = op.get_bind()
     inspector = sa.inspect(conn)
     is_sqlite = _is_sqlite()
-    
+
     # Father schema tables
     father_tables = [
         ("f_ai_insights", "action_required", sa.false()),
@@ -80,7 +80,7 @@ def upgrade() -> None:
         ("bot_registry", "cross_template_enabled", sa.false()),
         ("bot_events", "processed", sa.false()),
     ]
-    
+
     for table, column, default_val in father_tables:
         schema = None if is_sqlite else "father"
         if _table_exists(conn, table, schema=schema):
@@ -101,7 +101,7 @@ def upgrade() -> None:
         ("father_registry", "is_active", sa.true()),
         ("feature_request_logs", "is_implemented", sa.false()),
     ]
-    
+
     for table, column, default_val in godfather_tables:
         schema = None if is_sqlite else "godfather"
         if _table_exists(conn, table, schema=schema):

@@ -1,6 +1,5 @@
 # src/main_flow/stages/grill.py
 import logging
-from pathlib import Path
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
 

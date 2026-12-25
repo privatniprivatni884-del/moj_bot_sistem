@@ -24,7 +24,7 @@ def upgrade() -> None:
     if bind.dialect.name == "postgresql":
         op.execute("ALTER TABLE recurring_rules DROP COLUMN IF EXISTS appointment_id")
         return
-    
+
     # For SQLite, check if column exists before dropping
     inspector = sa.inspect(bind)
     columns = [col['name'] for col in inspector.get_columns('recurring_rules')]

@@ -22,9 +22,9 @@ def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
     inspector = sa.inspect(conn)
-    
+
     schema = None if is_sqlite else "father"
-    
+
     # Check if table exists
     if schema:
         if "monthly_reports" not in inspector.get_table_names(schema=schema):
@@ -32,7 +32,7 @@ def upgrade() -> None:
     else:
         if "monthly_reports" not in inspector.get_table_names():
             return
-    
+
     if is_sqlite:
         # Use synchronous connection
         import sqlite3
@@ -41,7 +41,7 @@ def upgrade() -> None:
             db_path = db_path[10:]
         elif db_path.startswith("sqlite+aiosqlite:///"):
             db_path = db_path[18:]
-        
+
         sync_conn = sqlite3.connect(db_path)
         try:
             cursor = sync_conn.execute("PRAGMA table_info(monthly_reports)")

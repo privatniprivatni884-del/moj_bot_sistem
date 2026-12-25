@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.models.father import FATHER_SCHEMA, AiDecision, OutcomeMeasurement
+from src.models.father import AiDecision, OutcomeMeasurement
 
 logger = logging.getLogger(__name__)
 

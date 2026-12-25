@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-import json, os, sys
+import json
+import os
+import sys
 
 changes_json = os.environ.get('CHANGES_JSON', '[]')
 changes = json.loads(changes_json)

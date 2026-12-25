@@ -21,20 +21,20 @@ def upgrade() -> None:
     is_sqlite = conn.dialect.name == "sqlite"
     schema = None if is_sqlite else "father"
     inspector = sa.inspect(conn)
-    
+
     # Check if column exists
     if schema:
         existing = {c["name"] for c in inspector.get_columns("owners", schema=schema)}
     else:
         existing = {c["name"] for c in inspector.get_columns("owners")}
-    
+
     if "onboarding_complete" not in existing:
         op.add_column(
             "owners",
             sa.Column("onboarding_complete", sa.Boolean(), nullable=False, server_default=sa.false()),
             schema=schema
         )
-    
+
     table_ref = "owners" if is_sqlite else '"father".owners'
     service_ref = "services" if is_sqlite else '"father".services'
     schedule_ref = "schedules" if is_sqlite else '"father".schedules'

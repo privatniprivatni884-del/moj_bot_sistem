@@ -40,27 +40,27 @@ def upgrade() -> None:
     """Upgrade schema for SI-6/7-v1-4 Phase 1."""
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
-    
+
     # SI-6/7 tables use PostgreSQL-specific types (Enum, Numeric, JSONB)
     # and are not part of core father/godfather schema.
     # Skip entirely on SQLite.
     if is_sqlite:
         return
-    
+
     # Use PostgreSQL-specific types
     numeric_type = sa.Numeric(20, 10)
     json_type = postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'sqlite')
-    
+
     # Create enum types if they don't exist
     _create_enum_if_not_exists(conn, 'trigger_type_enum', 'scheduled', 'manual', 'dry_run')
     _create_enum_if_not_exists(conn, 'discovery_status_enum', 'running', 'success', 'partial', 'failed', 'auth_unavailable', 'dry_run')
     _create_enum_if_not_exists(conn, 'lifecycle_state_enum', 'discovered', 'shadow', 'evaluated', 'inactive', 'canary', 'active', 'deprecated', 'failed')
-    
+
     # Use PostgreSQL-specific types (now using existing enum types)
     trigger_type_enum = postgresql.ENUM('scheduled', 'manual', 'dry_run', name='trigger_type_enum', create_type=False)
     discovery_status_enum = postgresql.ENUM('running', 'success', 'partial', 'failed', 'auth_unavailable', 'dry_run', name='discovery_status_enum', create_type=False)
     lifecycle_state_enum = postgresql.ENUM('discovered', 'shadow', 'evaluated', 'inactive', 'canary', 'active', 'deprecated', 'failed', name='lifecycle_state_enum', create_type=False)
-    
+
     # 1. Create new tables FIRST (before adding FKs that reference them)
     # 7. Create f_model_catalog table
     op.create_table('f_model_catalog',

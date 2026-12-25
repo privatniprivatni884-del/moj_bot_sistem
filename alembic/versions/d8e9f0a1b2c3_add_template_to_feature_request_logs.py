@@ -24,7 +24,7 @@ GODFATHER_SCHEMA = "godfather"
 def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
-    
+
     # Check if table exists first (idempotent)
     inspector = sa.inspect(conn)
     if is_sqlite:

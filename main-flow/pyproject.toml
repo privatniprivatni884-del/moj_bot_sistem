@@ -44,6 +44,9 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# build/lib = commit-ovani BUILD artefakti (mirror od src/) — lint van opsega;
+# pravo čišćenje (ukloniti build/ iz repo-a) = backlog (debt-sweep ledger).
+exclude = ["build/**"]
 
 [tool.mypy]
 python_version = "3.11"

@@ -11,7 +11,6 @@ from src.config import DatabaseConfig
 from src.database import get_sessionmaker
 from src.father.selfimprove.analysis import aggregate_results
 from src.father.selfimprove.experiment import list_experiments
-from src.models.father import FATHER_SCHEMA
 
 logger = logging.getLogger(__name__)
 

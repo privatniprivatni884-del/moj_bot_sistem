@@ -1,7 +1,7 @@
 log_level = "INFO"
 
 [database]
-host = "10.88.0.2"
+host = "127.0.0.1"
 port = 5432
 user = "bot"
 password = "change_me"
@@ -59,7 +59,7 @@ end_time = "17:00"
 
 [godfather]
 token_encrypted = ""
-owner_telegram_id = 8834916973
+owner_telegram_id = 5718409587
 
 [features]
 phase2_pick_father_lock = true

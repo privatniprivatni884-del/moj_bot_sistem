@@ -1,7 +1,6 @@
 # src/main_flow/stages/spec.py
 import logging
 import re
-from pathlib import Path
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
 
@@ -93,7 +92,7 @@ Key domain concepts involved: {", ".join(key_term_names)}."""
 - Change FK behavior (only fix schema declaration)
 - Refactor unrelated models or schemas"""
 
-        constraints = f"""- Language: Python 3.11+
+        constraints = """- Language: Python 3.11+
 - Framework: SQLAlchemy 2.0 + Alembic
 - Database: PostgreSQL (production), SQLite (testing)
 - Test framework: pytest

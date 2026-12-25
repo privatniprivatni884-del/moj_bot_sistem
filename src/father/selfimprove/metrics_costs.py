@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from src.config import DatabaseConfig
 from src.database import get_sessionmaker
-from src.models.father import FATHER_SCHEMA, AiCostLog, OutcomeMeasurement
+from src.models.father import AiCostLog, OutcomeMeasurement
 
 
 async def get_cost_overview(

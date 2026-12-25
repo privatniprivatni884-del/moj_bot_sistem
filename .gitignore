@@ -30,3 +30,7 @@ bandit_output.json
 .unlazy/
 .unlazy-hook-state.json
 src/config.py.bak
+
+# Owner-ovi radni fajlovi — NIKAD u git (BACKLOG nosi ŽIVI TG token; house invariant)
+BACKLOG_CHILD_BOT_CONFIGURATION.md
+TEST_PLAN.md

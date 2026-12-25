@@ -1,7 +1,6 @@
 # src/main_flow/stages/spec.py
 import logging
 import re
-from pathlib import Path
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
 
@@ -71,63 +70,6 @@ class SpecStage(StageBase):
         return terms
 
     def _synthesize_spec(self, glossary: str, adrs: str) -> str:
-        key_terms = self._extract_key_terms(glossary)
-        key_term_names = list(key_terms.keys())[:5]
-
-        intent = f"""Fix the `create_all` failure for father schema when running on a fresh PostgreSQL database.
-
-The root cause is that `f_experiments` model lacks `schema=FATHER_SCHEMA` declaration,
-causing the ForeignKey from `f_cohort_assignment_ttl.experiment_id` to fail target resolution
-during `Base.metadata.create_all(tables=father_tables)`. This manifests as
-`UndefinedTableError: relation "f_experiments" does not exist` on fresh databases.
-
-Key domain concepts involved: {", ".join(key_term_names)}."""
-
-        goals = """- Fix `create_all(father_tables)` to succeed on fresh PostgreSQL database
-- Ensure `f_experiments` model declares `schema=FATHER_SCHEMA`
-- Ensure FK from `f_cohort_assignment_ttl.experiment_id` resolves to `father.f_experiments.id`
-- Create Alembic migration for `f_experiments` in father schema
-- Add test verifying `create_all` works on fresh database"""
-
-        non_goals = """- Modify existing production data (checkfirst=True handles existing tables)
-- Change FK behavior (only fix schema declaration)
-- Refactor unrelated models or schemas"""
-
-        constraints = f"""- Language: Python 3.11+
-- Framework: SQLAlchemy 2.0 + Alembic
-- Database: PostgreSQL (production), SQLite (testing)
-- Test framework: pytest
-- Existing migration chain must not be broken"""
-
-        approaches = """### Approach 1: Minimal Fix (Chosen)
-Add `schema=FATHER_SCHEMA` to `f_experiments` model `__table_args__`, ensure FK uses schema-qualified target `father.f_experiments.id`, create single Alembic migration.
-
-**Pros:** Minimal change, targeted fix, low risk
-**Cons:** Requires careful FK target qualification
-
-### Approach 2: Refactor All Father Models
-Audit all father schema models for schema declarations, fix all cross-schema FKs at once.
-
-**Pros:** Comprehensive fix, prevents future similar issues
-**Cons:** Larger scope, higher risk, more testing needed
-
-### Approach 3: Workaround in create_all
-Patch `create_all` to handle missing schema declarations dynamically.
-
-**Pros:** Quick workaround
-**Cons:** Technical debt, masks root cause, fragile
-
-**Chosen: Approach 1** — Minimal, targeted fix addressing root cause directly."""
-
-        data_model = f"""## Data Model
-
-From GLOSSARY:
-{self._format_glossary_for_spec(glossary)}"""
-
-        risks = """- Migration may need manual intervention if `f_experiments` has existing data with incompatible schema
-- Cross-schema FK resolution depends on SQLAlchemy version behavior
-- Test on fresh DB required to verify fix (CI/CD must include Postgres test)
-- Existing production data protected by `checkfirst=True` but migration must be tested"""
 
         return f"""# Specification
 

@@ -1,8 +1,6 @@
 # src/main_flow/stages/tickets.py
 import json
 import logging
-from datetime import datetime
-from pathlib import Path
 
 from main_flow.stages.base import StageBase
 from main_flow.state import Stage
@@ -22,7 +20,7 @@ class TicketsStage(StageBase):
     def _generate_slug(self) -> str:
         """Generate slug from spec for branch naming."""
         try:
-            spec = (self.state.repo_root / "SPEC.md").read_text()
+            spec = (self.state.repo_root / "SPEC.md").read_text()  # noqa: F841 — dead read KEPT: njegov exception oblikuje error path ispod
             # Extract first few words from intent/goals for slug
             import re
             words = re.findall(r'\b\w+\b', self.state.spec_path.replace(".md", ""))

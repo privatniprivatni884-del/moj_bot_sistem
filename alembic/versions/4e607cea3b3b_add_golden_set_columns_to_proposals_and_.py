@@ -23,7 +23,7 @@ def upgrade() -> None:
     conn = op.get_bind()
     inspector = sa.inspect(conn)
     is_sqlite = conn.dialect.name == "sqlite"
-    
+
     # f_proactive_kb_queue
     if is_sqlite:
         if "f_proactive_kb_queue" in inspector.get_table_names():
@@ -38,7 +38,7 @@ def upgrade() -> None:
                 sa.Column("golden_set", sa.String(100), nullable=True),
                 schema="father",
             )
-    
+
     # f_cross_bot_review_queue
     if is_sqlite:
         if "f_cross_bot_review_queue" in inspector.get_table_names():

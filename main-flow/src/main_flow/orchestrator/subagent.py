@@ -32,7 +32,10 @@ class SubagentSpawner:
         worktree_path = Path(worktree_path)
 
         # Build prompt with context pointers (not content)
-        prompt = f"""You are an implementer subagent for ticket: {ticket_id}
+        # _prompt (F841 cleanup, debt-sweep Task 1): dead-end — possible
+        # unfinished wiring; KEPT as-is (main-flow = zasebni Hermes alat,
+        # behavior promene van debt-sweep opsega). _ prefix = ruff dummy.
+        _prompt = f"""You are an implementer subagent for ticket: {ticket_id}
 
 SPEC: {spec_path.relative_to(self.repo_root)}
 TICKET: {ticket_path.relative_to(self.repo_root)}

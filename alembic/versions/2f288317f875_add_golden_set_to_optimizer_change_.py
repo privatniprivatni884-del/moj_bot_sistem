@@ -34,9 +34,9 @@ def _schema_arg() -> dict:
 def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
-    
+
     schema = None if is_sqlite else FATHER_SCHEMA
-    
+
     # Check if table exists and column exists using raw SQL
     if is_sqlite:
         print("DEBUG: Running synchronous SQLite connection for 2f288317f875")
@@ -47,7 +47,7 @@ def upgrade() -> None:
             db_path = db_path[10:]  # Remove "sqlite:///"
         elif db_path.startswith("sqlite+aiosqlite:///"):
             db_path = db_path[18:]  # Remove "sqlite+aiosqlite:///"
-        
+
         print(f"DEBUG: Database path: {db_path}")
         sync_conn = sqlite3.connect(db_path)
         try:
@@ -56,7 +56,7 @@ def upgrade() -> None:
             if not cursor.fetchone():
                 print("DEBUG: Table f_optimizer_change_proposals does not exist")
                 return
-            
+
             # Check if column exists
             cursor = sync_conn.execute("PRAGMA table_info(f_optimizer_change_proposals)")
             columns = {row[1] for row in cursor.fetchall()}
@@ -64,7 +64,7 @@ def upgrade() -> None:
             if "golden_set" in columns:
                 print("DEBUG: golden_set already exists, skipping")
                 return
-            
+
             # Add column
             print("DEBUG: Adding golden_set column via synchronous connection")
             sync_conn.execute('ALTER TABLE f_optimizer_change_proposals ADD COLUMN golden_set VARCHAR(100)')

@@ -26,7 +26,7 @@ def upgrade() -> None:
     conn = op.get_bind()
     is_sqlite = conn.dialect.name == "sqlite"
     inspector = sa.inspect(conn)
-    
+
     if is_sqlite:
         if TABLE not in inspector.get_table_names():
             return

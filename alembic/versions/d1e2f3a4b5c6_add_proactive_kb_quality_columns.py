@@ -42,7 +42,7 @@ def _index_exists(conn, table: str, index_name: str, schema: str | None = None) 
 def upgrade() -> None:
     conn = op.get_bind()
     fs = None if _is_sqlite() else "father"
-    
+
     with op.batch_alter_table("f_proactive_kb_queue", schema=fs) as batch_op:
         if not _column_exists(conn, "f_proactive_kb_queue", "template", fs):
             batch_op.add_column(sa.Column("template", sa.String(length=255), nullable=True))
@@ -56,11 +56,11 @@ def upgrade() -> None:
             batch_op.add_column(sa.Column("reviewed_at", sa.DateTime(timezone=True), nullable=True))
         if not _index_exists(conn, "f_proactive_kb_queue", "ix_f_proactive_kb_queue_template", fs):
             batch_op.create_index("ix_f_proactive_kb_queue_template", ["template"])
-    
+
     with op.batch_alter_table("bot_registry", schema=fs) as batch_op:
         if not _column_exists(conn, "bot_registry", "language_preference", fs):
             batch_op.add_column(sa.Column("language_preference", sa.String(length=10), nullable=True))
-    
+
     with op.batch_alter_table("knowledge_base", schema=None) as batch_op:
         if not _column_exists(conn, "knowledge_base", "template", None):
             batch_op.add_column(sa.Column("template", sa.String(length=255), nullable=True))
@@ -74,7 +74,7 @@ def upgrade() -> None:
             batch_op.add_column(sa.Column("source_question_id", sa.Integer(), nullable=True))
         # Note: template column has index=True in model, so index is auto-created
         # Don't create duplicate index
-    
+
     # Add foreign key after both tables exist
     if not _is_sqlite():
         with op.batch_alter_table("knowledge_base", schema=None) as batch_op:

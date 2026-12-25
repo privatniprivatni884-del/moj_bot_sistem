@@ -52,7 +52,7 @@ def upgrade() -> None:
         # CREATE INDEX CONCURRENTLY cannot run inside a transaction block.
         # Get the database URL and create a separate connection with autocommit.
         db_url = conn.engine.url.render_as_string(hide_password=False)
-        
+
         # Create a separate engine with autocommit for CONCURRENTLY indexes
         # This avoids the transaction block issue
         autocommit_engine = create_engine(db_url, isolation_level="AUTOCOMMIT")
