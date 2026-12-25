@@ -145,6 +145,26 @@ else
     check "Backup artefakti nisu u git-u (*.tgz/*.sql.gz)" "no" "$BACKUP_ARTIFACTS"
 fi
 
+# 10. KEY-FILE/REALNI KLJUČEVI nikad u git tree (GR-1 + F4 lekcija 25.12:
+#     .master_key_saved (BOT_MASTER_KEY + 64-hex) commit-ovan 05.10 (d1066bb)
+#     — ancestor javnog main-a; stari key ≠ production, ali invariant je
+#     apsolutan: tajni materijal ne ulazi u git (niti u public istoriju).
+#     (a) IMENA: .master_key*, .env* (osim .env.example), *.pem, *.key, id_rsa*, *.p12, *.pfx
+#     (b) SADRŽAJ (tracked, osim .env.example + ovaj skript): 64-hex master key, ghp_ PAT, TG token format
+KEY_NAME_HITS=$(git ls-files 2>/dev/null \
+    | grep -E '(^|/)\.master_key[^/]*$|(^|/)\.env$|(^|/)\.env\.[^/]+$|\.pem$|\.key$|id_rsa|\.p12$|\.pfx$' \
+    | grep -v -x '\.env\.example' | head -5 | tr '\n' ' ' || true)
+KEY_CONTENT_PAT="BOT_MASTER_KEY[\"'= :]*[0-9a-f]{64}|ghp_[A-Za-z0-9]{36}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}"
+KEY_CONTENT_HITS=$(git ls-files -z 2>/dev/null \
+    | xargs -0 grep -lE "$KEY_CONTENT_PAT" 2>/dev/null \
+    | grep -v -e '^\.env\.example$' -e '^scripts/check_house_rules\.sh$' \
+    | head -5 | tr '\n' ' ' || true)
+if [ -z "$KEY_NAME_HITS" ] && [ -z "$KEY_CONTENT_HITS" ]; then
+    check "Nema key-fajlova/pravih ključeva u git tree" "yes"
+else
+    check "Nema key-fajlova/pravih ključeva u git tree" "no" "$KEY_NAME_HITS $KEY_CONTENT_HITS"
+fi
+
 echo ""
 echo "=== Rezultat: PASS=$PASS FAIL=$FAIL ==="
 if [ "$FAIL" -gt 0 ]; then
