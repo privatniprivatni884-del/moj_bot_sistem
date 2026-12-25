@@ -47,6 +47,12 @@ def _init_db_sync(app: web.Application) -> None:
     app["_telegram_token"] = token if token else None
     app["_owner_id"] = owner_id
     app["_telegram_bot"] = None
+    # Operativna vidljivost (maskirano — vrednost tokena se NIKAD ne loguje):
+    logger.info(
+        "Godfather config: owner_id=%s, telegram_token=%s",
+        owner_id,
+        "SET (TG uključen)" if token else "NONE (TG isključen)",
+    )
 
 
 async def _init_db(app: web.Application) -> None:
@@ -236,10 +242,12 @@ def create_app() -> web.Application:
 
 
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
+    # Kućni standard: setup_logging (httpx/apscheduler/sqlalchemy → WARNING).
+    # basicConfig je CURIO TG token kroz httpx INFO logove (inkident 25.12:
+    # bot<token> URL u /tmp/godfather.log na svakih 10s).
+    from src.logging_config import setup_logging
+
+    setup_logging()
 
     app = create_app()
     logger.info("Godfather Bot starting on port %s", GODFATHER_PORT)
