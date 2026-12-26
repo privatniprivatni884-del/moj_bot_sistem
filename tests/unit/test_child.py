@@ -185,7 +185,7 @@ class TestGetScope:
 
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
-            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+            patch("src.bot.child.client_events.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
         ):
             await start_fn(update, context)
         mock_ev.assert_not_awaited()
@@ -206,7 +206,7 @@ class TestGetScope:
 
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
-            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+            patch("src.bot.child.client_events.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
         ):
             await start_fn(update, context)
         mock_ev.assert_awaited_once()
@@ -229,7 +229,7 @@ class TestGetScope:
 
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")),
-            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+            patch("src.bot.child.client_events.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
         ):
             await start_fn(update, context)
         mock_ev.assert_not_awaited()
@@ -245,7 +245,7 @@ class TestGetScope:
 
         with (
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")),
-            patch("src.bot.child.handlers.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
+            patch("src.bot.child.client_events.send_event_to_father", new=AsyncMock(return_value=True)) as mock_ev,
         ):
             await start_fn(update, context)
         mock_ev.assert_not_awaited()
@@ -277,7 +277,7 @@ class TestGetScope:
             patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")),
             patch("sqlalchemy.select"),
             patch(
-                "src.bot.child.handlers.send_event_to_father",
+                "src.bot.child.client_events.send_event_to_father",
                 new=AsyncMock(return_value=True),
             ) as mock_event,
         ):

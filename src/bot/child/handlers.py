@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
 
 from sqlalchemy import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 import src.bot.child as _child
+from src.bot.child.client_events import (  # noqa: F401 — re-export (backward
+    # compat površina; debt-sweep Task 7)
+    _activate_employee_invite,
+    _send_client_visit_event,
+)
 from src.bot.child.owner_menus import (
     _owner_command_keyboard,
     _owner_glavni_keyboard,
@@ -28,9 +32,8 @@ from src.bot.child.utils import (
     _store_scope,
     build_role_keyboard,
 )
-from src.models.child import Employee, Service
+from src.models.child import Service
 from src.services.guidance import resolve_role
-from src.services.registry_client import send_event_to_father
 
 logger = logging.getLogger(__name__)
 
@@ -93,59 +96,6 @@ async def on_start_wizard_click(update: Update, context: ContextTypes.DEFAULT_TY
         await query.answer()
         from src.handlers.guidance_owner import start_owner_wizard
         await start_owner_wizard(update, context)
-
-
-async def _activate_employee_invite(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, code: str
-) -> None:
-    bot_id = context.bot_data.get("_bot_id")
-    if bot_id is None:
-        raise RuntimeError("bot_id nije postavljen")
-    sm = context.bot_data.get("_sessionmaker")
-    user = update.effective_user
-    if not sm or not user:
-        return
-
-    async with sm() as session:
-        result = await session.execute(select(Employee).where(Employee.invite_code == code))
-        emp = result.scalar_one_or_none()
-        if not emp:
-            logger.warning("Unknown or used employee invite code: %s", code)
-            return
-        if emp.telegram_id is None:
-            emp.telegram_id = user.id
-        emp.invite_code = None
-        await session.commit()
-        employee_name = emp.name
-
-    await send_event_to_father(
-        bot_id,
-        "employee_invite_activated",
-        {"employee_name": employee_name, "telegram_id": user.id},
-    )
-
-
-async def _send_client_visit_event(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    bot_id = context.bot_data.get("_bot_id")
-    if bot_id is None:
-        raise RuntimeError("bot_id nije postavljen")
-    user = update.effective_user
-    if not user or user.id is None:
-        return
-    today = datetime.now(timezone.utc).date().isoformat()
-    if context.user_data and context.user_data.get("_client_visit_date") == today:
-        return
-    if context.user_data:
-        context.user_data["_client_visit_date"] = today
-    await send_event_to_father(
-        bot_id,
-        "client_visit",
-        {
-            "client_telegram_id": user.id,
-            "client_name": user.first_name or "",
-            "date": today,
-        },
-    )
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
