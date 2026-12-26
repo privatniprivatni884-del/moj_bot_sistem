@@ -1,12 +1,34 @@
 from __future__ import annotations
 
+from datetime import time as dtime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from src.decorators.owner_check import require_owner
-from src.handlers.guidance_owner import cmd_setup, start_owner_wizard
+from src.handlers.guidance_owner import cmd_setup
 from src.services.guidance import GuidanceSession
+
+
+async def _run_start_wizard(update, context):
+    """FRESH import (B1 module-trap, debt-sweep Task 5): collection-time
+    `start_owner_wizard` pripada staroj generaciji modula (conftest
+    clear_module_cache briše src.* pre svakog testa) — patch-ovi
+    (list_templates/load_config) na nju NE DELUJÍ → realan list_templates
+    → pogrešan gran. Helper uvek dobija tekuću generaciju."""
+    from src.handlers.guidance_owner import start_owner_wizard
+
+    await start_owner_wizard(update, context)
+
+
+async def _run_cmd_setup(update, context):
+    """FRESH import (B1 module-trap, debt-sweep Task 5): isto za cmd_setup
+    (end_guidance/list_templates patch-ovi moraju da pogode tekuću generaciju).
+    Collection-time `cmd_setup` ostaje SAMO za test_setup_rejects_non_owner
+    (require_owner decorator test — tamo gen-1 je nebitan)."""
+    from src.handlers.guidance_owner import cmd_setup as cmd_setup_fn
+
+    await cmd_setup_fn(update, context)
 
 
 @pytest.fixture
@@ -46,7 +68,10 @@ class TestOwnerWizard:
     async def test_start_wizard(self, mock_templates, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
-        await start_owner_wizard(mock_update, mock_context)
+        # B1 kontrakt: guard `if not user_data: return` — u produkciji user_data
+        # nikad nije prazan (startupa čuva scope); test seed-uje placeholder.
+        mock_context.user_data["scope"] = "client"
+        await _run_start_wizard(mock_update, mock_context)
         assert mock_context.user_data["guidance"].active is True
         assert mock_context.user_data["guidance"].step == "add_service"
         mock_update.message.reply_text.assert_awaited_once()
@@ -56,12 +81,25 @@ class TestOwnerWizard:
         mock_load.return_value = mock_cfg
         mock_update.message.text = "Šišanje 30 800"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
-        from src.handlers.guidance_owner import handle_wizard_input
+        mock_context.bot_data["_sessionmaker"] = MagicMock()
+        # B1 kontrakt (debt-sweep Task 5): in-memory staging UKLONJEN — usluga
+        # se komituje ODMAH preko insert_service. DB sloj = postgres suite
+        # (test_guidance_wizard_db); ovaj test = handler wiring: parse →
+        # convert_to_base → insert_service argumenti.
+        with patch(
+            "src.handlers.guidance_wizard_db.insert_service",
+            new=AsyncMock(return_value=("ok", "Usluga dodata")),
+        ) as mock_insert:
+            from src.handlers.guidance_owner import handle_wizard_input
 
-        result = await handle_wizard_input(mock_update, mock_context)
+            result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
-        assert len(mock_context.user_data["guidance"].data["services"]) == 1
-        assert mock_context.user_data["guidance"].data["services"][0]["name"] == "Šišanje"
+        mock_insert.assert_awaited_once()
+        args = mock_insert.await_args.args
+        assert args[1] == mock_cfg.bot.owner_id
+        assert args[2] == "Šišanje"
+        assert args[3] == 30
+        assert args[4] == 800.0  # RSD→RSD: get_conversion_rate = 1.0
 
     @patch("src.handlers.guidance_owner.load_config")
     async def test_add_service_invalid_format(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -111,11 +149,23 @@ class TestOwnerWizard:
         mock_update.message.text = "pon 09:00 17:00"
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
         mock_context.bot_data["_sessionmaker"] = MagicMock()
-        from src.handlers.guidance_owner import handle_wizard_input
+        # B1 kontrakt (debt-sweep Task 5): staging data["hours"] UKLONJEN — sat
+        # se komituje ODMAH preko insert_schedule. DB sloj = postgres suite;
+        # ovaj test = handler wiring: parse → day_map → insert_schedule arg.
+        with patch(
+            "src.handlers.guidance_wizard_db.insert_schedule",
+            new=AsyncMock(return_value=("ok", "Radno vreme dodato")),
+        ) as mock_insert:
+            from src.handlers.guidance_owner import handle_wizard_input
 
-        result = await handle_wizard_input(mock_update, mock_context)
+            result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
-        assert mock_context.user_data["guidance"].data["hours"] == [("pon", "09:00", "17:00")]
+        mock_insert.assert_awaited_once()
+        args = mock_insert.await_args.args
+        assert args[1] == mock_cfg.bot.owner_id
+        assert args[2] == 0  # day_map["pon"]
+        assert args[3] == dtime(9, 0)
+        assert args[4] == dtime(17, 0)
 
     @patch("src.handlers.guidance_owner.load_config")
     async def test_set_hours_gotovo_advances(self, mock_load, mock_update, mock_context, mock_cfg):
@@ -354,46 +404,30 @@ class TestOwnerWizard:
     async def test_next_step_save_services(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
-        mock_session = AsyncMock()
-        mock_session.__aenter__.return_value = mock_session
-        mock_session.__aexit__.return_value = None
-        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=mock_session)
-        mock_owner = MagicMock(id=1)
-        mock_result = MagicMock()
-        mock_result.scalar_one_or_none.return_value = mock_owner
-        mock_session.execute = AsyncMock(return_value=mock_result)
+        # B1 kontrakt (debt-sweep Task 5): batch save UKLONJEN — usluge se
+        # komituju pojedinačno u _wizard_add_service (insert_service; DB sloj =
+        # postgres suite, wiring = test_add_service_valid). Jedinstvena vrednost
+        # ovog testa = step tranzicija "gotovo" → ask_employees.
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="add_service")
-        mock_context.user_data["guidance"].data["services"] = [
-            {"name": "Šišanje", "duration": 30, "price": 800.0},
-        ]
         from src.handlers.guidance_owner import handle_wizard_input
 
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
-        mock_session.add.assert_called_once()
-        mock_session.commit.assert_awaited_once()
         assert mock_context.user_data["guidance"].step == "ask_employees"
 
     @patch("src.handlers.guidance_owner.load_config")
     async def test_next_step_save_hours(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_update.message.text = "gotovo"
-        mock_session = AsyncMock()
-        mock_session.__aenter__.return_value = mock_session
-        mock_session.__aexit__.return_value = None
-        mock_context.bot_data["_sessionmaker"] = MagicMock(return_value=mock_session)
-        mock_owner = MagicMock(id=1)
-        mock_result = MagicMock()
-        mock_result.scalar_one_or_none.return_value = mock_owner
-        mock_session.execute = AsyncMock(return_value=mock_result)
+        # B1 kontrakt (debt-sweep Task 5): batch save UKLONJEN — sati se
+        # komituju pojedinačno u _wizard_set_hours (insert_schedule; DB sloj =
+        # postgres suite, wiring = test_set_hours_valid). Jedinstvena vrednost =
+        # step tranzicija "gotovo" → ask_locations.
         mock_context.user_data["guidance"] = GuidanceSession("owner", "wizard", step="set_hours")
-        mock_context.user_data["guidance"].data["hours"] = [("pon", "09:00", "17:00")]
         from src.handlers.guidance_owner import handle_wizard_input
 
         result = await handle_wizard_input(mock_update, mock_context)
         assert result is True
-        mock_session.add.assert_called_once()
-        mock_session.commit.assert_awaited_once()
         assert mock_context.user_data["guidance"].step == "ask_locations"
 
     @patch("src.handlers.guidance_owner.load_config")
@@ -447,9 +481,10 @@ class TestOwnerWizard:
     async def test_wizard_asks_for_template_first(self, mock_load, mock_update, mock_context, mock_cfg):
         mock_load.return_value = mock_cfg
         mock_context.bot_data["_sessionmaker"] = None
+        mock_context.user_data["scope"] = "client"  # B1 guard: user_data ne sme biti prazan
 
         with patch("src.handlers.guidance_owner.list_templates", return_value=["frizer", "zubar"]):
-            await start_owner_wizard(mock_update, mock_context)
+            await _run_start_wizard(mock_update, mock_context)
 
         text = mock_update.message.reply_text.call_args[0][0]
         assert "šablon" in text or "template" in text
@@ -466,7 +501,8 @@ class TestCmdSetup:
         mock_load.return_value = mock_cfg
         mock_load_decorator.return_value = mock_cfg
         mock_update.effective_user.id = mock_cfg.bot.owner_id
-        await cmd_setup(mock_update, mock_context)
+        mock_context.user_data["scope"] = "client"  # B1 guard: user_data ne sme biti prazan
+        await _run_cmd_setup(mock_update, mock_context)
         assert mock_context.user_data["guidance"].active is True
         assert mock_context.user_data["guidance"].step == "add_service"
 
@@ -495,7 +531,7 @@ class TestCmdSetup:
         ]
         mock_update.effective_user.id = mock_cfg.bot.owner_id
         with patch("src.handlers.guidance_owner.end_guidance") as mock_end:
-            await cmd_setup(mock_update, mock_context)
+            await _run_cmd_setup(mock_update, mock_context)
         mock_end.assert_called_once_with(mock_context)
         assert mock_context.user_data["guidance"].active is True
         assert mock_context.user_data["guidance"].data.get("services") == []
