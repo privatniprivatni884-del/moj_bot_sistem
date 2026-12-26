@@ -1,11 +1,21 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from src.handlers.command_wizard import start_command_wizard
-
 
 def _intro_spec(help_sr: str, params: list) -> SimpleNamespace:
     return SimpleNamespace(help={"sr": help_sr}, params=params)
+
+
+async def _run_wizard(update, context, command_id):
+    """FRESH import (B1 module-trap, debt-sweep Task 3): collection-time
+    `start_command_wizard` pripada staroj generaciji modula (conftest
+    clear_module_cache briše src.* pre svakog testa) — patch-ovi
+    ("src.handlers.command_wizard.resolve_role"/"_spec_for") ciljaju novu
+    generaciju i na staru NE DELUJÍ → realan resolve_role dobija MagicMock
+    bot_data → FNF. Helper uvek dobija tekuću generaciju."""
+    from src.handlers.command_wizard import start_command_wizard
+
+    await start_command_wizard(update, context, command_id)
 
 
 def test_command_intro_full():
@@ -64,7 +74,7 @@ async def test_wizard_first_field_includes_intro():
         patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
         patch("src.handlers.command_wizard._spec_for", return_value=spec),
     ):
-        await start_command_wizard(update, context, "add_employee")
+        await _run_wizard(update, context, "add_employee")
     text = update.effective_message.reply_text.call_args[0][0]
     assert "📌 Dodaje zaposlenog." in text
     assert "Sledeći korak: <ime> <tg>" in text
@@ -84,7 +94,7 @@ async def test_wizard_1arg_asks_directly():
             return_value=MagicMock(params=[{"name": "id", "label": {"sr": "ID", "en": "ID"}, "required": True, "type": "int"}], help={"sr": "Opis."}),
         ),
     ):
-        await start_command_wizard(update, context, "remove_service")
+        await _run_wizard(update, context, "remove_service")
     args = update.effective_message.reply_text.call_args[0][0]
     assert "ID" in args
 
@@ -104,7 +114,7 @@ async def test_wizard_2args_asks_first_field():
             ], help={"sr": "Opis."}),
         ),
     ):
-        await start_command_wizard(update, context, "add_employee")
+        await _run_wizard(update, context, "add_employee")
     args = update.effective_message.reply_text.call_args[0][0]
     assert "Ime" in args
     assert context.user_data["cmdw"]["step"] == 0
@@ -131,7 +141,7 @@ async def test_start_wizard_all_inline_args_runs_handler_directly():
         patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
         patch("src.handlers.command_wizard._spec_for", return_value=spec),
     ):
-        await start_command_wizard(update, context, "add_service")
+        await _run_wizard(update, context, "add_service")
     spec.handler.assert_awaited_once()
     assert context.args == ["Šišanje", "30", "1500", "opis"]
     assert context.user_data == {}
@@ -157,7 +167,7 @@ async def test_start_wizard_partial_inline_args_seeds_and_asks_missing():
         patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="owner")),
         patch("src.handlers.command_wizard._spec_for", return_value=spec),
     ):
-        await start_command_wizard(update, context, "add_service")
+        await _run_wizard(update, context, "add_service")
     state = context.user_data["cmdw"]
     assert state["values"] == {"naziv": "Šišanje"}
     assert state["step"] == 1
@@ -176,7 +186,7 @@ async def test_start_wizard_callback_non_owner_denied():
         patch("src.handlers.command_wizard.resolve_role", new=AsyncMock(return_value="client")),
         patch("src.handlers.command_wizard._spec_for") as mock_spec,
     ):
-        await start_command_wizard(update, context, "remove_service")
+        await _run_wizard(update, context, "remove_service")
     update.callback_query.answer.assert_awaited_once_with("Nedovoljne privilegije.")
     mock_spec.assert_not_called()
 
@@ -248,6 +258,10 @@ async def test_wizard_confirm_runs_handler_with_collected_args():
 
     query = MagicMock()
     query.answer = AsyncMock()
+    # B2 (debt-sweep Task 3): command_wizard.py:192 await-uje
+    # edit_message_reply_markup pre exec-a (uklanjanje inline tastera) —
+    # async seam MORA biti AsyncMock (MagicMock → "can't be awaited").
+    query.edit_message_reply_markup = AsyncMock()
     query.message = MagicMock()
     query.from_user = MagicMock()
     query.data = "cmdw:confirm"

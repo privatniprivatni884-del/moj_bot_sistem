@@ -15,8 +15,6 @@ from src.bot.child import (
     build_app,
     main,
     show_owner_appointments,
-    show_services,
-    start,
 )
 from src.services.auth import UserScope
 
@@ -25,6 +23,28 @@ def _collect_keyboard_texts(kb):
     if hasattr(kb, 'inline_keyboard'):
         return {btn.text for row in kb.inline_keyboard for btn in row}
     return {btn.text for row in kb.keyboard for btn in row}
+
+
+async def _run_start(update, context):
+    """FRESH import (B1 module-trap, debt-sweep Task 3): collection-time
+    `start` pripada staroj generaciji modula (conftest clear_module_cache
+    briše src.* pre svakog testa) — patch("src.bot.child.handlers.resolve_role")
+    i patch("src.bot.child.load_config") ciljaju novu generaciju i na staru
+    funkciju NE DELUJÍ → realan resolve_role → pogrešan gran. Helper uvek
+    dobija tekuću generaciju (isti pattern kao susedni no_user/sends_visit
+    testovi koji već fresh-import-uju start_fn)."""
+    from src.bot.child.handlers import start
+
+    await start(update, context)
+
+
+async def _run_show_services(update, context):
+    """FRESH import (B1 module-trap, debt-sweep Task 3): show_services živi u
+    src.bot.child.client_views; collection-time import (pkg re-export) je stara
+    generacija — patch("src.bot.child.load_config") na nju ne deluje."""
+    from src.bot.child.client_views import show_services
+
+    await show_services(update, context)
 
 
 class TestGetScope:
@@ -72,7 +92,7 @@ class TestGetScope:
         mock_cfg.bot.owner_id = 123
         mock_load.return_value = mock_cfg
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
-            await start(update, context)
+            await _run_start(update, context)
         args, kwargs = update.message.reply_text.call_args
         assert "Ovaj bot vam pomaže" in args[0]
         # Check inline keyboard has the start wizard button
@@ -89,7 +109,7 @@ class TestGetScope:
         mock_cfg.bot.owner_id = 123
         mock_load.return_value = mock_cfg
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="owner")):
-            await start(update, context)
+            await _run_start(update, context)
         args, kwargs = update.message.reply_text.call_args
         assert "Ovaj bot vam pomaže" in args[0]
         # Check inline keyboard has the start wizard button (always shown for owners)
@@ -107,7 +127,7 @@ class TestGetScope:
         mock_cfg.bot.owner_id = 123
         mock_load.return_value = mock_cfg
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="employee")):
-            await start(update, context)
+            await _run_start(update, context)
         args, kwargs = update.message.reply_text.call_args
         assert "zaposleni" in args[0]
         expected = {label for row in registry.build_menu("sr", "employee") for label in row}
@@ -122,7 +142,7 @@ class TestGetScope:
         mock_cfg.bot.owner_id = 123
         mock_load.return_value = mock_cfg
         with patch("src.bot.child.handlers.resolve_role", new=AsyncMock(return_value="client")):
-            await start(update, context)
+            await _run_start(update, context)
         args, kwargs = update.message.reply_text.call_args
         assert "Zakazati novi termin" in args[0]
         assert "Pregledati svoje buduće termine" in args[0]
@@ -147,7 +167,7 @@ class TestGetScope:
                 ),
             ) as mock_append,
         ):
-            await start(update, context)
+            await _run_start(update, context)
         mock_append.assert_awaited_once()
         args, kwargs = update.message.reply_text.call_args
         assert "AKTIVNE PROMOCIJE" in args[0]
@@ -261,7 +281,7 @@ class TestGetScope:
                 new=AsyncMock(return_value=True),
             ) as mock_event,
         ):
-            await start(update, context)
+            await _run_start(update, context)
 
         assert emp.telegram_id == 456
         assert emp.invite_code is None
@@ -270,8 +290,11 @@ class TestGetScope:
         assert "zaposleni" in args[0]
         expected = {label for row in registry.build_menu("sr", "employee") for label in row}
         assert _collect_keyboard_texts(kwargs["reply_markup"]) == expected
+        # "config" (ne "test_bot"): F3.5 fixture alignment (b7bc5e7) je
+        # "_bot_id" prebacio na infra marker "config", a asertija je ostala
+        # stara — event bot_id dolazi iz bot_data (debt-sweep Task 3).
         mock_event.assert_awaited_once_with(
-            "test_bot",
+            "config",
             "employee_invite_activated",
             {
                 "employee_name": "Milena",
@@ -305,7 +328,7 @@ class TestGetScope:
             patch("sqlalchemy.select"),
             caplog.at_level(logging.WARNING, logger="src.bot.child.handlers"),
         ):
-            await start(update, context)
+            await _run_start(update, context)
 
         args, kwargs = update.message.reply_text.call_args
         assert "Izaberite opciju" in args[0]
@@ -339,7 +362,7 @@ class TestShowServices:
         mock_cfg = MagicMock()
         mock_cfg.bot.services = []
         with patch("src.bot.child.load_config", return_value=mock_cfg):
-            await show_services(update, context)
+            await _run_show_services(update, context)
         update.message.reply_text.assert_awaited_once()
         text = update.message.reply_text.call_args[0][0]
         assert "Trenutno nema dostupnih usluga." in text
@@ -363,7 +386,7 @@ class TestShowServices:
         mock_cfg.bot.currency_rate = None
         mock_cfg.bot.language = "sr"
         with patch("src.bot.child.load_config", return_value=mock_cfg):
-            await show_services(update, context)
+            await _run_show_services(update, context)
         update.message.reply_text.assert_awaited_once()
         text = update.message.reply_text.call_args[0][0]
         assert "Šišanje" in text

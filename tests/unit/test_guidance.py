@@ -9,7 +9,6 @@ from telegram.ext import CallbackQueryHandler
 from src.bot.child.ui_labels import close_markup
 from src.handlers.guidance import (
     HELP_MENUS,
-    cmd_help,
     help_callback_handler,
 )
 from src.services.guidance import (
@@ -53,6 +52,17 @@ def mock_cfg():
     return cfg
 
 
+async def _run_cmd_help(update, context):
+    """FRESH import (B1 module-trap, debt-sweep Task 3): collection-time
+    `cmd_help` pripada staroj generaciji modula (conftest clear_module_cache
+    briše src.* pre svakog testa) — patch("src.handlers.guidance.resolve_role")
+    ciljа novu generaciju i na staru NE deluje (realan resolve_role → pogrešan
+    gran → help meni crash). Helper uvek dobija tekuću generaciju."""
+    from src.handlers import guidance as guidance_mod
+
+    await guidance_mod.cmd_help(update, context)
+
+
 class TestGuidanceSession:
     def test_start_sets_active(self):
         ctx = MagicMock()
@@ -91,21 +101,21 @@ class TestHelpHandler:
     @patch("src.handlers.guidance.resolve_role")
     async def test_owner_help_menu(self, mock_role, mock_update, mock_context, mock_cfg):
         mock_role.return_value = "owner"
-        await cmd_help(mock_update, mock_context)
+        await _run_cmd_help(mock_update, mock_context)
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Šta želite da uradite?" in args
 
     @patch("src.handlers.guidance.resolve_role")
     async def test_employee_help_menu(self, mock_role, mock_update, mock_context, mock_cfg):
         mock_role.return_value = "employee"
-        await cmd_help(mock_update, mock_context)
+        await _run_cmd_help(mock_update, mock_context)
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Šta želite?" in args
 
     @patch("src.handlers.guidance.resolve_role")
     async def test_client_help_menu(self, mock_role, mock_update, mock_context, mock_cfg):
         mock_role.return_value = "client"
-        await cmd_help(mock_update, mock_context)
+        await _run_cmd_help(mock_update, mock_context)
         args = mock_update.message.reply_text.call_args[0][0]
         assert "Kako vam mogu pomoći?" in args
 
@@ -116,7 +126,7 @@ class TestHelpHandler:
     ):
         mock_role.return_value = "client"
         mock_append.side_effect = lambda ctx, text, role: text + "\n📢 AKTIVNE PROMOCIJE"
-        await cmd_help(mock_update, mock_context)
+        await _run_cmd_help(mock_update, mock_context)
         mock_append.assert_awaited_once()
         args = mock_update.message.reply_text.call_args[0][0]
         assert "AKTIVNE PROMOCIJE" in args
