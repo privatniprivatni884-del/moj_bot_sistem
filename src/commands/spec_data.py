@@ -24,7 +24,10 @@ MENU_LABELS: dict[str, dict[str, str]] = {
         "info": "ℹ️ Info", "language": "🌐 Jezik",
     },
     "en": {
-        "termini": "📅 Slots", "usluge": "🛠 Services",
+        # "📅 Appointments" (ORIGINALNA vrednost — Task 4 trim je bio
+        # behavior-preserving; "Slots" je bila moja greška u prepisu, uhvatio
+        # je test_ui_labels shared-concepts par u finalnom suite poređenju)
+        "termini": "📅 Appointments", "usluge": "🛠 Services",
         "izvestaji": "📊 Reports", "podesavanja": "⚙️ Settings",
         "book": "📅 Book",
         "cancel_apt": "❌ Cancel", "my_appts": "📅 My appointments",
