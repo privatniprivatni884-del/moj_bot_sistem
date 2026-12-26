@@ -6,7 +6,6 @@ import pytest
 
 from src.bot.child import (
     MENU_HANDLERS,
-    on_menu_text,
     show_owner_appointments,
 )
 from src.bot.child.owner_menus import (
@@ -17,6 +16,14 @@ from src.bot.child.owner_menus import (
 
 async def _run_menu(update, context):
     from telegram.ext import ApplicationHandlerStop
+
+    # FRESH import namerno: conftest `clear_module_cache` (autouse) briše
+    # svaki `src.*` modul PRE svakog testa, pa je collection-time import
+    # (vrh fajla) pripao staroj generaciji modula — string patch-ovi
+    # (`patch("src.bot.child...")`) ciljaju NOVU generaciju i na staru
+    # funkciju NE DELUJÍ (module-trap, debt-sweep Task 2 ruling / Task 3 B1
+    # pattern). Import unutar helper-a uvek dobija tekuću generaciju.
+    from src.bot.child import on_menu_text
 
     try:
         await on_menu_text(update, context)

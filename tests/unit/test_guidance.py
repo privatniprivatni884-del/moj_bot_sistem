@@ -291,7 +291,14 @@ class TestResolveRole:
         mock_load.return_value = cfg
         update = MagicMock()
         update.effective_user.id = 123
-        role = await resolve_role(update, MagicMock())
+        # FRESH import (module-trap B1, debt-sweep Task 2 ruling): collection-
+        # time `resolve_role` pripada staroj generaciji modula (conftest
+        # clear_module_cache) — patch("src.services.guidance.load_config")
+        # ciljа novu generaciju i na staru NE deluje → realan load_config
+        # dobija MagicMock bot_data → FNF. Fresh import = tekuća generacija.
+        from src.services import guidance as guidance_mod
+
+        role = await guidance_mod.resolve_role(update, MagicMock())
         assert role == "owner"
 
     @patch("src.services.guidance.load_config")
