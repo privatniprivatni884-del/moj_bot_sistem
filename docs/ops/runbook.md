@@ -111,13 +111,16 @@ Alternativa za godfather URL bez diranja config-a: env `GODFATHER_API_URL`
 
 ## GR-6 — Godfather TG token → .env (F3.2)
 
+> Komande u sekciji koriste `$REPO` — postaviti jednom po terminalu:
+> `REPO=/home/dju/moj_bot_sistem` (debt-sweep Task 8).
+
 Migracioni postupak (owner koraci **bold**):
 
 1. **@BotFather → provera @GRFthrBot / revoke starog tokena + izdaj novi.**
 2. **Upis u `.env`: `GODFATHER_BOT_TOKEN=<novi token>`** (`.env` se nikad ne
    commit-uje; ključ je dokumentovan u `.env.example`).
 3. **Restart godfather-a** (setsid postupak):
-   `setsid nohup bash -c 'cd /home/dju/moj_bot_sistem && set -a && . ./.env && set +a && exec python3 -m src.bot.godfather' > /tmp/godfather.log 2>&1 < /dev/null &`
+   `REPO=/home/dju/moj_bot_sistem setsid nohup bash -c 'cd "$REPO" && set -a && . ./.env && set +a && exec python3 -m src.bot.godfather' > /tmp/godfather.log 2>&1 < /dev/null &`
 4. Verifikacija: log `Application started` (bez token grešaka) + godfather TG
    `/start` odgovara.
 5. Posle verifikacije: mrtvi 62-znak artefakt u `config/godfather.toml` →
@@ -129,6 +132,9 @@ TG bot postoji samo na godfather-u. `create_bot.py` više nema `--father`/
 / REST); kreiranje father/godfather instance je jedinstveno preko godfather-a.
 
 ## Token rotacija (DB era) — GR-9 (F3.3)
+
+> Komande u sekciji koriste `$REPO` — postaviti jednom po terminalu:
+> `REPO=/home/dju/moj_bot_sistem` (debt-sweep Task 8).
 
 Izvor istine za token = `father.bot_registry` (DB); config toml više nije dom
 tokena (F1–F3). Postupak (spec §9):
@@ -142,7 +148,7 @@ tokena (F1–F3). Postupak (spec §9):
    odsustvo i ispisuje ručni postupak. Izvođenje:
    - interaktivni terminal (job control → golo `nohup` je OK):
      `pkill -f 'python3 -m src.bot.child.main <bot_id>'` pa
-     `cd /home/dju/moj_bot_sistem && set -a && . ./.env && set +a && unset BOT_TOKEN && nohup python3 -m src.bot.child.main <bot_id> > /tmp/child-<bot_id>.log 2>&1 &`
+     `cd "$REPO" && set -a && . ./.env && set +a && unset BOT_TOKEN && nohup python3 -m src.bot.child.main <bot_id> > /tmp/child-<bot_id>.log 2>&1 &`
    - neinteraktivno (agent/CI — golo `nohup` biva reap-ovano): `setsid nohup
      bash -c '...' &` (tačan postupak: ROLLBACK dokument DOPUNA 7).
 4. **Verifikacija**: getMe (novi token) + log "Application started" +

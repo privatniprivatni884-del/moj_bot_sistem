@@ -10,6 +10,13 @@ from typing import List, Literal, Optional
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
+from src.config.defaults import OWNER_SETTINGS_DEFAULTS
+
+# Infra "config" marker (GR-4/F3.5): load_config(INFRA_CONFIG_ID) = infra put
+# (toml/env), NE bot DB-keš put. Jedini izvor literala "config" koji je bio
+# ponavljan na 4 mjesta (debt-sweep Task 8).
+INFRA_CONFIG_ID = "config"
+
 logger = logging.getLogger(__name__)
 
 # Load .env file
@@ -75,20 +82,22 @@ class BotConfig(BaseModel):
     template: str = "frizer"
     timezone: str = "Europe/Belgrade"
     language: str = "sr"
-    booking_type: str = "fixed"
+    # F2.1 defaulti — single source src/config/defaults.py (debt-sweep Task 8;
+    # guard test: test_defaults_single_source.py).
+    booking_type: str = OWNER_SETTINGS_DEFAULTS["booking_type"]  # type: ignore[assignment]
     location: str = ""
-    buffer_minutes: int = 0
-    booking_horizon_days: int = 30
+    buffer_minutes: int = OWNER_SETTINGS_DEFAULTS["buffer_minutes"]  # type: ignore[assignment]
+    booking_horizon_days: int = OWNER_SETTINGS_DEFAULTS["booking_horizon_days"]  # type: ignore[assignment]
     # Ruling (F2.1 pre-flight): field ranije NIJE bio deklarisan → toml vrednost
     # (cancel_deadline_min = 120) se tiho gubila (pydantic extra=ignore), a
     # cancel.py getattr(...,0) → otkazivanje uvek dozvoljeno. Deklarisan sad.
-    cancel_deadline_min: int = 120
+    cancel_deadline_min: int = OWNER_SETTINGS_DEFAULTS["cancel_deadline_min"]  # type: ignore[assignment]
     services: List[ServiceItem] = Field(default_factory=list)
     schedule: List[ScheduleItem] = Field(default_factory=list)
     locations: dict[str, dict] = Field(default_factory=dict)
     # Currency configuration
-    base_currency: str = "RSD"
-    display_currency: str = "RSD"
+    base_currency: str = OWNER_SETTINGS_DEFAULTS["base_currency"]  # type: ignore[assignment]
+    display_currency: str = OWNER_SETTINGS_DEFAULTS["display_currency"]  # type: ignore[assignment]
     currency_rate: float = 1.0
 
     @property
@@ -208,7 +217,7 @@ def load_config(bot_id: str) -> Config:
     # UKLONJEN: miss = "DB assembly nije pokrenut" (refresh_bot_config_cache
     # puni keš u _on_startup PRE handlera). Infra "config" put i env
     # override-ovi netaknuti (GR-4/GR-11).
-    if bot_id != "config":
+    if bot_id != INFRA_CONFIG_ID:
         cached = _BOT_CONFIG_CACHE.get(bot_id)
         if cached is not None:
             return cached
@@ -294,7 +303,7 @@ def load_config(bot_id: str) -> Config:
 # For backward compatibility
 def _load_db_config(schema: str = "father") -> DatabaseConfig:
     from src.config import load_config
-    default_cfg = load_config("config")
+    default_cfg = load_config(INFRA_CONFIG_ID)
     return DatabaseConfig(
         host=default_cfg.database.host,
         port=default_cfg.database.port,

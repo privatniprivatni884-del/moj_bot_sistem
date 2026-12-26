@@ -9,12 +9,11 @@ prerađen u GR-10 regresioni branik:
 - child mod argamenti + mutually-exclusive guard netaknuti.
 
 Ruling (ledger): containment patchevi u mode-testovima (--insert_father_registry
-create=True + src.config.load_config) drže STARI kod put contained tokom RED
-faze (inače bi test dirao DB/config); u novom kodu patch-ovi se ne koriste.
+create=True + src.config.load_config) držali su STARI kod put contained tokom
+RED faze; uklonjeni u debt-sweep Task 8 — novi kod error-uje PRE DB/config
+poziva, pa patchevi ništa ne contained-uju (mock importi takođe otpali).
 """
 from __future__ import annotations
-
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -43,11 +42,7 @@ def test_father_mode_returns_helpful_error(tmp_path, monkeypatch, capsys):
     from scripts import create_bot as cb
 
     monkeypatch.chdir(tmp_path)
-    with (
-        patch("src.config.load_config", return_value=MagicMock()),
-        patch.object(cb, "_insert_father_registry", AsyncMock(), create=True),
-    ):
-        rc = cb.main(["--father", "--owner-id", "1", "--token", "123:ABC"])
+    rc = cb.main(["--father", "--owner-id", "1", "--token", "123:ABC"])
 
     err = capsys.readouterr().err
     assert rc == 1
@@ -60,8 +55,7 @@ def test_godfather_mode_returns_helpful_error(tmp_path, monkeypatch, capsys):
     from scripts import create_bot as cb
 
     monkeypatch.chdir(tmp_path)
-    with patch.object(cb, "_check_godfather_singleton", create=True):
-        rc = cb.main(["--godfather", "--owner-id", "1", "--token", "123:ABC"])
+    rc = cb.main(["--godfather", "--owner-id", "1", "--token", "123:ABC"])
 
     err = capsys.readouterr().err
     assert rc == 1

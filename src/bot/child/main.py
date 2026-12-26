@@ -15,6 +15,8 @@ from telegram.ext import (
 
 import src.bot.child as _child
 from src.bot.child.handlers import on_start_wizard_click
+from src.config import INFRA_CONFIG_ID
+from src.database import bot_schema_name
 from src.handlers.appointment_calendar import handle_appointment_calendar_open
 from src.handlers.booking import booking_callback_handler, handle_rebook_callback
 from src.handlers.bulk_import import import_callback_handler
@@ -118,7 +120,7 @@ def build_app(bot_id: str) -> Application:
 
     # F3.5: bot config živi u DB kešu (puni se u post_init/_on_startup);
     # build_app uzima infra "config" put (token env>DB, transport/db defaulti).
-    cfg = _child.load_config("config")
+    cfg = _child.load_config(INFRA_CONFIG_ID)
     _resolve_startup_token(cfg, bot_id)
 
     async def _startup_with_bot_id(app: Application) -> None:
@@ -201,7 +203,7 @@ def build_app(bot_id: str) -> Application:
     # (persistence_entry) žive u bot šemi, ne u infra "public" (5 redova
     # production user_data ne smiju biti orphans-ovani).
     persistence_db_cfg = cfg.database.model_copy(deep=True)
-    persistence_db_cfg.db_schema = bot_id.replace("-", "_")
+    persistence_db_cfg.db_schema = bot_schema_name(bot_id)
 
     app_builder = (
         Application.builder()

@@ -16,6 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from src.config.defaults import OWNER_SETTINGS_DEFAULTS
 from src.models.base import Base, IdentifiedMixin, TimestampMixin
 
 
@@ -73,25 +74,38 @@ class Owner(Base, IdentifiedMixin, TimestampMixin):
     is_worker: Mapped[bool] = mapped_column(Boolean, default=False)
     onboarding_complete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    # F2.1: poslovni settings iz DB (defaulti = BotConfig/toml vrednosti);
-    # server_default DRŽI DDL create_all-a i ALTER-a identičnim
+    # F2.1: poslovni settings iz DB — defaulti IZ JEDNOG IZVORA
+    # (src/config/defaults.py, debt-sweep Task 8); server_default DRŽI DDL
+    # create_all-a i ALTER-a identičnim (str() over the same value)
     booking_type: Mapped[str] = mapped_column(
-        String(20), default="fixed", server_default="fixed"
+        String(20),
+        default=OWNER_SETTINGS_DEFAULTS["booking_type"],
+        server_default=str(OWNER_SETTINGS_DEFAULTS["booking_type"]),
     )
     buffer_minutes: Mapped[int] = mapped_column(
-        Integer, default=0, server_default="0"
+        Integer,
+        default=OWNER_SETTINGS_DEFAULTS["buffer_minutes"],
+        server_default=str(OWNER_SETTINGS_DEFAULTS["buffer_minutes"]),
     )
     booking_horizon_days: Mapped[int] = mapped_column(
-        Integer, default=30, server_default="30"
+        Integer,
+        default=OWNER_SETTINGS_DEFAULTS["booking_horizon_days"],
+        server_default=str(OWNER_SETTINGS_DEFAULTS["booking_horizon_days"]),
     )
     cancel_deadline_min: Mapped[int] = mapped_column(
-        Integer, default=120, server_default="120"
+        Integer,
+        default=OWNER_SETTINGS_DEFAULTS["cancel_deadline_min"],
+        server_default=str(OWNER_SETTINGS_DEFAULTS["cancel_deadline_min"]),
     )
     base_currency: Mapped[str] = mapped_column(
-        String(10), default="RSD", server_default="RSD"
+        String(10),
+        default=OWNER_SETTINGS_DEFAULTS["base_currency"],
+        server_default=str(OWNER_SETTINGS_DEFAULTS["base_currency"]),
     )
     display_currency: Mapped[str] = mapped_column(
-        String(10), default="RSD", server_default="RSD"
+        String(10),
+        default=OWNER_SETTINGS_DEFAULTS["display_currency"],
+        server_default=str(OWNER_SETTINGS_DEFAULTS["display_currency"]),
     )
 
     services = relationship("Service", back_populates="owner", cascade="all, delete-orphan")

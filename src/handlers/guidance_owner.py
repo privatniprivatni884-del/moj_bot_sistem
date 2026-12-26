@@ -12,6 +12,7 @@ from telegram.ext import ContextTypes
 from src.config import load_config
 from src.models.child import Employee, Location, Owner
 from src.profile_loader import atomic_toml_write, merge_template_additive
+from src.services.bot_id import require_bot_id
 from src.services.guidance import end_guidance, start_guidance
 from src.services.onboarding import sync_config_to_db
 from src.templates import list_templates, load_template
@@ -20,11 +21,12 @@ logger = logging.getLogger(__name__)
 
 
 def _require_bot_id(context: ContextTypes.DEFAULT_TYPE) -> str:
-    """GR-4 (F2.4): eksplicitan bot_id — bez tihog 'config' fallbacka."""
-    bot_id = context.bot_data.get("_bot_id")
-    if bot_id is None:
-        raise RuntimeError("bot_id nije postavljen")
-    return bot_id
+    """GR-4 (F2.4): eksplicitan bot_id — bez tihog 'config' fallbacka.
+
+    Tanki delegate ka zajedničkom src.services.bot_id (debt-sweep Task 8);
+    lokalno ime OSTAJE (testovi ga patched/call-aju).
+    """
+    return require_bot_id(context)
 
 
 async def start_owner_wizard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

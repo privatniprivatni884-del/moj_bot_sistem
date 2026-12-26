@@ -15,6 +15,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from src.models.child import Employee
+from src.services.bot_id import require_bot_id
 from src.services.registry_client import send_event_to_father
 
 logger = logging.getLogger(__name__)
@@ -23,9 +24,7 @@ logger = logging.getLogger(__name__)
 async def _activate_employee_invite(
     update: Update, context: ContextTypes.DEFAULT_TYPE, code: str
 ) -> None:
-    bot_id = context.bot_data.get("_bot_id")
-    if bot_id is None:
-        raise RuntimeError("bot_id nije postavljen")
+    bot_id = require_bot_id(context)
     sm = context.bot_data.get("_sessionmaker")
     user = update.effective_user
     if not sm or not user:
@@ -51,9 +50,7 @@ async def _activate_employee_invite(
 
 
 async def _send_client_visit_event(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    bot_id = context.bot_data.get("_bot_id")
-    if bot_id is None:
-        raise RuntimeError("bot_id nije postavljen")
+    bot_id = require_bot_id(context)
     user = update.effective_user
     if not user or user.id is None:
         return

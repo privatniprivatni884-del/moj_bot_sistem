@@ -6,7 +6,10 @@ from sqlalchemy import text as sa_text
 from telegram.ext import Application
 
 import src.bot.child as _child
-from src.database import drop_recurring_rule_appointment_id
+from src.config import INFRA_CONFIG_ID
+from src.config.defaults import OWNER_SETTINGS_DEFAULTS
+from src.database import bot_schema_name, drop_recurring_rule_appointment_id
+from src.services.bot_id import require_bot_id
 
 _REMINDER_TASKS: list[_child.asyncio.Task] = []
 
@@ -43,14 +46,15 @@ async def _setup_db(cfg):
             ("knowledge_base", "quality_gate_score", "DOUBLE PRECISION"),
             ("knowledge_base", "calibrated_confidence", "DOUBLE PRECISION"),
             ("f_optimizer_change_proposals", "golden_set_version_id", "INTEGER"),
-            # F2.1: Owner poslovni settings (defaulti = BotConfig/toml);
-            # DEFAULT u ALTER-u daje vrednosti POSTOJEĆIM redovima odmah
-            ("owners", "booking_type", "VARCHAR(20) DEFAULT 'fixed'"),
-            ("owners", "buffer_minutes", "INTEGER DEFAULT 0"),
-            ("owners", "booking_horizon_days", "INTEGER DEFAULT 30"),
-            ("owners", "cancel_deadline_min", "INTEGER DEFAULT 120"),
-            ("owners", "base_currency", "VARCHAR(10) DEFAULT 'RSD'"),
-            ("owners", "display_currency", "VARCHAR(10) DEFAULT 'RSD'"),
+            # F2.1: Owner poslovni settings — defaulti IZ JEDNOG IZVORA
+            # (src/config/defaults.py, debt-sweep Task 8); SQL tipovi ostaju
+            # eksplicitni; DEFAULT u ALTER-u daje vrednosti POSTOJEĆIM redovima
+            ("owners", "booking_type", f"VARCHAR(20) DEFAULT '{OWNER_SETTINGS_DEFAULTS['booking_type']}'"),
+            ("owners", "buffer_minutes", f"INTEGER DEFAULT {OWNER_SETTINGS_DEFAULTS['buffer_minutes']}"),
+            ("owners", "booking_horizon_days", f"INTEGER DEFAULT {OWNER_SETTINGS_DEFAULTS['booking_horizon_days']}"),
+            ("owners", "cancel_deadline_min", f"INTEGER DEFAULT {OWNER_SETTINGS_DEFAULTS['cancel_deadline_min']}"),
+            ("owners", "base_currency", f"VARCHAR(10) DEFAULT '{OWNER_SETTINGS_DEFAULTS['base_currency']}'"),
+            ("owners", "display_currency", f"VARCHAR(10) DEFAULT '{OWNER_SETTINGS_DEFAULTS['display_currency']}'"),
         ):
             column_exists = await conn.scalar(
                 sa_text(
@@ -77,7 +81,7 @@ async def _on_startup(app: Application) -> None:
     try:
         # F3.5: infra "config" put za DB vezu/flagove — bot config živi u DB
         # kešu (refresh ispod); bot-toml put je uklonjen iz load_config.
-        cfg = _child.load_config("config")
+        cfg = _child.load_config(INFRA_CONFIG_ID)
 
         # Check feature flag for child degradation
         child_degradation = cfg.father.features.phase2_child_degradation
@@ -100,7 +104,7 @@ async def _on_startup(app: Application) -> None:
         base_cfg = cached
 
         setup_cfg = base_cfg.model_copy(deep=True)
-        setup_cfg.database.db_schema = bot_id.replace("-", "_")
+        setup_cfg.database.db_schema = bot_schema_name(bot_id)
         sm = await _setup_db(setup_cfg)
         app.bot_data["_sessionmaker"] = sm
 
@@ -272,9 +276,7 @@ async def handle_bot_answer(update, context) -> bool:
     owner_id = context.bot_data.get("_owner_id")
     owner_db_id = context.bot_data.get("_owner_db_id")
     sm = context.bot_data.get("_sessionmaker")
-    bot_id = context.bot_data.get("_bot_id")
-    if bot_id is None:
-        raise RuntimeError("bot_id nije postavljen")
+    bot_id = require_bot_id(context)
     if not owner_id or not owner_db_id or not sm:
         return False
     if update.effective_user.id != owner_id:

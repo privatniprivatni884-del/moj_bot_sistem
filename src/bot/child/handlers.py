@@ -33,6 +33,7 @@ from src.bot.child.utils import (
     build_role_keyboard,
 )
 from src.models.child import Service
+from src.services.bot_id import require_bot_id
 from src.services.guidance import resolve_role
 
 logger = logging.getLogger(__name__)
@@ -99,9 +100,7 @@ async def on_start_wizard_click(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    bot_id = context.bot_data.get("_bot_id")
-    if bot_id is None:
-        raise RuntimeError("bot_id nije postavljen")
+    bot_id = require_bot_id(context)
     cfg = _child.load_config(bot_id)
     owner_id = context.bot_data.get("_owner_id") or cfg.bot.owner_id
     scope = _get_scope(update, owner_id)

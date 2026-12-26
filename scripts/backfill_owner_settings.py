@@ -24,24 +24,15 @@ from sqlalchemy import text
 # Ensure project root in path (kućni pattern, migrate_tokens_to_db.py)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-SETTINGS_KEYS = (
-    "booking_type",
-    "buffer_minutes",
-    "booking_horizon_days",
-    "cancel_deadline_min",
-    "base_currency",
-    "display_currency",
+# F2.1 defaulti — JEDINI izvor (debt-sweep Task 8): src/config/defaults.py
+# (guard: tests/unit/test_defaults_single_source.py). noqa E402: import posle
+# sys.path setup-a (kućni pattern skripti).
+from src.config.defaults import (  # noqa: E402
+    OWNER_SETTINGS_DEFAULTS as DEFAULT_SETTINGS,
 )
-
-# F2.1 defaulti — isti u modelu, _setup_db ALTER-u i BotConfig-u
-DEFAULT_SETTINGS = {
-    "booking_type": "fixed",
-    "buffer_minutes": 0,
-    "booking_horizon_days": 30,
-    "cancel_deadline_min": 120,
-    "base_currency": "RSD",
-    "display_currency": "RSD",
-}
+from src.config.defaults import (
+    SETTINGS_KEYS,
+)
 
 _UPDATE_SQL = text(
     "UPDATE owners SET booking_type = :booking_type,"

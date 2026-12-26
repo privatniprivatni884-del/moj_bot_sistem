@@ -71,6 +71,12 @@ async def get_session(cfg: DatabaseConfig) -> AsyncSession:
         yield session
 
 
+def bot_schema_name(bot_id: str) -> str:
+    """bot_id → DB schema ime (debt-sweep Task 8 — jedini izvor za
+    `replace("-", "_")` konverziju koja je bila inline na više mjesta)."""
+    return bot_id.replace("-", "_")
+
+
 @asynccontextmanager
 async def child_session(db_cfg: DatabaseConfig, bot_id: str):
     engine = get_engine(db_cfg)
@@ -80,7 +86,7 @@ async def child_session(db_cfg: DatabaseConfig, bot_id: str):
             yield session
         return
     preparer = engine.dialect.identifier_preparer
-    quoted_schema = preparer.quote_schema(bot_id.replace("-", "_"))
+    quoted_schema = preparer.quote_schema(bot_schema_name(bot_id))
     quoted_father = preparer.quote_schema(db_cfg.db_schema)
     async with sm() as session:
         await session.execute(text(f"SET search_path TO {quoted_schema}"))
