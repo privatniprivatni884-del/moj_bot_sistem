@@ -7,7 +7,7 @@ import logging
 import os
 
 from sqlalchemy import func, select
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
+from telegram import Message, Update
 from telegram.ext import ContextTypes
 
 from src.father.selfimprove import kb_review as kb_review_service
@@ -20,6 +20,7 @@ from src.father.selfimprove.kb_review import (
 )
 from src.father.selfimprove.proactive_kb import _get_owner_by_bot_id
 from src.godfather.telegram.auth import require_owner
+from src.godfather.telegram.kb_review_ui import _kb_keyboard
 from src.models.child import KnowledgeBase, Owner
 from src.models.father import ProactiveKBQueue
 
@@ -80,35 +81,6 @@ def register_jobs(application) -> None:
         application.job_queue.run_daily(
             send_digest_job, time=_dt.time(hour=6, minute=0)
         )
-
-
-def _kb_keyboard(item_id: int, page: int = 1, total_pages: int = 1) -> InlineKeyboardMarkup:
-    rows = [
-        [
-            InlineKeyboardButton("\u2705 Odobri", callback_data=f"kb_review:approve:{item_id}"),
-            InlineKeyboardButton("\u270f\ufe0f Izmeni", callback_data=f"kb_review:edit:{item_id}"),
-            InlineKeyboardButton("\u274c Odbaci", callback_data=f"kb_review:reject:{item_id}"),
-        ],
-        [
-            InlineKeyboardButton("\U0001F504 Requeue", callback_data=f"kb_review:requeue:{item_id}"),
-            InlineKeyboardButton("\U0001F4CB Detalji", callback_data=f"kb_review:details:{item_id}"),
-        ],
-    ]
-    if total_pages > 1:
-        nav = []
-        if page > 1:
-            nav.append(
-                InlineKeyboardButton("\u25c0", callback_data=f"kb_review:page:{page - 1}")
-            )
-        nav.append(
-            InlineKeyboardButton(f"{page}/{total_pages}", callback_data=f"kb_review:page:{page}")
-        )
-        if page < total_pages:
-            nav.append(
-                InlineKeyboardButton("\u25b6", callback_data=f"kb_review:page:{page + 1}")
-            )
-        rows.append(nav)
-    return InlineKeyboardMarkup(rows)
 
 
 def _is_owner(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:

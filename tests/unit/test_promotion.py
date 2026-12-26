@@ -466,7 +466,7 @@ class TestComputePromoPrice:
 
 
 class TestGetPromoPriceForService:
-    @patch("src.handlers.promotion._get_active_promotions")
+    @patch("src.handlers.promotion_pricing._get_active_promotions")
     async def test_returns_computed_price_when_service_matched(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 
@@ -489,7 +489,7 @@ class TestGetPromoPriceForService:
         assert res == 18.0
         mock_active.assert_awaited_once_with(sm, 1, on_date=None)
 
-    @patch("src.handlers.promotion._get_active_promotions")
+    @patch("src.handlers.promotion_pricing._get_active_promotions")
     async def test_picks_matching_promo_not_first(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 
@@ -515,7 +515,7 @@ class TestGetPromoPriceForService:
         )
         assert res == 15.0
 
-    @patch("src.handlers.promotion._get_active_promotions")
+    @patch("src.handlers.promotion_pricing._get_active_promotions")
     async def test_returns_none_when_service_not_matched(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 
@@ -537,7 +537,7 @@ class TestGetPromoPriceForService:
         )
         assert res is None
 
-    @patch("src.handlers.promotion._get_active_promotions")
+    @patch("src.handlers.promotion_pricing._get_active_promotions")
     async def test_returns_none_without_active_promotions(self, mock_active):
         from src.handlers.promotion import _get_promo_price_for_service
 

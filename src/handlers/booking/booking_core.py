@@ -11,7 +11,7 @@ from telegram.ext import CallbackQueryHandler, ContextTypes
 
 import src.handlers.booking as _booking
 from src.handlers.booking.booking_notifications import _send_booking_notifications
-from src.handlers.booking.booking_utils import _show_confirmation
+from src.handlers.booking.booking_utils import _resolve_promo_price, _show_confirmation
 from src.models.child import Appointment, Employee
 from src.services.currency import format_price
 from src.services.scheduler import Slot
@@ -257,25 +257,6 @@ async def handle_booking_callback(update: Update, context: ContextTypes.DEFAULT_
         )
         await _show_confirmation(query, context)
         return
-
-
-async def _resolve_promo_price(context, service_item, on_date) -> float | None:
-    sm = context.bot_data.get("_sessionmaker")
-    if not sm:
-        return None
-    cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
-    async with sm() as session:
-        owner = await _booking._get_owner(session, cfg.bot.owner_id)
-        if not owner:
-            return None
-        db_svc = await _booking._get_service(session, owner.id, service_item.name)
-        if not db_svc:
-            return None
-    from src.handlers.promotion import _get_promo_price_for_service
-
-    return await _get_promo_price_for_service(
-        sm, owner.id, db_svc.id, service_item.price, on_date=on_date
-    )
 
 
 async def _confirm_booking(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

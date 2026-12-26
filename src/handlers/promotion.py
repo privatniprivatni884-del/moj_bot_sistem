@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
 from typing import TYPE_CHECKING
 
 from sqlalchemy import delete, select
@@ -9,6 +8,13 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
 
 from src.config import load_config
+from src.handlers.promotion_pricing import (  # noqa: F401 — re-export (potrošači:
+    # test_promotion.py i booking_core._resolve_promo_price uvoze iz
+    # src.handlers.promotion; debt-sweep Task 7b)
+    _compute_promo_price,
+    _get_active_promotions,
+    _get_promo_price_for_service,
+)
 from src.models.child import Owner, Promotion, PromotionService, Service
 
 if TYPE_CHECKING:
@@ -21,65 +27,6 @@ def _label(key: str) -> str:
     from src.bot.child.ui_labels import BUTTON_LABELS
 
     return BUTTON_LABELS[key]["sr"]
-
-
-async def _get_active_promotions(
-    sm: async_sessionmaker[AsyncSession],
-    owner_id: int,
-    on_date: date | None = None,
-) -> list[Promotion]:
-    if not sm:
-        return []
-    day = on_date or date.today()
-    async with sm() as session:
-        result = await session.execute(
-            select(Promotion)
-            .where(
-                Promotion.owner_id == owner_id,
-                Promotion.is_active.is_(True),
-                Promotion.start_date <= day,
-                Promotion.end_date >= day,
-            )
-            .order_by(Promotion.end_date)
-        )
-        return list(result.scalars().all())
-
-
-def _compute_promo_price(price: float, discount_type: str, discount_value: float) -> float:
-    if discount_type == "percent":
-        return round(price * (1 - discount_value / 100.0), 2)
-    if discount_type == "amount":
-        return max(0.0, round(price - discount_value, 2))
-    if discount_type == "fixed_price":
-        return round(discount_value, 2)
-    return price
-
-
-async def _get_promo_price_for_service(
-    sm,
-    owner_id: int,
-    service_id: int,
-    service_price: float,
-    on_date: date | None = None,
-) -> float | None:
-    if not sm:
-        return None
-    promos = await _get_active_promotions(sm, owner_id, on_date=on_date)
-    if not promos:
-        return None
-    async with sm() as session:
-        promo_ids = [p.id for p in promos]
-        result = await session.execute(
-            select(PromotionService.promotion_id).where(
-                PromotionService.promotion_id.in_(promo_ids),
-                PromotionService.service_id == service_id,
-            )
-        )
-        matched_ids = {row[0] for row in result.all()}
-    if not matched_ids:
-        return None
-    promo = next(p for p in promos if p.id in matched_ids)
-    return _compute_promo_price(service_price, promo.discount_type, promo.discount_value)
 
 
 async def _get_owner_db_id(sm: async_sessionmaker[AsyncSession], owner_tg_id: int) -> int | None:

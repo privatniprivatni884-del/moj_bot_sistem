@@ -5,6 +5,28 @@ import src.handlers.booking as _booking
 from src.services.currency import format_price
 
 
+async def _resolve_promo_price(context, service_item, on_date) -> float | None:
+    """Promo cena za uslugu u booking flow-u (debt-sweep Task 7b: izdvojeno
+    iz booking_core.py — kućno size pravilo ≤400; potpis/telo NEPROMIJENJENI,
+    behavior-preserving)."""
+    sm = context.bot_data.get("_sessionmaker")
+    if not sm:
+        return None
+    cfg = _booking.load_config(context.bot_data.get("_bot_id", "config"))
+    async with sm() as session:
+        owner = await _booking._get_owner(session, cfg.bot.owner_id)
+        if not owner:
+            return None
+        db_svc = await _booking._get_service(session, owner.id, service_item.name)
+        if not db_svc:
+            return None
+    from src.handlers.promotion import _get_promo_price_for_service
+
+    return await _get_promo_price_for_service(
+        sm, owner.id, db_svc.id, service_item.price, on_date=on_date
+    )
+
+
 async def _show_confirmation(query, context) -> None:
     service = context.user_data["selected_service"]
     slot = context.user_data["selected_slot"]

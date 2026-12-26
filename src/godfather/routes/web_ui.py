@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import hmac
 import json
 import logging
 import time
 from datetime import datetime, timezone
-from functools import wraps
 
 import aiohttp_jinja2
 from aiohttp import web
@@ -17,6 +15,7 @@ from src.godfather.auth import (
     _get_master_key,
     clear_session_cookie,
     create_session_cookie,
+    require_dashboard_auth,
     require_web_session,
 )
 from src.godfather.feature_requests import (
@@ -95,22 +94,6 @@ async def logout(request: web.Request) -> web.Response:
 async def dashboard(request: web.Request) -> dict:
     data = await get_dashboard_data(request.app["db_cfg"])
     return {"data": data}
-
-
-def require_dashboard_auth(f):
-    """Auth for SSE endpoint - accepts API key in header or query param."""
-    @wraps(f)
-    async def wrapper(request: web.Request, *args, **kwargs):
-        # Check X-API-Key header
-        api_key = request.headers.get("X-API-Key", "")
-        # Check query parameter
-        if not api_key:
-            api_key = request.query.get("api_key", "")
-        master_key = _get_master_key()
-        if not api_key or not hmac.compare_digest(api_key, master_key):
-            raise web.HTTPUnauthorized(text="Unauthorized")
-        return await f(request, *args, **kwargs)
-    return wrapper
 
 
 @require_dashboard_auth

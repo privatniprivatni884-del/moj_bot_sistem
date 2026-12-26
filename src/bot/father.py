@@ -345,38 +345,21 @@ def create_app(
     app["cross_template_enabled"] = True
 
     # Uvez route modula da se izvrše @routes dekoratori i rute budu dostupne
-    # (bez ovoga /health i ostale father rute vraćaju 404).
-    # noqa: F401 po imenu = side-effect import NAMERAN (debt-sweep Task 1:
-    # ruff --fix bi bez noqa izbrisao registracije → 404 na rutama).
-    from src.father.routes import (  # noqa: E402
-        abtest_api,  # noqa: F401
-        abtest_common,  # noqa: F401
-        abtest_power_api,  # noqa: F401
-        analytics,  # noqa: F401
-        botops_dashboard,  # noqa: F401
-        bots,  # noqa: F401
-        client_assist,  # noqa: F401
-        client_metrics,  # noqa: F401
-        cohort_api,  # noqa: F401
-        cost_dashboard,  # noqa: F401
-        cron_cross_bot,  # noqa: F401
-        cron_proactive_kb,  # noqa: F401
-        cross_template_api,  # noqa: F401
-        crossbot,  # noqa: F401
-        events,  # noqa: F401
-        experiment,  # noqa: F401
-        fallback,  # noqa: F401
-        fallback_helpers,  # noqa: F401
-        feature_requests,  # noqa: F401
-        forwarder,  # noqa: F401
-        health,  # noqa: F401
-        human_tasks,  # noqa: F401
-        kb_review,  # noqa: F401
-        optimizer,  # noqa: F401
-        outcomes,  # noqa: F401
-        publisher,  # noqa: F401
-        visit_metrics,  # noqa: F401
-    )
+    # (bez ovoga /health i ostale father rute vraćaju 404). Side-effect import
+    # je NAMERAN — importlib petlja umjesto 27-redačnog noqa from-import bloka
+    # (debt-sweep Task 7b, size pravilo ≤400; semantika identična: isti moduli,
+    # istim redoslijedom; decorator registracije se izvršavaju pri importu).
+    import importlib
+
+    for _route_mod in (
+        "abtest_api", "abtest_common", "abtest_power_api", "analytics", "botops_dashboard",
+        "bots", "client_assist", "client_metrics", "cohort_api", "cost_dashboard",
+        "cron_cross_bot", "cron_proactive_kb", "cross_template_api", "crossbot", "events",
+        "experiment", "fallback", "fallback_helpers", "feature_requests", "forwarder",
+        "health", "human_tasks", "kb_review", "optimizer", "outcomes", "publisher",
+        "visit_metrics",
+    ):
+        importlib.import_module(f"src.father.routes.{_route_mod}")
 
     app.add_routes(routes)
     app.on_startup.append(_init_db)

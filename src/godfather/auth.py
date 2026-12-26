@@ -79,3 +79,26 @@ def require_web_session(f):
         return await f(request, *args, **kwargs)
 
     return wrapper
+
+
+def require_dashboard_auth(f):
+    """Auth for SSE endpoint - accepts API key in header or query param.
+
+    (debt-sweep Task 7b: izdvojeno iz web_ui.py — kućno size pravilo ≤400;
+    potpis/telo NEPROMIJENJEN, behavior-preserving. U auth.py doselo jer su
+    sve zavisnosti (_get_master_key, hmac, wraps, web) već ovde.)
+    """
+
+    @wraps(f)
+    async def wrapper(request: web.Request, *args, **kwargs):
+        # Check X-API-Key header
+        api_key = request.headers.get("X-API-Key", "")
+        # Check query parameter
+        if not api_key:
+            api_key = request.query.get("api_key", "")
+        master_key = _get_master_key()
+        if not api_key or not hmac.compare_digest(api_key, master_key):
+            raise web.HTTPUnauthorized(text="Unauthorized")
+        return await f(request, *args, **kwargs)
+
+    return wrapper
